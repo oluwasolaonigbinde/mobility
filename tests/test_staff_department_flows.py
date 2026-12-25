@@ -828,11 +828,11 @@ def _trip(client, driver, assignment_id) -> UUID:
     return UUID(started.json()["id"])
 
 
-def _end_and_earn(client, maker, driver, trip_id, amount: str, batches=()) -> UUID:
+def _end_and_earn(client, maker, driver, trip_id, amount: str, batches=()) -> None:
     """The driver ends the trip with the manifest of the location batches it
     sent; then what the trip pipeline does after it (its analytics, a current
     fraud assessment and the released pay) is written directly, as the alert
-    above is. Returns the pay's ledger entry."""
+    above is. The trip is moved to last week, whose pay can be sent now."""
     entries = [batch_descriptor(batch) for batch in batches]
     count = sum(entry.submitted_count for entry in entries)
     manifest = {
@@ -851,7 +851,11 @@ def _end_and_earn(client, maker, driver, trip_id, amount: str, batches=()) -> UU
 
     async def trip() -> TripSession:
         async with maker() as session:
-            return await session.get(TripSession, trip_id)
+            ended_trip = await session.get(TripSession, trip_id)
+            ended_trip.started_at -= timedelta(days=7)
+            ended_trip.ended_at -= timedelta(days=7)
+            await session.commit()
+            return ended_trip
 
     row = asyncio.run(trip())
     analytics = create_test_trip_analytics(
@@ -864,7 +868,7 @@ def _end_and_earn(client, maker, driver, trip_id, amount: str, batches=()) -> UU
         computed_at=row.ended_at,
     )
 
-    async def earn() -> UUID:
+    async def earn() -> None:
         settings = get_settings()
         async with maker() as session:
             analytics_row = await session.get(TripAnalytics, analytics.id)
@@ -907,9 +911,8 @@ def _end_and_earn(client, maker, driver, trip_id, amount: str, batches=()) -> UU
             )
             session.add(entry)
             await session.commit()
-            return entry.id
 
-    return asyncio.run(earn())
+    asyncio.run(earn())
 
 
 def _send(maker, adapter) -> None:
@@ -957,7 +960,7 @@ def _lines(client, staff, state: str) -> list[dict]:
     return listed.json()["items"]
 
 
-def _pay(client, staff, entry_id: UUID, amount: str) -> dict:
+def _pay(client, staff, driver, amount: str) -> dict:
     """Finance pays the To pay row (Operations cannot); the row leaves To pay
     and its payment is on its way."""
     [row] = client.get("/api/v1/admin/payout-batches/eligible", headers=staff["finance"]).json()[
@@ -966,7 +969,7 @@ def _pay(client, staff, entry_id: UUID, amount: str) -> dict:
     assert row["amount"] == amount, row
     body = {
         "request_id": str(uuid4()),
-        "ledger_entry_ids": [str(entry_id)],
+        "driver_profile_ids": [str(driver.profile_id)],
         "expected_total": amount,
         "currency": "NGN",
     }
@@ -975,7 +978,6 @@ def _pay(client, staff, entry_id: UUID, amount: str) -> dict:
     paid = client.post(pay, headers=staff["finance"], json=body)
     assert paid.status_code == 200, paid.text
     assert paid.json() == {
-        "line_count": 1,
         "driver_count": 1,
         "total_amount": amount,
         "currency": "NGN",
@@ -1082,13 +1084,13 @@ def test_one_driver_from_application_to_a_first_trip_and_a_cancelled_job(
     adapter = FakeDisbursementAdapter()
     client.app.dependency_overrides[get_disbursement_adapter] = lambda: adapter
     _agree(client, staff, "finance", "to_pay", 0)
-    entry_id = _end_and_earn(client, maker, driver, trip_id, "12000.00", [batch])
+    _end_and_earn(client, maker, driver, trip_id, "12000.00", [batch])
     _agree(client, staff, "finance", "to_pay", 1)
     [row] = client.get("/api/v1/admin/payout-batches/eligible", headers=staff["finance"]).json()[
         "items"
     ]
     assert (row["driver_profile_id"], row["new_bank_account"]) == (str(driver.profile_id), True)
-    sending = _pay(client, staff, entry_id, "12000.00")
+    sending = _pay(client, staff, driver, "12000.00")
     _send(maker, adapter)
     checked = _bank_answers(client, maker, staff, adapter, sending["id"], "succeeded")
     assert (checked["status"], checked["amount"]) == ("paid", "12000.00")
@@ -1096,26 +1098,21 @@ def test_one_driver_from_application_to_a_first_trip_and_a_cancelled_job(
     assert _lines(client, staff, "sending") == []
 
     # A second trip's payment comes back from the bank: it is a failed
-    # payment for Finance until Retry sends it again and the bank confirms.
+    # payment for Finance, and in To pay again, until Pay sends it to the bank.
     second_trip = _trip(client, driver, assignment_id)
-    second_entry = _end_and_earn(client, maker, driver, second_trip, "6000.00")
+    _end_and_earn(client, maker, driver, second_trip, "6000.00")
     _agree(client, staff, "finance", "to_pay", 1)
-    returned = _pay(client, staff, second_entry, "6000.00")
+    returned = _pay(client, staff, driver, "6000.00")
     _send(maker, adapter)
     assert _bank_answers(client, maker, staff, adapter, returned["id"], "failed")["status"] == (
         "failed"
     )
     _agree(client, staff, "finance", "failed_payments", 1)
-    _agree(client, staff, "finance", "to_pay", 0)
+    _agree(client, staff, "finance", "to_pay", 1)
     [failed] = _lines(client, staff, "failed")
-    assert (failed["id"], failed["retry_amount"]) == (returned["id"], "6000.00")
-    retry = f"/api/v1/admin/payout-batches/lines/{failed['id']}/retry"
-    _refused(client.post(retry, headers=staff["operations"]))
-    sent_again = client.post(retry, headers=staff["finance"])
-    assert sent_again.status_code == 200, sent_again.text
-    assert sent_again.json()["total_amount"] == failed["retry_amount"]
+    assert (failed["id"], failed["still_owed"]) == (returned["id"], "6000.00")
+    again = _pay(client, staff, driver, "6000.00")
     _agree(client, staff, "finance", "failed_payments", 0)
-    [again] = _lines(client, staff, "sending")
     _send(maker, adapter)
     assert _bank_answers(client, maker, staff, adapter, again["id"], "succeeded")["status"] == (
         "paid"

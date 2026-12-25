@@ -23,15 +23,13 @@ class AutomaticPayoutAlertResolve(BaseModel):
 
 class AutomaticPayoutRunRead(BaseModel):
     id: UUID
-    period_key: str
+    lagos_week_start: date
     created_at: datetime
-    batch_count: int
     line_count: int
     total_amount: Money
 
 
 class AutomaticPayoutStatusRead(BaseModel):
-    frequency: Literal["daily"]
     currency: str
     paused: bool
     pause_reason: str | None
@@ -50,6 +48,12 @@ class AutomaticPayoutReleaseRead(BaseModel):
     released_amount: Money
 
 
+class AlertTripRead(BaseModel):
+    trip_session_id: UUID
+    day: date
+    campaign_name: str
+
+
 class AutomaticPayoutAlertRead(BaseModel):
     id: UUID
     kind: PayoutAutomaticAlertKind
@@ -60,6 +64,7 @@ class AutomaticPayoutAlertRead(BaseModel):
     currency: str | None
     batch_id: UUID | None
     line_id: UUID | None
+    trips: list[AlertTripRead] = Field(description="The trips the alert is about, when known")
     detail: dict[str, Any]
     resolved_at: datetime | None
     resolved_by_name: str | None
@@ -71,54 +76,6 @@ class AutomaticPayoutAlertRead(BaseModel):
 
 class AutomaticPayoutAlertListRead(BaseModel):
     items: list[AutomaticPayoutAlertRead]
-    total: int
-    limit: int
-    offset: int
-
-
-class AutomaticOutcomeRead(BaseModel):
-    outcome: str
-    count: int
-    amount: Money
-
-
-class AutomaticEvidenceRead(BaseModel):
-    outcome: str
-    applied: bool
-    count: int
-
-
-class AutomaticAlertCountRead(BaseModel):
-    kind: PayoutAutomaticAlertKind
-    count: int
-
-
-class AutomaticManualReasonRead(BaseModel):
-    reason: str
-    count: int
-    amount: Money
-
-
-class AutomaticReconciliationLineRead(BaseModel):
-    id: UUID
-    batch_id: UUID
-    driver_name: str
-    amount: Money
-    currency: str
-    outcome: str
-    provider_transfer_reference: str | None
-    last_provider_evidence_at: datetime | None
-
-
-class AutomaticReconciliationRead(BaseModel):
-    day: date
-    runs: list[AutomaticPayoutRunRead]
-    outcomes: list[AutomaticOutcomeRead]
-    provider_evidence: list[AutomaticEvidenceRead]
-    awaiting_provider_count: int
-    alerts_raised: list[AutomaticAlertCountRead]
-    kept_for_manual_review: list[AutomaticManualReasonRead]
-    lines: list[AutomaticReconciliationLineRead]
     total: int
     limit: int
     offset: int

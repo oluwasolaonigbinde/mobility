@@ -36,9 +36,8 @@ from app.services.disbursements import (
     process_payout_submission_intent,
 )
 from app.services.unexpected_errors import is_expected_outcome, report_unexpected
-from tests.test_disbursement_worker import _prepare_batch
+from tests.payout_fixtures import queued_payments, sent_payment
 from tests.test_mny03a_earnings_release import build_graph
-from tests.test_payout_reconciliation import _admins, _submitted_batch
 
 SECRET = "synthetic-bank-detail-never-log"
 
@@ -83,7 +82,6 @@ def captured(monkeypatch) -> list[Exception]:
         (_app_error("PAYOUT_INSTRUCTION_CHANGED", 409), False),
         (_app_error("PAYOUT_BATCH_CHANGED", 409), False),
         (_app_error("PAYOUT_SUBMISSION_INTENT_CONFLICT", 409), False),
-        (_app_error("PAYOUT_SUBMISSION_INTENT_MISSING", 409), False),
         (_app_error("DISBURSEMENT_PROVIDER_UNAVAILABLE", 503), True),
         (_app_error("DISBURSEMENT_POLL_FAILED", 502, PaystackOutcomeUnknownError("x")), True),
         (_app_error("DISBURSEMENT_POLL_FAILED", 502, ValueError("adapter bug")), False),
@@ -105,11 +103,9 @@ def test_only_lock_contention_provider_answers_and_business_refusals_are_expecte
         "PAYOUT_INSTRUCTION_CHANGED",
         "PAYOUT_BATCH_CHANGED",
         "PAYOUT_SUBMISSION_INTENT_CONFLICT",
-        "PAYOUT_SUBMISSION_INTENT_MISSING",
         "PAYOUT_BATCH_AUTOMATIC_AUTHORITY_INVALID",
         "PAYOUT_PROVIDER_EVIDENCE_MISMATCH",
         "PAYOUT_PROVIDER_EVENT_REPLAY_CONFLICT",
-        "PAYOUT_LEDGER_FINALITY_CONFLICT",
         "PAYOUT_PROVIDER_OUTCOME_INVALID",
         "GATEWAY_CONFIRMATION_CONFLICT",
         "PAYMENT_CHECKOUT_BINDING_MISMATCH",
@@ -213,16 +209,11 @@ def _raising(error: Exception):
         # Stored instructions no longer match what was frozen: a 409, but never routine.
         (_app_error("PAYOUT_INSTRUCTION_CHANGED", 409), True, "PAYOUT_INSTRUCTION_CHANGED"),
         (_app_error("PAYOUT_BATCH_CHANGED", 409), True, "PAYOUT_BATCH_CHANGED"),
-        # A payment's sending record disagrees with its frozen line, or is missing.
+        # A payment's sending record disagrees with its frozen line.
         (
             _app_error("PAYOUT_SUBMISSION_INTENT_CONFLICT", 409),
             True,
             "PAYOUT_SUBMISSION_INTENT_CONFLICT",
-        ),
-        (
-            _app_error("PAYOUT_SUBMISSION_INTENT_MISSING", 409),
-            True,
-            "PAYOUT_SUBMISSION_INTENT_MISSING",
         ),
         (
             _app_error("PAYOUT_BATCH_AUTOMATIC_AUTHORITY_INVALID", 409),
@@ -352,16 +343,11 @@ def test_intent_sweep_carries_on_when_one_audit_row_cannot_be_written(
             False,
             "PAYOUT_PROVIDER_LINE_NOT_FOUND",
         ),
-        # The verified transfer disagrees with the frozen payment or the ledger.
+        # The verified transfer disagrees with the frozen payment.
         (
             _app_error("PAYOUT_PROVIDER_EVIDENCE_MISMATCH", 409),
             True,
             "PAYOUT_PROVIDER_EVIDENCE_MISMATCH",
-        ),
-        (
-            _app_error("PAYOUT_LEDGER_FINALITY_CONFLICT", 409),
-            True,
-            "PAYOUT_LEDGER_FINALITY_CONFLICT",
         ),
     ],
 )
@@ -691,13 +677,13 @@ def test_submit_failure_keeps_its_observation_and_reports_only_the_unexpected(
             raise error
 
     adapter = FailingSubmit()
+    [intent_id] = queued_payments(db_sessionmaker, graph).intent_ids
 
     async def exercise():
-        _, _, intent_ids = await _prepare_batch(db_sessionmaker, graph, adapter)
         await process_payout_submission_intent(
-            db_sessionmaker, intent_id=intent_ids[0], adapter=adapter
+            db_sessionmaker, intent_id=intent_id, adapter=adapter
         )
-        return await _observations(db_sessionmaker, intent_ids[0])
+        return await _observations(db_sessionmaker, intent_id)
 
     assert asyncio.run(exercise()) == [("unknown", error_code)]
     assert captured == ([error] if reported else [])
@@ -726,16 +712,16 @@ def test_lookup_failure_keeps_its_observation_and_reports_only_the_unexpected(
             raise error
 
     adapter = LostSubmitThenFailingLookup()
+    [intent_id] = queued_payments(db_sessionmaker, graph).intent_ids
 
     async def exercise():
-        _, _, intent_ids = await _prepare_batch(db_sessionmaker, graph, adapter)
         states = [
             await process_payout_submission_intent(
-                db_sessionmaker, intent_id=intent_ids[0], adapter=adapter
+                db_sessionmaker, intent_id=intent_id, adapter=adapter
             )
             for _ in range(2)
         ]
-        return states, await _observations(db_sessionmaker, intent_ids[0])
+        return states, await _observations(db_sessionmaker, intent_id)
 
     states, observations = asyncio.run(exercise())
     assert states == ["query_only", "query_only"]
@@ -756,7 +742,6 @@ def test_hourly_stuck_check_reports_adapter_bugs_but_not_a_payment_still_sending
     db_sessionmaker, captured, make_error, reported
 ) -> None:
     graph = build_graph(db_sessionmaker, f"report-stuck-{uuid4().hex[:8]}")
-    checker, _ = _admins(db_sessionmaker, "report-stuck")
     error = make_error()
 
     class FailingPoll(FakeDisbursementAdapter):
@@ -767,8 +752,8 @@ def test_hourly_stuck_check_reports_adapter_bugs_but_not_a_payment_still_sending
 
     async def exercise():
         async with db_sessionmaker() as session:
-            batch, lines, _ = await _submitted_batch(session, graph, checker, adapter)
-            batch_id, line_id = batch.id, lines[0].id
+            batch, line, _ = await sent_payment(session, graph, adapter)
+            batch_id, line_id = batch.id, line.id
             await session.commit()
         async with db_sessionmaker() as session:
             stored = await session.get(PayoutBatch, batch_id)

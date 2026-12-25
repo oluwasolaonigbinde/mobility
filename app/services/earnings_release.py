@@ -96,22 +96,13 @@ async def release_pending_earnings_for_trip(
     if not assessment.current or active_hold:
         return EarningsReleaseResult(trip_id, (), assessment.current, active_hold)
 
-    driver_scope = (
-        await session.execute(
-            select(
-                EarningsLedgerEntry.driver_profile_id,
-                EarningsLedgerEntry.currency,
-            )
-            .where(EarningsLedgerEntry.trip_session_id == trip_id)
-            .limit(1)
-        )
-    ).one_or_none()
-    if driver_scope is not None:
-        await lock_driver_money_scope(
-            session,
-            driver_profile_id=driver_scope.driver_profile_id,
-            currency=driver_scope.currency,
-        )
+    driver_profile_id = await session.scalar(
+        select(EarningsLedgerEntry.driver_profile_id)
+        .where(EarningsLedgerEntry.trip_session_id == trip_id)
+        .limit(1)
+    )
+    if driver_profile_id is not None:
+        await lock_driver_money_scope(session, driver_profile_id=driver_profile_id)
 
     entries = list(
         (

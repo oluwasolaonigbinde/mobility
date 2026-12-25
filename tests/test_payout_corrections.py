@@ -28,20 +28,28 @@ from payout_correction_fixtures import (
 )
 from payout_fixtures import (
     TRIP_START,
+    add_bank_account,
     add_trip,
     build_job,
     build_payout_graph,
     calculations_by_trip,
     drive,
     driver_totals,
+    in_session,
     ledger_total,
+    lines,
+    pay,
+    provider_says,
     second_campaign,
+    send_due,
+    trip_money_position,
     work,
 )
-from sqlalchemy import delete, select, text, update
+from sqlalchemy import delete, select, update
 from starlette import status as http_status
 from test_trip_processing import PASSWORD, run_pipeline
 
+from app.adapters.disbursement import FakeDisbursementAdapter
 from app.core.errors import AppError
 from app.models.campaign import Campaign
 from app.models.payout import (
@@ -656,58 +664,35 @@ def test_negative_delta_posts_reversal_without_debt_handling(
     assert totals_after.pending_amount == totals_before.pending_amount - Decimal("150.00")
 
 
-def test_paid_trip_correction_inserts_available_reversal_without_terminal_rewrite(
-    postgis_db_sessionmaker,
-    settings,
+def test_a_paid_trip_corrected_down_stays_paid_and_owes_the_difference(
+    postgis_db_sessionmaker, settings
 ) -> None:
-    graph = build_correction_graph(postgis_db_sessionmaker, settings, "co-paid-negative")
-    drive(postgis_db_sessionmaker, settings, graph.trip)
-    set_trip_payout_status(
-        postgis_db_sessionmaker,
-        graph.trip.id,
-        EarningsLedgerEntryStatus.PAID.value,
+    db = postgis_db_sessionmaker
+    graph = build_correction_graph(db, settings, "co-paid-negative")
+    drive(db, settings, graph.trip)
+    seed_misposted_amount(db, graph.trip.id, "1050.00")
+    set_trip_payout_status(db, graph.trip.id, EarningsLedgerEntryStatus.AVAILABLE.value)
+    in_session(db, lambda session: add_bank_account(session, graph))
+    fake = FakeDisbursementAdapter()
+    pay(db, graph, expected="1050.00")
+    send_due(db, settings, fake)
+    provider_says(db, fake, lines(db)[0].id, "succeeded")
+
+    order, approver = prepared_order(db, settings, graph, "co-paid-negative")
+    execute(db, settings, order.id, approver.id, release_at=None)
+
+    [reversal] = correction_entries(db)
+    assert (reversal.entry_type, reversal.status, reversal.amount) == (
+        EarningsLedgerEntryType.REVERSAL.value,
+        EarningsLedgerEntryStatus.AVAILABLE.value,
+        Decimal("150.00"),
     )
-    seed_misposted_amount(postgis_db_sessionmaker, graph.trip.id, "1050.00")
-    order, approver = prepared_order(
-        postgis_db_sessionmaker,
-        settings,
-        graph,
-        "co-paid-negative",
+    [paid] = [e for e in fetch_earnings_ledger_entries(db) if e.id != reversal.id]
+    assert paid.status == EarningsLedgerEntryStatus.PAID.value
+    owed = in_session(
+        db, lambda s: trip_money_position(s, trip_session_id=graph.trip.id, currency="NGN")
     )
-
-    async def install_paid_terminal_guard() -> None:
-        async with postgis_db_sessionmaker() as session:
-            await session.execute(
-                text(
-                    """
-                    CREATE FUNCTION test_reject_paid_ledger_rewrite()
-                    RETURNS trigger AS $$
-                    BEGIN
-                      IF OLD.status = 'paid' AND NEW.status <> OLD.status THEN
-                        RAISE EXCEPTION 'paid ledger status is terminal';
-                      END IF;
-                      RETURN NEW;
-                    END;
-                    $$ LANGUAGE plpgsql
-                    """
-                )
-            )
-            await session.execute(
-                text(
-                    "CREATE TRIGGER test_paid_ledger_terminal "
-                    "BEFORE UPDATE ON earnings_ledger_entries FOR EACH ROW "
-                    "EXECUTE FUNCTION test_reject_paid_ledger_rewrite()"
-                )
-            )
-            await session.commit()
-
-    asyncio.run(install_paid_terminal_guard())
-    execute(postgis_db_sessionmaker, settings, order.id, approver.id, release_at=None)
-
-    entries = correction_entries(postgis_db_sessionmaker)
-    assert len(entries) == 1
-    assert entries[0].entry_type == EarningsLedgerEntryType.REVERSAL.value
-    assert entries[0].status == EarningsLedgerEntryStatus.AVAILABLE.value
+    assert (owed.settled, owed.debt) == (Decimal("1050.00"), Decimal("150.00"))
 
 
 # --- Frozen terms --------------------------------------------------------------

@@ -4,7 +4,6 @@ from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
-from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -49,114 +48,42 @@ def test_worked_days_use_the_stored_allocation(calculation_id, metadata, amount,
     }
 
 
-@pytest.mark.parametrize(
-    "state,paid_at,expected_paid",
-    [
-        ("succeeded", datetime(2026, 10, 9, 20, tzinfo=UTC), True),
-        ("reserved", None, False),
-        ("failed", None, False),
-        ("submitted", None, False),
-    ],
-)
-def test_payment_date_requires_succeeded_line_evidence(monkeypatch, state, paid_at, expected_paid):
-    entry = SimpleNamespace(
-        id=uuid4(),
-        driver_profile_id=uuid4(),
-        currency="NGN",
-        status="paid",
-        amount=Decimal("10.00"),
-        entry_type="trip_payout",
-    )
-    response = DriverEarningsLedgerEntryRead.model_construct(
-        work_days=[], paid_at=None, paying_tonight=False, payment_on_hold=False
-    )
-    line = SimpleNamespace(
-        ledger_entry_id=entry.id, status=state, reconciled_at=paid_at, amount=entry.amount
-    )
-    session = SimpleNamespace(
-        execute=AsyncMock(return_value=SimpleNamespace(all=lambda: [(line, None, None)])),
-    )
-    monkeypatch.setattr(
-        presentation,
-        "automatic_payout_status",
-        AsyncMock(return_value={"runnable": False, "frequency": "daily"}),
-    )
-    monkeypatch.setattr(presentation, "build_disbursement_adapter", lambda settings: None)
-    worked = {entry.id: {date(2026, 10, 9): entry.amount}}
-    monkeypatch.setattr(presentation, "worked_days", AsyncMock(return_value=worked))
-    asyncio.run(presentation.enrich_driver_ledger(session, [entry], [response], None))
-    assert bool(response.paid_at) is expected_paid
-    assert response.paying_tonight is False
+PAID_AT = datetime(2026, 10, 9, 20, tzinfo=UTC)
 
 
 @pytest.mark.parametrize(
-    "runnable,frequency,line_status,batch_mode,period,tonight",
+    "states,paid_at,being_sent,on_hold",
     [
-        (True, "daily", "reserved", "automatic", "today", True),
-        (False, "daily", "reserved", "automatic", "today", False),
-        (True, "weekly", "reserved", "automatic", "today", False),
-        (True, "daily", "failed", "automatic", "today", False),
-        (True, "daily", "reserved", "manual", "today", False),
-        (True, "daily", "reserved", "automatic", "yesterday", False),
+        ([], None, False, False),
+        (["reserved"], None, True, False),
+        (["submitted"], None, True, False),
+        (["succeeded"], PAID_AT, False, False),
+        (["failed"], None, False, True),
+        # A new payment after a failed one is on its way, not held.
+        (["failed", "reserved"], None, True, False),
+        # A later payment of the rest does not hide what arrived.
+        (["succeeded", "submitted"], PAID_AT, True, False),
     ],
 )
-def test_tonight_requires_current_automatic_schedule_and_runtime(
-    monkeypatch,
-    runnable,
-    frequency,
-    line_status,
-    batch_mode,
-    period,
-    tonight,
-    clean_reason=None,
-):
-    entry = SimpleNamespace(
-        id=uuid4(),
-        driver_profile_id=uuid4(),
-        currency="NGN",
-        status="available",
-        amount=Decimal("10.00"),
-        entry_type="trip_payout",
-    )
-    line = SimpleNamespace(
-        ledger_entry_id=entry.id,
-        status=line_status,
-        reconciled_at=None,
-        amount=entry.amount,
-        reservation_active=True,
-    )
-    batch = SimpleNamespace(
-        approval_mode=batch_mode, approved_at=datetime.now(UTC), status="reserved"
-    )
-    run = SimpleNamespace(
-        period_key=datetime.now(UTC).astimezone(ZoneInfo("Africa/Lagos")).date().isoformat()
-        if period == "today"
-        else "2000-01-01"
-    )
-    session = SimpleNamespace(
-        execute=AsyncMock(return_value=SimpleNamespace(all=lambda: [(line, batch, run)])),
-        scalar=AsyncMock(return_value=None),
-    )
-    response = DriverEarningsLedgerEntryRead.model_construct(
-        work_days=[], paid_at=None, paying_tonight=False, payment_on_hold=False
-    )
-    monkeypatch.setattr(
-        presentation,
-        "automatic_payout_status",
-        AsyncMock(return_value={"runnable": runnable, "frequency": frequency}),
-    )
-    monkeypatch.setattr(presentation, "build_disbursement_adapter", lambda settings: None)
-    worked = {entry.id: {date(2026, 10, 9): entry.amount}}
+def test_an_entry_shows_how_its_payments_stand(monkeypatch, states, paid_at, being_sent, on_hold):
+    entry = SimpleNamespace(id=uuid4())
+    response = DriverEarningsLedgerEntryRead.model_construct()
+    payments = [
+        SimpleNamespace(
+            status=state,
+            reconciled_at=PAID_AT if state in {"succeeded", "failed"} else None,
+            reservation_active=state in {"reserved", "submitted"},
+        )
+        for state in states
+    ]
+    rows = Mock()
+    rows.tuples.return_value = [(entry.id, payment) for payment in payments]
+    session = SimpleNamespace(execute=AsyncMock(return_value=rows))
+    worked = {entry.id: {date(2026, 10, 9): Decimal("10.00")}}
     monkeypatch.setattr(presentation, "worked_days", AsyncMock(return_value=worked))
-    monkeypatch.setattr(
-        presentation, "_clean_reason", AsyncMock(return_value=(clean_reason, {}, None))
-    )
-    asyncio.run(presentation.enrich_driver_ledger(session, [entry], [response], None))
-    assert response.paying_tonight is tonight
-
-
-@pytest.mark.parametrize("reason", ["new_bank_destination", "fraud_hold", "assessment_not_current"])
-def test_new_clean_check_can_withhold_tonight(monkeypatch, reason):
-    test_tonight_requires_current_automatic_schedule_and_runtime(
-        monkeypatch, True, "daily", "reserved", "automatic", "today", False, reason
+    asyncio.run(presentation.enrich_driver_ledger(session, [entry], [response]))
+    assert (response.paid_at, response.being_sent, response.payment_on_hold) == (
+        paid_at,
+        being_sent,
+        on_hold,
     )

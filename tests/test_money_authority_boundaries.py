@@ -9,15 +9,12 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
-from conftest import create_test_user
 from sqlalchemy import func, select
 from test_billing_corrections import _fixture
 from test_receipt_allocations import _accepted_terms
 
 from app.core.errors import AppError
 from app.models.billing import CampaignFinancialAuthorization
-from app.models.disbursement import PayoutBatch, PayoutBatchLine
-from app.models.payout import EarningsLedgerEntry
 from app.services import disbursements, payees
 from app.services.billing.settlements import _validate_refund_cancellation
 
@@ -85,139 +82,6 @@ def test_corrupt_bank_envelope_is_a_safe_domain_error():
         payees._parse_envelope({"plaintext": "synthetic-private"})
     assert caught.value.code == "BANK_ACCOUNT_DECRYPTION_FAILED"
     assert "synthetic-private" not in str(caught.value)
-
-
-def frozen_batch():
-    batch = PayoutBatch(id=uuid4(), currency="NGN", status="reserved")
-    line = disbursements.build_frozen_payout_line(
-        batch_id=batch.id,
-        entry=EarningsLedgerEntry(id=uuid4(), amount=Decimal("125.00"), currency="NGN"),
-        payee_version=SimpleNamespace(id=uuid4()),
-        account_version=SimpleNamespace(id=uuid4()),
-    )
-    disbursements.freeze_batch_instruction_set(batch, [line])
-    return batch, line
-
-
-@pytest.mark.parametrize(
-    "mutation,code",
-    [
-        ("empty", "PAYOUT_BATCH_EMPTY"),
-        ("instruction", "PAYOUT_INSTRUCTION_CHANGED"),
-        ("amount", "PAYOUT_INSTRUCTION_CHANGED"),
-        ("idempotency", "PAYOUT_INSTRUCTION_CHANGED"),
-        ("batch_total", "PAYOUT_BATCH_CHANGED"),
-        ("batch_fingerprint", "PAYOUT_BATCH_CHANGED"),
-    ],
-)
-def test_frozen_payout_authority_rejects_independent_tampering(mutation, code):
-    batch, line = frozen_batch()
-    disbursements._assert_frozen(batch, (line,))
-    lines = (line,)
-    if mutation == "empty":
-        lines = ()
-    elif mutation == "instruction":
-        line.instruction = {**line.instruction, "amount": "999.00"}
-    elif mutation == "amount":
-        line.amount = Decimal("126.00")
-    elif mutation == "idempotency":
-        line.idempotency_key = "reused-other-key"
-    elif mutation == "batch_total":
-        batch.total_amount = Decimal("0")
-    else:
-        batch.instruction_set_fingerprint = "changed"
-    with pytest.raises(AppError) as caught:
-        disbursements._assert_frozen(batch, lines)
-    assert caught.value.code == code
-
-
-@pytest.mark.parametrize("broken", ["cycle", "missing"])
-def test_replacement_chain_never_guesses_missing_or_cyclic_authority(broken):
-    first = PayoutBatchLine(id=uuid4())
-    second = PayoutBatchLine(id=uuid4(), predecessor_line_id=first.id)
-    first.predecessor_line_id = second.id if broken == "cycle" else uuid4()
-    with pytest.raises(
-        RuntimeError, match="cycle" if broken == "cycle" else "lost its predecessor"
-    ):
-        disbursements._chain_root_id(second, {first.id: first, second.id: second})
-
-
-@pytest.mark.parametrize(
-    "intent_state,allowed",
-    [
-        (None, True),
-        ("pending", True),
-        ("claimed", False),
-        ("query_only", False),
-        ("resolved", False),
-        ("cancelled", False),
-    ],
-)
-def test_only_provably_uncalled_reserved_transfer_can_be_cancelled(intent_state, allowed):
-    now = datetime(2026, 10, 14, tzinfo=UTC)
-    line = PayoutBatchLine(status="reserved", reservation_active=True)
-    intent = None if intent_state is None else SimpleNamespace(state=intent_state, resolved_at=None)
-    assert disbursements._cancel_uncalled_line(line, intent, cancelled_at=now) is allowed
-    assert line.status == ("void" if allowed else "reserved")
-    assert line.reservation_active is not allowed
-    if intent is not None:
-        assert intent.state == ("cancelled" if allowed else intent_state)
-        assert intent.resolved_at == (now if allowed else None)
-
-
-def test_draft_currency_and_retry_authority_leave_no_extra_batches(db_sessionmaker):
-    admin = create_test_user(db_sessionmaker, email="draft-boundary@example.com", role="admin")
-
-    async def run():
-        async with db_sessionmaker() as session:
-            for currency in ("N", "123", "NGNN"):
-                with pytest.raises(AppError) as caught:
-                    await disbursements.create_payout_batch_draft(
-                        session,
-                        reason="Focused staff payout action",
-                        currency=currency,
-                        actor_user_id=admin.id,
-                    )
-                assert caught.value.code == "PAYOUT_BATCH_CURRENCY_INVALID"
-            request_id = uuid4()
-            batch = await disbursements.create_payout_batch_draft(
-                session,
-                reason="Focused staff payout action",
-                currency=" ngn ",
-                actor_user_id=admin.id,
-                request_id=request_id,
-            )
-            replay = await disbursements.create_payout_batch_draft(
-                session,
-                reason="Focused staff payout action",
-                currency="NGN",
-                actor_user_id=admin.id,
-                request_id=request_id,
-            )
-            assert replay.id == batch.id
-            with pytest.raises(AppError) as caught:
-                await disbursements.create_payout_batch_draft(
-                    session,
-                    reason="Focused staff payout action",
-                    currency="USD",
-                    actor_user_id=admin.id,
-                    request_id=request_id,
-                )
-            assert caught.value.code == "PAYOUT_DRAFT_RETRY_CONFLICT"
-            assert await session.scalar(select(func.count()).select_from(PayoutBatch)) == 1
-            assert batch.currency == "NGN" and batch.total_amount == 0
-            for selected in ((), (uuid4(),) * 2):
-                with pytest.raises(AppError) as caught:
-                    await disbursements.reserve_payout_batch(
-                        session,
-                        reason="Focused staff payout action",
-                        batch_id=batch.id,
-                        ledger_entry_ids=selected,
-                        actor_user_id=admin.id,
-                    )
-                assert caught.value.code == "PAYOUT_BATCH_ENTRIES_INVALID"
-
-    asyncio.run(run())
 
 
 @pytest.mark.parametrize(

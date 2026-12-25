@@ -127,7 +127,6 @@ _TRANSITION_TERMS = frozenset(
         "resolve",
         "reserve",
         "resume",
-        "retry",
         "reverse",
         "rewrap",
         "start",

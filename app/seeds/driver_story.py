@@ -1,4 +1,4 @@
-"""Daily settled demo work, using frozen payout instructions and verified evidence."""
+"""Settled weeks of demo work, using frozen payout instructions and verified evidence."""
 
 import hashlib
 from datetime import UTC, date, datetime, time, timedelta
@@ -13,16 +13,19 @@ from app.adapters.disbursement.provider import (
     FakeDisbursementAdapter,
     VerifiedLineEvidence,
 )
-from app.models.disbursement import PayoutBatch, PayoutBatchLine, PayoutSubmissionIntent
+from app.models.disbursement import (
+    PayoutBatch,
+    PayoutBatchLine,
+    PayoutLineEntry,
+    PayoutSubmissionIntent,
+)
 from app.models.payee import Payee, PayeeBankAccount, PayeeBankAccountVersion, PayeeVersion
 from app.models.payout import EarningsLedgerEntry, PayoutCalculation
+from app.models.trip import TripSession
 from app.seeds.history import initial_action_history
-from app.services.disbursements import (
-    _apply_verified_line_evidence,
-    build_frozen_payout_line,
-    freeze_batch_instruction_set,
-)
+from app.services.disbursements import _apply_verified_line_evidence, queue_driver_payments
 from app.services.earnings_release import release_pending_earnings_for_trip
+from app.services.payout_selection import DriverPay, ReadyEntry, last_ended_week, trip_pay_week
 from app.services.trip_processing import process_ended_trip
 
 
@@ -49,21 +52,7 @@ def workday_processing_time(trip):
 async def settle_demo_driver_history(
     session, *, driver_profile_id, staff, settings, campaign_ids=None, protected_entry_ids=()
 ):
-    from app.models.trip import TripSession
-
-    today = datetime.now(UTC).astimezone(ZoneInfo("Africa/Lagos")).date().isoformat()
-    payee = await session.scalar(select(Payee).where(Payee.subject_id == driver_profile_id))
-    version = await session.scalar(
-        select(PayeeVersion)
-        .where(PayeeVersion.payee_id == payee.id)
-        .order_by(PayeeVersion.version.desc())
-    )
-    account = await session.scalar(
-        select(PayeeBankAccountVersion)
-        .join(PayeeBankAccount)
-        .where(PayeeBankAccount.payee_id == payee.id)
-        .order_by(PayeeBankAccountVersion.version.desc())
-    )
+    """Pay each ended week of the driver's demo work with one transfer."""
     entries = (
         await session.scalars(
             select(EarningsLedgerEntry).where(
@@ -76,21 +65,22 @@ async def settle_demo_driver_history(
                     else []
                 ),
                 EarningsLedgerEntry.id.not_in(protected_entry_ids),
-                ~select(PayoutBatchLine.id)
-                .where(PayoutBatchLine.ledger_entry_id == EarningsLedgerEntry.id)
+                ~select(PayoutLineEntry.line_id)
+                .where(PayoutLineEntry.ledger_entry_id == EarningsLedgerEntry.id)
                 .exists(),
             )
         )
     ).all()
-    by_day = {}
+    last_week = last_ended_week(datetime.now(UTC))
+    by_week = {}
     for entry in entries:
         calculation = await session.get(PayoutCalculation, entry.payout_calculation_id)
         days = calculation.amount_by_day or {} if calculation else {}
-        if not days or max(days) >= today or entry.amount <= Decimal(0):
+        trip = await session.get(TripSession, entry.trip_session_id)
+        if not days or trip_pay_week(trip) > last_week or entry.amount <= Decimal(0):
             continue
         if len(days) != 1:
             raise ValueError("The demo workday must not cross Lagos midnight")
-        trip = await session.get(TripSession, entry.trip_session_id)
         processing = await process_ended_trip(
             session, trip_id=trip.id, settings=settings, now=workday_processing_time(trip)
         )
@@ -113,103 +103,138 @@ async def settle_demo_driver_history(
                 f"Demo workday {next(iter(days))} release refused: {released}, "
                 f"status={entry.status}, flags={flags}, processing={processing}"
             )
-        by_day.setdefault(next(iter(days)), []).append(entry)
+        by_week.setdefault(trip_pay_week(trip), []).append(entry)
 
-    adapter = FakeDisbursementAdapter()
-    for day, day_entries in sorted(by_day.items()):
-        paid_at = datetime.combine(
-            date.fromisoformat(day) + timedelta(days=1), time(2), ZoneInfo("Africa/Lagos")
-        ).astimezone(UTC)
-        key = uuid5(NAMESPACE_URL, f"cardvert-driver-history:{driver_profile_id}:{day}")
-        # Historical transfers retain their actual maker/checker provenance. The
-        # separate automatic scenario uses the real automatic approval service.
-        with initial_action_history(session, paid_at):
-            batch = PayoutBatch(
-                id=key,
-                status="reserved",
-                currency="NGN",
-                total_amount=sum((entry.amount for entry in day_entries), Decimal(0)),
-                created_by_user_id=staff[0].id,
-                approved_by_user_id=staff[4].id,
-                approved_at=paid_at,
-                approval_mode="manual",
-                created_at=paid_at,
-            )
-            lines = [
-                build_frozen_payout_line(
-                    batch_id=key, entry=entry, payee_version=version, account_version=account
-                )
-                for entry in day_entries
-            ]
-            freeze_batch_instruction_set(batch, lines)
-            session.add(batch)
-            await session.flush()
-            session.add_all(lines)
-            await session.flush()
-            submission = await adapter.submit_batch(
-                batch_id=str(batch.id),
-                instructions=tuple(
-                    DisbursementInstruction(
-                        line_id=str(line.id),
-                        idempotency_key=line.idempotency_key,
-                        instruction=line.instruction,
-                        instruction_fingerprint=line.instruction_fingerprint,
-                    )
-                    for line in lines
-                ),
-            )
-            batch.submitted_at = paid_at
-            batch.status = "submitted"
-            for line in lines:
-                reference = submission.line_references[str(line.id)]
-                intent = PayoutSubmissionIntent(
-                    payout_batch_line_id=line.id,
-                    provider_name="fake",
-                    idempotency_key=line.idempotency_key,
-                    instruction=dict(line.instruction),
-                    instruction_fingerprint=line.instruction_fingerprint,
-                    requested_by_user_id=staff[4].id,
-                )
-                session.add(intent)
-                await session.flush()
-                intent.state = "claimed"
-                intent.generation = 1
-                intent.claim_token = uuid4()
-                intent.claim_action = "submit"
-                intent.claim_expires_at = paid_at + timedelta(minutes=5)
-                await session.flush()
-                intent.state = "resolved"
-                intent.claim_token = intent.claim_action = intent.claim_expires_at = None
-                intent.provider_submission_reference = submission.provider_reference
-                intent.provider_transfer_reference = reference
-                intent.resolved_at = paid_at
-                line.status = "submitted"
-                line.provider_transfer_reference = reference
-                await session.flush()
-
-                # Date the initial reconciliation transition, never an existing
-                # succeeded row. The service still owns Paid and reservation release.
-                def initial_reconciliation(
-                    _session, _context, _instances, target=line, moment=paid_at
-                ):
-                    if target in _session.dirty and target.status == "succeeded":
-                        target.reconciled_at = moment
-
-                event.listen(session.sync_session, "before_flush", initial_reconciliation)
-                try:
-                    await _apply_verified_line_evidence(
-                        session,
-                        evidence=VerifiedLineEvidence(
-                            provider_transfer_reference=reference,
-                            provider_event_id=f"DEMO-EVENT-{line.id.hex}",
-                            outcome="succeeded",
-                            occurred_at=paid_at,
-                            evidence_fingerprint=hashlib.sha256(line.id.bytes).hexdigest(),
-                        ),
-                        source="poll",
-                        reason="Checked driver's bank details",
-                        actor_user_id=staff[0].id,
-                    )
-                finally:
-                    event.remove(session.sync_session, "before_flush", initial_reconciliation)
+    for week, week_entries in sorted(by_week.items()):
+        await seed_transfer(
+            session,
+            key=uuid5(NAMESPACE_URL, f"cardvert-driver-history:{driver_profile_id}:{week}"),
+            entries=week_entries,
+            paid_at=pay_monday(week),
+            maker=staff[4],
+            checker=staff[0],
+        )
     await session.flush()
+
+
+def pay_monday(week: date) -> datetime:
+    """When the pay of a week usually goes out: the Monday after it."""
+    return datetime.combine(week + timedelta(days=7), time(2), ZoneInfo("Africa/Lagos")).astimezone(
+        UTC
+    )
+
+
+async def seed_transfer(session, *, key, entries, paid_at, maker, checker, outcome="succeeded"):
+    """One past transfer of these entries to their driver, made and confirmed by the
+    real services and dated when it was paid."""
+    driver_profile_id = entries[0].driver_profile_id
+    payee = await session.scalar(select(Payee).where(Payee.subject_id == driver_profile_id))
+    version = await session.scalar(
+        select(PayeeVersion)
+        .where(PayeeVersion.payee_id == payee.id)
+        .order_by(PayeeVersion.version.desc())
+    )
+    account = await session.scalar(
+        select(PayeeBankAccountVersion)
+        .join(PayeeBankAccount)
+        .where(PayeeBankAccount.payee_id == payee.id)
+        .order_by(PayeeBankAccountVersion.version.desc())
+    )
+    pay = DriverPay(
+        driver_profile_id=driver_profile_id,
+        currency="NGN",
+        payee_version=version,
+        account_version=account,
+        new_bank_account=False,
+        entries=tuple(
+            [
+                ReadyEntry(
+                    entry, await session.get(TripSession, entry.trip_session_id), entry.amount
+                )
+                for entry in entries
+            ]
+        ),
+        debts=(),
+    )
+
+    def date_new_line(_session, _context, _instances):
+        for row in _session.new:
+            if isinstance(row, PayoutBatchLine):
+                row.created_at = paid_at
+
+    # Historical transfers retain their actual maker/checker provenance. The
+    # separate automatic scenario uses the real automatic approval service.
+    with initial_action_history(session, paid_at):
+        batch = PayoutBatch(
+            id=key,
+            status="reserved",
+            currency="NGN",
+            created_by_user_id=maker.id,
+            approved_by_user_id=maker.id,
+            approved_at=paid_at,
+            created_at=paid_at,
+        )
+        event.listen(session.sync_session, "before_flush", date_new_line)
+        try:
+            [line] = await queue_driver_payments(
+                session, batch=batch, pays=[pay], provider_name="fake"
+            )
+        finally:
+            event.remove(session.sync_session, "before_flush", date_new_line)
+        submission = await FakeDisbursementAdapter().submit_batch(
+            batch_id=str(batch.id),
+            instructions=(
+                DisbursementInstruction(
+                    line_id=str(line.id),
+                    idempotency_key=line.idempotency_key,
+                    instruction=line.instruction,
+                    instruction_fingerprint=line.instruction_fingerprint,
+                ),
+            ),
+        )
+        reference = submission.line_references[str(line.id)]
+        intent = await session.scalar(
+            select(PayoutSubmissionIntent).where(
+                PayoutSubmissionIntent.payout_batch_line_id == line.id
+            )
+        )
+        intent.state = "claimed"
+        intent.generation = 1
+        intent.claim_token = uuid4()
+        intent.claim_action = "submit"
+        intent.claim_expires_at = paid_at + timedelta(minutes=5)
+        await session.flush()
+        intent.state = "resolved"
+        intent.claim_token = intent.claim_action = intent.claim_expires_at = None
+        intent.provider_submission_reference = submission.provider_reference
+        intent.provider_transfer_reference = reference
+        intent.resolved_at = paid_at
+        batch.submitted_at = paid_at
+        batch.status = "submitted"
+        line.status = "submitted"
+        line.provider_transfer_reference = reference
+        await session.flush()
+
+        # Date the initial reconciliation transition, never an existing final row.
+        # The service still owns the outcome and the reservation release.
+        def initial_reconciliation(_session, _context, _instances):
+            if line in _session.dirty and line.status == outcome:
+                line.reconciled_at = paid_at
+
+        event.listen(session.sync_session, "before_flush", initial_reconciliation)
+        try:
+            await _apply_verified_line_evidence(
+                session,
+                evidence=VerifiedLineEvidence(
+                    provider_transfer_reference=reference,
+                    provider_event_id=f"DEMO-EVENT-{line.id.hex}",
+                    outcome=outcome,
+                    occurred_at=paid_at,
+                    evidence_fingerprint=hashlib.sha256(line.id.bytes).hexdigest(),
+                ),
+                source="poll",
+                reason="Checked driver's bank details",
+                actor_user_id=checker.id,
+            )
+        finally:
+            event.remove(session.sync_session, "before_flush", initial_reconciliation)

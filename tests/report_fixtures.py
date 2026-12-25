@@ -286,7 +286,7 @@ def add_payout_calculation(
                 gross_payout=gross_payout,
                 final_payout=final_payout,
                 calculated_at=calculated_at,
-                payout_metadata={},
+                payout_metadata={"seconds_by_day": {}},
             )
             session.add(calculation)
             await session.flush()

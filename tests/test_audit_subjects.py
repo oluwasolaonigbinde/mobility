@@ -120,52 +120,20 @@ def test_every_runtime_audit_target_has_an_explicit_subject_classification():
 
 
 def test_money_audit_targets_follow_frozen_line_and_correction_trip_ownership(db_sessionmaker):
+    from payout_fixtures import sent_payment
     from test_mny03a_earnings_release import build_graph
-    from test_payout_batches import _seed_authority
 
     from app.adapters.disbursement import FakeDisbursementAdapter
     from app.models.disbursement import PayoutRecoveryOffset, PayoutSubmissionIntent
     from app.models.payee import Payee, PayeeBankAccount
     from app.models.payout import PayoutCorrectionOrder
-    from app.services.disbursements import (
-        approve_payout_batch,
-        create_payout_batch_draft,
-        reserve_payout_batch,
-        submit_payout_batch,
-    )
     from app.services.payout_eligibility import lagos_week_start
 
     graph = build_graph(db_sessionmaker, "audit-money")
-    checker = create_test_user(db_sessionmaker, email="audit-money-checker@example.test")
 
     async def run():
         async with db_sessionmaker() as session:
-            entry = await _seed_authority(session, graph)
-            batch = await create_payout_batch_draft(
-                session,
-                reason="Focused staff payout action",
-                currency="NGN",
-                actor_user_id=graph.admin.id,
-            )
-            batch, lines = await reserve_payout_batch(
-                session,
-                reason="Focused staff payout action",
-                batch_id=batch.id,
-                ledger_entry_ids=(entry.id,),
-                actor_user_id=graph.admin.id,
-            )
-            await approve_payout_batch(
-                session,
-                reason="Focused staff payout action",
-                batch_id=batch.id,
-                actor_user_id=checker.id,
-            )
-            await submit_payout_batch(
-                session,
-                batch_id=batch.id,
-                actor_user_id=graph.admin.id,
-                adapter=FakeDisbursementAdapter(),
-            )
+            batch, line, entry = await sent_payment(session, graph, FakeDisbursementAdapter())
             intent = await session.scalar(select(PayoutSubmissionIntent))
             payee = await session.scalar(select(Payee))
             account = await session.scalar(select(PayeeBankAccount))
@@ -200,7 +168,7 @@ def test_money_audit_targets_follow_frozen_line_and_correction_trip_ownership(db
                 ("payee", payee.id),
                 ("payee_bank_account", account.id),
                 ("payout_batch", batch.id),
-                ("payout_batch_line", lines[0].id),
+                ("payout_batch_line", line.id),
                 ("payout_submission_intent", intent.id),
                 ("payout_correction_order", order.id),
                 ("earnings_ledger_entry", entry.id),

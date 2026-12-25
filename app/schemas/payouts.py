@@ -19,6 +19,7 @@ from app.models.payout import (
     PayoutCorrectionOrderStatus,
 )
 from app.schemas.campaigns import ensure_timezone_aware
+from app.schemas.disbursements import TransferWeekRead
 
 
 class DecimalStringMixin(BaseModel):
@@ -170,7 +171,7 @@ class DriverEarningsLedgerEntryRead(_EarningsLedgerEntryFields):
 
     work_days: list[EarningsWorkDayRead] = Field(default_factory=list)
     paid_at: datetime | None = None
-    paying_tonight: bool = False
+    being_sent: bool = False
     payment_on_hold: bool = False
 
 
@@ -193,7 +194,7 @@ class DriverEarningsDayRead(DriverMoneyMixin):
     day: date
     currency: str
     amount: Decimal
-    status: Literal["on_hold", "paid", "paying_tonight", "being_checked", "payment_pending"]
+    status: Literal["on_hold", "paid", "being_sent", "being_checked", "payment_pending"]
     paid_at: datetime | None
     trip_ids: list[UUID]
     cash_paid: Decimal = Decimal("0.00")
@@ -206,6 +207,17 @@ class DriverEarningsTotalsRead(DriverMoneyMixin):
     this_week: Decimal
     total: Decimal
     on_hold: Decimal
+
+
+class DriverPaymentRead(DriverMoneyMixin):
+    """One bank transfer to the driver, with its trips by the week they are paid for."""
+
+    id: UUID
+    status: Literal["being_sent", "paid"]
+    amount: Decimal
+    currency: str
+    paid_at: datetime | None
+    weeks: list[TransferWeekRead]
 
 
 class DriverAreaDayRead(BaseModel):
@@ -221,6 +233,7 @@ class DriverEarningsDaysRead(BaseModel):
 
     totals: list[DriverEarningsTotalsRead]
     days: list[DriverEarningsDayRead]
+    payments: list[DriverPaymentRead]
     area_days: list[DriverAreaDayRead]
     week_area_seconds: int = Field(description="Time in the area this Monday-to-Sunday week")
     full_week_seconds: int = Field(description="The time that earns the whole weekly amount")

@@ -30,7 +30,6 @@ from app.db.base import Base
 
 
 class PayoutBatchStatus(StrEnum):
-    DRAFT = "draft"
     RESERVED = "reserved"
     SUBMITTED = "submitted"
     RECONCILED = "reconciled"
@@ -45,6 +44,22 @@ class PayoutBatchLineStatus(StrEnum):
     SUCCEEDED = "succeeded"
     FAILED = "failed"
     VOID = "void"
+
+
+class PayoutVoidReason(StrEnum):
+    """Why nothing was sent for a line. It decides whether the automatic run may
+    send the line's pay again; Finance always may (D231)."""
+
+    TRIP_CHANGED = "trip_changed"
+    ACCOUNT_REPLACED = "account_replaced"
+    APPROVAL_LOST = "approval_lost"
+    EARLIER_PAYMENT_SUCCEEDED = "earlier_payment_succeeded"
+    PROVIDER_REFUSED = "provider_refused"
+    CANCELLED = "cancelled"
+
+
+# Pay of a line voided for these reasons waits for a person.
+PERSON_ONLY_VOID_REASONS = (PayoutVoidReason.PROVIDER_REFUSED, PayoutVoidReason.CANCELLED)
 
 
 class PayoutSubmissionIntentState(StrEnum):
@@ -83,8 +98,7 @@ _APPROVAL_MODE_CHECK = (
     f"AND created_by_user_id <> {_ACTOR_SQL}) OR "
     f"(approval_mode = 'automatic' AND automatic_run_id IS NOT NULL "
     f"AND created_by_user_id = {_ACTOR_SQL} "
-    f"AND approved_by_user_id IS NULL AND approved_at IS NOT NULL "
-    f"AND status <> 'draft')"
+    f"AND approved_by_user_id IS NULL AND approved_at IS NOT NULL)"
 )
 
 
@@ -107,17 +121,11 @@ class PayoutBatch(Base):
     __tablename__ = "payout_batches"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('draft', 'reserved', 'submitted', 'reconciled', "
-            "'completed', 'failed', 'void')",
+            "status IN ('reserved', 'submitted', 'reconciled', 'completed', 'failed', 'void')",
             name="ck_payout_batches_status",
         ),
         CheckConstraint("length(currency) = 3", name="ck_payout_batches_currency"),
         CheckConstraint("total_amount >= 0", name="ck_payout_batches_total_non_negative"),
-        CheckConstraint(
-            "(status = 'draft' AND instruction_set_fingerprint IS NULL) OR "
-            "(status <> 'draft' AND instruction_set_fingerprint IS NOT NULL)",
-            name="ck_payout_batches_reserved_fingerprint",
-        ),
         CheckConstraint(
             _APPROVAL_MODE_CHECK,
             name="ck_payout_batches_approval_mode",
@@ -134,7 +142,7 @@ class PayoutBatch(Base):
     total_amount: Mapped[Decimal] = mapped_column(
         Numeric(18, 2), default=Decimal("0"), server_default=text("0"), nullable=False
     )
-    instruction_set_fingerprint: Mapped[str | None] = mapped_column(String(64))
+    instruction_set_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     provider_submission_reference: Mapped[str | None] = mapped_column(Text)
     created_by_user_id: Mapped[UUID] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
@@ -208,6 +216,8 @@ def reject_payout_recovery_mutation(_mapper, _connection, _target) -> None:
 
 
 class PayoutBatchLine(Base):
+    """One bank transfer to one driver; `PayoutLineEntry` holds the pay in it."""
+
     __tablename__ = "payout_batch_lines"
     __table_args__ = (
         Index("ix_health_payout_line_progress", "status", "created_at"),
@@ -233,28 +243,36 @@ class PayoutBatchLine(Base):
             name="ck_payout_batch_lines_active_state",
         ),
         CheckConstraint(
-            "predecessor_line_id IS NULL OR predecessor_line_id <> id",
-            name="ck_payout_batch_lines_predecessor_not_self",
+            "(status = 'void') = (void_reason IS NOT NULL)",
+            name="ck_payout_batch_lines_void_state",
+        ),
+        CheckConstraint(
+            "void_reason IN ('trip_changed', 'account_replaced', 'approval_lost', "
+            "'earlier_payment_succeeded', 'provider_refused', 'cancelled')",
+            name="ck_payout_batch_lines_void_reason",
+        ),
+        CheckConstraint(
+            "EXTRACT(ISODOW FROM lagos_week_start) = 1",
+            name="ck_payout_batch_lines_week_start_monday",
+        ),
+        # The target of `PayoutLineEntry`'s foreign key.
+        UniqueConstraint(
+            "id", "reservation_active", name="uq_payout_batch_lines_id_reservation_active"
         ),
         Index("ix_payout_batch_lines_batch_id", "batch_id"),
-        Index("ix_payout_batch_lines_ledger_entry_id", "ledger_entry_id"),
+        Index("ix_payout_batch_lines_driver_profile_id", "driver_profile_id"),
         Index(
-            "uq_payout_batch_lines_active_ledger_entry",
-            "ledger_entry_id",
+            "uq_payout_batch_lines_automatic_driver_week",
+            "driver_profile_id",
+            "lagos_week_start",
             unique=True,
-            postgresql_where=text("reservation_active = true"),
+            postgresql_where=text("lagos_week_start IS NOT NULL AND status <> 'void'"),
         ),
         Index(
             "uq_payout_batch_lines_provider_transfer_reference",
             "provider_transfer_reference",
             unique=True,
             postgresql_where=text("provider_transfer_reference IS NOT NULL"),
-        ),
-        Index(
-            "uq_payout_batch_lines_predecessor",
-            "predecessor_line_id",
-            unique=True,
-            postgresql_where=text("predecessor_line_id IS NOT NULL"),
         ),
     )
 
@@ -264,12 +282,11 @@ class PayoutBatchLine(Base):
     batch_id: Mapped[UUID] = mapped_column(
         ForeignKey("payout_batches.id", ondelete="RESTRICT"), nullable=False
     )
-    ledger_entry_id: Mapped[UUID] = mapped_column(
-        ForeignKey("earnings_ledger_entries.id", ondelete="RESTRICT"), nullable=False
+    driver_profile_id: Mapped[UUID] = mapped_column(
+        ForeignKey("driver_profiles.id", ondelete="RESTRICT"), nullable=False
     )
-    predecessor_line_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("payout_batch_lines.id", ondelete="RESTRICT")
-    )
+    # The last ended week when the automatic run made the line; null for a person's.
+    lagos_week_start: Mapped[date | None] = mapped_column(Date)
     payee_version_id: Mapped[UUID] = mapped_column(
         ForeignKey("payee_versions.id", ondelete="RESTRICT"), nullable=False
     )
@@ -289,7 +306,17 @@ class PayoutBatchLine(Base):
         server_default=text("'reserved'"),
         nullable=False,
     )
+    void_reason: Mapped[str | None] = mapped_column(String(32))
     provider_transfer_reference: Mapped[str | None] = mapped_column(Text)
+    # The verified reversal that took the line from succeeded back to failed.
+    reversal_event_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey(
+            "payout_line_reconciliation_events.id",
+            ondelete="RESTRICT",
+            use_alter=True,
+            name="payout_batch_lines_reversal_event_id_fkey",
+        )
+    )
     reconciled_by_user_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT")
     )
@@ -300,6 +327,40 @@ class PayoutBatchLine(Base):
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class PayoutLineEntry(Base):
+    """The part of a line that pays one ledger entry. What was paid for a trip, a
+    campaign or a week is read here, never from the line's total."""
+
+    __tablename__ = "payout_line_entries"
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="ck_payout_line_entries_amount_positive"),
+        # `active` follows the line's own reservation.
+        ForeignKeyConstraint(
+            ["line_id", "active"],
+            ["payout_batch_lines.id", "payout_batch_lines.reservation_active"],
+            onupdate="CASCADE",
+            ondelete="RESTRICT",
+            name="payout_line_entries_line_id_active_fkey",
+        ),
+        Index("ix_payout_line_entries_ledger_entry_id", "ledger_entry_id"),
+        Index(
+            "uq_payout_line_entries_active_ledger_entry",
+            "ledger_entry_id",
+            unique=True,
+            postgresql_where=text("active = true"),
+        ),
+    )
+
+    line_id: Mapped[UUID] = mapped_column(primary_key=True)
+    ledger_entry_id: Mapped[UUID] = mapped_column(
+        ForeignKey("earnings_ledger_entries.id", ondelete="RESTRICT"), primary_key=True
+    )
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    active: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=text("true"), nullable=False
     )
 
 
@@ -609,7 +670,9 @@ class PayoutLineReconciliationEvent(Base):
     __tablename__ = "payout_line_reconciliation_events"
     __table_args__ = (
         CheckConstraint("source IN ('webhook', 'poll')", name="ck_payout_line_events_source"),
-        CheckConstraint("outcome IN ('succeeded', 'failed')", name="ck_payout_line_events_outcome"),
+        CheckConstraint(
+            "outcome IN ('succeeded', 'failed', 'reversed')", name="ck_payout_line_events_outcome"
+        ),
         CheckConstraint(
             "length(evidence_fingerprint) = 64",
             name="ck_payout_line_events_evidence_fingerprint",
@@ -713,11 +776,8 @@ class PayoutProviderEventProcessingAttempt(Base):
 
 
 class PayoutAutomaticRun(Base):
-    """One completed automatic payout run per payout period (D39(c), Batch C).
-
-    Written only in the transaction that creates the run's batches, so a
-    refused or crashed run leaves no row and the period retries.
-    """
+    """One sweep that paid, or set pay against debt, for at least one driver. It
+    grows with each driver's own transaction."""
 
     __tablename__ = "payout_automatic_runs"
     __table_args__ = (
@@ -726,26 +786,17 @@ class PayoutAutomaticRun(Base):
             "total_amount >= 0",
             name="ck_payout_automatic_runs_total_nonnegative",
         ),
-        CheckConstraint(
-            "batch_count >= 0 AND line_count >= batch_count",
-            name="ck_payout_automatic_runs_counts",
-        ),
-        UniqueConstraint("period_key", name="uq_payout_automatic_runs_period_key"),
+        CheckConstraint("line_count >= 0", name="ck_payout_automatic_runs_line_count"),
     )
 
     id: Mapped[UUID] = mapped_column(
         primary_key=True, default=uuid4, server_default=text("gen_random_uuid()")
     )
-    period_key: Mapped[str] = mapped_column(String(16), nullable=False)
+    # The last ended week when the sweep started.
+    lagos_week_start: Mapped[date] = mapped_column(Date, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
     total_amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
-    batch_count: Mapped[int] = mapped_column(Integer, nullable=False)
     line_count: Mapped[int] = mapped_column(Integer, nullable=False)
-    # Entries kept on the reasoned manual path, by reason: {"reason": {"count", "amount"}}.
-    exclusions: Mapped[dict[str, Any]] = mapped_column(
-        JSON().with_variant(postgresql.JSONB(), "postgresql"), nullable=False
-    )
-    settings_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -757,10 +808,6 @@ class PayoutAutomaticControl(Base):
     __tablename__ = "payout_automatic_controls"
     __table_args__ = (
         CheckConstraint("id = 1", name="ck_payout_automatic_controls_singleton"),
-        CheckConstraint(
-            "(candidate_cursor_at IS NULL) = (candidate_cursor_id IS NULL)",
-            name="ck_payout_automatic_controls_cursor_pair",
-        ),
         CheckConstraint(
             "(changed_by_user_id IS NULL AND changed_at IS NULL AND reason IS NULL "
             "AND paused = false) OR (changed_by_user_id IS NOT NULL AND changed_at IS NOT NULL "
@@ -774,8 +821,6 @@ class PayoutAutomaticControl(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    candidate_cursor_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    candidate_cursor_id: Mapped[UUID | None] = mapped_column()
     paused: Mapped[bool] = mapped_column(Boolean, nullable=False)
     reason: Mapped[str | None] = mapped_column(Text)
     changed_by_user_id: Mapped[UUID | None] = mapped_column(

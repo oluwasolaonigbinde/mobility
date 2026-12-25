@@ -11,17 +11,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError
 from app.core.staff_access import Capability
 from app.db.integrity import integrity_constraint_name
+from app.models.disbursement import PayoutVoidReason
 from app.models.payout import EarningsLedgerEntry
 from app.models.trip import TripSession
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
-from app.services.disbursements import (
-    _reason,
-    cancel_uncalled_trip_payouts,
-    lock_payout_chains,
-)
-from app.services.fraud_holds import lock_fraud_hold_scope
+from app.services.disbursements import _reason
 from app.services.payout_balances import lock_driver_money_scope
+from app.services.payout_lines import (
+    lock_payout_trips,
+    lock_trip_payments,
+    relabel_trips,
+    void_lines,
+)
 from app.services.payouts.common import lagos_day_for
 
 
@@ -87,14 +89,12 @@ async def record_negative_adjustment(
             "Use the source credit's currency",
             status_code=422,
         )
-    await lock_fraud_hold_scope(session, source.trip_session_id)
+    await lock_payout_trips(session, (source.trip_session_id,))
     trip = await session.get(TripSession, source.trip_session_id)
     assert trip is not None  # The immutable source credit retains its trip FK.
     lagos_day = _adjustment_day(trip, lagos_day)
-    chain = await lock_payout_chains(session, trip_ids=(source.trip_session_id,))
-    await lock_driver_money_scope(
-        session, driver_profile_id=source.driver_profile_id, currency=currency
-    )
+    payments = await lock_trip_payments(session, (source.trip_session_id,))
+    await lock_driver_money_scope(session, driver_profile_id=source.driver_profile_id)
     source = await session.scalar(
         select(EarningsLedgerEntry)
         .where(
@@ -157,12 +157,9 @@ async def record_negative_adjustment(
             "This adjustment reference is already used",
             status_code=409,
         ) from exc
-    await cancel_uncalled_trip_payouts(
-        session,
-        trip_id=source.trip_session_id,
-        chain_authority=chain,
-        resolved_at=now,
-    )
+    trip_ids = (source.trip_session_id,)
+    await void_lines(session, payments, payments.unsent(trip_ids), PayoutVoidReason.TRIP_CHANGED)
+    await relabel_trips(session, trip_ids)
     await create_audit_event(
         session,
         actor_user_id=actor_user_id,

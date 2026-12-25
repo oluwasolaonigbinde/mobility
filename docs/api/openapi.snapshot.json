@@ -4546,6 +4546,31 @@
         "title": "AdvertiserRegistrationCreate",
         "type": "object"
       },
+      "AlertTripRead": {
+        "properties": {
+          "campaign_name": {
+            "title": "Campaign Name",
+            "type": "string"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "trip_session_id": {
+            "format": "uuid",
+            "title": "Trip Session Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trip_session_id",
+          "day",
+          "campaign_name"
+        ],
+        "title": "AlertTripRead",
+        "type": "object"
+      },
       "AnalyticsRecomputeRequest": {
         "additionalProperties": false,
         "properties": {
@@ -5325,92 +5350,6 @@
         "title": "AuditEventRead",
         "type": "object"
       },
-      "AutomaticAlertCountRead": {
-        "properties": {
-          "count": {
-            "title": "Count",
-            "type": "integer"
-          },
-          "kind": {
-            "$ref": "#/components/schemas/PayoutAutomaticAlertKind"
-          }
-        },
-        "required": [
-          "kind",
-          "count"
-        ],
-        "title": "AutomaticAlertCountRead",
-        "type": "object"
-      },
-      "AutomaticEvidenceRead": {
-        "properties": {
-          "applied": {
-            "title": "Applied",
-            "type": "boolean"
-          },
-          "count": {
-            "title": "Count",
-            "type": "integer"
-          },
-          "outcome": {
-            "title": "Outcome",
-            "type": "string"
-          }
-        },
-        "required": [
-          "outcome",
-          "applied",
-          "count"
-        ],
-        "title": "AutomaticEvidenceRead",
-        "type": "object"
-      },
-      "AutomaticManualReasonRead": {
-        "properties": {
-          "amount": {
-            "title": "Amount",
-            "type": "string"
-          },
-          "count": {
-            "title": "Count",
-            "type": "integer"
-          },
-          "reason": {
-            "title": "Reason",
-            "type": "string"
-          }
-        },
-        "required": [
-          "reason",
-          "count",
-          "amount"
-        ],
-        "title": "AutomaticManualReasonRead",
-        "type": "object"
-      },
-      "AutomaticOutcomeRead": {
-        "properties": {
-          "amount": {
-            "title": "Amount",
-            "type": "string"
-          },
-          "count": {
-            "title": "Count",
-            "type": "integer"
-          },
-          "outcome": {
-            "title": "Outcome",
-            "type": "string"
-          }
-        },
-        "required": [
-          "outcome",
-          "count",
-          "amount"
-        ],
-        "title": "AutomaticOutcomeRead",
-        "type": "object"
-      },
       "AutomaticPayoutAlertListRead": {
         "properties": {
           "items": {
@@ -5587,6 +5526,14 @@
               }
             ],
             "title": "Resolved By Name"
+          },
+          "trips": {
+            "description": "The trips the alert is about, when known",
+            "items": {
+              "$ref": "#/components/schemas/AlertTripRead"
+            },
+            "title": "Trips",
+            "type": "array"
           }
         },
         "required": [
@@ -5599,6 +5546,7 @@
           "currency",
           "batch_id",
           "line_id",
+          "trips",
           "detail",
           "resolved_at",
           "resolved_by_name",
@@ -5659,10 +5607,6 @@
       },
       "AutomaticPayoutRunRead": {
         "properties": {
-          "batch_count": {
-            "title": "Batch Count",
-            "type": "integer"
-          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -5673,13 +5617,14 @@
             "title": "Id",
             "type": "string"
           },
+          "lagos_week_start": {
+            "format": "date",
+            "title": "Lagos Week Start",
+            "type": "string"
+          },
           "line_count": {
             "title": "Line Count",
             "type": "integer"
-          },
-          "period_key": {
-            "title": "Period Key",
-            "type": "string"
           },
           "total_amount": {
             "title": "Total Amount",
@@ -5688,9 +5633,8 @@
         },
         "required": [
           "id",
-          "period_key",
+          "lagos_week_start",
           "created_at",
-          "batch_count",
           "line_count",
           "total_amount"
         ],
@@ -5701,11 +5645,6 @@
         "properties": {
           "currency": {
             "title": "Currency",
-            "type": "string"
-          },
-          "frequency": {
-            "const": "daily",
-            "title": "Frequency",
             "type": "string"
           },
           "identity_ready": {
@@ -5778,7 +5717,6 @@
           }
         },
         "required": [
-          "frequency",
           "currency",
           "paused",
           "pause_reason",
@@ -5792,153 +5730,6 @@
           "unsent_count"
         ],
         "title": "AutomaticPayoutStatusRead",
-        "type": "object"
-      },
-      "AutomaticReconciliationLineRead": {
-        "properties": {
-          "amount": {
-            "title": "Amount",
-            "type": "string"
-          },
-          "batch_id": {
-            "format": "uuid",
-            "title": "Batch Id",
-            "type": "string"
-          },
-          "currency": {
-            "title": "Currency",
-            "type": "string"
-          },
-          "driver_name": {
-            "title": "Driver Name",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "last_provider_evidence_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Provider Evidence At"
-          },
-          "outcome": {
-            "title": "Outcome",
-            "type": "string"
-          },
-          "provider_transfer_reference": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Provider Transfer Reference"
-          }
-        },
-        "required": [
-          "id",
-          "batch_id",
-          "driver_name",
-          "amount",
-          "currency",
-          "outcome",
-          "provider_transfer_reference",
-          "last_provider_evidence_at"
-        ],
-        "title": "AutomaticReconciliationLineRead",
-        "type": "object"
-      },
-      "AutomaticReconciliationRead": {
-        "properties": {
-          "alerts_raised": {
-            "items": {
-              "$ref": "#/components/schemas/AutomaticAlertCountRead"
-            },
-            "title": "Alerts Raised",
-            "type": "array"
-          },
-          "awaiting_provider_count": {
-            "title": "Awaiting Provider Count",
-            "type": "integer"
-          },
-          "day": {
-            "format": "date",
-            "title": "Day",
-            "type": "string"
-          },
-          "kept_for_manual_review": {
-            "items": {
-              "$ref": "#/components/schemas/AutomaticManualReasonRead"
-            },
-            "title": "Kept For Manual Review",
-            "type": "array"
-          },
-          "limit": {
-            "title": "Limit",
-            "type": "integer"
-          },
-          "lines": {
-            "items": {
-              "$ref": "#/components/schemas/AutomaticReconciliationLineRead"
-            },
-            "title": "Lines",
-            "type": "array"
-          },
-          "offset": {
-            "title": "Offset",
-            "type": "integer"
-          },
-          "outcomes": {
-            "items": {
-              "$ref": "#/components/schemas/AutomaticOutcomeRead"
-            },
-            "title": "Outcomes",
-            "type": "array"
-          },
-          "provider_evidence": {
-            "items": {
-              "$ref": "#/components/schemas/AutomaticEvidenceRead"
-            },
-            "title": "Provider Evidence",
-            "type": "array"
-          },
-          "runs": {
-            "items": {
-              "$ref": "#/components/schemas/AutomaticPayoutRunRead"
-            },
-            "title": "Runs",
-            "type": "array"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "day",
-          "runs",
-          "outcomes",
-          "provider_evidence",
-          "awaiting_provider_count",
-          "alerts_raised",
-          "kept_for_manual_review",
-          "lines",
-          "total",
-          "limit",
-          "offset"
-        ],
-        "title": "AutomaticReconciliationRead",
         "type": "object"
       },
       "BadgeSource": {
@@ -7882,7 +7673,7 @@
       "CampaignDriverMoneyRead": {
         "properties": {
           "cash_paid": {
-            "description": "Actual verified successful payout-line amounts.",
+            "description": "Verified successful transfers, this campaign's part.",
             "title": "Cash Paid",
             "type": "string"
           },
@@ -7904,7 +7695,7 @@
             "type": "string"
           },
           "in_flight": {
-            "description": "Unresolved provider exposure across scoped payout-line chains, including replacements of paid credits.",
+            "description": "Handed to the provider and not yet confirmed.",
             "title": "In Flight",
             "type": "string"
           },
@@ -7912,18 +7703,9 @@
             "title": "Not Released",
             "type": "string"
           },
-          "provider_verified_paid": {
-            "description": "Total amount of verified successful payout lines, including duplicate transfers in a replacement chain.",
-            "title": "Provider Verified Paid",
-            "type": "string"
-          },
           "reserved": {
             "description": "Active reserved payout instructions, independent of ledger payment status.",
             "title": "Reserved",
-            "type": "string"
-          },
-          "terminal_failed": {
-            "title": "Terminal Failed",
             "type": "string"
           },
           "unbatched_available": {
@@ -7946,9 +7728,7 @@
           "unbatched_available",
           "reserved",
           "in_flight",
-          "terminal_failed",
-          "cash_paid",
-          "provider_verified_paid"
+          "cash_paid"
         ],
         "title": "CampaignDriverMoneyRead",
         "type": "object"
@@ -12361,7 +12141,7 @@
             "enum": [
               "on_hold",
               "paid",
-              "paying_tonight",
+              "being_sent",
               "being_checked",
               "payment_pending"
             ],
@@ -12414,6 +12194,13 @@
             "title": "Full Week Seconds",
             "type": "integer"
           },
+          "payments": {
+            "items": {
+              "$ref": "#/components/schemas/DriverPaymentRead"
+            },
+            "title": "Payments",
+            "type": "array"
+          },
           "totals": {
             "items": {
               "$ref": "#/components/schemas/DriverEarningsTotalsRead"
@@ -12430,6 +12217,7 @@
         "required": [
           "totals",
           "days",
+          "payments",
           "area_days",
           "week_area_seconds",
           "full_week_seconds"
@@ -12450,6 +12238,11 @@
               }
             ],
             "title": "Amount"
+          },
+          "being_sent": {
+            "default": false,
+            "title": "Being Sent",
+            "type": "boolean"
           },
           "campaign_id": {
             "format": "uuid",
@@ -12505,11 +12298,6 @@
               }
             ],
             "title": "Paid At"
-          },
-          "paying_tonight": {
-            "default": false,
-            "title": "Paying Tonight",
-            "type": "boolean"
           },
           "payment_on_hold": {
             "default": false,
@@ -13118,16 +12906,8 @@
             "title": "In Flight",
             "type": "string"
           },
-          "released_available": {
-            "title": "Released Available",
-            "type": "string"
-          },
           "reserved": {
             "title": "Reserved",
-            "type": "string"
-          },
-          "terminal_failed": {
-            "title": "Terminal Failed",
             "type": "string"
           }
         },
@@ -13135,10 +12915,8 @@
           "driver_profile_id",
           "currency",
           "earned_net",
-          "released_available",
           "reserved",
           "in_flight",
-          "terminal_failed",
           "cash_paid",
           "batch_payable"
         ],
@@ -13270,6 +13048,61 @@
         ],
         "title": "DriverOnboardingStatus",
         "type": "string"
+      },
+      "DriverPaymentRead": {
+        "description": "One bank transfer to the driver, with its trips by the week they are paid for.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "paid_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid At"
+          },
+          "status": {
+            "enum": [
+              "being_sent",
+              "paid"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "weeks": {
+            "items": {
+              "$ref": "#/components/schemas/TransferWeekRead"
+            },
+            "title": "Weeks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "amount",
+          "currency",
+          "paid_at",
+          "weeks"
+        ],
+        "title": "DriverPaymentRead",
+        "type": "object"
       },
       "DriverPhoneChallengeRead": {
         "properties": {
@@ -18436,17 +18269,13 @@
       "PayableDriverRead": {
         "properties": {
           "amount": {
-            "description": "Net amount Pay sends for these entries",
+            "description": "What Pay sends the driver in one transfer, after money owed back",
             "title": "Amount",
             "type": "string"
           },
           "currency": {
             "title": "Currency",
             "type": "string"
-          },
-          "day_count": {
-            "title": "Day Count",
-            "type": "integer"
           },
           "driver_name": {
             "title": "Driver Name",
@@ -18465,14 +18294,6 @@
             "title": "Kind",
             "type": "string"
           },
-          "ledger_entry_ids": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "title": "Ledger Entry Ids",
-            "type": "array"
-          },
           "new_bank_account": {
             "description": "Paying this row would be the first payment to the driver's current checked bank account, whatever the reason shows",
             "title": "New Bank Account",
@@ -18483,20 +18304,15 @@
             "title": "Oldest At",
             "type": "string"
           },
-          "payment_count": {
-            "description": "Payments Pay sends for these entries: one for each entry with cash left after money owed back",
-            "title": "Payment Count",
-            "type": "integer"
-          },
           "reason": {
             "anyOf": [
               {
                 "enum": [
                   "automatic_paused",
                   "new_bank_account",
+                  "bank_refused",
                   "released_earlier",
                   "flagged",
-                  "open_dispute",
                   "adjusted",
                   "not_weekly_pay",
                   "not_naira",
@@ -18511,16 +18327,26 @@
               }
             ],
             "title": "Reason"
+          },
+          "trip_count": {
+            "title": "Trip Count",
+            "type": "integer"
+          },
+          "weeks": {
+            "items": {
+              "$ref": "#/components/schemas/TransferWeekRead"
+            },
+            "title": "Weeks",
+            "type": "array"
           }
         },
         "required": [
           "driver_profile_id",
           "driver_name",
-          "ledger_entry_ids",
           "amount",
-          "payment_count",
           "currency",
-          "day_count",
+          "trip_count",
+          "weeks",
           "oldest_at",
           "reason",
           "kind",
@@ -19235,10 +19061,6 @@
             ],
             "title": "By Name"
           },
-          "campaign_name": {
-            "title": "Campaign Name",
-            "type": "string"
-          },
           "check_available": {
             "title": "Check Available",
             "type": "boolean"
@@ -19297,50 +19119,6 @@
             ],
             "title": "Paid At"
           },
-          "retry_amount": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "What Retry would send now (the trip's unpaid pay, capped at this payment); null when Retry is not available",
-            "title": "Retry Amount"
-          },
-          "retry_blocked_by": {
-            "anyOf": [
-              {
-                "enum": [
-                  "trip_held",
-                  "pay_rechecking",
-                  "no_checked_account"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Why Retry is not offered on a payment waiting for it, from Retry's own checks, the first that applies: a fraud hold on the trip, the trip's pay check not current, no checked bank account; null when Retry is offered or the payment is not waiting",
-            "title": "Retry Blocked By"
-          },
-          "retry_destination": {
-            "anyOf": [
-              {
-                "enum": [
-                  "same",
-                  "new"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Retry Destination"
-          },
           "sent_at": {
             "anyOf": [
               {
@@ -19362,10 +19140,28 @@
             "title": "Status",
             "type": "string"
           },
-          "trip_day": {
-            "format": "date",
-            "title": "Trip Day",
-            "type": "string"
+          "still_owed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How much of a failed payment is still owed and in no later payment",
+            "title": "Still Owed"
+          },
+          "trip_count": {
+            "title": "Trip Count",
+            "type": "integer"
+          },
+          "weeks": {
+            "items": {
+              "$ref": "#/components/schemas/TransferWeekRead"
+            },
+            "title": "Weeks",
+            "type": "array"
           }
         },
         "required": [
@@ -19375,17 +19171,15 @@
           "amount",
           "currency",
           "status",
-          "campaign_name",
-          "trip_day",
+          "trip_count",
+          "weeks",
           "automatic",
           "by_name",
           "sent_at",
           "paid_at",
           "failed_at",
           "failure_reason",
-          "retry_destination",
-          "retry_amount",
-          "retry_blocked_by",
+          "still_owed",
           "check_available"
         ],
         "title": "PayoutLineRowRead",
@@ -19452,12 +19246,8 @@
             "type": "string"
           },
           "driver_count": {
-            "description": "Distinct drivers the payments go to",
+            "description": "Drivers sent a transfer, one each",
             "title": "Driver Count",
-            "type": "integer"
-          },
-          "line_count": {
-            "title": "Line Count",
             "type": "integer"
           },
           "queued": {
@@ -19470,7 +19260,6 @@
           }
         },
         "required": [
-          "line_count",
           "driver_count",
           "total_amount",
           "currency",
@@ -19487,6 +19276,16 @@
             "title": "Currency",
             "type": "string"
           },
+          "driver_profile_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Driver Profile Ids",
+            "type": "array"
+          },
           "expected_total": {
             "anyOf": [
               {
@@ -19500,16 +19299,6 @@
             ],
             "title": "Expected Total"
           },
-          "ledger_entry_ids": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "maxItems": 200,
-            "minItems": 1,
-            "title": "Ledger Entry Ids",
-            "type": "array"
-          },
           "request_id": {
             "format": "uuid",
             "title": "Request Id",
@@ -19518,7 +19307,7 @@
         },
         "required": [
           "request_id",
-          "ledger_entry_ids",
+          "driver_profile_ids",
           "expected_total",
           "currency"
         ],
@@ -22095,6 +21884,72 @@
           "current_password"
         ],
         "title": "TemporaryPasswordSet",
+        "type": "object"
+      },
+      "TransferTripRead": {
+        "properties": {
+          "amount": {
+            "description": "The trip's part of the transfer",
+            "title": "Amount",
+            "type": "string"
+          },
+          "campaign_name": {
+            "title": "Campaign Name",
+            "type": "string"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "seconds": {
+            "description": "Paid time in the campaign area",
+            "title": "Seconds",
+            "type": "integer"
+          },
+          "trip_session_id": {
+            "format": "uuid",
+            "title": "Trip Session Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trip_session_id",
+          "day",
+          "campaign_name",
+          "seconds",
+          "amount"
+        ],
+        "title": "TransferTripRead",
+        "type": "object"
+      },
+      "TransferWeekRead": {
+        "description": "The trips of one transfer that belong to one pay week: the week they ended in.",
+        "properties": {
+          "amount": {
+            "description": "The week's part of the transfer",
+            "title": "Amount",
+            "type": "string"
+          },
+          "trips": {
+            "items": {
+              "$ref": "#/components/schemas/TransferTripRead"
+            },
+            "title": "Trips",
+            "type": "array"
+          },
+          "week_start": {
+            "format": "date",
+            "title": "Week Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "week_start",
+          "amount",
+          "trips"
+        ],
+        "title": "TransferWeekRead",
         "type": "object"
       },
       "TripAnalyticsRead": {
@@ -31936,8 +31791,8 @@
     },
     "/api/v1/admin/payout-batches/eligible": {
       "get": {
-        "description": "To pay (`manual=true`, the `to_pay` count) or everything Pay would\naccept now (`manual=false`), one row per driver.",
-        "operationId": "admin_eligible_payment_entries_api_v1_admin_payout_batches_eligible_get",
+        "description": "What each driver can be sent now, one transfer each: only the rows with pay a\nperson must send (`manual=true`, the `to_pay` count), or all (`manual=false`).",
+        "operationId": "admin_payable_drivers_api_v1_admin_payout_batches_eligible_get",
         "parameters": [
           {
             "in": "query",
@@ -32011,7 +31866,7 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "Admin Eligible Payment Entries",
+        "summary": "Admin Payable Drivers",
         "tags": [
           "Admin payout batches"
         ]
@@ -32060,54 +31915,6 @@
           }
         ],
         "summary": "Admin Poll Payout Line",
-        "tags": [
-          "Admin payout batches"
-        ]
-      }
-    },
-    "/api/v1/admin/payout-batches/lines/{line_id}/retry": {
-      "post": {
-        "operationId": "admin_retry_failed_payout_line_api_v1_admin_payout_batches_lines__line_id__retry_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "line_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Line Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PayoutPaidRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Admin Retry Failed Payout Line",
         "tags": [
           "Admin payout batches"
         ]
@@ -32174,7 +31981,7 @@
     },
     "/api/v1/admin/payout-batches/pay": {
       "post": {
-        "operationId": "admin_pay_driver_entries_api_v1_admin_payout_batches_pay_post",
+        "operationId": "admin_pay_drivers_api_v1_admin_payout_batches_pay_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -32212,7 +32019,7 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "Admin Pay Driver Entries",
+        "summary": "Admin Pay Drivers",
         "tags": [
           "Admin payout batches"
         ]
@@ -32705,84 +32512,6 @@
           }
         ],
         "summary": "Admin Pause Automatic Payouts",
-        "tags": [
-          "Admin automatic payouts"
-        ]
-      }
-    },
-    "/api/v1/admin/payouts/automatic/reconciliation": {
-      "get": {
-        "operationId": "admin_automatic_payout_reconciliation_api_v1_admin_payouts_automatic_reconciliation_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "day",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "date",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Day"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 25,
-              "maximum": 100,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "offset",
-            "required": false,
-            "schema": {
-              "default": 0,
-              "minimum": 0,
-              "title": "Offset",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AutomaticReconciliationRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Admin Automatic Payout Reconciliation",
         "tags": [
           "Admin automatic payouts"
         ]

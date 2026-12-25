@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 from dataclasses import asdict, dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 from uuid import UUID, uuid4
@@ -17,7 +17,8 @@ from uuid import UUID, uuid4
 import pytest
 import redis
 from arq.connections import RedisSettings, create_pool
-from sqlalchemy import func, select, text, update
+from payout_fixtures import expire_claims, fetch, queued_payments
+from sqlalchemy import func, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -33,7 +34,6 @@ from test_mny03a_earnings_release import (
     create_ledger,
     seed_assessment_authority,
 )
-from test_payout_batches import _seed_authority
 from test_trip_processing import (
     add_pings,
     create_test_payout_authority,
@@ -48,7 +48,6 @@ from worker_recovery_harness import (
     read_provider_events,
 )
 
-from app.adapters.disbursement import FakeDisbursementAdapter
 from app.core.config import Settings
 from app.db.base import Base
 from app.models.audit import AuditEvent
@@ -60,13 +59,6 @@ from app.models.disbursement import (
 from app.models.payout import EarningsLedgerEntry, PayoutCalculation
 from app.models.stored_file import StoredObjectDeletion
 from app.models.trip import TripSession
-from app.models.user import User, UserRole, UserStatus
-from app.services.disbursements import (
-    approve_payout_batch,
-    create_payout_batch_draft,
-    reserve_payout_batch,
-    submit_payout_batch,
-)
 from app.services.stored_object_deletions import ensure_stored_object_deletion
 
 WORKER_SCRIPT = Path(__file__).with_name("worker_recovery_harness.py")
@@ -602,54 +594,13 @@ def _seed_payout_intent(
     tag: str,
 ) -> tuple[UUID, str, UUID]:
     graph = build_release_graph(environment.sessionmaker, tag)
-
-    async def seed() -> tuple[UUID, str, UUID]:
-        checker = User(
-            email=f"r58-checker-{uuid4().hex}@example.com",
-            password_hash=graph.admin.password_hash,
-            full_name="R58 payout checker",
-            role=UserRole.ADMIN,
-            staff_departments=["super_admin"],
-            status=UserStatus.ACTIVE,
-        )
-        async with environment.sessionmaker() as session:
-            session.add(checker)
-            await session.flush()
-            entry = await _seed_authority(session, graph)
-            batch = await create_payout_batch_draft(
-                session,
-                reason="Focused staff payout action",
-                currency="NGN",
-                actor_user_id=graph.admin.id,
-            )
-            _, lines = await reserve_payout_batch(
-                session,
-                reason="Focused staff payout action",
-                batch_id=batch.id,
-                ledger_entry_ids=(entry.id,),
-                actor_user_id=graph.admin.id,
-            )
-            await approve_payout_batch(
-                session,
-                reason="Focused staff payout action",
-                batch_id=batch.id,
-                actor_user_id=checker.id,
-            )
-            await submit_payout_batch(
-                session,
-                batch_id=batch.id,
-                actor_user_id=graph.admin.id,
-                adapter=FakeDisbursementAdapter(),
-            )
-            intent = await session.scalar(
-                select(PayoutSubmissionIntent).where(
-                    PayoutSubmissionIntent.payout_batch_line_id == lines[0].id
-                )
-            )
-            await session.commit()
-            return intent.id, intent.idempotency_key, lines[0].id
-
-    return asyncio.run(seed())
+    queued = queued_payments(environment.sessionmaker, graph)
+    [intent] = fetch(
+        environment.sessionmaker,
+        PayoutSubmissionIntent,
+        PayoutSubmissionIntent.id == queued.intent_ids[0],
+    )
+    return intent.id, intent.idempotency_key, queued.line_ids[0]
 
 
 def test_payout_submission_recovers_provider_acceptance_and_committed_ack_boundary(
@@ -696,16 +647,7 @@ def test_payout_submission_recovers_provider_acceptance_and_committed_ack_bounda
     )
     provider_signal = recovery_environment.kill(provider_worker)
 
-    async def expire_claim() -> None:
-        async with recovery_environment.sessionmaker() as session:
-            await session.execute(
-                update(PayoutSubmissionIntent)
-                .where(PayoutSubmissionIntent.id == intent_id)
-                .values(claim_expires_at=datetime.now(UTC) - timedelta(seconds=1))
-            )
-            await session.commit()
-
-    asyncio.run(expire_claim())
+    expire_claims(recovery_environment.sessionmaker)
     provider_restart = recovery_environment.start_worker()
     recovery_environment.wait_for_ack(provider_restart, provider_job_id)
     assert _effect_count(recovery_environment, "job_started", job_id=provider_job_id) == 2

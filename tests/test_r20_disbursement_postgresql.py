@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
+from payout_fixtures import queued_payments
 from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -36,7 +37,6 @@ from tests.database_helpers import (
     drop_database,
     upgrade_to,
 )
-from tests.test_disbursement_worker import _prepare_batch
 from tests.test_mny03a_earnings_release import build_graph
 
 
@@ -74,9 +74,10 @@ def test_concurrent_claim_commits_before_provider_io_and_submits_once(
             return await super().submit_batch(batch_id=batch_id, instructions=instructions)
 
     adapter = LockProbeAdapter()
+    payment = queued_payments(postgis_db_sessionmaker, graph)
 
     async def exercise():
-        _, line_ids, intent_ids = await _prepare_batch(postgis_db_sessionmaker, graph, adapter)
+        line_ids, intent_ids = payment.line_ids, payment.intent_ids
 
         async def process_one() -> str:
             result = await process_payout_submission_intent(
@@ -125,10 +126,9 @@ def test_crash_before_provider_call_queries_not_found_before_same_key_resend(
 ) -> None:
     graph = build_graph(postgis_db_sessionmaker, f"r20-pre-call-{uuid4().hex[:8]}")
     adapter = FakeDisbursementAdapter()
+    [intent_id] = queued_payments(postgis_db_sessionmaker, graph).intent_ids
 
     async def exercise():
-        _, _, intent_ids = await _prepare_batch(postgis_db_sessionmaker, graph, adapter)
-        intent_id = intent_ids[0]
         monkeypatch.setattr(
             disbursement_service, "DISBURSEMENT_CLAIM_LEASE", timedelta(microseconds=-1)
         )
@@ -189,10 +189,9 @@ def test_provider_response_lost_before_db_commit_recovers_by_query_without_resub
 ) -> None:
     graph = build_graph(postgis_db_sessionmaker, f"r20-post-call-{uuid4().hex[:8]}")
     adapter = FakeDisbursementAdapter()
+    [intent_id] = queued_payments(postgis_db_sessionmaker, graph).intent_ids
 
     async def exercise():
-        _, _, intent_ids = await _prepare_batch(postgis_db_sessionmaker, graph, adapter)
-        intent_id = intent_ids[0]
         monkeypatch.setattr(
             disbursement_service, "DISBURSEMENT_CLAIM_LEASE", timedelta(microseconds=-1)
         )
@@ -225,12 +224,12 @@ def test_provider_response_lost_before_db_commit_recovers_by_query_without_resub
         contender_pid_ready = asyncio.Event()
         contender_pid: list[int] = []
         first_batch_locks = 0
-        original_lock_batch = disbursement_service._locked_batch_with_lines
+        original_lock_batch = disbursement_service.lock_batches
         original_require_admin = disbursement_service.require_active_admin
 
-        async def controlled_batch_lock(session, batch_id):
+        async def controlled_batch_lock(session, batch_ids):
             nonlocal first_batch_locks
-            result = await original_lock_batch(session, batch_id)
+            result = await original_lock_batch(session, batch_ids)
             task = asyncio.current_task()
             if task is not None and task.get_name() == "r20-first-recovery":
                 first_batch_locks += 1
@@ -260,7 +259,7 @@ def test_provider_response_lost_before_db_commit_recovers_by_query_without_resub
                     # Each real catalog query yields to the competing transaction.
                     pass
 
-        monkeypatch.setattr(disbursement_service, "_locked_batch_with_lines", controlled_batch_lock)
+        monkeypatch.setattr(disbursement_service, "lock_batches", controlled_batch_lock)
         monkeypatch.setattr(disbursement_service, "require_active_admin", capture_contender_pid)
         first = asyncio.create_task(
             process_payout_submission_intent(
@@ -342,28 +341,29 @@ def test_resolution_revalidates_prelocked_requester_before_mutation(
 ) -> None:
     graph = build_graph(postgis_db_sessionmaker, f"r20-actor-guard-{uuid4().hex[:8]}")
     adapter = FakeDisbursementAdapter()
+    payment = queued_payments(postgis_db_sessionmaker, graph)
 
     async def exercise():
-        batch_id, _, intent_ids = await _prepare_batch(postgis_db_sessionmaker, graph, adapter)
+        batch_id, intent_ids = payment.batch_id, payment.intent_ids
         claim = await claim_payout_submission_intent(
             postgis_db_sessionmaker, intent_id=intent_ids[0], adapter=adapter
         )
         assert claim is not None
-        original_lock_batch = disbursement_service._locked_batch_with_lines
+        original_lock_batch = disbursement_service.lock_batches
 
-        async def change_requester_after_prelock(session, locked_batch_id):
+        async def change_requester_after_prelock(session, batch_ids):
             await session.execute(
                 update(PayoutSubmissionIntent)
                 .where(PayoutSubmissionIntent.id == intent_ids[0])
                 .values(requested_by_user_id=graph.driver.id)
             )
-            return await original_lock_batch(session, locked_batch_id)
+            return await original_lock_batch(session, batch_ids)
 
         if change == "missing_intent":
             claim = replace(claim, intent_id=uuid4())
         else:
             monkeypatch.setattr(
-                disbursement_service, "_locked_batch_with_lines", change_requester_after_prelock
+                disbursement_service, "lock_batches", change_requester_after_prelock
             )
         result = await _resolve_payout_submission_claim(
             postgis_db_sessionmaker,

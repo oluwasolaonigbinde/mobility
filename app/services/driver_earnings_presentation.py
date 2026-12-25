@@ -6,20 +6,18 @@ from decimal import Decimal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from starlette import status
 
-from app.adapters.disbursement.paystack import build_disbursement_adapter
 from app.core.errors import AppError
-from app.models.disbursement import PayoutAutomaticRun, PayoutBatch, PayoutBatchLine
-from app.models.payee import Payee
+from app.models.disbursement import PayoutBatchLine, PayoutBatchLineStatus, PayoutLineEntry
 from app.models.payout import EarningsLedgerEntry, PayoutCalculation
 from app.models.trip_analytics import FraudFlag
 from app.schemas.payouts import EarningsWorkDayRead
-from app.services.automatic_payouts import _clean_reason, automatic_payout_status
 from app.services.drivers import get_required_driver_profile_with_user_by_user_id
 from app.services.payout_balances import trip_money_positions
 from app.services.payout_eligibility import FULL_WEEK_SECONDS, lagos_week_start
+from app.services.payout_operations import line_trip_parts, pay_weeks
 from app.services.payouts.breakdown import overpaid_deductions
 from app.services.payouts.ledger import counted_calculations, trip_positions, worked_days
 from app.services.payouts.read import driver_earnings_summary
@@ -29,62 +27,37 @@ def work_day_reads(days: dict[date, Decimal]) -> list[EarningsWorkDayRead]:
     return [EarningsWorkDayRead(day=day, amount=amount) for day, amount in days.items()]
 
 
-async def enrich_driver_ledger(session, entries, responses, settings):
-    ids = [entry.id for entry in entries]
-    if not ids:
-        return responses
-    lines = (
+async def enrich_driver_ledger(session, entries, responses):
+    """Adds each entry's work days and how its latest payment stands."""
+    lines: dict[UUID, list[PayoutBatchLine]] = {entry.id: [] for entry in entries}
+    for entry_id, line in (
         await session.execute(
-            select(PayoutBatchLine, PayoutBatch, PayoutAutomaticRun)
-            .join(PayoutBatch, PayoutBatch.id == PayoutBatchLine.batch_id)
-            .outerjoin(PayoutAutomaticRun, PayoutAutomaticRun.id == PayoutBatch.automatic_run_id)
-            .where(PayoutBatchLine.ledger_entry_id.in_(ids))
+            select(PayoutLineEntry.ledger_entry_id, PayoutBatchLine)
+            .join(PayoutBatchLine, PayoutBatchLine.id == PayoutLineEntry.line_id)
+            .where(
+                PayoutLineEntry.ledger_entry_id.in_(lines),
+                PayoutBatchLine.status != PayoutBatchLineStatus.VOID.value,
+            )
+            .order_by(PayoutBatchLine.created_at, PayoutBatchLine.id)
         )
-    ).all()
+    ).tuples():
+        lines[entry_id].append(line)
     days = await worked_days(session, entries)
-    # Drivers see no staff alerts, so none are counted.
-    runtime = await automatic_payout_status(
-        session, adapter=build_disbursement_adapter(settings), alert_owners=frozenset()
-    )
-    today = datetime.now(UTC).astimezone(ZoneInfo("Africa/Lagos")).date().isoformat()
-    histories: dict = {}
-    for row in lines:
-        histories.setdefault(row[0].ledger_entry_id, []).append(row)
     for entry, response in zip(entries, responses, strict=True):
         response.work_days = work_day_reads(days[entry.id])
-        history = histories.get(entry.id, [])
-        succeeded = [
-            line for line, _, _ in history if line.status == "succeeded" and line.reconciled_at
-        ]
-        if succeeded:
-            response.paid_at = max(line.reconciled_at for line in succeeded)
-        response.payment_on_hold = (
-            any(line.status == "failed" for line, _, _ in history) and not succeeded
+        history = lines[entry.id]
+        response.paid_at = max(
+            (
+                line.reconciled_at
+                for line in history
+                if line.status == PayoutBatchLineStatus.SUCCEEDED.value and line.reconciled_at
+            ),
+            default=None,
         )
-        response.paying_tonight = bool(
-            entry.status == "available"
-            and not response.payment_on_hold
-            and runtime["runnable"]
-            and runtime["frequency"] == "daily"
-            and any(
-                batch.approval_mode == "automatic"
-                and batch.approved_at
-                and batch.status in {"reserved", "submitted"}
-                and line.status in {"reserved", "submitted"}
-                and line.reservation_active
-                and run is not None
-                and run.period_key == today
-                for line, batch, run in history
-            )
+        response.being_sent = any(line.reservation_active for line in history)
+        response.payment_on_hold = bool(history) and (
+            history[-1].status == PayoutBatchLineStatus.FAILED.value
         )
-        if response.paying_tonight:
-            payee = await session.scalar(
-                select(Payee).where(
-                    Payee.subject_id == entry.driver_profile_id, Payee.payee_type == "driver"
-                )
-            )
-            reason, _, _ = await _clean_reason(session, entry=entry, payee=payee, settings=settings)
-            response.paying_tonight = reason is None and bool(response.work_days)
     return responses
 
 
@@ -190,16 +163,14 @@ def group_earnings_days(
             for entry, response in members
         )
         paid = position.cash_paid + position.offsets_funded > 0 and outstanding == 0 and bool(dates)
-        tonight = bool(members) and all(
-            entry.status == "available" and response.paying_tonight for entry, response in members
-        )
+        sending = outstanding > 0 and position.reserved + position.in_flight >= outstanding
         released = bool(members) and all(
             entry.status in {"available", "paid"} for entry, _ in members
         )
         states[scope] = (
             held,
             paid,
-            tonight,
+            sending,
             max(dates) if dates else None,
             released,
             outstanding > 0,
@@ -211,7 +182,10 @@ def group_earnings_days(
         scopes = group["scopes"]
         held = any(states[scope][0] for scope in scopes)
         paid = bool(scopes) and all(states[scope][1] for scope in scopes)
-        tonight = bool(scopes) and all(states[scope][2] for scope in scopes)
+        # A settled trip on the same day does not hide the one being sent.
+        sending = any(states[scope][2] for scope in scopes) and all(
+            states[scope][1] or states[scope][2] for scope in scopes
+        )
         released = bool(scopes) and all(states[scope][4] for scope in scopes)
         days.append(
             {
@@ -222,8 +196,8 @@ def group_earnings_days(
                 if held
                 else "paid"
                 if paid
-                else "paying_tonight"
-                if tonight
+                else "being_sent"
+                if sending
                 else "payment_pending"
                 if released and any(states[scope][5] for scope in scopes)
                 else "being_checked",
@@ -274,9 +248,7 @@ async def driver_earnings_days(session, *, user_id: UUID, settings, respond) -> 
             .order_by(EarningsLedgerEntry.occurred_at.desc(), EarningsLedgerEntry.id)
         )
     )
-    responses = await enrich_driver_ledger(
-        session, entries, [respond(entry) for entry in entries], settings
-    )
+    responses = await enrich_driver_ledger(session, entries, [respond(entry) for entry in entries])
     held_trips = set(
         await session.scalars(
             select(FraudFlag.trip_session_id).where(
@@ -304,6 +276,7 @@ async def driver_earnings_days(session, *, user_id: UUID, settings, respond) -> 
     return {
         "totals": earnings_totals(days, lifetime, today, held_amounts),
         "days": days,
+        "payments": await _driver_payments(session, profile.id),
         "area_days": [{"day": day, "seconds": area_days[day]} for day in sorted(area_days)][::-1],
         "week_area_seconds": sum(
             seconds
@@ -312,6 +285,35 @@ async def driver_earnings_days(session, *, user_id: UUID, settings, respond) -> 
         ),
         "full_week_seconds": FULL_WEEK_SECONDS,
     }
+
+
+async def _driver_payments(session, driver_profile_id: UUID) -> list[dict]:
+    """The driver's transfers, newest first: on their way or received, with their trips."""
+    lines = list(
+        await session.scalars(
+            select(PayoutBatchLine)
+            .where(
+                PayoutBatchLine.driver_profile_id == driver_profile_id,
+                or_(
+                    PayoutBatchLine.reservation_active.is_(True),
+                    PayoutBatchLine.status == PayoutBatchLineStatus.SUCCEEDED.value,
+                ),
+            )
+            .order_by(PayoutBatchLine.created_at.desc(), PayoutBatchLine.id)
+        )
+    )
+    weeks = await pay_weeks(session, await line_trip_parts(session, [line.id for line in lines]))
+    return [
+        {
+            "id": line.id,
+            "status": "being_sent" if line.reservation_active else "paid",
+            "amount": line.amount,
+            "currency": line.currency,
+            "paid_at": None if line.reservation_active else line.reconciled_at,
+            "weeks": weeks[line.id],
+        }
+        for line in lines
+    ]
 
 
 async def _area_seconds_by_day(session, driver_profile_id: UUID) -> dict[date, int]:

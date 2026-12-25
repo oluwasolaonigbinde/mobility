@@ -23,9 +23,8 @@ from app.schemas.disbursements import (
     PayoutPay,
 )
 from app.services.disbursements import (
-    pay_driver_entries,
+    pay_drivers,
     poll_payout_line,
-    retry_failed_payout_line,
 )
 from app.services.payout_balances import driver_money_balance
 from app.services.payout_operations import (
@@ -54,7 +53,7 @@ CHECK_REASON = "Checked by Finance"
 
 
 @router.get("/eligible", response_model=PayableDriverListRead)
-async def admin_eligible_payment_entries(
+async def admin_payable_drivers(
     _: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     manual: bool = True,
@@ -62,24 +61,24 @@ async def admin_eligible_payment_entries(
     limit: int = Query(default=25, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ) -> PayableDriverListRead:
-    """To pay (`manual=true`, the `to_pay` count) or everything Pay would
-    accept now (`manual=false`), one row per driver."""
+    """What each driver can be sent now, one transfer each: only the rows with pay a
+    person must send (`manual=true`, the `to_pay` count), or all (`manual=false`)."""
     return PayableDriverListRead.model_validate(
         await eligible_driver_rows(session, manual=manual, search=q, limit=limit, offset=offset)
     )
 
 
 @router.post("/pay", response_model=PayoutPaidRead)
-async def admin_pay_driver_entries(
+async def admin_pay_drivers(
     payload: PayoutPay,
     current_user: Annotated[User, staff(Capability.PAYOUTS_PREPARE)],
     session: SessionDependency,
     adapter: DisbursementDependency,
 ) -> PayoutPaidRead:
-    result = await pay_driver_entries(
+    result = await pay_drivers(
         session,
         request_id=payload.request_id,
-        ledger_entry_ids=tuple(payload.ledger_entry_ids),
+        driver_profile_ids=tuple(payload.driver_profile_ids),
         expected_total=payload.expected_total,
         currency=payload.currency,
         actor_user_id=current_user.id,
@@ -87,26 +86,6 @@ async def admin_pay_driver_entries(
     )
     await session.commit()
     return PayoutPaidRead.model_validate(result)
-
-
-@router.post("/lines/{line_id}/retry", response_model=PayoutPaidRead)
-async def admin_retry_failed_payout_line(
-    line_id: UUID,
-    current_user: Annotated[User, staff(Capability.PAYOUTS_PREPARE)],
-    session: SessionDependency,
-    adapter: DisbursementDependency,
-) -> PayoutPaidRead:
-    batch, lines = await retry_failed_payout_line(
-        session, line_id=line_id, actor_user_id=current_user.id, adapter=adapter
-    )
-    await session.commit()
-    return PayoutPaidRead(
-        line_count=len(lines),
-        driver_count=1,
-        total_amount=batch.total_amount,
-        currency=batch.currency,
-        queued=True,
-    )
 
 
 async def _line_row(session, line_id: UUID) -> PayoutLineRowRead:

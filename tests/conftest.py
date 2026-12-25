@@ -81,6 +81,7 @@ from app.models.trip_analytics import TripAnalytics
 from app.models.user import User, UserRole, UserStatus
 from app.models.vehicle import Vehicle, VehicleStatus, VehicleType
 from app.seeds.demo_authority import DEMO_WEEKLY_AMOUNT_NAIRA
+from app.services import payout_selection
 from app.services.campaign_zones import geometry_expression
 from app.services.payout_eligibility import PAYOUT_V5
 from app.services.users import normalize_email
@@ -183,6 +184,16 @@ def client(settings: Settings) -> Generator[TestClient, None, None]:
 def db_sessionmaker(postgis_db_sessionmaker):
     """All database tests use an isolated PostgreSQL/PostGIS schema."""
     return postgis_db_sessionmaker
+
+
+@pytest.fixture
+def accounts_paid_before(monkeypatch) -> None:
+    """Every bank account has been paid once by a person, so the automatic run may use it."""
+
+    async def paid_before(_session, account_ids):
+        return set(account_ids)
+
+    monkeypatch.setattr(payout_selection, "accounts_paid_before", paid_before)
 
 
 @pytest.fixture

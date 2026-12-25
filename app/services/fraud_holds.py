@@ -9,10 +9,11 @@ order as PostgreSQL's uuid comparison):
    cancellation, trip processing and payout calculation; shared for ping
    ingestion and the advertiser read snapshot.
 2. Driver fraud keys (``lock_driver_fraud_scopes``): only where a rule covers
-   all of a driver's trips. An open dispute blocks every automatic payout for
-   that driver, so dispute create/reply and the automatic run and claim take it.
+   all of a driver's trips. An open dispute blocks every payment to that driver,
+   so dispute create/reply, the automatic run, Finance's Pay and every send take it.
 3. Trip scopes (``lock_fraud_hold_scope(s)``): trip advisory key, then the trip
-   row ``FOR UPDATE``.
+   row ``FOR UPDATE``. A transfer holds many trips: whoever changes one locks all
+   of them here (``payout_lines.lock_payout_trips``), never after a batch row.
 4. Route-replay fingerprint keys.
 5. Driver pay week keys (``payouts.common.acquire_driver_week_locks``).
 6. Batch/line/intent and flag rows, then the driver money row

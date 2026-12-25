@@ -19,7 +19,6 @@ from app.models.payee import (
     PayeeVersion,
 )
 from app.models.user import UserRole
-from app.services.disbursements import _frozen_payee_authority
 from app.services.payees import (
     VerifiedBankAccountDetails,
     add_applicant_bank_account_version,
@@ -31,6 +30,7 @@ from app.services.payees import (
     read_verified_bank_account,
     rewrap_bank_account,
 )
+from app.services.payout_selection import _payout_accounts
 
 DETAILS = VerifiedBankAccountDetails(
     account_name="Ada Driver",
@@ -68,9 +68,7 @@ def test_worker_reads_only_the_exact_frozen_verified_destination(db_sessionmaker
             )
             await session.commit()
             audit = await session.scalar(
-                select(AuditEvent).where(
-                    AuditEvent.action == "worker.bank_account.payout_read"
-                )
+                select(AuditEvent).where(AuditEvent.action == "worker.bank_account.payout_read")
             )
             with pytest.raises(AppError) as mismatch:
                 await read_frozen_payout_bank_account(
@@ -286,7 +284,7 @@ def test_cross_tenant_ciphertext_substitution_fails_and_read_is_not_audited(
 
 
 def test_rewrap_is_append_only_and_exact_retry_converges(db_sessionmaker) -> None:
-    admin, _, profile = _seed_actor_and_driver(db_sessionmaker)
+    admin, driver, profile = _seed_actor_and_driver(db_sessionmaker)
     old_crypto = EnvelopeCryptoProvider(keys={1: b"g" * 32}, active_key_version=1)
     rotating_crypto = EnvelopeCryptoProvider(
         keys={1: b"g" * 32, 2: b"h" * 32}, active_key_version=2
@@ -323,11 +321,8 @@ def test_rewrap_is_append_only_and_exact_retry_converges(db_sessionmaker) -> Non
             )
             source_verification = await bank_account_payout_verification(session, original.id)
             rotated_verification = await bank_account_payout_verification(session, rotated.id)
-            _, payout_version = await _frozen_payee_authority(
-                session,
-                None,
-                payee,  # type: ignore[arg-type]
-            )
+            accounts = await _payout_accounts(session, {(profile.id, driver.id)})
+            _, payout_version = accounts[profile.id]
             await session.commit()
             versions = list(
                 (
@@ -408,7 +403,7 @@ def test_unverified_applicant_account_stays_payout_blocked_after_rewrap(db_sessi
         keys={1: b"j" * 32, 2: b"k" * 32}, active_key_version=2
     )
 
-    async def exercise() -> tuple[str, int]:
+    async def exercise() -> tuple[dict, int]:
         async with db_sessionmaker() as session:
             payee, _ = await create_applicant_payee(
                 session,
@@ -433,10 +428,7 @@ def test_unverified_applicant_account_stays_payout_blocked_after_rewrap(db_sessi
                 actor_user_id=admin.id,
                 crypto=rotating_crypto,
             )
-            payee = await session.scalar(select(Payee).where(Payee.id == payee.id))
-            assert payee is not None
-            with pytest.raises(AppError) as payout_error:
-                await _frozen_payee_authority(session, None, payee)  # type: ignore[arg-type]
+            accounts = await _payout_accounts(session, {(profile.id, driver.id)})
             verification_count = int(
                 await session.scalar(
                     select(func.count(PayeeBankAccountPayoutVerification.id)).where(
@@ -446,9 +438,9 @@ def test_unverified_applicant_account_stays_payout_blocked_after_rewrap(db_sessi
                 or 0
             )
             await session.commit()
-            return payout_error.value.code, verification_count
+            return accounts, verification_count
 
-    assert asyncio.run(exercise()) == ("PAYOUT_BANK_ACCOUNT_UNVERIFIED", 0)
+    assert asyncio.run(exercise()) == ({}, 0)
 
 
 def test_create_and_audit_roll_back_together(db_sessionmaker) -> None:

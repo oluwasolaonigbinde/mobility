@@ -33,14 +33,10 @@ _TERMINAL_PAYOUT_EVENT_ERRORS = frozenset(
     {
         "PAYOUT_PROVIDER_EVIDENCE_MISMATCH",
         "PAYOUT_PROVIDER_EVENT_REPLAY_CONFLICT",
-        "PAYOUT_PAID_HISTORY_IMMUTABLE",
-        "PAYOUT_LEDGER_FINALITY_CONFLICT",
         "PAYOUT_PROVIDER_OUTCOME_INVALID",
     }
 )
-_BOUNDED_PAYOUT_EVENT_ERRORS = frozenset(
-    {"PAYOUT_PROVIDER_LINE_NOT_FOUND", "PAYOUT_LINE_NOT_SUBMITTED"}
-)
+_BOUNDED_PAYOUT_EVENT_ERRORS = frozenset({"PAYOUT_PROVIDER_LINE_NOT_FOUND"})
 _MAX_BOUNDED_PAYOUT_EVENT_ATTEMPTS = 3
 
 
@@ -52,9 +48,7 @@ def _settings(ctx: dict[str, Any]) -> Settings:
     return ctx.get("settings") or get_settings()
 
 
-async def process_disbursement_intent_job(
-    ctx: dict[str, Any], intent_id: str
-) -> dict[str, str]:
+async def process_disbursement_intent_job(ctx: dict[str, Any], intent_id: str) -> dict[str, str]:
     parsed_intent_id = UUID(intent_id)
     outcome = await process_payout_submission_intent(
         ctx["sessionmaker"],
@@ -158,7 +152,7 @@ async def _fill_failure_reason(
         if (
             event is None
             or reconciliation is None
-            or reconciliation.outcome != "failed"
+            or reconciliation.outcome == "succeeded"
             or reconciliation.failure_reason is not None
         ):
             return
@@ -195,12 +189,9 @@ async def sweep_payout_provider_events(ctx: dict[str, Any]) -> dict[str, int]:
         bounded_failures = (
             select(func.count(PayoutProviderEventProcessingAttempt.id))
             .where(
-                PayoutProviderEventProcessingAttempt.provider_event_id
-                == PayoutProviderEvent.id,
+                PayoutProviderEventProcessingAttempt.provider_event_id == PayoutProviderEvent.id,
                 PayoutProviderEventProcessingAttempt.outcome == "failed",
-                PayoutProviderEventProcessingAttempt.error_code.in_(
-                    _BOUNDED_PAYOUT_EVENT_ERRORS
-                ),
+                PayoutProviderEventProcessingAttempt.error_code.in_(_BOUNDED_PAYOUT_EVENT_ERRORS),
             )
             .correlate(PayoutProviderEvent)
             .scalar_subquery()

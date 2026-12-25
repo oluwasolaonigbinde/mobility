@@ -76,7 +76,7 @@ from app.models.vehicle import Vehicle
 from app.services.billing.quotes import open_quote_request_clause
 from app.services.campaign_lifecycle import campaign_status_expression
 from app.services.contacts import list_manual_driver_contact_tasks
-from app.services.disbursements import failed_payment_retry_amounts
+from app.services.disbursements import failed_payments_waiting
 from app.services.driver_applications import evidence_review_closed_clause
 
 D = StaffDepartment
@@ -977,7 +977,7 @@ async def work_sources(
         failed = (
             failed_payments
             if failed_payments is not None
-            else list(await failed_payment_retry_amounts(session))
+            else list(await failed_payments_waiting(session))
         )
         since = (
             await session.scalar(

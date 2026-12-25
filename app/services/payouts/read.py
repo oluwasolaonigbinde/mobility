@@ -160,11 +160,11 @@ async def driver_earnings_summary(
             DriverCurrencyEarnings(
                 currency=row[0],
                 pending_amount=pending,
-                available_amount=balance.released_available,
+                available_amount=balance.batch_payable,
                 paid_amount=balance.cash_paid,
                 voided_amount=voided,
                 lifetime_earned_amount=balance.earned_net,
-                released_available_amount=balance.released_available,
+                released_available_amount=balance.batch_payable,
                 cash_paid_amount=balance.cash_paid,
                 batch_payable_amount=balance.batch_payable,
                 ledger_entry_count=int(row[5] or 0),

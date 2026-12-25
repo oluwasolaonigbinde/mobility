@@ -362,10 +362,10 @@ async def overview_summary(session: AsyncSession, *, now: datetime) -> dict[str,
     }
     # Work and attention have no "Unavailable" form: a failed read fails the
     # request, so the page shows its error state rather than "0 waiting".
-    from app.services.disbursements import failed_payment_retry_amounts
+    from app.services.disbursements import failed_payments_waiting
 
     # One read of the failed payments for both the work count and attention.
-    failed = list(await failed_payment_retry_amounts(session))
+    failed = list(await failed_payments_waiting(session))
     sources = await work_sources(session, failed_payments=failed)
     return {
         "currency": CURRENCY,

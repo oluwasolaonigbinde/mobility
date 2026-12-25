@@ -2295,13 +2295,10 @@ async def ensure_trip_review_work(session, *, graph, staff, settings):
 
 
 async def ensure_portal_payouts(session, *, graph, staff, settings):
-    from app.models.disbursement import (
-        PayoutBatch,
-        PayoutLineReconciliationEvent,
-    )
-    from app.models.payee import Payee, PayeeBankAccount, PayeeBankAccountVersion, PayeeVersion
+    from app.models.disbursement import PayoutBatch
     from app.models.payout import EarningsLedgerEntry
-    from app.services.disbursements import build_frozen_payout_line, freeze_batch_instruction_set
+    from app.seeds.driver_story import pay_monday, seed_transfer
+    from app.services.payout_selection import last_ended_week, trip_pay_week
 
     # Keep Finance's reserved/blocked examples off the settled driver walkthrough.
     payout_profile = graph.rich.drivers[0].profile
@@ -2324,70 +2321,32 @@ async def ensure_portal_payouts(session, *, graph, staff, settings):
         await _ensure_payout_review_history(session, graph=graph, staff=staff, settings=settings)
         return ()
     entries = await _prepare_portal_earnings(session, entries, settings)
-    if len(entries) < 3:
-        raise ValueError("The Finance demo driver needs three released trips")
-    payee = await session.scalar(select(Payee).where(Payee.subject_id == payout_profile.id))
-    version = await session.scalar(select(PayeeVersion).where(PayeeVersion.payee_id == payee.id))
-    account = await session.scalar(
-        select(PayeeBankAccountVersion)
-        .join(PayeeBankAccount)
-        .where(PayeeBankAccount.payee_id == payee.id)
-    )
-    now = datetime.now(UTC)
-    # One paid payment and one the bank returned (Finance's failed_payments
-    # row, REQ-346 round 3); the returned pay stays available for Retry.
-    for index, state in ((0, "completed"), (2, "failed")):
-        key = uuid5(NAMESPACE_URL, f"cardvert-preview:payout:{index}")
-        if await session.get(PayoutBatch, key):
-            continue
-        entry = entries[index]
-        if entry.status != "available":
-            raise ValueError("The lunch-route payment must pass the release checks")
-        batch = PayoutBatch(
-            id=key,
-            status=state,
-            currency="NGN",
-            total_amount=entry.amount,
-            created_by_user_id=staff[0].id,
-            approved_by_user_id=staff[0].id,
-            approved_at=now,
-            created_at=now,
-            submitted_at=now,
-            approval_mode="manual",
-        )
-        line = build_frozen_payout_line(
-            batch_id=key, entry=entry, payee_version=version, account_version=account
-        )
-        line.created_at = now
-        line.status = "succeeded" if state == "completed" else "failed"
-        line.reservation_active = False
-        line.provider_transfer_reference = f"TRF-{key.hex[:12].upper()}"
-        line.reconciled_by_user_id = staff[0].id
-        line.reconciled_at = now
-        line.last_provider_evidence_at = line.reconciled_at
-        entry.status = "paid" if state == "completed" else "available"
-        freeze_batch_instruction_set(batch, [line])
-        session.add(batch)
-        await session.flush()
-        session.add(line)
-        await session.flush()
-        session.add(
-            PayoutLineReconciliationEvent(
-                line_id=line.id,
-                provider_event_id=f"TRX-{key.hex[:12].upper()}",
-                source="poll",
-                outcome=line.status,
-                evidence_fingerprint=hashlib.sha256(key.bytes).hexdigest(),
-                provider_occurred_at=line.reconciled_at,
-                created_at=line.reconciled_at,
-                applied=True,
-                reconciled_by_user_id=staff[0].id,
+    last_week = last_ended_week(datetime.now(UTC))
+    by_week = {}
+    for entry in entries:
+        week = trip_pay_week(await session.get(TripSession, entry.trip_session_id))
+        if week <= last_week:
+            by_week.setdefault(week, []).append(entry)
+    if len(by_week) < 2:
+        raise ValueError("The Finance demo driver needs two ended weeks of released trips")
+    # One paid week and one the bank returned (Finance's failed_payments row, REQ-346
+    # round 3), whose pay waits in To pay beside the week after it.
+    weeks = sorted(by_week)[:3]
+    for week, outcome in zip(weeks, ("succeeded", "failed"), strict=False):
+        key = uuid5(NAMESPACE_URL, f"cardvert-preview:payout:{outcome}")
+        if await session.get(PayoutBatch, key) is None:
+            await seed_transfer(
+                session,
+                key=key,
+                entries=by_week[week],
+                paid_at=pay_monday(week),
+                maker=staff[0],
+                checker=staff[0],
+                outcome=outcome,
             )
-        )
-    await session.flush()
 
     await _ensure_payout_review_history(session, graph=graph, staff=staff, settings=settings)
-    return tuple(entry.id for entry in entries[:3])
+    return tuple(entry.id for week in weeks for entry in by_week[week])
 
 
 async def _ensure_payout_review_history(session, *, graph, staff, settings):

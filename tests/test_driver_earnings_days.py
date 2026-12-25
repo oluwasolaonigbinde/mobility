@@ -33,7 +33,6 @@ def row(
     trip=TRIP,
     work_days=(("2026-10-09", "10.01"),),
     paid_at=None,
-    paying_tonight=False,
     payment_on_hold=False,
     occurred_at=datetime(2026, 10, 9, 12, tzinfo=UTC),
 ):
@@ -54,13 +53,12 @@ def row(
             for day, value in work_days
         ],
         paid_at=paid_at,
-        paying_tonight=paying_tonight,
         payment_on_hold=payment_on_hold,
     )
     return entry, response
 
 
-def grouped(*rows, held=frozenset(), cash=None):
+def grouped(*rows, held=frozenset(), cash=None, sending=None):
     scopes = {(e.trip_session_id, e.currency) for e, _ in rows}
     positions = {}
     for scope in scopes:
@@ -77,12 +75,14 @@ def grouped(*rows, held=frozenset(), cash=None):
             scope,
             sum((e.amount for e, r in members if e.status == "paid" and r.paid_at), Decimal(0)),
         )
-        positions[scope] = TripMoneyPosition(earned_net=earned, cash_paid=paid)
+        positions[scope] = TripMoneyPosition(
+            earned_net=earned, cash_paid=paid, reserved=(sending or {}).get(scope, Decimal(0))
+        )
     return group_earnings_days([e for e, _ in rows], [r for _, r in rows], set(held), positions)
 
 
-def show(*rows, held=frozenset(), cash=None):
-    return grouped(*rows, held=held, cash=cash)[0]
+def show(*rows, **facts):
+    return grouped(*rows, **facts)[0]
 
 
 def test_nets_exact_decimals_on_persisted_work_days():
@@ -124,9 +124,10 @@ def test_latest_payment_date_only_when_every_contribution_is_paid():
     assert (day["status"], day["paid_at"]) == ("paid", second)
 
 
-def test_paying_tonight_needs_every_contribution_scheduled():
-    assert show(row(paying_tonight=True))[0]["status"] == "paying_tonight"
-    assert show(row(paying_tonight=True), row())[0]["status"] == "payment_pending"
+@pytest.mark.parametrize("amount,status", [("10.01", "being_sent"), ("10.00", "payment_pending")])
+def test_a_day_is_being_sent_only_when_all_it_is_owed_is(amount, status):
+    [day] = show(row(), sending={(TRIP, "NGN"): Decimal(amount)})
+    assert day["status"] == status
 
 
 @pytest.mark.parametrize("status", ["pending", "available", "paid"])
@@ -134,7 +135,6 @@ def test_payment_hold_keeps_only_unpaid_money_held(status):
     [day] = show(
         row(
             status=status,
-            paying_tonight=True,
             payment_on_hold=True,
             paid_at=datetime(2026, 10, 9, 20, tzinfo=UTC),
         )
@@ -256,6 +256,7 @@ def test_endpoint_matches_the_ledger_and_summary(db_client, db_sessionmaker, set
     assert stranger.json() == {
         "totals": [],
         "days": [],
+        "payments": [],
         "area_days": [],
         "week_area_seconds": 0,
         "full_week_seconds": 144000,

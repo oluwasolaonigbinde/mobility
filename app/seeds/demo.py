@@ -2005,7 +2005,7 @@ async def settle_demo_worker_reviews(session: AsyncSession, *, settings: Setting
     from app.adapters.disbursement import DisabledDisbursementAdapter
     from app.models.trip_analytics import FraudFlag
     from app.services.assignment_activity import evaluate_assignment_activity
-    from app.services.automatic_payouts import run_automatic_payouts
+    from app.services.automatic_payouts import run_blocker
     from app.services.earnings_release import escalate_fraud_flag_if_due, find_due_fraud_flag_ids
 
     due_ids = await find_due_fraud_flag_ids(
@@ -2037,9 +2037,7 @@ async def settle_demo_worker_reviews(session: AsyncSession, *, settings: Setting
     # Preview intentionally has no transfer provider. Persist the genuine
     # configuration alert before the first sweep, using a disabled adapter.
     if settings.paystack_secret_key is None:
-        await run_automatic_payouts(
-            session, settings=settings, adapter=DisabledDisbursementAdapter()
-        )
+        await run_blocker(session, adapter=DisabledDisbursementAdapter(), now=datetime.now(UTC))
 
 
 async def run_seed(settings: Settings | None = None) -> DemoGraph:

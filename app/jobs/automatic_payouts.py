@@ -23,11 +23,9 @@ async def sweep_automatic_payouts(ctx: dict[str, Any]) -> dict[str, object]:
     async with ctx["sessionmaker"]() as session:
         alerts = await scan_automatic_payout_alerts(session)
         await session.commit()
-    async with ctx["sessionmaker"]() as session:
-        result = await run_automatic_payouts(
-            session, settings=_settings(ctx), adapter=_adapter(ctx)
-        )
-        await session.commit()
-    if result.get("outcome") not in {"not_set_up", "paused", "already_ran", "completed"}:
+    result = await run_automatic_payouts(
+        ctx["sessionmaker"], settings=_settings(ctx), adapter=_adapter(ctx)
+    )
+    if result["outcome"] not in {"paused", "completed"} or result.get("failed_drivers"):
         logger.warning("Automatic payout run did not complete", extra={"result": result})
     return {"alerts_created": alerts, **result}

@@ -14,6 +14,7 @@ from conftest import (
     create_test_user,
     create_test_vehicle,
 )
+from payout_fixtures import trip_money_position
 from sqlalchemy import func, select
 
 from app.models.audit import AuditEvent
@@ -38,7 +39,6 @@ from app.services.fraud_assessments import (
     route_replay_assessment_facts,
 )
 from app.services.fraud_holds import resolve_fraud_flag
-from app.services.payout_balances import trip_money_position
 from app.services.route_replay import route_replay_config_fingerprint
 from app.services.trip_analytics import analytics_output_fingerprint
 

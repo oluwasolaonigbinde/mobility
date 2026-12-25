@@ -1,6 +1,6 @@
 """REQ-388 P-a (D203): a payout Paystack reports as abandoned, blocked or
-rejected is a failed payment, so Failed payments, Retry and the paid-twice
-alert apply; `otp` stays "still sending". Paystack's answers come from the
+rejected is a failed payment, so Failed payments, a new payment and the
+paid-twice alert apply; `otp` stays "still sending". Paystack's answers come from the
 real adapter over a recorded transport; no network is used."""
 
 import asyncio
@@ -8,10 +8,19 @@ from datetime import timedelta
 from uuid import uuid4
 
 import pytest
+from payout_fixtures import (
+    execute,
+    fetch,
+    in_session,
+    intent_of,
+    lines,
+    pay_ready,
+    send_due,
+    sent_payment,
+)
 from paystack_fixtures import SYNTHETIC_TEST_KEY, RecordingTransport, ok, transfer
-from sqlalchemy import select
+from sqlalchemy import update
 from test_mny03a_earnings_release import build_graph
-from test_payout_reconciliation import _admins, _submitted_batch
 
 from app.adapters.disbursement import FakeDisbursementAdapter
 from app.adapters.disbursement.paystack import PaystackDisbursementAdapter
@@ -23,14 +32,10 @@ from app.models.disbursement import (
     PayoutBatch,
     PayoutBatchLine,
     PayoutLineReconciliationEvent,
-    PayoutSubmissionIntent,
 )
-from app.models.payout import EarningsLedgerEntry
 from app.services.disbursements import (
-    failed_payment_retry_amounts,
+    failed_payments_waiting,
     poll_payout_line,
-    process_payout_submission_intent,
-    retry_failed_payout_line,
 )
 from app.services.payout_operations import payout_line_rows
 
@@ -57,115 +62,74 @@ class PaystackLookups(FakeDisbursementAdapter):
         return await paystack.poll_line(provider_transfer_reference=provider_transfer_reference)
 
 
-async def _intent_id(session, line_id):
-    return await session.scalar(
-        select(PayoutSubmissionIntent.id).where(
-            PayoutSubmissionIntent.payout_batch_line_id == line_id
-        )
-    )
-
-
-@pytest.mark.parametrize("retry", ["sent", "queued"])
-def test_abandoned_payment_fails_retries_once_and_a_late_success_is_caught(
-    db_sessionmaker, retry
+@pytest.mark.parametrize("second_sent", [True, False])
+def test_abandoned_payment_fails_is_paid_again_once_and_a_late_success_is_caught(
+    db_sessionmaker, settings, second_sent
 ) -> None:
-    graph = build_graph(db_sessionmaker, f"abandoned-{retry}-{uuid4().hex[:8]}")
-    checker, reconciler = _admins(db_sessionmaker, f"abandoned-{retry}")
+    db = db_sessionmaker
+    graph = build_graph(db, f"abandoned-{uuid4().hex[:8]}")
     adapter = PaystackLookups()
-    ctx = {"sessionmaker": db_sessionmaker, "disbursement_adapter": adapter}
+    ctx = {"sessionmaker": db, "disbursement_adapter": adapter}
+    batch, line, entry = in_session(db, lambda s: sent_payment(s, graph, adapter))
+    execute(
+        db,
+        update(PayoutBatch).values(approved_at=batch.approved_at - timedelta(hours=1, minutes=1)),
+    )
+    ref = line.provider_transfer_reference
 
-    async def exercise():
-        async with db_sessionmaker() as session:
-            batch, [line], [entry] = await _submitted_batch(session, graph, checker, adapter)
-            stored = await session.get(PayoutBatch, batch.id)
-            stored.approved_at = stored.approved_at - timedelta(hours=1, minutes=1)
-            await session.commit()
-        ref = line.provider_transfer_reference
+    # Waiting for a one-time code: still sending, nothing written.
+    adapter.statuses[ref] = "otp"
+    swept = asyncio.run(sweep_stuck_payout_lines(ctx))
+    assert swept == {"selected": 1, "checked": 0, "unchanged": 1}
+    assert [row.status for row in lines(db)] == ["submitted"]
+    assert fetch(db, PayoutLineReconciliationEvent) == []
 
-        # Waiting for a one-time code: still sending, nothing written.
-        adapter.statuses[ref] = "otp"
-        assert await sweep_stuck_payout_lines(ctx) == {"selected": 1, "checked": 0, "unchanged": 1}
-        async with db_sessionmaker() as session:
-            assert (await session.get(PayoutBatchLine, line.id)).status == "submitted"
-            assert list(await session.scalars(select(PayoutLineReconciliationEvent))) == []
+    adapter.statuses[ref] = "abandoned"
+    swept = asyncio.run(sweep_stuck_payout_lines(ctx))
+    assert swept == {"selected": 1, "checked": 1, "unchanged": 0}
+    assert [row.status for row in lines(db)] == ["failed"]
+    assert in_session(db, failed_payments_waiting) == {line.id: line.amount}
+    [row] = in_session(db, lambda s: payout_line_rows(s, line_ids=(line.id,)))["items"]
+    assert row["failure_reason"] == "Paystack did not send it (abandoned)"
+    [event] = fetch(db, PayoutLineReconciliationEvent)
+    assert event.provider_event_id == f"transfer.failed:{ref}"
 
-        adapter.statuses[ref] = "abandoned"
-        assert await sweep_stuck_payout_lines(ctx) == {"selected": 1, "checked": 1, "unchanged": 0}
-        async with db_sessionmaker() as session:
-            failed = await session.get(PayoutBatchLine, line.id)
-            assert (failed.status, failed.reservation_active) == ("failed", False)
-            assert (await session.get(EarningsLedgerEntry, entry.id)).status == "available"
-            assert await failed_payment_retry_amounts(session) == {line.id: line.amount}
-            [row] = (await payout_line_rows(session, line_ids=(line.id,)))["items"]
-            assert row["failure_reason"] == "Paystack did not send it (abandoned)"
-            [event] = list(await session.scalars(select(PayoutLineReconciliationEvent)))
-            assert event.provider_event_id == f"transfer.failed:{ref}"
+    in_session(db, lambda s: pay_ready(s, graph, expected=line.amount, adapter=adapter))
+    with pytest.raises(AppError) as again:
+        in_session(db, lambda s: pay_ready(s, graph, expected=line.amount, adapter=adapter))
+    assert again.value.code == "PAYOUT_AMOUNT_CHANGED"
+    assert in_session(db, failed_payments_waiting) == {}
 
-        async with db_sessionmaker() as session:
-            _, [child] = await retry_failed_payout_line(
-                session, line_id=line.id, actor_user_id=graph.admin.id, adapter=adapter
-            )
-            child_id = child.id
-            await session.commit()
-            with pytest.raises(AppError) as again:
-                await retry_failed_payout_line(
-                    session, line_id=line.id, actor_user_id=graph.admin.id, adapter=adapter
-                )
-            assert again.value.code == "PAYOUT_LINE_ALREADY_RETRIED"
-            await session.rollback()
-            assert await failed_payment_retry_amounts(session) == {}
-            child_intent = await _intent_id(session, child_id)
-        if retry == "sent":
-            outcome = await process_payout_submission_intent(
-                db_sessionmaker, intent_id=child_intent, adapter=adapter
-            )
-            assert outcome == "resolved"
-            async with db_sessionmaker() as session:
-                sent_child = await session.get(PayoutBatchLine, child_id)
-                adapter.statuses[sent_child.provider_transfer_reference] = "success"
-                await poll_payout_line(
-                    session,
-                    reason="Focused staff payout action",
-                    line_id=child_id,
-                    actor_user_id=reconciler.id,
-                    adapter=adapter,
-                )
-                await session.commit()
-
-        # Paystack completes the first transfer after all.
-        adapter.statuses[ref] = "success"
-        async with db_sessionmaker() as session:
-            await poll_payout_line(
-                session,
+    def look_up(looked_up):
+        in_session(
+            db,
+            lambda s: poll_payout_line(
+                s,
                 reason="Focused staff payout action",
-                line_id=line.id,
-                actor_user_id=reconciler.id,
+                line_id=looked_up.id,
+                actor_user_id=graph.admin.id,
                 adapter=adapter,
-            )
-            await session.commit()
-        async with db_sessionmaker() as session:
-            first = await session.get(PayoutBatchLine, line.id)
-            second = await session.get(PayoutBatchLine, child_id)
-            second_intent = await session.get(PayoutSubmissionIntent, child_intent)
-            alerts = list(
-                await session.scalars(
-                    select(PayoutAutomaticAlert).where(
-                        PayoutAutomaticAlert.kind == "duplicate_payment",
-                        PayoutAutomaticAlert.ledger_entry_id == entry.id,
-                    )
-                )
-            )
-        return first, second, second_intent, alerts
+            ),
+        )
 
-    first, second, second_intent, alerts = asyncio.run(exercise())
+    if second_sent:
+        assert send_due(db, settings, adapter) == ["resolved"]
+        [second] = fetch(db, PayoutBatchLine, PayoutBatchLine.id != line.id)
+        adapter.statuses[second.provider_transfer_reference] = "success"
+        look_up(second)
+
+    # Paystack completes the first transfer after all.
+    adapter.statuses[ref] = "success"
+    look_up(line)
+    first, second = lines(db)
     assert first.status == "succeeded"
-    if retry == "sent":
-        assert second.status == "succeeded"
-        assert len(adapter.calls) == 2
+    alerts = fetch(db, PayoutAutomaticAlert, PayoutAutomaticAlert.kind == "duplicate_payment")
+    if second_sent:
+        assert second.status == "succeeded" and len(adapter.calls) == 2
         [alert] = alerts
+        assert alert.detail["trip_session_ids"] == [str(entry.trip_session_id)]
         assert set(alert.detail["succeeded_line_ids"]) == {str(first.id), str(second.id)}
     else:
-        assert (second.status, second.reservation_active) == ("void", False)
-        assert second_intent.state == "cancelled"
-        assert len(adapter.calls) == 1
-        assert alerts == []
+        assert (second.status, second.void_reason) == ("void", "earlier_payment_succeeded")
+        assert intent_of(db, second.id).state == "cancelled"
+        assert len(adapter.calls) == 1 and alerts == []

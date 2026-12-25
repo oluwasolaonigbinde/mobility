@@ -199,15 +199,13 @@ def _freed_headroom_then_correction(db_sessionmaker, monkeypatch):
         create_test_user,
         create_test_vehicle,
     )
-    from test_payout_batches import _seed_authority
+    from payout_fixtures import in_session, pay_ready, seed_released_pay
 
-    from app.adapters.disbursement import FakeDisbursementAdapter
     from app.models.campaign_assignment import CampaignAssignmentStatus
     from app.models.driver import DriverOnboardingStatus
     from app.models.payout import AssignmentRuleBinding
     from app.models.user import UserRole
     from app.models.vehicle import VehicleStatus
-    from app.services.disbursements import pay_driver_entries
 
     sessions = db_sessionmaker
     graph = build_graph(sessions, f"freed-headroom-{uuid4().hex[:8]}")
@@ -276,7 +274,7 @@ def _freed_headroom_then_correction(db_sessionmaker, monkeypatch):
             gross_payout=Decimal("1.00"),
             final_payout=Decimal("1.00"),
             calculated_at=graph.trip.ended_at,
-            payout_metadata={},
+            payout_metadata={"seconds_by_day": {}},
         )
         session.add(calculation)
         await session.flush()
@@ -361,30 +359,16 @@ def _freed_headroom_then_correction(db_sessionmaker, monkeypatch):
 
     # A positive correction on the cancelled job's trip: it now holds more...
     async def correct(session):
-        entry = await _seed_authority(session, graph, amount="1.00")
+        await seed_released_pay(session, graph, amount="1.00")
         await session.commit()
-        return entry.id
 
-    correction_id = asyncio.run(run(correct))
+    asyncio.run(run(correct))
     assert asyncio.run(run(headroom)) == Decimal("-1.00")
     # ...so further new work waits for funding...
     assert new_job(Decimal("1.00")) == ("pending_funding", Decimal("1.00"))
 
     # ...while the driver's corrected pay is still paid.
-    async def pay(session):
-        result = await pay_driver_entries(
-            session,
-            request_id=uuid4(),
-            ledger_entry_ids=(correction_id,),
-            expected_total=Decimal("1.00"),
-            currency="NGN",
-            actor_user_id=graph.admin.id,
-            adapter=FakeDisbursementAdapter(),
-        )
-        await session.commit()
-        return result
-
-    paid = asyncio.run(run(pay))
+    paid = in_session(sessions, lambda session: pay_ready(session, graph))
     assert (paid["queued"], paid["total_amount"]) == (True, Decimal("1.00"))
     return graph, run
 

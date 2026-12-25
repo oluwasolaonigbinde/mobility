@@ -12,6 +12,7 @@ from starlette import status
 
 from app.core.config import Settings
 from app.core.errors import AppError
+from app.models.disbursement import PayoutVoidReason
 from app.models.payout import (
     EarningsLedgerEntry,
     EarningsLedgerEntryStatus,
@@ -20,9 +21,14 @@ from app.models.payout import (
     PayoutCalculationStatus,
 )
 from app.models.trip import TripSession, TripSessionStatus
-from app.services.fraud_holds import lock_fraud_hold_scopes
 from app.services.payout_balances import lock_driver_money_scope
 from app.services.payout_eligibility import lagos_week_start
+from app.services.payout_lines import (
+    lock_payout_trips,
+    lock_trip_payments,
+    relabel_trips,
+    void_lines,
+)
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock
 from app.services.payouts.common import (
     acquire_driver_week_locks,
@@ -119,7 +125,7 @@ async def _lock_week_trips(
     for campaign_id in sorted(campaign_ids, key=str):
         await acquire_campaign_terms_lock(session, campaign_id)
     trip_ids = {trip.id for trip in await session.scalars(query)}
-    await lock_fraud_hold_scopes(session, trip_ids)
+    await lock_payout_trips(session, trip_ids)
     await acquire_driver_week_locks(session, driver_profile_id, [week])
     trips = list(await session.scalars(query))
     if {trip.id for trip in trips} != trip_ids or not campaign_ids.issuperset(
@@ -322,15 +328,9 @@ async def write_week_corrections(
     An increase is an adjustment, pending until the order's release date (Q22); a
     decrease is a reversal. Calculations are never edited.
     """
-    from app.services.disbursements import cancel_uncalled_trip_payouts, lock_payout_chains
-
-    chains = await lock_payout_chains(
-        session, trip_ids=tuple(target.trip.id for target in computation.targets)
-    )
+    payments = await lock_trip_payments(session, {target.trip.id for target in computation.targets})
     profile = await lock_driver_money_scope(
-        session,
-        driver_profile_id=computation.driver_profile_id,
-        currency=computation.targets[0].calculation.currency,
+        session, driver_profile_id=computation.driver_profile_id
     )
     records = []
     for target in computation.targets:
@@ -369,13 +369,6 @@ async def write_week_corrections(
             )
             session.add(entry)
             await session.flush()
-            if delta < 0:
-                await cancel_uncalled_trip_payouts(
-                    session,
-                    trip_id=target.trip.id,
-                    chain_authority=chains,
-                    resolved_at=executed_at,
-                )
         records.append(
             {
                 **target.as_record(),
@@ -384,4 +377,7 @@ async def write_week_corrections(
                 "entry_status": entry.status if entry is not None else None,
             }
         )
+    lowered = {target.trip.id for target in computation.targets if target.delta_amount < 0}
+    await void_lines(session, payments, payments.unsent(lowered), PayoutVoidReason.TRIP_CHANGED)
+    await relabel_trips(session, lowered)
     return records

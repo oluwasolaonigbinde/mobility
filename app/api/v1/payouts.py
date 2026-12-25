@@ -486,7 +486,6 @@ async def driver_get_earnings_days(
 async def driver_list_earnings_ledger(
     current_user: DriverUserDependency,
     session: SessionDependency,
-    settings: SettingsDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
     status: EarningsLedgerEntryStatus | None = None,
@@ -506,7 +505,7 @@ async def driver_list_earnings_ledger(
 
     return EarningsLedgerEntryListResponse(
         items=await enrich_driver_ledger(
-            session, entries, [driver_ledger_entry_response(entry) for entry in entries], settings
+            session, entries, [driver_ledger_entry_response(entry) for entry in entries]
         ),
         total=total,
         limit=limit,

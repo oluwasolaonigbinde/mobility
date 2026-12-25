@@ -39,7 +39,6 @@ STAFF_ROUTE_CAPABILITIES: dict[tuple[str, str], frozenset[str]] = {
     ("POST", P + "/payouts/automatic/alerts/{alert_id}/resolve"): frozenset(
         {"payouts.automatic", "campaigns.operate", "system.tools"}
     ),
-    ("GET", P + "/payouts/automatic/reconciliation"): frozenset({"staff.read"}),
     ("GET", P + "/advertiser-organizations/{organization_id}/company"): frozenset({"staff.read"}),
     # M7
     ("PATCH", P + "/advertiser-organizations/{organization_id}/company"): frozenset(
@@ -118,7 +117,6 @@ STAFF_ROUTE_CAPABILITIES: dict[tuple[str, str], frozenset[str]] = {
     ),
     ("GET", P + "/payout-batches/eligible"): frozenset({"staff.read"}),
     ("POST", P + "/payout-batches/pay"): frozenset({"payouts.prepare"}),
-    ("POST", P + "/payout-batches/lines/{line_id}/retry"): frozenset({"payouts.prepare"}),
     ("GET", P + "/payout-lines"): frozenset({"staff.read"}),
     ("GET", P + "/payout-batches/campaigns/{campaign_id}/position"): frozenset({"staff.read"}),
     ("GET", P + "/payout-batches/money-balances/{driver_profile_id}"): frozenset({"staff.read"}),

@@ -9,16 +9,18 @@ from dataclasses import asdict, dataclass
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
-from uuid import UUID, uuid5
+from uuid import UUID, uuid4, uuid5
 
 import pytest
 from conftest import auth_headers, create_test_organization, create_test_user
+from payout_fixtures import ready_total
 from report_fixtures import DAY_1, PASSWORD, create_report_fixture
 from sqlalchemy import func, select
 from test_heatmaps import add_ping_batch
 
 from app.adapters.crypto import EnvelopeCryptoProvider
 from app.adapters.disbursement import FakeDisbursementAdapter
+from app.core import clock
 from app.models.campaign_report import CampaignReport
 from app.models.campaign_zone import CampaignZone, CampaignZoneType
 from app.models.disbursement import PayoutBatch, PayoutBatchLine
@@ -28,11 +30,7 @@ from app.models.report_issuance import ReportArtifact
 from app.models.trip import TripSession
 from app.models.trip_analytics import TripAnalytics
 from app.models.user import User, UserRole
-from app.services.disbursements import (
-    approve_payout_batch,
-    create_payout_batch_draft,
-    reserve_payout_batch,
-)
+from app.services.disbursements import pay_drivers
 from app.services.fraud_assessments import assess_trip_fraud, load_current_detection_flags
 from app.services.payees import (
     VerifiedBankAccountDetails,
@@ -197,25 +195,23 @@ async def _freeze_payout_instruction(
         )
         session.add(entry)
         await session.flush()
-        batch = await create_payout_batch_draft(
-            session, reason="Focused staff payout action", currency="NGN", actor_user_id=admin.id
-        )
-        _, lines = await reserve_payout_batch(
+        batch_id = uuid4()
+        await pay_drivers(
             session,
-            reason="Focused staff payout action",
-            batch_id=batch.id,
-            ledger_entry_ids=(entry.id,),
+            request_id=batch_id,
+            driver_profile_ids=(calculation.driver_profile_id,),
+            expected_total=await ready_total(
+                session, (calculation.driver_profile_id,), settings=settings, now=clock.now()
+            ),
+            currency="NGN",
             actor_user_id=admin.id,
+            adapter=FakeDisbursementAdapter(),
         )
-        await approve_payout_batch(
-            session,
-            reason="Focused staff payout action",
-            batch_id=batch.id,
-            actor_user_id=checker.id,
+        [line] = await session.scalars(
+            select(PayoutBatchLine).where(PayoutBatchLine.batch_id == batch_id)
         )
         await session.commit()
-        assert len(lines) == 1
-        return batch.id, lines[0].instruction_fingerprint
+        return batch_id, line.instruction_fingerprint
 
 
 async def _receipt(

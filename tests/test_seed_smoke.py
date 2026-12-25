@@ -128,7 +128,6 @@ def test_demo_seed_frontend_smoke_paths(
     assert earnings_response.status_code == 200
     earnings_totals = earnings_response.json()["totals_by_currency"][0]
     assert float(earnings_totals["paid_amount"]) > 0
-    assert float(earnings_totals["available_amount"]) == 0
 
     ledger_response = postgis_db_client.get(
         "/api/v1/driver/earnings/ledger",
@@ -136,20 +135,24 @@ def test_demo_seed_frontend_smoke_paths(
     )
     assert ledger_response.status_code == 200
     assert ledger_response.json()["total"] == 14
-    assert all(
-        entry["status"] == "paid" and entry["paid_at"] for entry in ledger_response.json()["items"]
-    )
+    today = datetime.now(ZoneInfo("Africa/Lagos")).date()
+    this_week = today - timedelta(days=today.weekday())
     days = {}
+    this_weeks_pay = Decimal(0)
     for entry in ledger_response.json()["items"]:
         assert len(entry["work_days"]) == 1
         allocation = entry["work_days"][0]
         work_day = datetime.fromisoformat(allocation["day"]).date()
-        paid_day = (
-            datetime.fromisoformat(entry["paid_at"]).astimezone(ZoneInfo("Africa/Lagos")).date()
-        )
-        assert paid_day == work_day + timedelta(days=1)
+        if work_day >= this_week:
+            assert (entry["status"], entry["paid_at"]) == ("available", None)
+            this_weeks_pay += Decimal(allocation["amount"])
+        else:  # Each ended week is paid on the Monday after it.
+            assert entry["status"] == "paid"
+            paid_at = datetime.fromisoformat(entry["paid_at"]).astimezone(ZoneInfo("Africa/Lagos"))
+            assert paid_at.date() == work_day + timedelta(days=7 - work_day.weekday())
         days[work_day] = days.get(work_day, Decimal(0)) + Decimal(allocation["amount"])
     assert len(days) == 14
+    assert Decimal(earnings_totals["available_amount"]) == this_weeks_pay
     assert all(Decimal("7000") <= amount <= Decimal("10000") for amount in days.values())
     current = postgis_db_client.get("/api/v1/driver/trips/current", headers=driver_headers)
     assert current.status_code == 200

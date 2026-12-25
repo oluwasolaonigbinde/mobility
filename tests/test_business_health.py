@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import pytest
 from conftest import create_test_user
-from sqlalchemy import select
+from sqlalchemy import select, update
 from test_campaign_ingestion_locks import setup_trip
 
 from app.core import observability
@@ -595,55 +595,36 @@ def test_pause_email_partition_and_unavailable_boundaries(db_sessionmaker, setti
 
 
 def test_stuck_payouts_use_latest_progress_and_ignore_terminal_intents(db_sessionmaker):
+    from payout_fixtures import queued_payments
     from test_mny03a_earnings_release import build_graph
-    from test_payout_batches import _seed_authority
 
-    from app.models.disbursement import PayoutSubmissionIntent
-    from app.services.disbursements import create_payout_batch_draft, reserve_payout_batch
+    from app.models.disbursement import PayoutBatchLine, PayoutSubmissionIntent
 
-    graph = build_graph(db_sessionmaker, "health-stuck")
+    queued = queued_payments(db_sessionmaker, build_graph(db_sessionmaker, "health-stuck"))
+
+    async def intent_is(session, state, updated_at):
+        await session.flush()
+        await session.execute(
+            update(PayoutSubmissionIntent).values(
+                state=state,
+                resolved_at=NOW if state == "cancelled" else None,
+                updated_at=updated_at,
+            )
+        )
 
     async def run():
         async with db_sessionmaker() as session:
-            entry = await _seed_authority(session, graph)
-            batch = await create_payout_batch_draft(
-                session,
-                reason="Focused staff payout action",
-                currency="NGN",
-                actor_user_id=graph.admin.id,
-            )
-            _, lines = await reserve_payout_batch(
-                session,
-                reason="Focused staff payout action",
-                batch_id=batch.id,
-                ledger_entry_ids=(entry.id,),
-                actor_user_id=graph.admin.id,
-            )
-            line = lines[0]
+            line = await session.get(PayoutBatchLine, queued.line_ids[0])
             line.created_at = NOW - timedelta(hours=1)
             line.status = "submitted"
             line.provider_transfer_reference = "synthetic-health-transfer"
-            await session.flush()
+            await intent_is(session, "cancelled", NOW - timedelta(hours=1))
             assert await health.stuck_payouts(session, NOW) == 0
             assert await health.stuck_payouts(session, NOW + timedelta(seconds=1)) == 1
             line.last_provider_evidence_at = NOW
-            intent = PayoutSubmissionIntent(
-                payout_batch_line_id=line.id,
-                provider_name="synthetic",
-                instruction_fingerprint=line.instruction_fingerprint,
-                instruction=line.instruction,
-                idempotency_key=line.idempotency_key,
-                requested_by_user_id=graph.admin.id,
-                state="pending",
-                updated_at=NOW - timedelta(hours=2),
-            )
-            session.add(intent)
-            await session.flush()
+            await intent_is(session, "pending", NOW - timedelta(hours=2))
             assert await health.stuck_payouts(session, NOW) == 1
-            intent.state = "cancelled"
-            intent.resolved_at = NOW
-            intent.updated_at = NOW
-            await session.flush()
+            await intent_is(session, "cancelled", NOW)
             assert await health.stuck_payouts(session, NOW) == 0
 
     asyncio.run(run())

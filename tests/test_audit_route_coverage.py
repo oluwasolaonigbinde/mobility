@@ -266,10 +266,7 @@ AUDITED = {
     ("POST", "/api/v1/admin/payees/bank-accounts/{bank_account_id}/rewrap"): (
         "admin.bank_account.rewrapped"
     ),
-    ("POST", "/api/v1/admin/payout-batches/pay"): "admin.payout_batch.created",
-    ("POST", "/api/v1/admin/payout-batches/lines/{line_id}/retry"): (
-        "admin.payout_batch.replacement_reserved"
-    ),
+    ("POST", "/api/v1/admin/payout-batches/pay"): "admin.payout_batch.approved",
     ("POST", "/api/v1/admin/payout-batches/lines/{line_id}/poll"): (
         "provider.payout_line.reconciled"
     ),
