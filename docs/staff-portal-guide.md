@@ -1842,7 +1842,7 @@ A row is listed only for a week that has ended (Monday to Sunday), when the driv
 | **Over the weekly limit** | The driver's pay for that week, Monday to Sunday, is more than the weekly amount. |
 | Needs a person | Any other reason. |
 
-**The Pay pop-up.** Offered from a row's Pay or the bar's Pay. Before it opens, more than 200 drivers chosen are refused: "Pay 200 drivers or fewer at a time."
+**The Pay pop-up.** Offered from a row's Pay or the bar's Pay.
 - Title for one driver: "Pay <driver> ₦X?". For several: "Pay ₦X to N drivers?" with up to five lines "<driver> ₦X" and then "and N more".
 - When pay goes against money owed back: "No payment will be sent: this pay goes against money owed back." or, for some of several drivers, "N of M drivers get no payment: their pay goes against money owed back." Every other driver gets one transfer.
 - One short warning when it applies (the row already says **New bank account**, so the pop-up does not explain it again): "First payment to a new bank account." (one driver) or "First payment to a new bank account for N of M drivers." This comes from the driver's own account, so it shows even when the row's Why says "Automatic payouts paused".

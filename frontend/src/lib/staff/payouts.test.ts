@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  PAY_DRIVER_LIMIT,
   TO_PAY_REASONS,
   financeAlertWords,
   payPlan,
@@ -69,7 +68,6 @@ describe("payPlan", () => {
     expect(plan.owedBack).toBeUndefined();
     expect(plan.newAccount).toBeUndefined();
     expect(plan.summary).toBe("1 driver · ₦10,500.00");
-    expect(plan.tooMany).toBe(false);
   });
 
   it("says who gets no payment because their pay goes against money owed back", () => {
@@ -82,14 +80,6 @@ describe("payPlan", () => {
     expect(payPlan([row(), row({ ...other, ...none })]).owedBack).toBe(
       "1 of 2 drivers get no payment: their pay goes against money owed back.",
     );
-  });
-
-  it("counts drivers against the limit of one Pay", () => {
-    const rows = Array.from({ length: PAY_DRIVER_LIMIT + 1 }, (_, index) =>
-      row({ driver_profile_id: `d${index}` }),
-    );
-    expect(payPlan(rows.slice(1)).tooMany).toBe(false);
-    expect(payPlan(rows).tooMany).toBe(true);
   });
 
   it("lists up to five drivers, then how many more", () => {

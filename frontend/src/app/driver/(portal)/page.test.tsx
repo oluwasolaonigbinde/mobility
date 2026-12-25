@@ -313,6 +313,21 @@ it.each(["Being checked", "On hold – contact support", "Being sent"])(
     expect(screen.getByText(status)).toBeVisible();
   },
 );
+it("keeps the last payment under today's earnings", async () => {
+  mocks.earnings.mockResolvedValue({
+    state: "ready",
+    data: {
+      totals: [],
+      days: [
+        { day: watDay(new Date()), amount: "7143.00", currency: "NGN", lines: [], tripIds: [] },
+      ],
+      payments: [payment({ paid_at: "2026-09-09T01:00:00Z" })],
+    },
+  });
+  render(await Home());
+  expect(screen.getByText("Today ₦7,143.00")).toBeVisible();
+  expect(screen.getByText("₦50,000.00 · Paid 9 Sept")).toBeVisible();
+});
 it("adds this week's earnings under today's", async () => {
   mocks.earnings.mockResolvedValue({
     state: "ready",

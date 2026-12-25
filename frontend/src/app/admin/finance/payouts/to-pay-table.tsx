@@ -10,7 +10,7 @@ import { TransferTrips } from "@/components/staff/transfer-trips";
 import { formatMoney } from "@/lib/format";
 import { shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
-import { TOO_MANY_DRIVERS, payPlan, payReason, type PayRow } from "@/lib/staff/payouts";
+import { payPlan, payReason, type PayRow } from "@/lib/staff/payouts";
 import { payAction } from "./actions";
 
 const keyOf = (row: PayRow) => `${row.driver_profile_id}:${row.currency}`;
@@ -44,12 +44,7 @@ export function ToPayTable({
       else next.add(key);
       return next;
     });
-  const [refused, setRefused] = useState<string>();
-  const pay = (list: PayRow[]) => {
-    if (payPlan(list).tooMany) return setRefused(TOO_MANY_DRIVERS);
-    setRefused(undefined);
-    setPaying({ rows: list, requestId: crypto.randomUUID() });
-  };
+  const pay = (list: PayRow[]) => setPaying({ rows: list, requestId: crypto.randomUUID() });
   const plan = paying ? payPlan(paying.rows) : undefined;
   const bar = chosen.length ? payPlan(chosen) : undefined;
 
@@ -153,11 +148,6 @@ export function ToPayTable({
 
   return (
     <>
-      {refused ? (
-        <p role="alert" className="staff-inline-error">
-          {refused}
-        </p>
-      ) : null}
       <DataTable
         caption="Pay waiting for a person"
         rows={rows}
@@ -173,10 +163,7 @@ export function ToPayTable({
             <button
               type="button"
               className="staff-btn staff-btn-secondary"
-              onClick={() => {
-                setSelected(new Set());
-                setRefused(undefined);
-              }}
+              onClick={() => setSelected(new Set())}
             >
               Clear
             </button>

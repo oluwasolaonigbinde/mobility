@@ -350,6 +350,19 @@ describe("To pay", () => {
     expect(screen.getByText("First payment to a new bank account.")).toBeVisible();
   });
 
+  it("says when a Pay sends nothing, and adds nothing to an ordinary one", async () => {
+    const owing = { ...rows[0]!, amount: "0.00", reason: "owes_money", new_bank_account: false };
+    const plain = { ...owing, driver_profile_id: "d3", driver_name: "Bola Ade", amount: "5000.00" };
+    replies["/payout-batches/eligible"] = () => ({ items: [owing, plain], total: 2 });
+    await open();
+    const owedBack = /goes against money owed back/;
+    fireEvent.click(screen.getByRole("button", { name: "Pay Bola Ade" }));
+    expect(within(screen.getByRole("dialog")).queryByText(owedBack)).toBeNull();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pay Emeka Nwankwo" }));
+    expect(within(screen.getByRole("dialog")).getByText(owedBack)).toBeVisible();
+  });
+
   it("shows no choosing or Pay without both payout capabilities", async () => {
     mocks.capabilities = ["payouts.prepare"];
     replies["/payout-batches/eligible"] = () => ({ items: rows, total: 2 });

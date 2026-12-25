@@ -83,8 +83,6 @@ export function payPlan(rows: readonly PayRow[]) {
     currency,
     count,
     driverIds: rows.map((row) => row.driver_profile_id),
-    /** Refused before confirming: more drivers than one Pay may send to. */
-    tooMany: count > PAY_DRIVER_LIMIT,
     title:
       count === 1
         ? `Pay ${rows[0]!.driver_name} ${money(total)}?`
