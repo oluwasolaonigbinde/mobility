@@ -62,5 +62,7 @@ export function roleHome(role: Role): string {
       return "/advertiser";
     case "driver":
       return "/driver";
+    case "fleet_owner":
+      return "/fleet";
   }
 }

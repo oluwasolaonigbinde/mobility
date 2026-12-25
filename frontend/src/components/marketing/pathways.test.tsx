@@ -33,6 +33,10 @@ describe("driver pay introduction", () => {
       "href",
       "/apply",
     );
+    expect(within(card).getByRole("link", { name: "Register your fleet" })).toHaveAttribute(
+      "href",
+      "/register/fleet",
+    );
     expect(card).not.toHaveTextContent("₦");
   });
 });

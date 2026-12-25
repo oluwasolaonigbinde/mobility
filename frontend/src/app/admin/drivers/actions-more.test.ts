@@ -61,7 +61,7 @@ it("says when a restored driver still can't take jobs, and why (D221)", async ()
   expect(
     await driverStatusAction(form({ driver_id: DRIVER, status: "active", name: "Ada Obi" })),
   ).toEqual({
-    done: "Ada Obi restored. Can't take jobs until renewed: Licence expired · No approved car",
+    done: "Ada Obi restored. Can't take jobs yet: Licence expired · No approved car",
   });
 });
 

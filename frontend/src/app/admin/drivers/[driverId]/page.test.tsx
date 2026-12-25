@@ -347,3 +347,47 @@ it("says an application is not all in yet: nothing to review or check, but it ca
   expect(screen.queryByText("The driver has not sent everything yet")).toBeNull();
   expect(screen.getByRole("button", { name: "Check bank details" })).toBeVisible();
 });
+
+const inFleet = {
+  ...driver,
+  current_job: null,
+  fleet_name: "Eko Cabs",
+  fleet: { id: "f1", name: "Eko Cabs", status: "active", contact_name: "Bola Ade" },
+  own_account: null,
+};
+
+it("leads a fleet's applicant straight to Compliance, with no bank check step", async () => {
+  setup(["identity.decide", "bank.manage"]);
+  mocks.driver.mockResolvedValue({
+    data: { ...inFleet, onboarding_status: "pending", stage: "applied", application_id: "a1" },
+  });
+  mocks.documents = {
+    review_open: true,
+    person_payee: { status: "pending_review", submission_id: "s1", bank_account_version_id: null },
+    vehicles: [],
+  };
+  await page();
+  expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute(
+    "href",
+    `/admin/compliance/drivers/${id}`,
+  );
+  expect(screen.queryByRole("button", { name: "Check bank details" })).toBeNull();
+  expect(screen.getByRole("list", { name: "Driver progress" })).not.toHaveTextContent("Bank check");
+  expect(screen.getByRole("region", { name: "Fleet" })).toHaveTextContent("Eko Cabs");
+});
+
+it("offers the bank check for a fleet driver's own unchecked account", async () => {
+  setup(["bank.manage"]);
+  mocks.driver.mockResolvedValue({
+    data: {
+      ...inFleet,
+      own_account: { payee_id: "p1", bank_account_version_id: "v9", checked: false },
+    },
+  });
+  await page();
+  expect(screen.getByRole("button", { name: "Check bank details" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Add bank details" })).toBeVisible();
+  document.body.innerHTML = "";
+  await page({ tab: "documents" });
+  expect(screen.getByText("None: Eko Cabs is paid")).toBeVisible();
+});

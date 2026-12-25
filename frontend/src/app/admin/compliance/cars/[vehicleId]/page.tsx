@@ -129,6 +129,9 @@ export default async function CarReviewPage({
             { label: "Make and model", value: carName },
             { label: "Year", value: vehicle.year },
             { label: "Colour", value: vehicle.color },
+            ...(driver?.fleet_name
+              ? [{ label: "Check", value: `Papers name ${driver.fleet_name}` }]
+              : []),
           ]}
           driver={[
             {

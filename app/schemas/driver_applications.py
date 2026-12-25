@@ -28,6 +28,8 @@ class DriverApplicationCreate(BaseModel):
     phone: str | None = Field(default=None, max_length=32)
     usual_areas: UsualAreas
     country_code: str | None = Field(default=None, min_length=2, max_length=2)
+    # From a fleet's joining link (D235).
+    fleet_code: str | None = Field(default=None, min_length=1, max_length=64)
 
     @field_validator("email")
     @classmethod

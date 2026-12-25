@@ -368,12 +368,12 @@ def test_active_account_without_application_renews_and_staff_reviews_current_rev
     assert new.json()["version"] == 2 and new.json()["status"] == "pending_review"
     # New bank details: Finance's bank check first, in no other queue (B2).
     assert _queues(db_client, ah) == (0, 1, 0)
-    assert new.json()["agreement_version"] == old["person_payee"]["agreement_version"] == "1"
+    assert new.json()["agreement_version"] == old["person_payee"]["agreement_version"] == "2"
     assert new.json()["agreement_accepted_at"] == old["person_payee"]["agreement_accepted_at"]
     altered_consent = db_client.post(
         "/api/v1/driver/documents/person-payee",
         headers=dh,
-        json={**payload, "agreement_version": "1", "agreement_accepted": True},
+        json={**payload, "agreement_version": "2", "agreement_accepted": True},
     )
     assert altered_consent.status_code == 409
     assert "12345678901" not in new.text and "0123456789" not in new.text

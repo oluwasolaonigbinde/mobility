@@ -673,9 +673,17 @@ Renewals and weekly photos are unchanged. Previously the car could be sent only
 after the ID and bank details were approved.
 Built in `030e7f7f`.
 
-**Agreed, not built yet (client, 23 December 2026; D224):** Fleet owners can join with several cars
-and drivers, and the owner is paid ([REQ-409](requests.md), reversing Q23). Cardvert owns,
-fits and repairs the wraps.
+**Fleets (client, 23 December 2026; D224, D235, REQ-409):** A fleet owner
+registers their company on the website, sends bank details and accepts the fleet
+agreement. Once Finance has checked the account, the owner gets a joining link
+for their drivers. Each driver applies with it and passes the same checks as
+anyone, but gives no bank details, because the fleet is paid. The owner sees
+each driver's name, standing, car and plate, never papers, photos, review
+reasons, trips, routes or disputes. Operations can move a driver between fleets
+or out of one when nothing is open; their cars are then added again with new
+papers. Suspending a fleet stops new jobs and trips for its drivers. Previously
+only drivers with their own car could join (Q23). Cardvert owns, fits and
+repairs the wraps.
 
 **Free car painting (client, 23 December 2026; D224, D234, REQ-410):** A driver
 earns a free car painting for every 12 completed campaigns. A campaign counts
@@ -732,8 +740,9 @@ an application for them on `/admin/drivers/new` (D182, replacing D62). Drivers u
 approved by an admin before working (Q13); approved accounts are activated by
 the driver after admin authorisation (D28). Required: licence, vehicle
 registration, insurance, NIN, vehicle photos, a verified bank account and a
-legally approved driver agreement and consent (Q26). The driver reads the agreement and gives one required in-app acceptance, replacing the signed-file upload (D77, REQ-158). The application records its version and acceptance time; staff see the version/date. The displayed version-1 wording is internally a draft awaiting Terrax's lawyer under REQ-032; screens use normal agreement wording. Apply and renewals share one searchable bank picker, with popular banks first and provider bank codes or a built-in fallback (D78, REQ-159). Apply checks the account name through the adapter and asks the driver to confirm it; an unavailable provider permits a typed name. Staff bank verification and the first-payout-to-a-new-account rule (D40b) remain. In the pilot the vehicle
-is registered to its driver, who is the payee; no fleet owners (Q23). Vehicle
+legally approved driver agreement and consent (Q26); a fleet's driver gives no
+bank account. The driver reads the agreement and gives one required in-app acceptance, replacing the signed-file upload (D77, REQ-158). The application records its version and acceptance time; staff see the version/date. The displayed wording (version 2, D235) is internally a draft awaiting Terrax's lawyer under REQ-032; screens use normal agreement wording. Apply and renewals share one searchable bank picker, with popular banks first and provider bank codes or a built-in fallback (D78, REQ-159). Apply checks the account name through the adapter and asks the driver to confirm it; an unavailable provider permits a typed name. Staff bank verification and the first-payout-to-a-new-account rule (D40b) remain. The car is
+registered to its driver, or to the fleet they drive for (Q23, D235). Vehicle
 approval ends on an admin-entered date (D31). The **pilot is car-only;
 motorcycles deferred** until the owner or client raises them again (Q19, D88,
 REQ-179). Existing roadworthiness and documentation requirements remain.
@@ -947,8 +956,10 @@ of days on hold. Paid money is never counted as on hold (REQ-208).
 
 ### Payout approval and timing
 
-**Agreed, not built yet (client, 23 December 2026; D224):** a fleet owner is
-paid for the fleet's drivers ([REQ-409](requests.md)).
+**Fleets (client, 23 December 2026; D224, D235, REQ-409):** who is paid is fixed
+when the driver accepts a job: the driver, or the fleet they drove for then. Pay
+from a fleet driver's jobs is counted but sent to nobody until the fleet payment
+part is built.
 
 **Current rule (client, 23 December 2026; owner, 24 December 2026; D231,
 REQ-361, REQ-408):** drivers are paid every week, usually on Monday, for the

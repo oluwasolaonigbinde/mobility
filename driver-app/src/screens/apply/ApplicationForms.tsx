@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import type { ContactField } from "@web/lib/apply/application-rules";
+import { joiningFleetText, type ContactField } from "@web/lib/apply/application-rules";
 import type { District } from "@web/lib/driver/usual-areas";
 import {
   requestOnboardingAccess,
@@ -14,6 +14,7 @@ import { UsualAreasField } from "../../components/driver/UsualAreasField";
 import { Field } from "../../components/Field";
 import { Panel } from "../../components/Panel";
 import { AppText } from "../../components/Text";
+import { TextLink } from "../../components/TextLink";
 import { useApiClients } from "../../runtime/hooks";
 import { colors, text } from "../../theme/tokens";
 
@@ -30,12 +31,15 @@ function useMounted() {
 
 const EMPTY = { full_name: "", email: "", phone: "", usual_areas: [] as District[] };
 
+/** The fleet whose joining link was opened, and how to apply without it. */
+export type JoiningFleet = { code: string; name: string; onLeave: () => void };
+
 /**
  * The website's `app/apply/application-forms.tsx`: "Your contact details", then the
  * "Check your application or get a new link" disclosure. `between` is the app's paste
  * field for the email link, shown between the two.
  */
-export function DriverApplicationForms({ between }: { between?: ReactNode }) {
+export function DriverApplicationForms({ fleet, between }: { fleet?: JoiningFleet; between?: ReactNode }) {
   const { publicApi } = useApiClients();
   const mounted = useMounted();
   const [values, setValues] = useState(EMPTY);
@@ -47,7 +51,7 @@ export function DriverApplicationForms({ between }: { between?: ReactNode }) {
     if (pending) return;
     setPending(true);
     try {
-      const next = await submitApplication(publicApi, { ...values, country_code: "NG" });
+      const next = await submitApplication(publicApi, { ...values, country_code: "NG", fleet_code: fleet?.code });
       if (!mounted.current) return;
       setState(next);
       // As the website's form does, a failed send shows what was typed again.
@@ -67,6 +71,12 @@ export function DriverApplicationForms({ between }: { between?: ReactNode }) {
           </AppText>
         ) : (
           <View style={styles.form}>
+            {fleet ? (
+              <>
+                <AppText>{joiningFleetText(fleet.name)}</AppText>
+                <TextLink title={`I don’t drive for ${fleet.name}`} onPress={fleet.onLeave} />
+              </>
+            ) : null}
             <Field
               label="Full name"
               value={values.full_name}

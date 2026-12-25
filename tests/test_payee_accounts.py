@@ -21,11 +21,11 @@ from app.models.payee import (
 from app.models.user import UserRole
 from app.services.payees import (
     VerifiedBankAccountDetails,
-    add_applicant_bank_account_version,
+    add_own_bank_account_version,
     add_verified_bank_account_version,
     bank_account_payout_verification,
     create_applicant_payee,
-    create_pilot_payee,
+    create_driver_payee,
     read_frozen_payout_bank_account,
     read_verified_bank_account,
     rewrap_bank_account,
@@ -46,7 +46,7 @@ def test_worker_reads_only_the_exact_frozen_verified_destination(db_sessionmaker
 
     async def exercise() -> tuple[str, str | None, str]:
         async with db_sessionmaker() as session:
-            payee, payee_version = await create_pilot_payee(
+            payee, payee_version = await create_driver_payee(
                 session, driver_profile_id=profile.id, actor_user_id=admin.id
             )
             account = await add_verified_bank_account_version(
@@ -111,7 +111,7 @@ def test_synthetic_driver_payee_flow_is_versioned_encrypted_and_audited(db_sessi
 
     async def exercise():
         async with db_sessionmaker() as session:
-            payee, payee_version = await create_pilot_payee(
+            payee, payee_version = await create_driver_payee(
                 session,
                 driver_profile_id=profile.id,
                 actor_user_id=admin.id,
@@ -191,27 +191,18 @@ def test_synthetic_driver_payee_flow_is_versioned_encrypted_and_audited(db_sessi
     assert "ciphertext" not in audit_text
 
 
-def test_service_enforces_admin_and_rejects_fleet_behavior(db_sessionmaker) -> None:
-    admin, driver, profile = _seed_actor_and_driver(db_sessionmaker)
+def test_only_staff_add_a_driver_payee(db_sessionmaker) -> None:
+    _, driver, profile = _seed_actor_and_driver(db_sessionmaker)
 
-    async def exercise() -> tuple[str, str]:
+    async def exercise() -> None:
         async with db_sessionmaker() as session:
-            with pytest.raises(AppError) as fleet_error:
-                await create_pilot_payee(
-                    session,
-                    driver_profile_id=profile.id,
-                    actor_user_id=admin.id,
-                    payee_type="fleet_owner",  # type: ignore[arg-type]
+            with pytest.raises(AppError) as error:
+                await create_driver_payee(
+                    session, driver_profile_id=profile.id, actor_user_id=driver.id
                 )
-            with pytest.raises(AppError) as role_error:
-                await create_pilot_payee(
-                    session,
-                    driver_profile_id=profile.id,
-                    actor_user_id=driver.id,
-                )
-            return fleet_error.value.code, role_error.value.code
+            assert error.value.code == "FORBIDDEN_ROLE"
 
-    assert asyncio.run(exercise()) == ("PAYEE_TYPE_NOT_SUPPORTED", "FORBIDDEN_ROLE")
+    asyncio.run(exercise())
 
 
 def test_cross_tenant_ciphertext_substitution_fails_and_read_is_not_audited(
@@ -228,10 +219,10 @@ def test_cross_tenant_ciphertext_substitution_fails_and_read_is_not_audited(
 
     async def exercise() -> tuple[str, int]:
         async with db_sessionmaker() as session:
-            first_payee, _ = await create_pilot_payee(
+            first_payee, _ = await create_driver_payee(
                 session, driver_profile_id=first_profile.id, actor_user_id=admin.id
             )
-            second_payee, _ = await create_pilot_payee(
+            second_payee, _ = await create_driver_payee(
                 session, driver_profile_id=other_profile.id, actor_user_id=admin.id
             )
             first = await add_verified_bank_account_version(
@@ -292,7 +283,7 @@ def test_rewrap_is_append_only_and_exact_retry_converges(db_sessionmaker) -> Non
 
     async def exercise():
         async with db_sessionmaker() as session:
-            payee, _ = await create_pilot_payee(
+            payee, _ = await create_driver_payee(
                 session, driver_profile_id=profile.id, actor_user_id=admin.id
             )
             original = await add_verified_bank_account_version(
@@ -410,7 +401,7 @@ def test_unverified_applicant_account_stays_payout_blocked_after_rewrap(db_sessi
                 driver_profile_id=profile.id,
                 actor_user_id=driver.id,
             )
-            captured = await add_applicant_bank_account_version(
+            captured = await add_own_bank_account_version(
                 session,
                 payee_id=payee.id,
                 details=DETAILS,
@@ -448,7 +439,7 @@ def test_create_and_audit_roll_back_together(db_sessionmaker) -> None:
 
     async def exercise() -> tuple[int, int]:
         async with db_sessionmaker() as session:
-            await create_pilot_payee(session, driver_profile_id=profile.id, actor_user_id=admin.id)
+            await create_driver_payee(session, driver_profile_id=profile.id, actor_user_id=admin.id)
             await session.rollback()
         async with db_sessionmaker() as session:
             payees = int(await session.scalar(select(func.count(Payee.id))) or 0)
@@ -471,7 +462,7 @@ def test_postgres_concurrent_first_and_later_versions_serialize(postgis_db_sessi
 
     async def setup() -> tuple:
         async with postgis_db_sessionmaker() as session:
-            payee, _ = await create_pilot_payee(
+            payee, _ = await create_driver_payee(
                 session, driver_profile_id=profile.id, actor_user_id=admin.id
             )
             await session.commit()
@@ -530,7 +521,7 @@ def test_postgres_concurrent_rewrap_preserves_one_payout_verification(
 
     async def setup() -> UUID:
         async with postgis_db_sessionmaker() as session:
-            payee, _ = await create_pilot_payee(
+            payee, _ = await create_driver_payee(
                 session, driver_profile_id=profile.id, actor_user_id=admin.id
             )
             original = await add_verified_bank_account_version(

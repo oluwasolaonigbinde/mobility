@@ -154,7 +154,7 @@ it("welcomes a waiting driver with the Terrax van and only confirmed completed s
   render(await Home());
   expect(screen.getByRole("img", { name: "Terrax Media van illustration" })).toBeInTheDocument();
   expect(screen.getByText("Your driver account is active")).toBeInTheDocument();
-  expect(screen.getByText("Your identity and bank details are approved")).toBeInTheDocument();
+  expect(screen.getByText("Your details are approved")).toBeInTheDocument();
   expect(screen.getByText("Your car is approved")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "See jobs" })).toBeInTheDocument();
 });
@@ -240,7 +240,7 @@ it.each([
   expect(document.body).not.toHaveTextContent(/make today count/i);
   // Only a driver with no job is told when pay starts.
   expect(
-    screen.queryAllByText("You are paid only once a campaign is running on your car."),
+    screen.queryAllByText("Pay starts only once a campaign is running on your car."),
   ).toHaveLength(heading === "No job yet." ? 1 : 0);
 });
 it("fails closed for unavailable photo authority", async () => {

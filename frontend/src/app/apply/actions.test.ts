@@ -27,6 +27,27 @@ describe("driver application actions", () => {
     mocks.createLoginClient.mockReturnValue({ POST: mocks.post });
   });
 
+  it("sends the joining code, and says when the link has stopped working", async () => {
+    const form = new FormData();
+    for (const [name, value] of Object.entries({
+      email: "driver@example.com",
+      full_name: "Driver Name",
+      phone: "",
+      usual_areas: "jabi",
+      country_code: "NG",
+      fleet_code: "c0de",
+    }))
+      form.set(name, value);
+    mocks.post.mockResolvedValueOnce({ data: { status: "pending" } });
+    await expect(submitDriverApplicationAction({}, form)).resolves.toEqual({ submitted: true });
+    expect(mocks.post.mock.calls[0]![1].body.fleet_code).toBe("c0de");
+    mocks.post.mockRejectedValueOnce(
+      new ApiError(404, { code: "FLEET_LINK_INVALID", message: "raw" }),
+    );
+    const state = await submitDriverApplicationAction({}, form);
+    expect(state.error).toMatch(/^This joining link no longer works\./);
+  });
+
   it("submits allowlisted fields without returning the private application reference", async () => {
     mocks.post.mockResolvedValue({
       data: {

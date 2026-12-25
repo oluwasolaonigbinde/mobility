@@ -21,6 +21,7 @@ from conftest import (
     create_test_organization,
     create_test_user,
 )
+from fleet_fixtures import add_fleet
 from sqlalchemy import func, select
 
 from app.adapters.disbursement import FakeDisbursementAdapter
@@ -113,6 +114,7 @@ def test_generated_bearer_denial_matrix_has_no_misleading_audit_effects(
         Principal.DRIVER: create_test_user(
             db_sessionmaker, email="matrix-driver@example.com", role=UserRole.DRIVER
         ),
+        Principal.FLEET_OWNER: add_fleet(db_sessionmaker).owner,
     }
     disabled = create_test_user(
         db_sessionmaker,
@@ -132,8 +134,7 @@ def test_generated_bearer_denial_matrix_has_no_misleading_audit_effects(
     protected = [
         route
         for route in authorization_inventory()
-        if route.principal
-        in {Principal.ADMIN, Principal.ADVERTISER, Principal.DRIVER, Principal.AUTHENTICATED}
+        if route.principal in {*users, Principal.AUTHENTICATED}
     ]
     before = _database_fingerprint(db_sessionmaker)
 
@@ -166,11 +167,7 @@ def test_generated_bearer_denial_matrix_has_no_misleading_audit_effects(
         ), route.key
 
         if route.principal is not Principal.AUTHENTICATED:
-            for wrong_principal in (
-                principal
-                for principal in (Principal.ADMIN, Principal.ADVERTISER, Principal.DRIVER)
-                if principal is not route.principal
-            ):
+            for wrong_principal in users.keys() - {route.principal}:
                 wrong_role = _request(
                     db_client,
                     route,
@@ -508,7 +505,7 @@ def test_applicant_capability_routes_reject_invalid_capability_without_audit_eff
             "bank_code": "999",
             "driver_license_file_id": str(uuid4()),
             "driver_photo_file_id": str(uuid4()),
-            "agreement_version": "1",
+            "agreement_version": "2",
             "agreement_accepted": True,
         },
         "/api/v1/auth/driver-onboarding/vehicle": {
@@ -523,6 +520,9 @@ def test_applicant_capability_routes_reject_invalid_capability_without_audit_eff
             "vehicle_photo_file_id": str(uuid4()),
         },
         "/api/v1/auth/driver-onboarding/vehicles": {
+            "application_access_token": "invalid-capability"
+        },
+        "/api/v1/auth/driver-onboarding/leave-fleet": {
             "application_access_token": "invalid-capability"
         },
     }

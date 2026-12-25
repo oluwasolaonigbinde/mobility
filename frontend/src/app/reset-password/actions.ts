@@ -39,11 +39,11 @@ const FLOWS = {
     done: "Your login is ready. Sign in with your new password.",
   },
   registration: {
-    path: "/api/v1/auth/advertiser-registration/complete",
-    expired: "ADVERTISER_REGISTRATION_INVALID",
+    path: "/api/v1/auth/company-registration/complete",
+    expired: "COMPANY_REGISTRATION_INVALID",
     errors: {
       ...PASSWORD_RESET_COMPLETE_ERRORS,
-      ADVERTISER_REGISTRATION_INVALID: "This link is no longer valid.",
+      COMPANY_REGISTRATION_INVALID: "This link is no longer valid.",
     },
     failed: "We couldn't finish your registration. Please try again.",
     done: "Your company is registered. Sign in with your new password.",

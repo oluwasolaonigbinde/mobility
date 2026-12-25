@@ -1,12 +1,15 @@
 """Computed trip worth, verified cash and final recovery offsets."""
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
-from sqlalchemy import or_, select, tuple_
+from sqlalchemy import ColumnElement, exists, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.models.disbursement import (
     PayoutBatchLine,
@@ -15,7 +18,8 @@ from app.models.disbursement import (
     PayoutSubmissionIntent,
 )
 from app.models.driver import DriverProfile
-from app.models.payout import EarningsLedgerEntry
+from app.models.payout import AssignmentRuleBinding, EarningsLedgerEntry
+from app.models.trip import TripSession
 
 ZERO = Decimal("0.00")
 
@@ -40,6 +44,17 @@ class TripMoneyPosition:
     @property
     def settled(self) -> Decimal:
         return self.cash_paid + self.offsets_funded - self.offsets_received
+
+
+def driver_owns_pay(trip_session_id: Any) -> ColumnElement[bool]:
+    """The trip's job was accepted as a single driver, so its pay is the driver's own
+    and not a fleet's (D235)."""
+    trip = aliased(TripSession)
+    return exists().where(
+        trip.id == trip_session_id,
+        AssignmentRuleBinding.assignment_id == trip.assignment_id,
+        AssignmentRuleBinding.fleet_id.is_(None),
+    )
 
 
 @dataclass(frozen=True)
@@ -232,8 +247,8 @@ async def driver_money_balance(
 async def driver_debts(
     session: AsyncSession, scopes: set[tuple[UUID, str]]
 ) -> dict[tuple[UUID, str], list[tuple[UUID, Decimal]]]:
-    """What each (driver, currency) owes back, by trip and oldest trip first (the
-    order recovery takes it in), for many drivers in three reads."""
+    """What each (driver, currency) owes back out of their own pay, by trip and oldest
+    trip first (the order recovery takes it in), for many drivers in three reads."""
     if not scopes:
         return {}
     entries = list(
@@ -242,7 +257,8 @@ async def driver_debts(
             .where(
                 tuple_(EarningsLedgerEntry.driver_profile_id, EarningsLedgerEntry.currency).in_(
                     scopes
-                )
+                ),
+                driver_owns_pay(EarningsLedgerEntry.trip_session_id),
             )
             .order_by(EarningsLedgerEntry.occurred_at, EarningsLedgerEntry.id)
         )
@@ -257,3 +273,24 @@ async def driver_debts(
             scope = (drivers[(trip_id, currency)], currency)
             debts.setdefault(scope, []).append((trip_id, position.debt))
     return debts
+
+
+async def drivers_owed_own_pay(session: AsyncSession, driver_ids: Collection[UUID]) -> set[UUID]:
+    """The drivers who still have pay of their own to come, a failed payment's included."""
+    entries = list(
+        await session.scalars(
+            select(EarningsLedgerEntry).where(
+                EarningsLedgerEntry.driver_profile_id.in_(driver_ids),
+                driver_owns_pay(EarningsLedgerEntry.trip_session_id),
+            )
+        )
+    )
+    positions = await trip_money_positions(session, entries)
+    owed = {
+        scope for scope, position in positions.items() if position.earned_net > position.settled
+    }
+    return {
+        entry.driver_profile_id
+        for entry in entries
+        if (entry.trip_session_id, entry.currency) in owed
+    }

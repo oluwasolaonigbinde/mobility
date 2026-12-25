@@ -44,6 +44,7 @@ from app.services.fraud_holds import fraud_hold_active_clause, lock_fraud_hold_s
 from app.services.payout_balances import (
     ZERO,
     driver_debts,
+    driver_owns_pay,
     lock_driver_money_scope,
     trip_money_positions,
 )
@@ -163,8 +164,9 @@ def pay_awaits_release(released_by: datetime) -> ColumnElement[bool]:
 
 
 def _owed_trips(now: datetime, driver_ids: Collection[UUID] | None) -> Select[Any]:
-    """(driver, trip) of each trip of an ended week that is owed money, has no hold, and
-    whose driver is ready and has no open dispute."""
+    """(driver, trip) of each trip of an ended week that is owed money to the driver
+    themselves, has no hold, and whose driver is ready and has no open dispute. A fleet's
+    pay is not sent yet."""
     entry = EarningsLedgerEntry
     scope = [entry.status != EarningsLedgerEntryStatus.VOIDED.value]
     if driver_ids is not None:
@@ -231,6 +233,7 @@ def _owed_trips(now: datetime, driver_ids: Collection[UUID] | None) -> Select[An
     week_end = lagos_week_utc_range(last_ended_week(now))[1]
     filters = [
         TripSession.ended_at <= week_end,
+        driver_owns_pay(TripSession.id),
         worth.c.amount
         + func.coalesce(received.c.amount, 0)
         - func.coalesce(cash.c.amount, 0)

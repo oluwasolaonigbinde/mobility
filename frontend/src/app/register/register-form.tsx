@@ -4,12 +4,15 @@ import { useActionState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
-import { registerCompanyAction, type RegisterCompanyState } from "./actions";
+import { registerCompanyAction, type CompanyKind, type RegisterCompanyState } from "./actions";
 
 const initialState: RegisterCompanyState = {};
 
-export function RegisterForm() {
-  const [state, action, pending] = useActionState(registerCompanyAction, initialState);
+export function RegisterForm({ kind }: { kind: CompanyKind }) {
+  const [state, action, pending] = useActionState(
+    registerCompanyAction.bind(null, kind),
+    initialState,
+  );
   if (state.sentTo)
     return (
       <div className="flex flex-col gap-4 text-sm">
@@ -28,7 +31,7 @@ export function RegisterForm() {
           instead.
         </p>
         {/* A full page load, so the form starts again. */}
-        <form action="/register">
+        <form action={kind === "fleet" ? "/register/fleet" : "/register"}>
           <button type="submit" className="underline">
             Use a different email
           </button>

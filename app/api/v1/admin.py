@@ -107,8 +107,7 @@ def _admin_person_payee_response(view, now=None) -> AdminPersonPayeeStageRead:
         ),
         replace_nin=submission.purged_at is not None
         or bool(decision and decision.reason_code == "identity_mismatch"),
-        replace_bank=submission.purged_at is not None
-        or bool(decision and decision.reason_code == "bank_account_mismatch"),
+        replace_bank=view.replace_bank,
         submission_id=submission.id,
         version=submission.version,
         masked_nin=f"*******{submission.nin_last_four}" if submission.purged_at is None else None,

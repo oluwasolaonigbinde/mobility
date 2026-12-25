@@ -96,7 +96,7 @@ def payload(receipt, **changes):
             "account_name": "TEST DRIVER",
             "driver_license_file_id": str(uuid4()),
             "driver_photo_file_id": str(uuid4()),
-            "agreement_version": "1",
+            "agreement_version": "2",
             "agreement_accepted": True,
             "bank_check_receipt": receipt,
             "account_name_confirmed": True,

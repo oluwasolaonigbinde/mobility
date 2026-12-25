@@ -125,6 +125,7 @@ it("says the server could not be reached when a person decision fails in transit
         intent: "approve",
         kinds: "",
         name: "Ada Obi",
+        bank: "sent",
       }),
     ),
   ).toEqual({ error: UNREACHABLE });

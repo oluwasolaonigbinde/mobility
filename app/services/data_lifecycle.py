@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession
 
 from app.core.config import Settings
 from app.core.observability import capture_exception
-from app.models.advertiser_registration import AdvertiserRegistration
+from app.models.company_registration import CompanyRegistration
 from app.models.data_purge import DataPurgeAudit, DataPurgeEvent
 
 logger = logging.getLogger(__name__)
@@ -243,23 +243,23 @@ async def _record_purge_event(
 async def purge_expired_registrations(session: AsyncSession) -> int:
     """Delete company registrations whose link expired unused, with their count as evidence."""
     expired = (
-        select(AdvertiserRegistration.id)
-        .where(AdvertiserRegistration.expires_at <= await db_now(session))
-        .order_by(AdvertiserRegistration.expires_at)
+        select(CompanyRegistration.id)
+        .where(CompanyRegistration.expires_at <= await db_now(session))
+        .order_by(CompanyRegistration.expires_at)
         .limit(REGISTRATION_PURGE_LIMIT)
         .with_for_update(skip_locked=True)
     )
     deleted = await session.scalars(
-        delete(AdvertiserRegistration)
-        .where(AdvertiserRegistration.id.in_(expired))
-        .returning(AdvertiserRegistration.id)
+        delete(CompanyRegistration)
+        .where(CompanyRegistration.id.in_(expired))
+        .returning(CompanyRegistration.id)
     )
     purged = len(deleted.all())
     if purged:
         await _record_purge_event(
             session,
             partition=None,
-            event=DataPurgeEvent.ADVERTISER_REGISTRATIONS_PURGED,
+            event=DataPurgeEvent.COMPANY_REGISTRATIONS_PURGED,
             row_count=purged,
             # Kept for the link's 7 days, not for months.
             retention_months=0,

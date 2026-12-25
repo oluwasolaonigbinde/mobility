@@ -70,7 +70,7 @@ from app.services.fraud_assessments import (
 from app.services.payees import (
     VerifiedBankAccountDetails,
     add_verified_bank_account_version,
-    create_pilot_payee,
+    create_driver_payee,
 )
 from app.services.route_replay import route_replay_config_fingerprint
 from app.services.trip_analytics import analytics_output_fingerprint
@@ -166,7 +166,7 @@ def _other_drivers_bank_version(maker) -> UUID:
 
     async def create() -> UUID:
         async with maker() as session:
-            payee, _ = await create_pilot_payee(
+            payee, _ = await create_driver_payee(
                 session, driver_profile_id=profile.id, actor_user_id=owner.id
             )
             version = await add_verified_bank_account_version(

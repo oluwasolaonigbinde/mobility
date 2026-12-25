@@ -74,12 +74,12 @@ async def purge_expired_ping_partitions(ctx: dict[str, Any]) -> dict[str, Any]:
     return {**result, "duration_ms": duration_ms}
 
 
-async def purge_expired_advertiser_registrations(ctx: dict[str, Any]) -> dict[str, int]:
+async def purge_expired_company_registrations(ctx: dict[str, Any]) -> dict[str, int]:
     started = time.monotonic()
     async with ctx["sessionmaker"]() as session:
         purged = await purge_expired_registrations(session)
     logger.info(
-        "job=purge_expired_advertiser_registrations purged=%d duration_ms=%d",
+        "job=purge_expired_company_registrations purged=%d duration_ms=%d",
         purged,
         int((time.monotonic() - started) * 1000),
     )

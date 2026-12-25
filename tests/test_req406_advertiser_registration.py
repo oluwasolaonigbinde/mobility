@@ -18,34 +18,34 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from test_req234_report_ready import CaptureEmail
 
-from app.api.v1.dependencies import get_advertiser_registration_rate_limiter
+from app.api.v1.dependencies import get_company_registration_rate_limiter
 from app.core.errors import AppError
 from app.core.rate_limit import (
     InMemoryRegistrationRateLimiter,
     RedisRegistrationRateLimiter,
     build_registration_rate_limiter,
 )
-from app.jobs.data_lifecycle import purge_expired_advertiser_registrations
-from app.models.advertiser_registration import AdvertiserRegistration
+from app.jobs.data_lifecycle import purge_expired_company_registrations
 from app.models.audit import AuditEvent, AuditEventSubjectResolution
+from app.models.company_registration import CompanyRegistration, CompanyRegistrationKind
 from app.models.data_purge import DataPurgeAudit
 from app.models.notification import Notification, NotificationType
 from app.models.organization import AdvertiserOrganization, OrganizationMembership
 from app.models.user import User, UserRole, UserStatus
-from app.schemas.organizations import AdvertiserRegistrationCreate
+from app.schemas.organizations import CompanyRegistrationCreate
 from app.services import email_delivery
-from app.services.advertiser_registrations import (
+from app.services.company_registrations import (
     REGISTRATION_RESPONSE,
-    complete_advertiser_registration,
+    complete_company_registration,
     registration_token_for_delivery,
-    request_advertiser_registration,
+    request_company_registration,
 )
 from app.services.email_availability import REGISTRATION_UNAVAILABLE
 from app.services.email_delivery import process_email_notification
 from app.services.email_templates import render_email_template
 
 REGISTER = "/api/v1/auth/register-advertiser"
-FINISH = "/api/v1/auth/advertiser-registration/complete"
+FINISH = "/api/v1/auth/company-registration/complete"
 PASSWORD = "chosen-long-password"
 EMAIL = "ada@sunrise.example"
 DETAILS = {
@@ -59,7 +59,7 @@ DETAILS = {
 @pytest.fixture
 def web(db_client, settings):
     """The public site with a working limiter; a test may replace it."""
-    db_client.app.dependency_overrides[get_advertiser_registration_rate_limiter] = lambda: limiter
+    db_client.app.dependency_overrides[get_company_registration_rate_limiter] = lambda: limiter
     limiter = InMemoryRegistrationRateLimiter()
     settings.public_origin = "http://localhost:3221"
     return db_client
@@ -88,7 +88,7 @@ def counts(maker):
             [
                 await session.scalar(select(func.count()).select_from(model))
                 for model in (
-                    AdvertiserRegistration,
+                    CompanyRegistration,
                     Notification,
                     User,
                     AdvertiserOrganization,
@@ -107,16 +107,16 @@ def shift(maker, **age):
     run(
         maker,
         lambda session: session.execute(
-            update(AdvertiserRegistration).values(
-                created_at=AdvertiserRegistration.created_at - delta,
-                expires_at=AdvertiserRegistration.expires_at - delta,
+            update(CompanyRegistration).values(
+                created_at=CompanyRegistration.created_at - delta,
+                expires_at=CompanyRegistration.expires_at - delta,
             )
         ),
     )
 
 
 def token_of(maker, settings):
-    [row] = rows(maker, AdvertiserRegistration)
+    [row] = rows(maker, CompanyRegistration)
     return registration_token_for_delivery(row, settings)
 
 
@@ -151,13 +151,13 @@ def test_registering_creates_nothing_until_the_emailed_link_is_used(web, db_sess
     after = counts(db_sessionmaker)
     assert after[:2] == (1, 1) and after[2:5] == before[2:5]
 
-    [pending] = rows(db_sessionmaker, AdvertiserRegistration)
+    [pending] = rows(db_sessionmaker, CompanyRegistration)
     [notice] = rows(db_sessionmaker, Notification)
     assert pending.email == EMAIL and pending.company_name == "Sunrise Foods"
     assert pending.expires_at - pending.created_at == timedelta(days=7)
     assert notice.recipient_user_id is None
-    assert notice.payload == {"advertiser_registration_id": str(pending.id)}
-    assert notice.dedupe_key == f"advertiser_registration:v1:{pending.id}"
+    assert notice.payload == {"company_registration_id": str(pending.id)}
+    assert notice.dedupe_key == f"company_registration:v1:{pending.id}"
 
     result, [message] = deliver(db_sessionmaker, settings, notice.id)
     assert result == "sent" and message.recipient == EMAIL
@@ -177,7 +177,7 @@ def test_registering_creates_nothing_until_the_emailed_link_is_used(web, db_sess
     done = finish(web, token)
     assert done.status_code == 200, done.text
     assert set(done.json()) == {"message"} and "set-cookie" not in done.headers
-    assert rows(db_sessionmaker, AdvertiserRegistration) == []
+    assert rows(db_sessionmaker, CompanyRegistration) == []
     [user] = [row for row in rows(db_sessionmaker, User) if row.email == EMAIL]
     assert (user.role, user.status, user.full_name) == ("advertiser", "active", "Ada Obi")
     assert user.must_change_password is False
@@ -220,16 +220,16 @@ def test_registering_creates_nothing_until_the_emailed_link_is_used(web, db_sess
     events = [
         event
         for event in fetch_audit_events(db_sessionmaker)
-        if event.action.startswith(("advertiser.registration", "advertiser_organization"))
+        if event.action.startswith(("company.registration", "advertiser_organization"))
     ]
     assert sorted((event.action, event.entity_id, event.actor_user_id) for event in events) == [
-        ("advertiser.registration.completed", str(pending.id), user.id),
-        ("advertiser.registration.requested", str(pending.id), None),
         ("advertiser_organization.created", str(company.id), user.id),
+        ("company.registration.completed", str(pending.id), user.id),
+        ("company.registration.requested", str(pending.id), None),
     ]
     assert {event.action: event.event_metadata for event in events} == {
-        "advertiser.registration.requested": {},
-        "advertiser.registration.completed": {"organization_id": str(company.id)},
+        "company.registration.requested": {},
+        "company.registration.completed": {"advertiser_organization_id": str(company.id)},
         "advertiser_organization.created": {"source": "self_registration"},
     }
     outcomes = {
@@ -303,12 +303,12 @@ def test_cooldown_then_a_new_link_replaces_the_old_one(web, db_sessionmaker, set
     unchanged = counts(db_sessionmaker)
     assert web.post(REGISTER, json=again).status_code == 202
     assert counts(db_sessionmaker) == unchanged
-    [pending] = rows(db_sessionmaker, AdvertiserRegistration)
+    [pending] = rows(db_sessionmaker, CompanyRegistration)
     assert pending.company_name == "Sunrise Foods"
 
     shift(db_sessionmaker, minutes=2)
     assert web.post(REGISTER, json=again).status_code == 202
-    [replacement] = rows(db_sessionmaker, AdvertiserRegistration)
+    [replacement] = rows(db_sessionmaker, CompanyRegistration)
     assert replacement.id != pending.id and replacement.company_name == "Another Name"
     assert len(rows(db_sessionmaker, Notification)) == 2
 
@@ -332,7 +332,7 @@ def test_mail_replaced_between_claim_and_render_is_dropped(
     async def claim_then_lose_the_row(maker, **values):
         claimed = await claim(maker, **values)
         async with maker() as session:
-            for row in await session.scalars(select(AdvertiserRegistration)):
+            for row in await session.scalars(select(CompanyRegistration)):
                 await session.delete(row)
             await session.commit()
         return claimed
@@ -349,7 +349,7 @@ def test_no_mail_leaves_for_a_row_whose_link_does_not_match_its_stored_hash(
     assert web.post(REGISTER, json=DETAILS).status_code == 202
     run(
         db_sessionmaker,
-        lambda session: session.execute(update(AdvertiserRegistration).values(token_hash="0" * 64)),
+        lambda session: session.execute(update(CompanyRegistration).values(token_hash="0" * 64)),
     )
     [notice] = rows(db_sessionmaker, Notification)
     assert deliver(db_sessionmaker, settings, notice.id) == ("failed", [])
@@ -358,8 +358,8 @@ def test_no_mail_leaves_for_a_row_whose_link_does_not_match_its_stored_hash(
 
 
 def test_the_email_is_never_written_without_its_link():
-    with pytest.raises(ValueError, match="advertiser_registration_link_missing"):
-        render_email_template(NotificationType.ADVERTISER_REGISTRATION.value, "v1", {})
+    with pytest.raises(ValueError, match="company_registration_link_missing"):
+        render_email_template(NotificationType.COMPANY_REGISTRATION.value, "v1", {})
 
 
 def test_an_expired_link_is_refused_and_registering_again_needs_no_staff(
@@ -382,7 +382,7 @@ def test_finishing_twice_or_at_once_creates_one_company(web, db_sessionmaker, se
     async def attempt():
         async with db_sessionmaker() as session:
             try:
-                await complete_advertiser_registration(
+                await complete_company_registration(
                     session, token=token, new_password=PASSWORD, settings=settings
                 )
                 await session.commit()
@@ -393,7 +393,7 @@ def test_finishing_twice_or_at_once_creates_one_company(web, db_sessionmaker, se
     async def together():
         return await asyncio.wait_for(asyncio.gather(*(attempt() for _ in range(3))), timeout=30)
 
-    invalid = "ADVERTISER_REGISTRATION_INVALID"
+    invalid = "COMPANY_REGISTRATION_INVALID"
     assert sorted(asyncio.run(together())) == [invalid, invalid, "done"]
     assert finish(web, token).json()["error"]["code"] == invalid
     assert len(rows(db_sessionmaker, AdvertiserOrganization)) == 1
@@ -401,11 +401,16 @@ def test_finishing_twice_or_at_once_creates_one_company(web, db_sessionmaker, se
 
 
 def test_two_submits_at_once_send_one_mail(db_sessionmaker, settings):
-    payload = AdvertiserRegistrationCreate(**DETAILS)
+    payload = CompanyRegistrationCreate(**DETAILS)
 
     async def submit():
         async with db_sessionmaker() as session:
-            await request_advertiser_registration(session, payload=payload, settings=settings)
+            await request_company_registration(
+                session,
+                kind=CompanyRegistrationKind.ADVERTISER,
+                payload=payload,
+                settings=settings,
+            )
             await session.commit()
 
     async def together():
@@ -418,27 +423,37 @@ def test_two_submits_at_once_send_one_mail(db_sessionmaker, settings):
 def test_submitting_while_finishing_leaves_no_registration_for_the_new_user(
     db_sessionmaker, settings
 ):
-    payload = AdvertiserRegistrationCreate(**DETAILS)
+    payload = CompanyRegistrationCreate(**DETAILS)
 
     async def exercise():
         async with db_sessionmaker() as session:
-            await request_advertiser_registration(session, payload=payload, settings=settings)
+            await request_company_registration(
+                session,
+                kind=CompanyRegistrationKind.ADVERTISER,
+                payload=payload,
+                settings=settings,
+            )
             await session.execute(
-                update(AdvertiserRegistration).values(
-                    created_at=AdvertiserRegistration.created_at - timedelta(minutes=11)
+                update(CompanyRegistration).values(
+                    created_at=CompanyRegistration.created_at - timedelta(minutes=11)
                 )
             )
             await session.commit()
-            row = await session.scalar(select(AdvertiserRegistration))
+            row = await session.scalar(select(CompanyRegistration))
             token = registration_token_for_delivery(row, settings)
 
         async def submit():
             async with db_sessionmaker() as session:
-                await request_advertiser_registration(session, payload=payload, settings=settings)
+                await request_company_registration(
+                    session,
+                    kind=CompanyRegistrationKind.ADVERTISER,
+                    payload=payload,
+                    settings=settings,
+                )
                 await session.commit()
 
         async with db_sessionmaker() as finishing:
-            await complete_advertiser_registration(
+            await complete_company_registration(
                 finishing, token=token, new_password=PASSWORD, settings=settings
             )
             waiting = asyncio.create_task(submit())
@@ -478,7 +493,7 @@ def test_a_user_who_appears_meanwhile_is_never_touched(
             return "ours"
 
         monkeypatch.setattr(
-            "app.services.advertiser_registrations.hash_password_async", hash_after_they_appear
+            "app.services.company_registrations.hash_password_async", hash_after_they_appear
         )
     else:
         asyncio.run(appear())
@@ -496,17 +511,17 @@ def test_a_user_who_appears_meanwhile_is_never_touched(
 def test_limits_come_first_and_refuse_when_the_limiter_is_down(web, db_sessionmaker, settings):
     override = web.app.dependency_overrides
     limited = InMemoryRegistrationRateLimiter(ip_limit=10, email_limit=1)
-    override[get_advertiser_registration_rate_limiter] = lambda: limited
+    override[get_company_registration_rate_limiter] = lambda: limited
     settings.email_provider = ""
     # The limiter counts an attempt even while email is off.
     assert web.post(REGISTER, json=DETAILS).status_code == 503
     assert web.post(REGISTER, json=DETAILS | {"email": EMAIL.upper()}).status_code == 429
     [event] = fetch_audit_events(db_sessionmaker)
-    assert event.action == "advertiser.registration.rate_limited"
+    assert event.action == "company.registration.rate_limited"
     assert event.event_metadata == {"bucket": "email", "retry_after_seconds": 60}
 
     settings.email_provider = "smtp"
-    override.pop(get_advertiser_registration_rate_limiter)  # no Redis in these settings
+    override.pop(get_company_registration_rate_limiter)  # no Redis in these settings
     down = web.post(REGISTER, json=DETAILS | {"email": "other@example.test"})
     assert down.status_code == 503 and down.json()["error"]["code"] == "RATE_LIMIT_UNAVAILABLE"
     assert counts(db_sessionmaker)[:4] == (0, 0, 0, 0)
@@ -515,16 +530,16 @@ def test_limits_come_first_and_refuse_when_the_limiter_is_down(web, db_sessionma
 def test_advertisers_have_their_own_limit_counters(settings):
     settings.redis_url = "redis://localhost:6399/0"
     driver = build_registration_rate_limiter(settings)
-    advertiser = build_registration_rate_limiter(settings, "advertiser-registration")
+    advertiser = build_registration_rate_limiter(settings, "company-registration")
     assert isinstance(advertiser, RedisRegistrationRateLimiter) and advertiser is not driver
     by_ip, by_email = advertiser.keys("203.0.113.9", " Ada@Example.test ")
-    assert by_ip == "ratelimit:advertiser-registration:ip:203.0.113.9"
+    assert by_ip == "ratelimit:company-registration:ip:203.0.113.9"
     # One counter per address however it is typed, and the address itself is not stored.
     assert by_email == advertiser.keys("203.0.113.9", "ada@example.test")[1]
     assert by_email != advertiser.keys("203.0.113.9", "bola@example.test")[1]
     assert "ada" not in by_email and "@" not in by_email
     assert not set(advertiser.keys("a", "b")) & set(driver.keys("a", "b"))
-    assert get_advertiser_registration_rate_limiter(settings) is advertiser
+    assert get_company_registration_rate_limiter(settings) is advertiser
 
 
 def test_email_off_answers_the_same_for_known_and_unknown_emails(web, db_sessionmaker, settings):
@@ -561,7 +576,7 @@ def test_email_off_answers_the_same_for_known_and_unknown_emails(web, db_session
 )
 def test_details_that_cannot_be_used_are_refused(change):
     with pytest.raises(ValidationError):
-        AdvertiserRegistrationCreate.model_validate(DETAILS | change)
+        CompanyRegistrationCreate.model_validate(DETAILS | change)
 
 
 def test_the_daily_sweep_deletes_expired_registrations_and_records_the_count(
@@ -569,9 +584,10 @@ def test_the_daily_sweep_deletes_expired_registrations_and_records_the_count(
 ):
     async def submit(email):
         async with db_sessionmaker() as session:
-            await request_advertiser_registration(
+            await request_company_registration(
                 session,
-                payload=AdvertiserRegistrationCreate(**DETAILS | {"email": email}),
+                kind=CompanyRegistrationKind.ADVERTISER,
+                payload=CompanyRegistrationCreate(**DETAILS | {"email": email}),
                 settings=settings,
             )
             await session.commit()
@@ -582,14 +598,14 @@ def test_the_daily_sweep_deletes_expired_registrations_and_records_the_count(
     asyncio.run(submit("current@example.test"))
 
     sweep = {"sessionmaker": db_sessionmaker, "settings": settings}
-    assert asyncio.run(purge_expired_advertiser_registrations(sweep)) == {"purged": 2}
-    [left] = rows(db_sessionmaker, AdvertiserRegistration)
+    assert asyncio.run(purge_expired_company_registrations(sweep)) == {"purged": 2}
+    [left] = rows(db_sessionmaker, CompanyRegistration)
     assert left.email == "current@example.test"
     # A run with nothing to delete records nothing.
-    assert asyncio.run(purge_expired_advertiser_registrations(sweep)) == {"purged": 0}
+    assert asyncio.run(purge_expired_company_registrations(sweep)) == {"purged": 0}
     [evidence] = rows(db_sessionmaker, DataPurgeAudit)
     assert (evidence.event, evidence.row_count, evidence.partition_name) == (
-        "advertiser_registrations_purged",
+        "company_registrations_purged",
         2,
         None,
     )
@@ -599,7 +615,7 @@ def test_the_daily_sweep_deletes_expired_registrations_and_records_the_count(
 def test_only_a_registration_email_has_no_recipient_user(db_sessionmaker, registration):
     user = create_test_user(db_sessionmaker, email="someone@example.test")
     kind = (
-        NotificationType.ADVERTISER_REGISTRATION
+        NotificationType.COMPANY_REGISTRATION
         if registration
         else NotificationType.ADVERTISER_LOGIN_INVITE
     )

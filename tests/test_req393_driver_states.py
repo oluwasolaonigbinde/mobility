@@ -22,6 +22,7 @@ from conftest import (
     create_test_user,
     create_test_vehicle,
 )
+from fleet_fixtures import add_fleet, put_in_fleet, set_fleet
 from sqlalchemy import delete, select, text, update
 from test_driver_account_setup import _approve
 from test_driver_person_payee_onboarding import (
@@ -58,8 +59,8 @@ from app.services.vehicle_onboarding import (
     car_work_ready_clause,
     driver_approvals_current_clause,
     driver_work_blocks,
-    has_review_record,
     person_approval_current_clause,
+    person_work_ready_clause,
     reconcile_driver_work_eligibility,
     vehicle_work_blocks,
 )
@@ -593,7 +594,8 @@ def test_sql_and_python_forms_of_the_rule_agree(db_client, db_sessionmaker, sett
     clause agrees with the full car gate, including a demo driver. Cases: current;
     a suspended car with current papers; blank optional car details; the licence
     date at the Lagos day boundary; a renewal in review; an ended car approval;
-    two cars with one lapsed; a demo driver with and without an active car."""
+    two cars with one lapsed; a demo driver with and without an active car; both in an
+    active and a suspended fleet, with and without a checked account of their own."""
     from app.services.campaign_assignments import ensure_active_vehicle
     from app.services.vehicle_onboarding import ensure_current_driver_vehicle_eligibility
 
@@ -610,7 +612,6 @@ def test_sql_and_python_forms_of_the_rule_agree(db_client, db_sessionmaker, sett
         async with maker() as session:
             now = now or await database_clock(session)
             for driver_id in (profile_id, demo.id):
-                exempt = not await has_review_record(session, driver_profile_id=driver_id)
                 person_sql = await session.scalar(
                     select(person_approval_current_clause(driver_id, now))
                 )
@@ -618,6 +619,9 @@ def test_sql_and_python_forms_of_the_rule_agree(db_client, db_sessionmaker, sett
                     session, driver_profile_id=driver_id, lock=False, now=now
                 )
                 assert person_sql == person_python, label
+                person_ready = await session.scalar(
+                    select(person_work_ready_clause(now)).where(DriverProfile.id == driver_id)
+                )
                 profile = await session.get(DriverProfile, driver_id)
                 for vehicle in await session.scalars(
                     select(Vehicle).where(Vehicle.driver_profile_id == driver_id)
@@ -641,7 +645,7 @@ def test_sql_and_python_forms_of_the_rule_agree(db_client, db_sessionmaker, sett
                         gate = True
                     except Exception:  # noqa: BLE001 - any refusal is "no"
                         gate = False
-                    assert (bool(ready_sql) and (exempt or bool(person_sql))) == gate, (
+                    assert (bool(ready_sql) and bool(person_ready)) == gate, (
                         label,
                         vehicle.id,
                     )
@@ -651,7 +655,7 @@ def test_sql_and_python_forms_of_the_rule_agree(db_client, db_sessionmaker, sett
                     .where(Vehicle.driver_profile_id == driver_id, car_work_ready_clause(now))
                     .limit(1)
                 )
-                assert (blocks == []) == (ready_any is not None and (exempt or bool(person_sql))), (
+                assert (blocks == []) == (ready_any is not None and bool(person_ready)), (
                     label,
                     blocks,
                 )
@@ -662,6 +666,25 @@ def test_sql_and_python_forms_of_the_rule_agree(db_client, db_sessionmaker, sett
             await session.commit()
 
     asyncio.run(compare("current"))
+    fleet = add_fleet(maker)
+    for driver_id in (profile_id, demo.id):
+        put_in_fleet(maker, driver_id, fleet.id)
+    asyncio.run(compare("an active fleet"))
+    set_fleet(maker, fleet.id, status="suspended")
+    asyncio.run(compare("a suspended fleet"))
+    set_fleet(maker, fleet.id, status="active")
+    asyncio.run(
+        change(
+            update(DriverKycSubmission)
+            .where(DriverKycSubmission.driver_profile_id == profile_id)
+            .values(bank_account_version_id=None)
+        )
+    )
+    asyncio.run(compare("a fleet's driver without an account"))
+    for driver_id in (profile_id, demo.id):
+        put_in_fleet(maker, driver_id, None)
+    asyncio.run(compare("nobody to pay"))
+    put_in_fleet(maker, profile_id, fleet.id)
     asyncio.run(change(update(Vehicle).where(Vehicle.id == demo_car.id).values(status="pending")))
     asyncio.run(compare("demo driver without an active car"))
     asyncio.run(change(update(Vehicle).where(Vehicle.id == vehicle_id).values(status="suspended")))

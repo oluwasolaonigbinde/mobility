@@ -949,6 +949,54 @@ describe("Bank checks", () => {
     expect(screen.queryByRole("button", { name: /Check bank details/ })).toBeNull();
   });
 
+  it("lists the fleets that wait, paged on their own, with confirm and couldn't confirm", async () => {
+    replies["/admin/fleets"] = () => ({
+      items: [
+        {
+          id: "f1",
+          name: "Eko Cabs",
+          contact_name: "Bola Ade",
+          contact_phone: null,
+          contact_email: "bola@eko.example",
+          bank_account_version_id: "v1",
+          bank_account_sent_at: "2026-11-22T08:00:00Z",
+        },
+      ],
+      total: 30,
+    });
+    await open({ tab: "bank-checks", offset: "25" });
+    expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/fleets", {
+      params: { query: { bank_check: true, limit: 25, offset: 0 } },
+    });
+    const fleets = within(screen.getByRole("region", { name: "Fleets" }));
+    const row = fleets.getByRole("row", { name: /Eko Cabs/ });
+    expect(row).toHaveTextContent("Bola Ade");
+    expect(row).toHaveTextContent("bola@eko.example");
+    expect(row).toHaveTextContent("Sun 22 Nov");
+    expect(fleets.getByRole("button", { name: "Couldn't confirm" })).toBeVisible();
+    fireEvent.click(fleets.getByRole("button", { name: "Check bank details" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Check bank details for Eko Cabs" }));
+    expect(dialog.getByRole("button", { name: "Show" })).toBeVisible();
+    // Its next page keeps the drivers' place.
+    expect(fleets.getByRole("link", { name: /Next/ })).toHaveAttribute(
+      "href",
+      "/admin/finance/payouts?tab=bank-checks&offset=25&fleets_offset=25",
+    );
+    document.body.innerHTML = "";
+    mocks.capabilities = [];
+    await open({ tab: "bank-checks" });
+    expect(screen.queryByRole("button", { name: "Couldn't confirm" })).toBeNull();
+  });
+
+  it("says Unavailable when the fleets can't be read", async () => {
+    replies["/admin/fleets"] = () => new Error("down");
+    await open({ tab: "bank-checks" });
+    expect(
+      within(screen.getByRole("region", { name: "Fleets" })).getByRole("alert"),
+    ).toHaveTextContent("Unavailable");
+    expect(screen.getByText("No bank checks waiting.")).toBeVisible();
+  });
+
   it("says No bank checks waiting, or Unavailable", async () => {
     await open({ tab: "bank-checks" });
     expect(screen.getByText("No bank checks waiting.")).toBeVisible();

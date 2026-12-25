@@ -116,8 +116,9 @@ class DriverKycSubmission(Base):
     encryption_key_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     nin_last_four: Mapped[str | None] = mapped_column(String(4), nullable=True)
     purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    bank_account_version_id: Mapped[UUID] = mapped_column(
-        ForeignKey("payee_bank_account_versions.id", ondelete="RESTRICT"), nullable=False
+    # Null when sent as a fleet's driver: the fleet is paid, not this person.
+    bank_account_version_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("payee_bank_account_versions.id", ondelete="RESTRICT")
     )
     created_by_user_id: Mapped[UUID] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
@@ -177,7 +178,7 @@ class DriverKycReviewDecision(Base):
         ),
         CheckConstraint(
             "(decision = 'approved' AND reason_code = 'complete_current_evidence' "
-            "AND identity_match_confirmed AND bank_account_match_confirmed "
+            "AND identity_match_confirmed AND bank_account_match_confirmed IS NOT FALSE "
             "AND documents_readable_confirmed) OR "
             "(decision IN ('rejected', 'expired') "
             "AND reason_code <> 'complete_current_evidence')",
@@ -204,7 +205,8 @@ class DriverKycReviewDecision(Base):
     decision: Mapped[str] = mapped_column(String(32), nullable=False)
     reason_code: Mapped[str] = mapped_column(String(64), nullable=False)
     identity_match_confirmed: Mapped[bool] = mapped_column(nullable=False)
-    bank_account_match_confirmed: Mapped[bool] = mapped_column(nullable=False)
+    # Null when the submission has no bank account to match.
+    bank_account_match_confirmed: Mapped[bool | None] = mapped_column()
     documents_readable_confirmed: Mapped[bool] = mapped_column(nullable=False)
     decided_by_user_id: Mapped[UUID] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"), nullable=False

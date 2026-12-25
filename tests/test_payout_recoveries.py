@@ -201,6 +201,10 @@ def test_offset_migration_rejects_database_mutation(postgis_db_sessionmaker):
                     migration.upgrade()
                     migration.downgrade()
                     migration.upgrade()
+                # Migration 0135 adds this one.
+                sync.execute(
+                    text("ALTER TABLE payout_recovery_offsets ADD request_sha256 varchar(64)")
+                )
 
             await connection.run_sync(migrate)
             await seed_debt(session, graph)

@@ -78,8 +78,7 @@ from app.services.vehicle_onboarding import (
     acquire_work_eligibility_lock,
     car_work_ready_clause,
     ensure_current_driver_vehicle_eligibility,
-    person_approval_current_clause,
-    review_record_clause,
+    person_work_ready_clause,
 )
 
 # FND-07 (RM7): a lost race on any assignment-exclusivity index returns the
@@ -812,10 +811,7 @@ async def list_assignment_recommendations(
         Vehicle.vehicle_type == VehicleType.CAR.value,
         # D221: the work gate's own approvals, so a lapsed driver or car is not offered.
         car_work_ready_clause(),
-        or_(
-            ~review_record_clause(DriverProfile.id),
-            person_approval_current_clause(DriverProfile.id),
-        ),
+        person_work_ready_clause(),
         ~same_campaign_vehicle_assignment,
         # A car the acceptance rule would refuse for these dates is left out.
         ~vehicle_booked_clause(Vehicle.id, Campaign.start_at, Campaign.end_at),
@@ -977,6 +973,7 @@ ACTIVATION_BLOCKER_MESSAGES = {
     "CAMPAIGN_REVIEW_APPROVAL_REQUIRED": "The campaign has not been approved yet.",
     "DRIVER_PROFILE_NOT_ACTIVE": "The driver is suspended or has not been approved.",
     "DRIVER_LOGIN_NOT_ACTIVE": "The driver's login is not set up, or it is suspended.",
+    "FLEET_NOT_ACTIVE": "The driver's fleet is not active.",
     "DRIVER_PERSON_PAYEE_NOT_APPROVED": "The driver's documents are not currently approved.",
     "VEHICLE_NOT_ACTIVE": "The car is not approved for work.",
     "VEHICLE_APPROVAL_REQUIRED": "The car's approval is missing or has expired.",
@@ -1694,15 +1691,11 @@ async def create_rule_binding_for_accept(
     session: AsyncSession,
     *,
     assignment: CampaignAssignment,
+    fleet_id: UUID | None,
     now: datetime,
-    campaign: Campaign | None = None,
-    settings: Settings | None = None,
 ) -> AssignmentRuleBinding | None:
-    """Materialize a binding solely from the accepted offer snapshot.
-
-    ``campaign`` and ``settings`` are retained in the signature for callers
-    from the prior MNY-06 seam, but mutable campaign/rule/zone rows are never
-    consulted here. The offer is the only authority after the driver decides.
+    """Freeze the job's terms from the accepted offer alone, and who its pay belongs
+    to from the driver's fleet at acceptance (D235).
     """
     terms = assignment.offer_terms
     if not _offer_terms_complete(terms, assignment.offer_terms_sha256):
@@ -1762,6 +1755,7 @@ async def create_rule_binding_for_accept(
     binding = AssignmentRuleBinding(
         assignment_id=assignment.id,
         revision_id=revision_id,
+        fleet_id=fleet_id,
         currency=currency,
         weekly_amount_naira=weekly_amount,
         eligibility_params=payout["eligibility_params"],
@@ -1841,6 +1835,7 @@ async def accept_driver_assignment(  # noqa: C901
         select(DriverProfile)
         .where(DriverProfile.id == assignment.driver_profile_id)
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
     vehicle = await session.scalar(
         select(Vehicle).where(Vehicle.id == assignment.vehicle_id).with_for_update()
@@ -1890,8 +1885,8 @@ async def accept_driver_assignment(  # noqa: C901
     binding = await create_rule_binding_for_accept(
         session,
         assignment=assignment,
+        fleet_id=driver_profile.fleet_id,
         now=now,
-        campaign=campaign,
     )
     if binding is None:
         raise AppError(

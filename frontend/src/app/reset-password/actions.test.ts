@@ -67,11 +67,11 @@ it("finishes a registration at its own endpoint and sends a dead link back to re
   expect(await completeRegistrationAction({}, resetForm())).toEqual({
     done: "Your company is registered. Sign in with your new password.",
   });
-  expect(mocks.post).toHaveBeenLastCalledWith("/api/v1/auth/advertiser-registration/complete", {
+  expect(mocks.post).toHaveBeenLastCalledWith("/api/v1/auth/company-registration/complete", {
     body: { token: "setup-token", new_password: "replacement-password" },
   });
   mocks.post.mockRejectedValueOnce(
-    new ApiError(400, { code: "ADVERTISER_REGISTRATION_INVALID", message: "private details" }),
+    new ApiError(400, { code: "COMPANY_REGISTRATION_INVALID", message: "private details" }),
   );
   expect(await completeRegistrationAction({}, resetForm())).toEqual({
     error: "This link is no longer valid.",

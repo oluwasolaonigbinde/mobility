@@ -16,7 +16,7 @@ export default function RegisterCompanyPage() {
           campaign.
         </p>
         <Panel className="mt-8 p-6">
-          <RegisterForm />
+          <RegisterForm kind="advertiser" />
         </Panel>
         <p className="text-muted mt-5 text-center text-sm">
           Already registered?{" "}

@@ -37,6 +37,7 @@ class DriverProfile(Base):
         UniqueConstraint("user_id", name="uq_driver_profiles_user_id"),
         Index("ix_driver_profiles_user_id", "user_id"),
         Index("ix_driver_profiles_onboarding_status", "onboarding_status"),
+        Index("ix_driver_profiles_fleet_id", "fleet_id"),
     )
 
     id: Mapped[UUID] = mapped_column(
@@ -48,6 +49,8 @@ class DriverProfile(Base):
         ForeignKey("users.id", ondelete="CASCADE"),
         nullable=False,
     )
+    # The fleet paid for jobs this driver accepts from now on; none pays the driver (D235).
+    fleet_id: Mapped[UUID | None] = mapped_column(ForeignKey("fleets.id", ondelete="RESTRICT"))
     onboarding_status: Mapped[str] = mapped_column(String(32), nullable=False)
     license_number: Mapped[str | None] = mapped_column(String(128))
     # District ids, sorted; empty until the driver chooses (D229).

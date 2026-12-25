@@ -37,6 +37,7 @@ const person = (extra: Record<string, string | string[]>) =>
     client_request_id: REQUEST,
     kinds: "driver_license,driver_photo",
     name: "Ada Obi",
+    bank: "sent",
     ...extra,
   });
 
@@ -99,6 +100,14 @@ describe("person review", () => {
   it("asks for new bank details with bank_account_mismatch", async () => {
     await decidePersonAction(person({ intent: "changes", item: "bank" }));
     expect(mocks.post.mock.calls[0]![1].body.reason_code).toBe("bank_account_mismatch");
+  });
+
+  it("sends no bank match for a driver whose fleet is paid", async () => {
+    for (const intent of ["approve", "changes"])
+      await decidePersonAction(person({ intent, bank: "none", item: "nin" }));
+    for (const [, { body }] of mocks.post.mock.calls)
+      expect(body.bank_account_match_confirmed).toBeNull();
+    expect(mocks.post).toHaveBeenCalledTimes(2);
   });
 
   it("marks only the chosen documents with the chosen reason", async () => {

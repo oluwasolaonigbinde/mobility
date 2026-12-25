@@ -251,6 +251,7 @@ async def queue_driver_payments(
             batch_id=batch.id,
             driver_profile_id=pay.driver_profile_id,
             lagos_week_start=lagos_week_start,
+            payee_id=pay.payee_version.payee_id,
             payee_version_id=pay.payee_version.id,
             bank_account_version_id=pay.account_version.id,
             amount=sum((amount for _, amount in sent), ZERO),

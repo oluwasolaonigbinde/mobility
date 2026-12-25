@@ -89,7 +89,7 @@ from app.services.fraud_assessments import (
 from app.services.payees import (
     VerifiedBankAccountDetails,
     add_verified_bank_account_version,
-    create_pilot_payee,
+    create_driver_payee,
 )
 from app.services.payout_adjustments import record_negative_adjustment
 from app.services.payout_balances import TripMoneyPosition, trip_money_positions
@@ -498,50 +498,86 @@ def create_payout_revision(
 def insert_payout_binding(db, settings, *, assignment_id, revision, zone_ids=()):
     async def create():
         async with db() as session:
-            campaign = await session.get(Campaign, revision.campaign_id)
-            target_rows = (
-                await session.execute(
-                    select(CampaignZone.id, func.ST_AsText(CampaignZone.geom))
-                    .where(CampaignZone.id.in_(list(zone_ids)))
-                    .order_by(CampaignZone.id)
-                )
-            ).all()
-            exclusion_rows = (
-                await session.execute(
-                    select(CampaignZone.id, func.ST_AsText(CampaignZone.geom)).where(
-                        CampaignZone.campaign_id == revision.campaign_id,
-                        CampaignZone.zone_type == CampaignZoneType.EXCLUSION.value,
-                    )
-                )
-            ).all()
-            binding = AssignmentRuleBinding(
-                assignment_id=assignment_id,
-                revision_id=revision.id,
-                currency=revision.currency,
-                weekly_amount_naira=revision.weekly_amount_naira,
-                eligibility_params=revision.eligibility_params,
-                resolved_eligibility_params=resolved_eligibility_snapshot(
-                    revision.eligibility_params
-                ),
-                formula_version=PAYOUT_V5,
-                premium_zone_ids=[str(row[0]) for row in target_rows],
-                premium_zone_geometry_hash=frozen_zone_geometry_hash(target_rows),
-                premium_zone_geometry_wkts=[str(row[1]) for row in target_rows],
-                exclusion_zone_ids=[str(row[0]) for row in exclusion_rows],
-                exclusion_zone_geometry_hash=frozen_zone_geometry_hash(exclusion_rows),
-                exclusion_zone_geometry_wkts=[str(row[1]) for row in exclusion_rows],
-                stationary_policy_marker=STATIONARY_POLICY_D39,
-                campaign_window_start_at=campaign.start_at,
-                campaign_window_end_at=campaign.end_at,
-                campaign_window_frozen=True,
-                bound_at=datetime.now(UTC),
+            binding = await add_payout_binding(
+                session, assignment_id=assignment_id, revision=revision, zone_ids=zone_ids
             )
-            session.add(binding)
             await session.commit()
             await session.refresh(binding)
             return binding
 
     return asyncio.run(create())
+
+
+async def add_payout_binding(session, *, assignment_id, revision, zone_ids=()):
+    campaign = await session.get(Campaign, revision.campaign_id)
+    target_rows = (
+        await session.execute(
+            select(CampaignZone.id, func.ST_AsText(CampaignZone.geom))
+            .where(CampaignZone.id.in_(list(zone_ids)))
+            .order_by(CampaignZone.id)
+        )
+    ).all()
+    exclusion_rows = (
+        await session.execute(
+            select(CampaignZone.id, func.ST_AsText(CampaignZone.geom)).where(
+                CampaignZone.campaign_id == revision.campaign_id,
+                CampaignZone.zone_type == CampaignZoneType.EXCLUSION.value,
+            )
+        )
+    ).all()
+    binding = AssignmentRuleBinding(
+        assignment_id=assignment_id,
+        revision_id=revision.id,
+        currency=revision.currency,
+        weekly_amount_naira=revision.weekly_amount_naira,
+        eligibility_params=revision.eligibility_params,
+        resolved_eligibility_params=resolved_eligibility_snapshot(revision.eligibility_params),
+        formula_version=PAYOUT_V5,
+        premium_zone_ids=[str(row[0]) for row in target_rows],
+        premium_zone_geometry_hash=frozen_zone_geometry_hash(target_rows),
+        premium_zone_geometry_wkts=[str(row[1]) for row in target_rows],
+        exclusion_zone_ids=[str(row[0]) for row in exclusion_rows],
+        exclusion_zone_geometry_hash=frozen_zone_geometry_hash(exclusion_rows),
+        exclusion_zone_geometry_wkts=[str(row[1]) for row in exclusion_rows],
+        stationary_policy_marker=STATIONARY_POLICY_D39,
+        campaign_window_start_at=campaign.start_at,
+        campaign_window_end_at=campaign.end_at,
+        campaign_window_frozen=True,
+        bound_at=datetime.now(UTC),
+    )
+    session.add(binding)
+    await session.flush()
+    return binding
+
+
+async def record_job_terms(session, graph) -> None:
+    """The accepted terms of the graph's job: pay is sent only for a job that has them."""
+    if await session.scalar(
+        select(AssignmentRuleBinding.id).where(
+            AssignmentRuleBinding.assignment_id == graph.assignment.id
+        )
+    ):
+        return
+    of_campaign = {"campaign_id": graph.campaign.id, "created_by_user_id": graph.admin.id}
+    rule = CampaignPayoutRule(
+        **of_campaign, formula_version=PAYOUT_V5, status="inactive", currency="NGN"
+    )
+    session.add(rule)
+    await session.flush()
+    revision = CampaignPayoutRuleRevision(
+        **of_campaign,
+        payout_rule_id=rule.id,
+        revision_number=1,
+        effective_from=PAST_EFFECTIVE,
+        weekly_amount_naira=DEMO_WEEKLY_AMOUNT_NAIRA,
+        currency="NGN",
+        eligibility_params=dict(D39_STOP_OVERLAY),
+        formula_version=PAYOUT_V5,
+        reason="synthetic test revision",
+    )
+    session.add(revision)
+    await session.flush()
+    await add_payout_binding(session, assignment_id=graph.assignment.id, revision=revision)
 
 
 def build_payout_graph(db, settings, tag, *, started_at=TRIP_START, ended_at=TRIP_END, **overrides):
@@ -802,7 +838,7 @@ def pause(db, graph, *, paused=True, reason="Bank holiday check") -> None:
 
 async def add_bank_account(session, graph, *, account_number="0123456789") -> None:
     """A checked bank account for the driver; a later call replaces it."""
-    payee, _ = await create_pilot_payee(
+    payee, _ = await create_driver_payee(
         session, driver_profile_id=graph.profile.id, actor_user_id=graph.admin.id
     )
     await add_verified_bank_account_version(
@@ -1207,6 +1243,7 @@ async def seed_released_pay(session, graph, *, amount="100.00") -> EarningsLedge
     """Released pay on the graph's trip, whose fraud check is current, to a driver with a
     checked bank account."""
     settings = get_settings()
+    await record_job_terms(session, graph)
     current = await load_current_successful_assessment(
         session, trip_id=graph.trip.id, settings=settings
     )

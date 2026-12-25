@@ -51,7 +51,7 @@ from app.models.trip_analytics import FraudFlagStatus
 from app.models.user import User, UserRole
 
 RecordType = Literal["driver", "campaign", "company"]
-ActorKind = Literal["staff", "driver", "advertiser", "system"]
+ActorKind = Literal["staff", "driver", "advertiser", "fleet", "system"]
 
 STATUS = "status"  # status_before / status_after
 REASON_CODE = "reason_code"
@@ -105,6 +105,8 @@ ACTIVITY_ACTIONS: dict[str, dict[str, frozenset[str]]] = {
     "driver.profile.updated": {},
     "admin.phone_verification.recorded": {},
     "admin.driver_painting.recorded": {},
+    "admin.driver.fleet_changed": {},
+    "driver.fleet_left": {},
     # Jobs, photos and trips.
     "admin.campaign_assignment.created": {},
     "admin.campaign_assignment.withdrawn": {STATUS: _ASSIGNMENT_STATUSES},
@@ -339,6 +341,8 @@ def _actor_kind(role: str | None) -> ActorKind:
         return "driver"
     if role == UserRole.ADVERTISER.value:
         return "advertiser"
+    if role == UserRole.FLEET_OWNER.value:
+        return "fleet"
     return "system"
 
 

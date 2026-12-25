@@ -62,19 +62,21 @@ export type DriverWorkBlock = components["schemas"]["DriverProfileRead"]["work_b
 
 /** Why an Active driver can't take jobs, in the driver's words (D221). Also Home's step titles. */
 export const DRIVER_WORK_BLOCK_WORDS: Record<DriverWorkBlock, string> = {
+  fleet_not_active: "Your fleet isn't active right now",
   licence_expired: "Your licence has expired",
   documents_expired: "A document has expired",
   documents_in_review: "Your new documents are being checked",
   documents_rejected: "Your new documents were not accepted",
-  documents_not_approved: "Your ID and bank checks aren't complete yet",
+  documents_not_approved: "Your checks aren't complete yet",
   car_approval_expired: "Your car's approval has expired",
   car_in_review: "Your car is being checked",
   car_rejected: "Your car's documents were not accepted",
   no_approved_car: "You have no approved car",
 };
 
-/** Reasons that wait on Terrax Media's checks, not on the driver. */
+/** Reasons that wait on Terrax Media's checks or the driver's fleet, not on the driver. */
 const WAITING_BLOCKS: readonly DriverWorkBlock[] = [
+  "fleet_not_active",
   "documents_in_review",
   "documents_not_approved",
   "car_in_review",
@@ -88,6 +90,8 @@ export function driverMustRenew(blocks: readonly DriverWorkBlock[]): boolean {
 /** The line under an Active driver's chip when they can't take jobs, or null when they can. */
 export function workBlockLine(blocks: readonly DriverWorkBlock[]): string | null {
   if (!blocks.length) return null;
+  if (blocks.includes("fleet_not_active"))
+    return `${DRIVER_WORK_BLOCK_WORDS.fleet_not_active}. Ask them.`;
   const reasons = blocks
     .map((block) => DRIVER_WORK_BLOCK_WORDS[block])
     .map((words) => words[0]!.toLowerCase() + words.slice(1))

@@ -18,6 +18,14 @@ async function openPage(url: string) {
   return metadata;
 }
 
+function expectBothWaysBack() {
+  for (const [name, href] of [
+    ["Register your company again", "/register"],
+    ["Register your fleet again", "/register/fleet"],
+  ])
+    expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
+}
+
 beforeEach(() => complete.mockReset());
 
 it("opening the link only shows the form: nothing is sent until the password is", async () => {
@@ -43,7 +51,7 @@ it("sends a dead or incomplete link back to registering, with no staff needed", 
   await openPage("/register/password#token=old-secret");
   await userEvent.click(await screen.findByRole("button", { name: "Set password" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("This link is no longer valid.");
-  expect(screen.getByRole("link", { name: "Register again" })).toHaveAttribute("href", "/register");
+  expectBothWaysBack();
   expect(screen.getByRole("link", { name: "Already finished? Sign in" })).toHaveAttribute(
     "href",
     "/login",
@@ -53,6 +61,6 @@ it("sends a dead or incomplete link back to registering, with no staff needed", 
 it("shows no form without a token", async () => {
   await openPage("/register/password");
   expect(await screen.findByRole("alert")).toHaveTextContent("This link is incomplete.");
-  expect(screen.getByRole("link", { name: "Register again" })).toHaveAttribute("href", "/register");
+  expectBothWaysBack();
   expect(screen.queryByLabelText("New password")).toBeNull();
 });

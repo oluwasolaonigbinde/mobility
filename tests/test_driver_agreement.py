@@ -26,8 +26,8 @@ def test_renewal_exact_retry_preserves_fresh_or_reused_consent_provenance(fresh)
     from app.core.errors import AppError
     from app.services.driver_agreement import require_agreement_retry
 
-    recorded = SimpleNamespace(agreement_version="1", agreement_acceptance_requested=fresh)
-    version = "1" if fresh else None
+    recorded = SimpleNamespace(agreement_version="2", agreement_acceptance_requested=fresh)
+    version = "2" if fresh else None
     require_agreement_retry(recorded, version=version, accepted=fresh)
     with pytest.raises(AppError):
         require_agreement_retry(recorded, version=version, accepted=not fresh)
@@ -61,8 +61,8 @@ def test_acceptance_is_server_dated_mirrored_and_exact_retry_survives_version_ch
     first = db_client.post("/api/v1/auth/driver-onboarding/person-payee", json=data)
     assert first.status_code == 201, first.text
     application = _application(db_sessionmaker, email="person-payee-consent-retry@example.com")
-    assert application.agreement_version == "1" and application.agreement_accepted_at is not None
-    monkeypatch.setattr("app.services.driver_agreement.DRIVER_AGREEMENT_VERSION", "2")
+    assert application.agreement_version == "2" and application.agreement_accepted_at is not None
+    monkeypatch.setattr("app.services.driver_agreement.DRIVER_AGREEMENT_VERSION", "3")
     from datetime import UTC, datetime, timedelta
 
     import jwt
@@ -121,7 +121,7 @@ def test_concurrent_exact_capture_records_one_acceptance(
             assert await session.scalar(select(func.count(DriverKycSubmission.id))) == 1
             application = await session.scalar(select(DriverApplication))
             assert (
-                application.agreement_version == "1"
+                application.agreement_version == "2"
                 and application.agreement_accepted_at == first[1]
             )
 
@@ -215,13 +215,13 @@ def test_staff_created_driver_without_consent_cannot_be_approved_and_can_accept_
     missing = db_client.post(renewal_path, headers=driver_headers, json=payload)
     assert missing.status_code == 422
     assert missing.json()["error"]["code"] == "DRIVER_AGREEMENT_REQUIRED"
-    payload.update(agreement_version="1", agreement_accepted=True)
+    payload.update(agreement_version="2", agreement_accepted=True)
     accepted = db_client.post(renewal_path, headers=driver_headers, json=payload)
     retry = db_client.post(renewal_path, headers=driver_headers, json=payload)
     assert accepted.status_code == retry.status_code == 201, accepted.text
     assert accepted.json() == retry.json()
     status = db_client.get("/api/v1/driver/documents", headers=driver_headers).json()
-    assert status["person_payee"]["agreement_version"] == "1"
+    assert status["person_payee"]["agreement_version"] == "2"
     assert (
         status["person_payee"]["agreement_accepted_at"] == accepted.json()["agreement_accepted_at"]
     )

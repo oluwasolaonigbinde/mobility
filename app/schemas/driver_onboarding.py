@@ -37,6 +37,10 @@ class ApplicationContinuationRead(BaseModel):
     step: Literal["details", "car", "review"]
     # Set only when the step is a part to send again.
     changes_reason: str | None
+    # The fleet that is paid for this applicant's jobs; null when they are paid.
+    fleet_name: str | None
+    # They may still say they don't drive for it.
+    can_leave_fleet: bool
     expires_at: datetime
 
 
@@ -56,9 +60,10 @@ class PersonPayeeCaptureCreate(BaseModel):
 
     client_request_id: UUID
     nin: SecretStr = Field(repr=False)
-    account_name: SecretStr = Field(repr=False)
-    account_number: SecretStr = Field(repr=False)
-    bank_code: SecretStr = Field(repr=False)
+    # All three, or none from a driver in a fleet, whose fleet is paid (D235).
+    account_name: SecretStr | None = Field(default=None, repr=False)
+    account_number: SecretStr | None = Field(default=None, repr=False)
+    bank_code: SecretStr | None = Field(default=None, repr=False)
     driver_license_file_id: UUID
     driver_photo_file_id: UUID
     agreement_version: str = Field(max_length=32)
@@ -138,7 +143,8 @@ class PersonPayeeReviewDecisionCreate(BaseModel):
     decision: KycSubmissionStatus
     reason_code: KycReviewReason
     identity_match_confirmed: bool = False
-    bank_account_match_confirmed: bool = False
+    # Null when the driver sent no bank details, because their fleet is paid (D235).
+    bank_account_match_confirmed: bool | None = None
     documents_readable_confirmed: bool = False
 
     @field_validator("decision")

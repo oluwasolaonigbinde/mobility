@@ -200,7 +200,7 @@ function HomeContent({
                 ? "Add where you usually drive so Terrax Media can find a job for you."
                 : "You’re all set. We’ll message you when a job is ready."}
             </AppText>
-            <AppText style={styles.waiting}>You are paid only once a campaign is running on your car.</AppText>
+            <AppText style={styles.waiting}>Pay starts only once a campaign is running on your car.</AppText>
             <View style={styles.done}>
               {work.journey.steps
                 .filter(
@@ -218,7 +218,7 @@ function HomeContent({
                         ? "Your driver account is active"
                         : step.id === "vehicle"
                           ? "Your car is approved"
-                          : "Your identity and bank details are approved"}
+                          : "Your details are approved"}
                     </AppText>
                   </View>
                 ))}

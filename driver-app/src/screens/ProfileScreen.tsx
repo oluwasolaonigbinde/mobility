@@ -152,7 +152,7 @@ function ProfileContent({ profile, history, reload }: LoadedProfile & { reload: 
             />
           </Panel>
 
-          <DocumentRenewals driverId={profile.user_id} onChanged={reload} />
+          <DocumentRenewals driverId={profile.user_id} fleetName={profile.fleet_name} onChanged={reload} />
           <PhoneVerification savedPhone={profile.phone ?? ""} onChanged={reload} />
 
           <Panel style={styles.cars}>

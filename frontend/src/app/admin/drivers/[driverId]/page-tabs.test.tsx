@@ -380,8 +380,7 @@ it("offers Restore for a driver who applied, whatever the car's documents (D219)
   };
   await page({ tab: "cars" });
   expect(screen.getByRole("button", { name: "Restore KJA-1" })).toBeVisible();
-  // Add car stays with drivers who have no application.
-  expect(screen.queryByRole("button", { name: "Add car" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Add car" })).toBeVisible();
 });
 
 it("shows cars without actions to staff who cannot manage them, and a failed read", async () => {

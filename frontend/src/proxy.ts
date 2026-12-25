@@ -65,6 +65,7 @@ export default async function proxy(request: NextRequest) {
   const isAppRoute =
     pathname.startsWith("/advertiser") ||
     pathname.startsWith("/driver") ||
+    pathname.startsWith("/fleet") ||
     pathname.startsWith("/admin") ||
     pathname === "/change-password";
 
@@ -82,6 +83,7 @@ export const config = {
     "/api/:path*",
     "/advertiser/:path*",
     "/driver/:path*",
+    "/fleet/:path*",
     "/admin/:path*",
     "/change-password",
     "/login",

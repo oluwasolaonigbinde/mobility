@@ -21,7 +21,6 @@ from app.models.kyc import (
     KycSubmissionStatus,
 )
 from app.models.payee import (
-    PayeeBankAccount,
     PayeeBankAccountPayoutVerification,
     PayeeBankAccountVersion,
 )
@@ -34,19 +33,25 @@ from app.schemas.driver_onboarding import (
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
 from app.services.bank_capture import digest, require_bank_check
-from app.services.driver_agreement import require_agreement, require_recorded_agreement
+from app.services.driver_agreement import (
+    agreement_current,
+    require_agreement,
+    require_recorded_agreement,
+)
 from app.services.driver_applications import (
     application_from_access_token,
     require_evidence_review_open,
 )
 from app.services.kyc import (
+    bank_details_missing,
+    require_bank_details_rule,
     require_submission_payload,
     submit_driver_kyc,
     validate_driver_kyc_for_approval,
 )
 from app.services.payees import (
     VerifiedBankAccountDetails,
-    add_applicant_bank_account_version,
+    add_own_bank_account_version,
     create_applicant_payee,
     read_applicant_verified_bank_account,
     verification_reference_hash,
@@ -60,6 +65,8 @@ class PersonPayeeView:
     decision: DriverKycReviewDecision | None
     document_file_ids: dict[str, UUID]
     bank_account_verified: bool = False
+    # The driver must send bank details with their next papers.
+    replace_bank: bool = False
 
     @property
     def status(self) -> PersonPayeeStageStatus:
@@ -107,6 +114,15 @@ async def _view_for_profile(session: AsyncSession, *, profile_id: UUID) -> Perso
             DriverKycReviewDecision.submission_id == submission.id
         )
     )
+    return await _submission_view(session, submission, decision)
+
+
+async def _submission_view(
+    session: AsyncSession,
+    submission: DriverKycSubmission,
+    decision: DriverKycReviewDecision | None = None,
+) -> PersonPayeeView:
+    profile = await session.get_one(DriverProfile, submission.driver_profile_id)
     payout_verification = await session.scalar(
         select(PayeeBankAccountPayoutVerification.id).where(
             PayeeBankAccountPayoutVerification.bank_account_version_id
@@ -118,7 +134,38 @@ async def _view_for_profile(session: AsyncSession, *, profile_id: UUID) -> Perso
         decision,
         await _documents(session, submission.id),
         payout_verification is not None,
+        _bank_replacement_required(submission, decision, profile),
     )
+
+
+def _bank_replacement_required(
+    submission: DriverKycSubmission,
+    decision: DriverKycReviewDecision | None,
+    profile: DriverProfile,
+) -> bool:
+    return profile.fleet_id is None and (
+        submission.purged_at is not None
+        or bank_details_missing(submission.bank_account_version_id, profile)
+        or bool(decision and decision.reason_code == KycReviewReason.BANK_ACCOUNT_MISMATCH)
+    )
+
+
+def _bank_details(
+    payload: PersonPayeeSubmissionCreate | PersonPayeeRenewalCreate,
+) -> VerifiedBankAccountDetails | None:
+    if payload.account_name and payload.account_number and payload.bank_code:
+        return VerifiedBankAccountDetails(
+            account_name=payload.account_name.get_secret_value().strip(),
+            account_number=payload.account_number.get_secret_value(),
+            bank_code=payload.bank_code.get_secret_value(),
+        )
+    if payload.account_name or payload.account_number or payload.bank_code:
+        raise _error(
+            "PERSON_PAYEE_BANK_DETAILS_REQUIRED",
+            "Enter the account name, number and bank together",
+            422,
+        )
+    return None
 
 
 async def _lock_review_users(
@@ -210,12 +257,7 @@ async def submit_application_person_payee(
             DriverKycSubmission.client_request_id == payload.client_request_id,
         )
     )
-    details = VerifiedBankAccountDetails(
-        account_name=payload.account_name.get_secret_value().strip(),
-        account_number=payload.account_number.get_secret_value(),
-        bank_code=payload.bank_code.get_secret_value(),
-    )
-    applicant_capture_reference = f"driver-application-capture-v1:{payload.client_request_id}"
+    details = _bank_details(payload)
     if existing is not None:
         require_submission_payload(existing)
         if (
@@ -230,22 +272,24 @@ async def submit_application_person_payee(
             or payload.account_name_confirmed != existing.bank_name_confirmed
         ):
             raise _error("PERSON_PAYEE_RETRY_CONFLICT", "The retry does not match", 409)
-        stored_details = await read_applicant_verified_bank_account(
-            session,
-            bank_account_version_id=existing.bank_account_version_id,
-            actor_user_id=user_id,
-            crypto=crypto,
-            purpose="onboarding_exact_retry",
-        )
-        account_version = await session.get(
-            PayeeBankAccountVersion, existing.bank_account_version_id
-        )
-        if (
-            stored_details != details
-            or account_version is None
-            or account_version.verification_reference_sha256
-            != verification_reference_hash(applicant_capture_reference)
-        ):
+        same_bank = details is None and existing.bank_account_version_id is None
+        if details is not None and existing.bank_account_version_id is not None:
+            stored_details = await read_applicant_verified_bank_account(
+                session,
+                bank_account_version_id=existing.bank_account_version_id,
+                actor_user_id=user_id,
+                crypto=crypto,
+                purpose="onboarding_exact_retry",
+            )
+            account_version = await session.get_one(
+                PayeeBankAccountVersion, existing.bank_account_version_id
+            )
+            same_bank = (
+                stored_details == details
+                and account_version.verification_reference_sha256
+                == verification_reference_hash(_capture_reference(payload.client_request_id))
+            )
+        if not same_bank:
             raise _error(
                 "PERSON_PAYEE_RETRY_CONFLICT",
                 "The onboarding retry does not match the original request",
@@ -265,10 +309,13 @@ async def submit_application_person_payee(
             agreement_version=payload.agreement_version,
             agreement_accepted=payload.agreement_accepted,
         )
-        return PersonPayeeView(view.submission, None, view.document_file_ids)
+        return await _submission_view(session, view.submission)
 
     require_agreement(payload.agreement_version, payload.agreement_accepted)
-    receipt_sha256 = require_bank_check(payload, user_id=user_id, settings=settings)
+    require_bank_details_rule(profile, sent=details is not None)
+    receipt_sha256 = (
+        require_bank_check(payload, user_id=user_id, settings=settings) if details else None
+    )
     current = await session.scalar(
         select(DriverKycSubmission)
         .where(DriverKycSubmission.driver_profile_id == profile.id)
@@ -291,35 +338,33 @@ async def submit_application_person_payee(
         lapsed = current.status == KycSubmissionStatus.APPROVED and any(
             item["status"] == "expired" for item in outcomes.values()
         )
-        if not lapsed and current.status not in {
+        replaceable = current.status in {
             KycSubmissionStatus.REJECTED,
             KycSubmissionStatus.EXPIRED,
-        }:
+        } or (
+            current.status == KycSubmissionStatus.APPROVED
+            and bank_details_missing(current.bank_account_version_id, profile)
+        )
+        if not lapsed and not replaceable:
             raise _error(
                 "PERSON_PAYEE_RESUBMISSION_NOT_ALLOWED",
                 "Only rejected or expired evidence can be resubmitted",
                 status.HTTP_409_CONFLICT,
             )
         documents = _renewal_person_documents(current, payload, previous_documents, outcomes)
-    payee, _ = await create_applicant_payee(
-        session,
-        driver_profile_id=profile.id,
-        actor_user_id=user_id,
-    )
-    account = await add_applicant_bank_account_version(
-        session,
-        payee_id=payee.id,
-        details=details,
-        verification_reference=applicant_capture_reference,
-        actor_user_id=user_id,
-        crypto=crypto,
+    bank_id = (
+        await _save_bank_details(
+            session, profile, details, client_request_id=payload.client_request_id, crypto=crypto
+        )
+        if details
+        else None
     )
     kyc_view = await submit_driver_kyc(
         session,
         actor_user_id=user_id,
         client_request_id=payload.client_request_id,
         nin=payload.nin.get_secret_value(),
-        bank_account_version_id=account.id,
+        bank_account_version_id=bank_id,
         document_file_ids=documents,
         crypto=crypto,
         settings=settings,
@@ -336,7 +381,33 @@ async def submit_application_person_payee(
     if application is not None and application.agreement_accepted_at is None:
         application.agreement_version = kyc_view.submission.agreement_version
         application.agreement_accepted_at = kyc_view.submission.agreement_accepted_at
-    return PersonPayeeView(kyc_view.submission, None, kyc_view.document_file_ids)
+    return await _submission_view(session, kyc_view.submission)
+
+
+def _capture_reference(client_request_id: UUID) -> str:
+    return f"driver-application-capture-v1:{client_request_id}"
+
+
+async def _save_bank_details(
+    session: AsyncSession,
+    profile: DriverProfile,
+    details: VerifiedBankAccountDetails,
+    *,
+    client_request_id: UUID,
+    crypto: CryptoProvider,
+) -> UUID:
+    payee, _ = await create_applicant_payee(
+        session, driver_profile_id=profile.id, actor_user_id=profile.user_id
+    )
+    account = await add_own_bank_account_version(
+        session,
+        payee_id=payee.id,
+        details=details,
+        verification_reference=_capture_reference(client_request_id),
+        actor_user_id=profile.user_id,
+        crypto=crypto,
+    )
+    return account.id
 
 
 async def _submit_partial_person_renewal(session, *, profile, payload, crypto, settings):
@@ -397,8 +468,8 @@ async def _submit_partial_person_renewal(session, *, profile, payload, crypto, s
         existing is None
         and original.status == KycSubmissionStatus.APPROVED
         and not any(item["status"] == "expired" for item in outcomes.values())
-        and original.agreement_version == "1"
-        and original.agreement_accepted_at is not None
+        and agreement_current(original.agreement_version, original.agreement_accepted_at)
+        and not bank_details_missing(original.bank_account_version_id, profile)
     ):
         raise _error(
             "PERSON_PAYEE_RESUBMISSION_NOT_ALLOWED",
@@ -429,7 +500,7 @@ async def _submit_partial_person_renewal(session, *, profile, payload, crypto, s
     from app.services.vehicle_onboarding import reconcile_driver_work_eligibility
 
     await reconcile_driver_work_eligibility(session, driver_profile_id=profile.id)
-    return PersonPayeeView(view.submission, None, view.document_file_ids)
+    return await _submission_view(session, view.submission)
 
 
 def _renewal_person_documents(
@@ -499,54 +570,32 @@ async def _renewal_nin(session, profile, original, decision, payload, crypto):
 
 
 async def _renewal_bank_version(session, profile, original, decision, existing, payload, crypto):
-    bank_values = [payload.account_name, payload.account_number, payload.bank_code]
-    if any(bank_values) and not all(bank_values):
-        raise _error(
-            "PERSON_PAYEE_BANK_DETAILS_REQUIRED",
-            "Enter the account name, number and bank together",
-            422,
-        )
-    replace_bank = original.purged_at is not None or bool(
-        decision and decision.reason_code == KycReviewReason.BANK_ACCOUNT_MISMATCH
-    )
-    if replace_bank and not all(bank_values):
+    details = _bank_details(payload)
+    if details is None and _bank_replacement_required(original, decision, profile):
         raise _error("PERSON_PAYEE_BANK_DETAILS_REQUIRED", "Enter your corrected bank details", 422)
-    bank_id = original.bank_account_version_id
-    if all(bank_values):
-        details = VerifiedBankAccountDetails(
-            account_name=payload.account_name.get_secret_value().strip(),
-            account_number=payload.account_number.get_secret_value(),
-            bank_code=payload.bank_code.get_secret_value(),
+    if profile.fleet_id is not None:
+        require_bank_details_rule(profile, sent=details is not None)
+        return None
+    if details is None:
+        return original.bank_account_version_id
+    if existing is None:
+        return await _save_bank_details(
+            session, profile, details, client_request_id=payload.client_request_id, crypto=crypto
         )
-        if existing:
-            stored = await read_applicant_verified_bank_account(
-                session,
-                bank_account_version_id=existing.bank_account_version_id,
-                actor_user_id=profile.user_id,
-                crypto=crypto,
-                purpose="onboarding_exact_retry",
-            )
-            if stored != details:
-                raise _error(
-                    "PERSON_PAYEE_RETRY_CONFLICT",
-                    "The document retry does not match the original request",
-                    409,
-                )
-            bank_id = existing.bank_account_version_id
-        else:
-            payee, _ = await create_applicant_payee(
-                session, driver_profile_id=profile.id, actor_user_id=profile.user_id
-            )
-            account = await add_applicant_bank_account_version(
-                session,
-                payee_id=payee.id,
-                details=details,
-                verification_reference=f"driver-application-capture-v1:{payload.client_request_id}",
-                actor_user_id=profile.user_id,
-                crypto=crypto,
-            )
-            bank_id = account.id
-    return bank_id
+    stored = existing.bank_account_version_id and await read_applicant_verified_bank_account(
+        session,
+        bank_account_version_id=existing.bank_account_version_id,
+        actor_user_id=profile.user_id,
+        crypto=crypto,
+        purpose="onboarding_exact_retry",
+    )
+    if stored != details:
+        raise _error(
+            "PERSON_PAYEE_RETRY_CONFLICT",
+            "The document retry does not match the original request",
+            409,
+        )
+    return existing.bank_account_version_id
 
 
 def _decision_fingerprint(*, application_id: UUID, payload: PersonPayeeReviewDecisionCreate) -> str:
@@ -559,10 +608,22 @@ def _decision_fingerprint(*, application_id: UUID, payload: PersonPayeeReviewDec
     ).hexdigest()
 
 
-def _validate_decision_facts(payload: PersonPayeeReviewDecisionCreate) -> None:
+def _validate_decision_facts(
+    payload: PersonPayeeReviewDecisionCreate, submission: DriverKycSubmission
+) -> None:
+    has_bank = submission.bank_account_version_id is not None
+    if not has_bank and (
+        payload.bank_account_match_confirmed is not None
+        or payload.reason_code == KycReviewReason.BANK_ACCOUNT_MISMATCH
+    ):
+        raise _error(
+            "PERSON_PAYEE_DECISION_REASON_INVALID",
+            "This driver sent no bank details, because their fleet is paid",
+            status.HTTP_409_CONFLICT,
+        )
     approvals = (
         payload.identity_match_confirmed,
-        payload.bank_account_match_confirmed,
+        payload.bank_account_match_confirmed or not has_bank,
         payload.documents_readable_confirmed,
     )
     if payload.decision == KycSubmissionStatus.APPROVED:
@@ -580,6 +641,45 @@ def _validate_decision_facts(payload: PersonPayeeReviewDecisionCreate) -> None:
         )
 
 
+_REVIEW_PURPOSE = "person_payee_approval"
+
+
+async def _bank_account_read(
+    session: AsyncSession, bank_account_version_id: UUID, *, actor_user_id: UUID
+) -> bool:
+    """The staff member opened this account for this review, after Finance checked it."""
+    checked = await session.scalar(
+        select(PayeeBankAccountPayoutVerification.id).where(
+            PayeeBankAccountPayoutVerification.bank_account_version_id == bank_account_version_id
+        )
+    )
+    if checked is None:
+        raise _error(
+            "PERSON_PAYEE_BANK_ACCOUNT_UNVERIFIED",
+            "Check and confirm the driver's current bank details before approving",
+            status.HTTP_409_CONFLICT,
+        )
+    account_version = await session.get_one(PayeeBankAccountVersion, bank_account_version_id)
+    return bool(
+        await session.scalar(
+            select(
+                select(AuditEvent.id)
+                .where(
+                    AuditEvent.actor_user_id == actor_user_id,
+                    AuditEvent.action == "admin.bank_account.read",
+                    AuditEvent.entity_type == "payee_bank_account",
+                    AuditEvent.entity_id == str(account_version.bank_account_id),
+                    AuditEvent.event_metadata["bank_account_version"].as_integer()
+                    == account_version.version,
+                    AuditEvent.event_metadata["purpose"].as_string() == _REVIEW_PURPOSE,
+                )
+                .limit(1)
+                .exists()
+            )
+        )
+    )
+
+
 async def _require_exact_review_evidence(
     session: AsyncSession,
     *,
@@ -588,23 +688,6 @@ async def _require_exact_review_evidence(
     actor_user_id: UUID,
 ) -> None:
     require_recorded_agreement(submission.agreement_version, submission.agreement_accepted_at)
-    account_version = await session.get(PayeeBankAccountVersion, submission.bank_account_version_id)
-    payout_verification = await session.scalar(
-        select(PayeeBankAccountPayoutVerification.id).where(
-            PayeeBankAccountPayoutVerification.bank_account_version_id
-            == submission.bank_account_version_id
-        )
-    )
-    if account_version is None or payout_verification is None:
-        raise _error(
-            "PERSON_PAYEE_BANK_ACCOUNT_UNVERIFIED",
-            "Check and confirm the driver's current bank details before approving",
-            status.HTTP_409_CONFLICT,
-        )
-    account = await session.get(PayeeBankAccount, account_version.bank_account_id)
-    if account is None:  # pragma: no cover - protected by FK
-        raise RuntimeError("Person/payee bank-account authority disappeared")
-    review_purpose = "person_payee_approval"
     nin_read = bool(
         await session.scalar(
             select(
@@ -614,25 +697,7 @@ async def _require_exact_review_evidence(
                     AuditEvent.action == "admin.kyc.nin_read",
                     AuditEvent.entity_type == "driver_kyc_submission",
                     AuditEvent.entity_id == str(submission.id),
-                    AuditEvent.event_metadata["purpose"].as_string() == review_purpose,
-                )
-                .limit(1)
-                .exists()
-            )
-        )
-    )
-    account_read = bool(
-        await session.scalar(
-            select(
-                select(AuditEvent.id)
-                .where(
-                    AuditEvent.actor_user_id == actor_user_id,
-                    AuditEvent.action == "admin.bank_account.read",
-                    AuditEvent.entity_type == "payee_bank_account",
-                    AuditEvent.entity_id == str(account.id),
-                    AuditEvent.event_metadata["bank_account_version"].as_integer()
-                    == account_version.version,
-                    AuditEvent.event_metadata["purpose"].as_string() == review_purpose,
+                    AuditEvent.event_metadata["purpose"].as_string() == _REVIEW_PURPOSE,
                 )
                 .limit(1)
                 .exists()
@@ -659,6 +724,9 @@ async def _require_exact_review_evidence(
             )
         ).all()
     )
+    account_read = submission.bank_account_version_id is None or await _bank_account_read(
+        session, submission.bank_account_version_id, actor_user_id=actor_user_id
+    )
     if not nin_read or not account_read or not set(required_file_ids).issubset(reviewed_files):
         raise _error(
             "PERSON_PAYEE_REVIEW_EVIDENCE_INCOMPLETE",
@@ -676,7 +744,6 @@ async def review_application_person_payee(
     payload: PersonPayeeReviewDecisionCreate,
     settings: Settings,
 ) -> PersonPayeeView:
-    _validate_decision_facts(payload)
     authority_id = application_id or driver_profile_id
     if authority_id is None:
         raise _error("DRIVER_PROFILE_NOT_FOUND", "Driver documents were not found", 404)
@@ -746,20 +813,7 @@ async def review_application_person_payee(
             source_entity_id=original_submission.id,
             settings=settings,
         )
-        return PersonPayeeView(
-            original_submission,
-            retry,
-            await _documents(session, original_submission.id),
-            (
-                await session.scalar(
-                    select(PayeeBankAccountPayoutVerification.id).where(
-                        PayeeBankAccountPayoutVerification.bank_account_version_id
-                        == original_submission.bank_account_version_id
-                    )
-                )
-                is not None
-            ),
-        )
+        return await _submission_view(session, original_submission, retry)
     submission = await session.scalar(
         select(DriverKycSubmission)
         .where(DriverKycSubmission.driver_profile_id == profile_id)
@@ -784,6 +838,7 @@ async def review_application_person_payee(
             "The current person/payee submission already has a decision",
             status.HTTP_409_CONFLICT,
         )
+    _validate_decision_facts(payload, submission)
     documents = await _documents(session, submission.id)
     if payload.decision == KycSubmissionStatus.APPROVED:
         documents = await validate_driver_kyc_for_approval(
@@ -806,6 +861,9 @@ async def review_application_person_payee(
         submission_id=submission.id,
         actor_user_id=actor_user_id,
     )
+    bank_match = (
+        bool(payload.bank_account_match_confirmed) if submission.bank_account_version_id else None
+    )
     decision = DriverKycReviewDecision(
         submission_id=submission.id,
         client_request_id=payload.client_request_id,
@@ -816,7 +874,7 @@ async def review_application_person_payee(
         decision=payload.decision,
         reason_code=payload.reason_code,
         identity_match_confirmed=payload.identity_match_confirmed,
-        bank_account_match_confirmed=payload.bank_account_match_confirmed,
+        bank_account_match_confirmed=bank_match,
         documents_readable_confirmed=payload.documents_readable_confirmed,
         decided_by_user_id=actor_user_id,
     )
@@ -844,7 +902,7 @@ async def review_application_person_payee(
             "version": submission.version,
             "reason_code": payload.reason_code.value,
             "identity_match_confirmed": payload.identity_match_confirmed,
-            "bank_account_match_confirmed": payload.bank_account_match_confirmed,
+            "bank_account_match_confirmed": bank_match,
             "documents_readable_confirmed": payload.documents_readable_confirmed,
         },
     )
@@ -857,20 +915,7 @@ async def review_application_person_payee(
         source_entity_id=submission.id,
         settings=settings,
     )
-    return PersonPayeeView(
-        submission,
-        decision,
-        documents,
-        (
-            await session.scalar(
-                select(PayeeBankAccountPayoutVerification.id).where(
-                    PayeeBankAccountPayoutVerification.bank_account_version_id
-                    == submission.bank_account_version_id
-                )
-            )
-            is not None
-        ),
-    )
+    return await _submission_view(session, submission, decision)
 
 
 async def application_person_payee_view(

@@ -22,6 +22,8 @@ from app.api.v1.disbursements import lines_router as payout_lines_router
 from app.api.v1.disbursements import router as disbursements_router
 from app.api.v1.driver_documents import router as driver_documents_router
 from app.api.v1.driver_profiles import router as driver_profiles_router
+from app.api.v1.fleets import admin_router as admin_fleets_router
+from app.api.v1.fleets import router as fleets_router
 from app.api.v1.fraud_disputes import router as fraud_disputes_router
 from app.api.v1.health import router as health_router
 from app.api.v1.heatmaps import router as heatmaps_router
@@ -80,6 +82,8 @@ api_router.include_router(staff_trips_router)
 api_router.include_router(trips_router)
 api_router.include_router(driver_profiles_router)
 api_router.include_router(driver_documents_router)
+api_router.include_router(fleets_router)
+api_router.include_router(admin_fleets_router)
 api_router.include_router(fraud_disputes_router)
 api_router.include_router(vehicles_router)
 api_router.include_router(webhooks_router)

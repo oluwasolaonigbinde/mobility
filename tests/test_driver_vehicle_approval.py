@@ -79,17 +79,19 @@ def review_reference_uuid(request):
                 event.remove(model, "before_insert", set_submission_id)
 
 
-def _applicant_with_details(db_client, db_sessionmaker, settings, *, suffix: str):
+def _applicant_with_details(
+    db_client, db_sessionmaker, settings, *, suffix: str, fleet_code: str | None = None
+):
     """An applicant who has sent their Details and is asked for their car next."""
-    token, _ = _register(db_client, db_sessionmaker, settings, suffix=suffix)
+    token, _ = _register(db_client, db_sessionmaker, settings, suffix=suffix, fleet_code=fleet_code)
     email = f"person-payee-{suffix}@example.com"
     application = _application(db_sessionmaker, email=email)
     files = _seed_clean_kyc_files(db_sessionmaker, email=email)
     submitted = db_client.post(
         "/api/v1/auth/driver-onboarding/person-payee",
-        json=_person_payee_payload(token, files, db_client),
+        json=_person_payee_payload(token, files, db_client, bank=fleet_code is None),
     )
-    assert submitted.status_code == 201
+    assert submitted.status_code == 201, submitted.text
     admin = create_test_user(
         db_sessionmaker,
         email=f"vehicle-{suffix}-admin@example.com",
@@ -125,7 +127,7 @@ def _waiting_details_files(db_sessionmaker, *, application) -> dict[str, UUID] |
     return asyncio.run(read())
 
 
-def _approve_details(db_client, db_sessionmaker, *, application, admin) -> None:
+def _approve_details(db_client, db_sessionmaker, *, application, admin, bank=True) -> None:
     """Finance's bank check, then Compliance's approval, of the Details still waiting."""
     files = _waiting_details_files(db_sessionmaker, application=application)
     if files is None:
@@ -142,7 +144,7 @@ def _approve_details(db_client, db_sessionmaker, *, application, admin) -> None:
             "decision": "approved",
             "reason_code": "complete_current_evidence",
             "identity_match_confirmed": True,
-            "bank_account_match_confirmed": True,
+            "bank_account_match_confirmed": True if bank else None,
             "documents_readable_confirmed": True,
         },
     )
@@ -192,10 +194,10 @@ def _decision_path(driver_profile_id, vehicle_id, submission_id) -> str:
 
 
 def _approve_vehicle(
-    db_client, db_sessionmaker, *, application, admin, submitted, files, status_code=200
+    db_client, db_sessionmaker, *, application, admin, submitted, files, status_code=200, bank=True
 ):
     """Staff check the whole application: the Details first if they still wait, then the car."""
-    _approve_details(db_client, db_sessionmaker, application=application, admin=admin)
+    _approve_details(db_client, db_sessionmaker, application=application, admin=admin, bank=bank)
     _review_files(
         db_client,
         db_sessionmaker,
@@ -1034,10 +1036,10 @@ def test_vehicle_eligibility_opens_and_expiry_closes_assignment_and_trip(
     asyncio.run(start())
 
 
-def _approved_car(client, sessionmaker, settings, *, suffix: str, **vehicle):
+def _approved_car(client, sessionmaker, settings, *, suffix: str, fleet_code=None, **vehicle):
     """An approved applicant whose one car is approved: driver and car active."""
     token, application, admin = _applicant_with_details(
-        client, sessionmaker, settings, suffix=suffix
+        client, sessionmaker, settings, suffix=suffix, fleet_code=fleet_code
     )
     files = _seed_vehicle_files(sessionmaker, application=application, suffix=suffix)
     submitted = client.post(
@@ -1051,6 +1053,7 @@ def _approved_car(client, sessionmaker, settings, *, suffix: str, **vehicle):
         admin=admin,
         submitted=submitted,
         files=files,
+        bank=fleet_code is None,
     )
     return application, admin, UUID(submitted["vehicle_id"])
 

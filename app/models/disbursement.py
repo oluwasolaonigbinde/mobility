@@ -130,6 +130,7 @@ class PayoutBatch(Base):
             _APPROVAL_MODE_CHECK,
             name="ck_payout_batches_approval_mode",
         ),
+        CheckConstraint("length(request_sha256) = 64", name="ck_payout_batches_request_sha256"),
         Index("ix_payout_batches_status_created", "status", "created_at"),
         Index("ix_payout_batches_automatic_run_id", "automatic_run_id"),
     )
@@ -161,6 +162,8 @@ class PayoutBatch(Base):
     automatic_run_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("payout_automatic_runs.id", ondelete="RESTRICT")
     )
+    # What a person's Pay request asked for; null for the automatic run's.
+    request_sha256: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -176,6 +179,9 @@ class PayoutRecoveryOffset(Base):
         CheckConstraint(
             "(actor_user_id IS NULL) <> (automatic_run_id IS NULL)",
             name="ck_payout_recovery_offsets_actor",
+        ),
+        CheckConstraint(
+            "length(request_sha256) = 64", name="ck_payout_recovery_offsets_request_sha256"
         ),
         UniqueConstraint(
             "request_id",
@@ -206,6 +212,7 @@ class PayoutRecoveryOffset(Base):
     automatic_run_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("payout_automatic_runs.id", ondelete="RESTRICT")
     )
+    request_sha256: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -216,7 +223,7 @@ def reject_payout_recovery_mutation(_mapper, _connection, _target) -> None:
 
 
 class PayoutBatchLine(Base):
-    """One bank transfer to one driver; `PayoutLineEntry` holds the pay in it."""
+    """One bank transfer for one driver's pay; `PayoutLineEntry` holds the pay in it."""
 
     __tablename__ = "payout_batch_lines"
     __table_args__ = (
@@ -261,9 +268,11 @@ class PayoutBatchLine(Base):
         ),
         Index("ix_payout_batch_lines_batch_id", "batch_id"),
         Index("ix_payout_batch_lines_driver_profile_id", "driver_profile_id"),
+        Index("ix_payout_batch_lines_payee_id", "payee_id"),
         Index(
             "uq_payout_batch_lines_automatic_driver_week",
             "driver_profile_id",
+            "payee_id",
             "lagos_week_start",
             unique=True,
             postgresql_where=text("lagos_week_start IS NOT NULL AND status <> 'void'"),
@@ -287,6 +296,9 @@ class PayoutBatchLine(Base):
     )
     # The last ended week when the automatic run made the line; null for a person's.
     lagos_week_start: Mapped[date | None] = mapped_column(Date)
+    payee_id: Mapped[UUID] = mapped_column(
+        ForeignKey("payees.id", ondelete="RESTRICT"), nullable=False
+    )
     payee_version_id: Mapped[UUID] = mapped_column(
         ForeignKey("payee_versions.id", ondelete="RESTRICT"), nullable=False
     )

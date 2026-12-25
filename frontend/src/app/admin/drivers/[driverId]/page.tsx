@@ -3,7 +3,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { ActivityList } from "@/components/staff/activity-list";
-import { ActionDialog, DialogField, type MoreItem } from "@/components/staff/action-dialog";
+import {
+  ActionDialog,
+  DialogField,
+  type ActionDialogProps,
+  type MoreItem,
+} from "@/components/staff/action-dialog";
 import { Chip, type ChipTone } from "@/components/staff/chips";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
 import { FiguresBand } from "@/components/staff/figures-band";
@@ -40,6 +45,7 @@ import { offerJobAction } from "../../assignments/actions";
 import { ReviewClosed } from "../../compliance/review-closed";
 import { JobCancelDialog } from "../../assignments/job-cancel-dialog";
 import { BankCheckFields } from "./bank-check-fields";
+import { FleetPanel } from "./fleet-panel";
 import { OfferFields } from "../../assignments/offer-fields";
 import { addCarAction, carStatusAction, editDriverAction } from "../../fleet-actions";
 import {
@@ -195,7 +201,17 @@ export default async function DriverPage({
     ? documents?.vehicles?.find((stage) => stage.status === "pending_review" && stage.vehicle_id)
     : undefined;
   const personPending =
-    reviewable && person?.status === "pending_review" && person.bank_account_verified;
+    reviewable &&
+    person?.status === "pending_review" &&
+    (person.bank_account_verified || !person.bank_account_version_id);
+  // The account that waits for Finance: the one sent with the papers, or the own account of a
+  // driver who has since joined a fleet and is still owed pay on it.
+  const uncheckedBank =
+    driver.own_account && !driver.own_account.checked
+      ? driver.own_account.bank_account_version_id
+      : reviewable && person && !person.bank_account_verified
+        ? person.bank_account_version_id
+        : undefined;
   // Cars whose documents wait for Compliance, as on Cars; unknown when the documents can't be read.
   const carsInReview = documents
     ? new Set(
@@ -210,9 +226,7 @@ export default async function DriverPage({
     personPending,
     onJob: driver.stage === "on_a_job",
     carPending: Boolean(pendingCar),
-    bankUnchecked: Boolean(
-      reviewable && person?.bank_account_version_id && !person.bank_account_verified,
-    ),
+    bankUnchecked: Boolean(uncheckedBank),
     setupLinkOpen: Boolean(
       driver.application_id && driver.account_setup && driver.account_setup.state !== "used",
     ),
@@ -261,12 +275,8 @@ export default async function DriverPage({
       title: "Check bank details",
       confirmLabel: "Mark as checked",
       action: checkBankAction,
-      hidden: { bank_account_version_id: person?.bank_account_version_id ?? "" },
-      children: person?.bank_account_version_id ? (
-        <BankCheckFields versionId={person.bank_account_version_id} />
-      ) : (
-        <Unavailable />
-      ),
+      hidden: { bank_account_version_id: uncheckedBank ?? "" },
+      children: uncheckedBank ? <BankCheckFields versionId={uncheckedBank} /> : <Unavailable />,
     },
     resend_link: {
       label: "Resend setup link",
@@ -309,8 +319,16 @@ export default async function DriverPage({
       label: "Add car",
       title: "Add car",
       confirmLabel: "Add car",
+      // Someone who applied has every car checked: this one waits for its papers.
+      description: driver.application_id
+        ? "The driver then sends its papers in Profile, and Compliance checks them."
+        : undefined,
       action: addCarAction,
-      hidden: { user_id: driver.user_id, vehicle_type: "car" },
+      hidden: {
+        user_id: driver.user_id,
+        vehicle_type: "car",
+        status: driver.application_id ? "pending" : "active",
+      },
       children: <CarFields />,
     },
     suspend: {
@@ -447,7 +465,9 @@ export default async function DriverPage({
             label="Driver progress"
             stops={driverStops(
               driver.stage,
-              Boolean(documents?.person_payee.bank_account_verified),
+              driver.fleet_name && !person?.bank_account_version_id
+                ? null
+                : Boolean(person?.bank_account_verified),
               undefined,
               !documents ||
                 (documents.review_open && Boolean(documents.person_payee.submission_id)),
@@ -456,10 +476,24 @@ export default async function DriverPage({
         ) : null}
       </RecordHeader>
       {tab === "overview" ? (
-        <Overview driver={driver} api={api} canComplaints={access.can("complaints.handle")} />
+        <Overview
+          driver={driver}
+          api={api}
+          canComplaints={access.can("complaints.handle")}
+          fleet={
+            <FleetPanel
+              driver={driver}
+              api={api}
+              canMove={access.can("drivers.manage") && driver.onboarding_status !== "rejected"}
+              canSuspend={access.can("drivers.status")}
+              canAddBank={access.can("bank.manage")}
+            />
+          }
+        />
       ) : tab === "documents" ? (
         <DocumentsTab
           documents={documents}
+          fleetName={driver.fleet_name}
           turnedDown={driver.onboarding_status === "rejected"}
           retry={here}
         />
@@ -470,9 +504,8 @@ export default async function DriverPage({
           offset={offset}
           here={here}
           canManage={access.can("drivers.manage")}
-          addCar={more.includes("add_car")}
+          addCar={more.includes("add_car") ? dialogs.add_car : undefined}
           carsInReview={carsInReview}
-          userId={driver.user_id}
         />
       ) : tab === "jobs" ? (
         <JobsTab api={api} driverId={driverId} offset={offset} here={here} canCancel={canOffer} />
@@ -544,10 +577,12 @@ async function Overview({
   driver,
   api,
   canComplaints,
+  fleet,
 }: {
   driver: Driver;
   api: Api;
   canComplaints: boolean;
+  fleet: ReactNode;
 }) {
   // The driver's accepted or started job, whatever their stage (D221), from the same read.
   const job = driver.current_job;
@@ -630,16 +665,19 @@ async function Overview({
           />
         </Panel>
       ) : null}
+      {fleet}
     </div>
   );
 }
 
 function DocumentsTab({
   documents,
+  fleetName,
   turnedDown,
   retry,
 }: {
   documents: Documents | undefined;
+  fleetName: string | null;
   turnedDown: boolean;
   retry: string;
 }) {
@@ -668,7 +706,7 @@ function DocumentsTab({
                 ? "Checked"
                 : person.bank_account_version_id
                   ? "Waiting for bank check"
-                  : undefined,
+                  : fleetName && `None: ${fleetName} is paid`,
             },
           ]}
         />
@@ -746,17 +784,15 @@ async function CarsTab({
   canManage,
   addCar,
   carsInReview,
-  userId,
 }: {
   api: Api;
   driverId: string;
   offset: number;
   here: string;
   canManage: boolean;
-  addCar: boolean;
+  addCar: ActionDialogProps | undefined;
   /** Pending cars ready for Compliance; the others wait for documents. */
   carsInReview: Set<string> | undefined;
-  userId: string;
 }) {
   const page = await api
     .GET("/api/v1/admin/vehicles", {
@@ -790,16 +826,7 @@ async function CarsTab({
       {addCar ? (
         <div className="staff-panel-head">
           <h2>Cars</h2>
-          <ActionDialog
-            label="Add car"
-            variant="secondary"
-            title="Add car"
-            confirmLabel="Add car"
-            action={addCarAction}
-            hidden={{ user_id: userId, vehicle_type: "car" }}
-          >
-            <CarFields />
-          </ActionDialog>
+          <ActionDialog {...addCar} variant="secondary" />
         </div>
       ) : null}
       {!page ? (

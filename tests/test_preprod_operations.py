@@ -12,6 +12,7 @@ from long_trip_end import BATCH_COUNT, fixed_trip_end_body
 from native_driver_edge import (
     NATIVE_PAIRS,
     SAMPLE_ID,
+    SAMPLE_JOIN_CODE,
     SMALL_BODY_LIMIT,
     SPOOFED_HEADERS,
     TRIP_END_BODY_LIMIT,
@@ -476,7 +477,12 @@ NOT_NATIVE: tuple[tuple[str, str], ...] = (
     ("GET", "/api/v1/admin/manual-driver-contact-tasks"),
     ("POST", "/api/v1/auth/advertiser-invite/complete"),
     ("POST", "/api/v1/auth/register-advertiser"),
-    ("POST", "/api/v1/auth/advertiser-registration/complete"),
+    ("POST", "/api/v1/auth/register-fleet"),
+    ("GET", "/api/v1/fleet"),
+    ("POST", "/api/v1/fleet/join-code"),
+    ("POST", "/api/v1/fleet/bank-account"),
+    ("GET", "/api/v1/admin/fleets"),
+    ("POST", "/api/v1/auth/company-registration/complete"),
     ("GET", "/api/v1/auth/login"),
     ("GET", "/api/v1/advertiser/campaigns"),
     ("GET", "/api/v1"),
@@ -573,6 +579,11 @@ NOT_NATIVE: tuple[tuple[str, str], ...] = (
     ("POST", "/api/v1/auth/driver-onboarding-access/request/"),
     ("POST", "/api/v1/auth/driver-onboarding/continue/"),
     ("POST", "/api/v1/auth/driver-onboarding/vehicles/"),
+    ("POST", "/api/v1/auth/driver-onboarding/leave-fleet/"),
+    ("GET", "/api/v1/auth/fleets"),
+    ("GET", "/api/v1/auth/fleets/short-code"),
+    ("GET", f"/api/v1/auth/fleets/{SAMPLE_JOIN_CODE}x"),
+    ("GET", f"/api/v1/auth/fleets/{SAMPLE_JOIN_CODE}/"),
     ("POST", f"/api/v1/auth/driver-onboarding/vehicles/{SAMPLE_ID}"),
     ("POST", "/api/v1/auth/driver-onboarding/account-name/"),
     ("POST", "/api/v1/auth/driver-onboarding/person-payee/"),
@@ -647,7 +658,7 @@ def assert_goes_to_the_website(reply, method: str, target: str) -> None:
 
 
 def test_native_allowlist_has_no_duplicate_or_shadowed_pairs() -> None:
-    assert len(set(NATIVE_PAIRS)) == len(NATIVE_PAIRS) == 67
+    assert len(set(NATIVE_PAIRS)) == len(NATIVE_PAIRS) == 69
     assert {method for method, _ in NATIVE_PAIRS} == {"GET", "POST", "PUT", "PATCH"}
     assert not set(NATIVE_PAIRS) & {(method, path) for method, path in NOT_NATIVE}
 

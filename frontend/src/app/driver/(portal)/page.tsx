@@ -78,7 +78,7 @@ export default async function DriverHomePage() {
                   : "You’re all set. We’ll message you when a job is ready."}
               </p>
               <p className="text-ink mt-3 text-base leading-6">
-                You are paid only once a campaign is running on your car.
+                Pay starts only once a campaign is running on your car.
               </p>
               <ul className="mt-4 grid gap-3 text-sm">
                 {work.journey.steps
@@ -96,7 +96,7 @@ export default async function DriverHomePage() {
                         ? "Your driver account is active"
                         : step.id === "vehicle"
                           ? "Your car is approved"
-                          : "Your identity and bank details are approved"}
+                          : "Your details are approved"}
                     </li>
                   ))}
               </ul>

@@ -61,10 +61,10 @@ def _advertiser_login_invite(payload: dict[str, Any]) -> RenderedEmail:
     )
 
 
-def _advertiser_registration(payload: dict[str, Any]) -> RenderedEmail:
+def _company_registration(payload: dict[str, Any]) -> RenderedEmail:
     action = payload.get("action_url")
     if not isinstance(action, str) or not action:
-        raise ValueError("advertiser_registration_link_missing")
+        raise ValueError("company_registration_link_missing")
     # Anyone can type anyone's email, so nothing the visitor typed appears here.
     return _linked(
         "Finish registering your company",
@@ -124,6 +124,24 @@ def _driver_account_setup(payload: dict[str, Any]) -> RenderedEmail:
     )
 
 
+def _driver_fleet_changed(payload: dict[str, Any]) -> RenderedEmail:
+    # Never names a fleet: the reader sees it on their own profile.
+    return _linked(
+        "Who gets paid for your new jobs has changed",
+        (
+            "Terrax Media has moved you to a fleet. Pay from jobs you accept from now on "
+            "goes to your fleet. Ask them for your share. "
+            if payload["in_fleet"]
+            else "You are no longer in a fleet. Pay from jobs you accept from now on goes to "
+            "you. Send your bank details so we can check them. "
+        )
+        + "Jobs you accepted before are paid as before. Your car needs new papers before "
+        "your next job: contact Terrax Media to add it.",
+        payload.get("action_url"),
+        "Open your profile",
+    )
+
+
 def _driver_review(payload: dict[str, Any]) -> RenderedEmail:
     return _linked(payload["title"], payload["body"], payload["action_url"], "Continue")
 
@@ -138,7 +156,7 @@ _TEMPLATES: dict[NotificationType, Callable[[dict[str, Any]], RenderedEmail]] = 
     ),
     NotificationType.PASSWORD_RESET_REQUESTED: _password_reset,
     NotificationType.ADVERTISER_LOGIN_INVITE: _advertiser_login_invite,
-    NotificationType.ADVERTISER_REGISTRATION: _advertiser_registration,
+    NotificationType.COMPANY_REGISTRATION: _company_registration,
     NotificationType.DRIVER_ONBOARDING_ACCESS_REQUESTED: _driver_onboarding_access,
     NotificationType.DRIVER_ACCOUNT_SETUP_REQUESTED: _driver_account_setup,
     NotificationType.CAMPAIGN_APPROVED: _static(
@@ -198,6 +216,21 @@ _TEMPLATES: dict[NotificationType, Callable[[dict[str, Any]], RenderedEmail]] = 
         "Your request is resolved",
         "Terrax Media marked your request as resolved. Sign in to read it "
         "or reply if you still need help.",
+    ),
+    NotificationType.FLEET_BANK_ACCOUNT_CHANGED: _static(
+        "Your fleet's bank details were changed",
+        "We received new bank details for your fleet and will check them before we pay "
+        "into that account. If you didn't send them, contact Terrax Media now.",
+    ),
+    NotificationType.FLEET_BANK_ACCOUNT_REFUSED: _static(
+        "We couldn't confirm your fleet's bank account",
+        "We couldn't confirm the bank details you sent. Check them and send them again.",
+    ),
+    NotificationType.DRIVER_FLEET_CHANGED: _driver_fleet_changed,
+    NotificationType.DRIVER_BANK_ACCOUNT_ADDED: _static(
+        "Your bank details were changed",
+        "Terrax Media added a new bank account for your own pay. If you didn't ask for "
+        "this, contact Terrax Media now.",
     ),
 }
 

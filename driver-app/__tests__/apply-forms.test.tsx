@@ -478,7 +478,7 @@ describe("Your ID and bank details (website person-payee-form.tsx)", () => {
   it("uploads two private files and records consent, waits for clean scans and never echoes identity", async () => {
     upload.mockImplementation(actualUpload);
     answer();
-    await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken={ACCESS_TOKEN} onSent={sent} />} />);
+    await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} onSent={sent} />} />);
     expect(screen.queryByLabelText("Signed agreement")).toBeNull();
     expect(screen.queryByLabelText("Code from your email")).toBeNull();
     expect(screen.getByRole("link", { name: "Read the full agreement" })).toBeTruthy();
@@ -502,7 +502,7 @@ describe("Your ID and bank details (website person-payee-form.tsx)", () => {
           account_number: "0123456789",
           account_name: "Test Driver",
           bank_code: "058",
-          agreement_version: "1",
+          agreement_version: "2",
           agreement_accepted: true,
           bank_check_receipt: "fallback-receipt",
           account_name_confirmed: false,
@@ -515,6 +515,23 @@ describe("Your ID and bank details (website person-payee-form.tsx)", () => {
     // Storage got the files, never the token; nothing private reached the log.
     expect(JSON.stringify((storageFetch as jest.Mock).mock.calls)).not.toContain(ACCESS_TOKEN);
     expect(logged.join("\n")).not.toMatch(/12345678901|0123456789|Test Driver|application-access-capability/);
+  });
+
+  it("asks a fleet's driver for no bank details and sends none", async () => {
+    upload.mockResolvedValue("file-id");
+    answer();
+    await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName="Eko Cabs" onSent={sent} />} />);
+    expect(screen.getByRole("header", { name: "Your ID" })).toBeTruthy();
+    expect(screen.queryByLabelText("Account number (10 digits)")).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText("NIN (11 digits)"), "12345678901");
+    await fireEvent.press(screen.getByLabelText("I agree"));
+    await choose("Driver's licence");
+    await choose("Photo of you");
+    await fireEvent.press(screen.getByRole("button", { name: "Send my details" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Sent");
+    const [, init] = publicApi.POST.mock.calls.find(([path]) => path === "/api/v1/auth/driver-onboarding/person-payee")!;
+    for (const field of ["account_name", "account_number", "bank_code", "bank_check_receipt"])
+      expect(init.body).not.toHaveProperty(field);
   });
 
   it.each([
@@ -543,7 +560,7 @@ describe("Your ID and bank details (website person-payee-form.tsx)", () => {
     ],
   ])("refuses to send with %s, before any upload", async (_name, prepare, message) => {
     answer();
-    await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken={ACCESS_TOKEN} onSent={sent} />} />);
+    await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} onSent={sent} />} />);
     await fireEvent.changeText(screen.getByLabelText("NIN (11 digits)"), "12345678901");
     await prepare();
     await fireEvent.press(screen.getByRole("button", { name: "Send my details" }));
@@ -556,7 +573,7 @@ describe("Your ID and bank details (website person-payee-form.tsx)", () => {
     publicApi.POST.mockResolvedValue({
       data: { outcome: "resolved", account_name: "TEST DRIVER", bank_check_receipt: "signed" },
     });
-    await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken={ACCESS_TOKEN} onSent={sent} />} />);
+    await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} onSent={sent} />} />);
     await fireEvent.press(await screen.findByRole("button", { name: "Bank" }));
     await fireEvent.press(await screen.findByRole("radio", { name: "GTBank" }));
     await fireEvent.changeText(screen.getByLabelText("Account number (10 digits)"), "0123456789");
@@ -572,17 +589,17 @@ describe("Your ID and bank details (website person-payee-form.tsx)", () => {
 
   it("shows the full agreement in the app, over the form, without losing what was typed", async () => {
     answer();
-    await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken={ACCESS_TOKEN} onSent={sent} />} />);
+    await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} onSent={sent} />} />);
     await fireEvent.changeText(screen.getByLabelText("NIN (11 digits)"), "12345678901");
     await fireEvent.press(screen.getByRole("link", { name: "Read the full agreement" }));
-    expect(await screen.findByText("Terrax Media · Version 1")).toBeTruthy();
+    expect(await screen.findByText("Terrax Media · Version 2")).toBeTruthy();
     await fireEvent.press(screen.getByRole("link", { name: "Back" }));
-    await waitFor(() => expect(screen.queryByText("Terrax Media · Version 1")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Terrax Media · Version 2")).toBeNull());
     expect(screen.getByLabelText("NIN (11 digits)")).toHaveDisplayValue("12345678901");
   });
 
   it("keeps the NIN out of autofill and hides it as typed", async () => {
-    await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken={ACCESS_TOKEN} onSent={sent} />} />);
+    await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} onSent={sent} />} />);
     const nin = screen.getByLabelText("NIN (11 digits)");
     expect(nin.props).toMatchObject({ secureTextEntry: true, autoComplete: "off", importantForAutofill: "no", maxLength: 11 });
   });
@@ -590,7 +607,7 @@ describe("Your ID and bank details (website person-payee-form.tsx)", () => {
   it("clears the NIN, bank details and files after a send", async () => {
     upload.mockImplementation(async (_token: string, file: PickedDocument) => `${file.name}-id`);
     answer();
-    await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken={ACCESS_TOKEN} onSent={sent} />} />);
+    await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} onSent={sent} />} />);
     await fillDetails();
     const camera = await choose("Driver's licence", phoneFile({ temporary: true, uri: "file:///cache/ImagePicker/l.jpg" }), "Take photo");
     await choose("Photo of you");
@@ -606,7 +623,7 @@ describe("Your ID and bank details (website person-payee-form.tsx)", () => {
 const cases = [
   {
     name: "details",
-    show: () => show(<UntilSent form={(sent) => <PersonPayeeForm accessToken="first-access" onSent={sent} />} />),
+    show: () => show(<UntilSent form={(sent) => <PersonPayeeForm accessToken="first-access" fleetName={null} onSent={sent} />} />),
     files: ["Driver's licence", "Photo of you"],
     field: "driver_license_file_id",
     path: "/api/v1/auth/driver-onboarding/person-payee",
@@ -849,7 +866,7 @@ describe("leaving during a send (app only)", () => {
     mockFixedBank.on = true;
     const late = deferred<string>();
     upload.mockImplementationOnce(() => late.promise).mockResolvedValue("other-file");
-    const view = await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken="access" onSent={sent} />} />);
+    const view = await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken="access" fleetName={null} onSent={sent} />} />);
     const camera = await choose("Driver's licence", phoneFile({ temporary: true, uri: "file:///cache/ImagePicker/l.jpg" }), "Take photo");
     await choose("Photo of you");
     await fireEvent.changeText(screen.getByLabelText("NIN (11 digits)"), "12345678901");
@@ -999,14 +1016,14 @@ describe("vehicle upload scope (website upload-retry.test.tsx)", () => {
 
 describe("Driver agreement page (website agreement/[version]/page.tsx)", () => {
   it("renders the current agreement and its trip-only GPS terms", async () => {
-    await show(<FullAgreement version="1" onClose={() => undefined} />);
+    await show(<FullAgreement version="2" onClose={() => undefined} />);
     expect(screen.getByRole("header", { name: "Driver agreement" })).toBeTruthy();
-    expect(screen.getByText("Terrax Media · Version 1")).toBeTruthy();
+    expect(screen.getByText("Terrax Media · Version 2")).toBeTruthy();
     expect(screen.getByText(/GPS is tracked only while you are on a trip/)).toBeTruthy();
     expect(screen.queryByText(/draft|placeholder/i)).toBeNull();
   });
 
-  it.each(["2", "constructor", "__proto__"])("shows not found for unsupported version %s", async (version) => {
+  it.each(["1", "constructor", "__proto__"])("shows not found for unsupported version %s", async (version) => {
     await show(<FullAgreement version={version} onClose={() => undefined} />);
     expect(screen.getByRole("header", { name: "Page not found" })).toBeTruthy();
     expect(screen.queryByText(/Version/)).toBeNull();

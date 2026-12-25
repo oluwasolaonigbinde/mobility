@@ -124,7 +124,7 @@ def test_real_private_upload_scan_and_protected_kyc_binding(
                 "bank_account_version_id": str(bank_id),
                 "driver_license_file_id": file_ids["driver_license"],
                 "driver_photo_file_id": file_ids["driver_photo"],
-                "agreement_version": "1",
+                "agreement_version": "2",
                 "agreement_accepted": True,
             },
         )
@@ -679,7 +679,7 @@ def test_driver_app_apply_and_onboarding_round_trip(
             "bank_code": bank_code,
             "driver_license_file_id": licence,
             "driver_photo_file_id": photo,
-            "agreement_version": "1",
+            "agreement_version": "2",
             "agreement_accepted": True,
             "bank_check_receipt": checked.json()["bank_check_receipt"],
             "account_name_confirmed": True,

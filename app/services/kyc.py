@@ -29,7 +29,7 @@ from app.models.kyc import (
 from app.models.payee import Payee, PayeeBankAccount, PayeeBankAccountVersion, PayeeType
 from app.models.stored_file import FilePurpose, FileScanStatus, StoredFile, StoredObjectDeletion
 from app.models.user import User, UserRole, UserStatus
-from app.models.vehicle import Vehicle
+from app.models.vehicle import Vehicle, VehicleStatus
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
 from app.services.driver_applications import require_evidence_review_open
@@ -159,12 +159,37 @@ async def _require_files(
         )
 
 
+def bank_details_missing(bank_account_version_id: UUID | None, profile: DriverProfile) -> bool:
+    """Nobody can be paid: the driver sent no account and no fleet is paid for them."""
+    return bank_account_version_id is None and profile.fleet_id is None
+
+
+def require_bank_details_rule(profile: DriverProfile, *, sent: bool) -> None:
+    """A fleet is paid for its drivers' jobs, so its drivers send no bank details;
+    every other driver must (D235)."""
+    if profile.fleet_id is not None and sent:
+        raise _error(
+            "FLEET_DRIVER_BANK_DETAILS",
+            "Your fleet is paid for your jobs, so don't send bank details",
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+        )
+    if profile.fleet_id is None and not sent:
+        raise _error(
+            "PERSON_PAYEE_BANK_DETAILS_REQUIRED",
+            "Enter your bank details",
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+        )
+
+
 async def _require_driver_bank_version(
     session: AsyncSession,
     *,
-    bank_account_version_id: UUID,
+    bank_account_version_id: UUID | None,
     profile: DriverProfile,
 ) -> None:
+    if bank_account_version_id is None:
+        require_bank_details_rule(profile, sent=False)
+        return
     result = await session.execute(
         select(PayeeBankAccountVersion, PayeeBankAccount, Payee)
         .join(PayeeBankAccount, PayeeBankAccount.id == PayeeBankAccountVersion.bank_account_id)
@@ -232,7 +257,7 @@ async def submit_driver_kyc(
     actor_user_id: UUID,
     client_request_id: UUID,
     nin: str,
-    bank_account_version_id: UUID,
+    bank_account_version_id: UUID | None,
     document_file_ids: dict[str, UUID],
     crypto: CryptoProvider,
     settings: Settings,
@@ -311,6 +336,7 @@ async def submit_driver_kyc(
             )
         return DriverKycView(existing, existing_docs)
 
+    require_bank_details_rule(profile, sent=bank_account_version_id is not None)
     await _require_driver_bank_version(
         session,
         bank_account_version_id=bank_account_version_id,
@@ -350,14 +376,18 @@ async def submit_driver_kyc(
             ).values()
         )
     )
-    consent_missing = bool(
-        current and (current.agreement_version != "1" or current.agreement_accepted_at is None)
+    from app.services.driver_agreement import agreement_current, submission_agreement
+
+    incomplete = bool(
+        current
+        and (
+            not agreement_current(current.agreement_version, current.agreement_accepted_at)
+            or bank_details_missing(current.bank_account_version_id, profile)
+        )
     )
-    if not (allow_document_renewal and (naturally_expired or consent_missing)):
+    if not (allow_document_renewal and (naturally_expired or incomplete)):
         _require_person_capture_state(current, allow_document_renewal)
     current_version = current.version if current else None
-    from app.services.driver_agreement import submission_agreement
-
     agreement_version, accepted_at = await submission_agreement(
         session,
         current=current,
@@ -512,6 +542,25 @@ async def _resolve_vehicle_renewal_documents(
     return document_file_ids
 
 
+async def _lock_car_in_use(
+    session: AsyncSession, *, vehicle_id: UUID, driver_profile_id: UUID
+) -> Vehicle:
+    vehicle = await session.scalar(
+        select(Vehicle)
+        .where(Vehicle.id == vehicle_id, Vehicle.driver_profile_id == driver_profile_id)
+        .with_for_update()
+    )
+    if vehicle is None:
+        raise _error("VEHICLE_NOT_FOUND", "Vehicle was not found", status.HTTP_404_NOT_FOUND)
+    if vehicle.status == VehicleStatus.INACTIVE:
+        raise _error(
+            "VEHICLE_RETIRED",
+            "This car has been removed from your account. Contact Terrax Media to use it again.",
+            status.HTTP_409_CONFLICT,
+        )
+    return vehicle
+
+
 async def submit_vehicle_evidence(
     session: AsyncSession,
     *,
@@ -534,13 +583,7 @@ async def submit_vehicle_evidence(
     if profile_id is not None:
         await _acquire_work_eligibility_authority(session, driver_profile_id=profile_id)
     profile = await _driver_profile(session, actor_user_id=actor_user_id, lock=True)
-    vehicle = await session.scalar(
-        select(Vehicle)
-        .where(Vehicle.id == vehicle_id, Vehicle.driver_profile_id == profile.id)
-        .with_for_update()
-    )
-    if vehicle is None:
-        raise _error("VEHICLE_NOT_FOUND", "Vehicle was not found", status.HTTP_404_NOT_FOUND)
+    vehicle = await _lock_car_in_use(session, vehicle_id=vehicle_id, driver_profile_id=profile.id)
     replacements = dict(document_file_ids)
     document_file_ids = await _resolve_vehicle_renewal_documents(
         session, vehicle.id, expected_submission_id, document_file_ids, required

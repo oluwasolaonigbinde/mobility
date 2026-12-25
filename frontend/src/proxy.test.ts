@@ -19,6 +19,11 @@ describe("driver proxy session transitions", () => {
     expect(response.headers.get("location")).toBeNull();
   });
 
+  it("sends a signed-out visitor of the fleet pages to sign in", async () => {
+    const response = await proxy(request("/fleet/bank-account", false));
+    expect(response.headers.get("location")).toMatch(/\/login/);
+  });
+
   it("clears a cookie when refresh proves the session revoked", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 401 }));
     const response = await proxy(request("/driver/track"));

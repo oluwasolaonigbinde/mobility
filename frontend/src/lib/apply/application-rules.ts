@@ -20,6 +20,8 @@ export const applicationSchema = z.object({
   phone: optionalText(32),
   usual_areas: usualAreasSchema,
   country_code: optionalText(2).transform((value) => value?.toUpperCase()),
+  /** From a fleet's joining link; a link with no code is an application without a fleet. */
+  fleet_code: optionalText(64),
 });
 
 export const onboardingAccessSchema = z.object({
@@ -31,6 +33,8 @@ export const APPLICATION_COPY = {
   sendFailed: "We couldn't send your application right now. Please try again later.",
   noConnection: "We couldn't connect. Check your internet connection and try again.",
   linkSent: "If your application is still open, we've emailed you a link to continue.",
+  joiningLinkDead: "This joining link no longer works. Ask the fleet for a new one.",
+  joiningLinkUnread: "We couldn't open this joining link. Try again in a few minutes.",
   linkFailed: "We couldn't send a new link right now. Try again in a few minutes.",
 } as const;
 
@@ -45,6 +49,8 @@ export const CAR_STEP_DETAIL = "Your car (2010 or newer) and its papers";
 export const APPLICATION_ERRORS: Readonly<Record<string, string>> = {
   EMAIL_NOT_CONFIGURED:
     "Driver applications aren't available right now. Please contact Terrax Media.",
+  FLEET_LINK_INVALID:
+    "This joining link no longer works. Ask the fleet for a new one, or apply without a fleet.",
 };
 
 /** Approved words for a refused "email me a link", by error code. */
@@ -52,6 +58,14 @@ export const ONBOARDING_ACCESS_ERRORS: Readonly<Record<string, string>> = {
   EMAIL_NOT_CONFIGURED:
     "Application links aren't available right now. Please contact Terrax Media.",
 };
+
+/** A fleet's joining link: whose it is and what it means for pay. */
+export const joiningFleetText = (fleetName: string): string =>
+  `You're applying to drive for ${fleetName}. They're paid for your jobs, so ask them for your share. We won't ask for your bank details.`;
+
+/** Who the pay for a driver's jobs goes to, in the same words on every screen (D235). */
+export const paidToText = (fleetName: string | null | undefined): string =>
+  fleetName ? `Paid to ${fleetName}. Ask them for your share.` : "Paid to you.";
 
 export type ApplicationFieldErrors = Partial<
   Record<"email" | "full_name" | "phone" | "usual_areas" | "country_code", string>
@@ -79,7 +93,10 @@ export function typedContactValues(
 
 /** The application's checked body, or the first message for each field that failed. */
 export function parseApplication(
-  input: Record<"email" | "full_name" | "phone" | "usual_areas" | "country_code", unknown>,
+  input: Record<
+    "email" | "full_name" | "phone" | "usual_areas" | "country_code" | "fleet_code",
+    unknown
+  >,
 ):
   | { success: true; data: z.infer<typeof applicationSchema> }
   | { success: false; fieldErrors: ApplicationFieldErrors } {

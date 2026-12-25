@@ -35,7 +35,7 @@ from app.services.fraud_assessments import assess_trip_fraud, load_current_detec
 from app.services.payees import (
     VerifiedBankAccountDetails,
     add_verified_bank_account_version,
-    create_pilot_payee,
+    create_driver_payee,
 )
 from app.services.route_replay import detect_route_replay
 from app.services.trip_analytics import is_valid_ping, load_ordered_pings
@@ -161,7 +161,7 @@ async def _freeze_payout_instruction(
         assert profile is not None
         driver = await session.get(User, profile.user_id)
         assert driver is not None
-        payee, _ = await create_pilot_payee(
+        payee, _ = await create_driver_payee(
             session,
             driver_profile_id=calculation.driver_profile_id,
             actor_user_id=admin.id,

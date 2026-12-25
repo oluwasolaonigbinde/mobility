@@ -115,7 +115,9 @@ def _current_submission_id(maker, profile_id):
     return str(asyncio.run(fetch()))
 
 
-def _register(db_client, db_sessionmaker, settings, *, suffix: str) -> tuple[str, Response]:
+def _register(
+    db_client, db_sessionmaker, settings, *, suffix: str, fleet_code: str | None = None
+) -> tuple[str, Response]:
     db_client.app.dependency_overrides[get_settings] = lambda: settings
     db_client.app.dependency_overrides[get_registration_rate_limiter] = lambda: (
         InMemoryRegistrationRateLimiter()
@@ -127,9 +129,10 @@ def _register(db_client, db_sessionmaker, settings, *, suffix: str) -> tuple[str
             "full_name": "Person Payee Driver",
             "usual_areas": ["wuse_ii"],
             "country_code": "NG",
+            "fleet_code": fleet_code,
         },
     )
-    assert response.status_code == 202
+    assert response.status_code == 202, response.text
 
     async def access_token() -> str:
         async with db_sessionmaker() as session:
@@ -232,10 +235,11 @@ def _seed_clean_kyc_files(db_sessionmaker, *, email: str) -> dict[str, UUID]:
 
 
 def _person_payee_payload(
-    access_token: str, files: dict[str, UUID], client=None, *, request_id=None
+    access_token: str, files: dict[str, UUID], client=None, *, request_id=None, bank=True
 ):
+    """`bank=False` is a driver whose fleet is paid."""
     receipt = None
-    if client is not None:
+    if client is not None and bank:
         checked = client.post(
             "/api/v1/auth/driver-onboarding/account-name",
             json={
@@ -246,17 +250,20 @@ def _person_payee_payload(
         )
         if checked.status_code == 200:
             receipt = checked.json()["bank_check_receipt"]
-    return {
-        "application_access_token": access_token,
-        "bank_check_receipt": receipt,
-        "client_request_id": str(request_id or uuid4()),
-        "nin": NIN,
+    account = {
         "account_name": "Person Payee Driver",
         "account_number": "0123456789",
         "bank_code": "058",
+        "bank_check_receipt": receipt,
+    }
+    return {
+        "application_access_token": access_token,
+        "client_request_id": str(request_id or uuid4()),
+        "nin": NIN,
+        **(account if bank else {}),
         "driver_license_file_id": str(files["driver_license"]),
         "driver_photo_file_id": str(files["driver_photo"]),
-        "agreement_version": "1",
+        "agreement_version": "2",
         "agreement_accepted": True,
     }
 
@@ -372,30 +379,32 @@ def _complete_admin_review(
 
     current = asyncio.run(submission())
     headers = auth_headers(db_client, admin.email, PASSWORD)
-    verified = db_client.post(
-        f"/api/v1/admin/payees/bank-account-versions/"
-        f"{current.bank_account_version_id}/payout-verification",
-        headers=headers,
-        json={
-            "verification_reference": verification_reference
-            or f"admin-provider-review-{current.bank_account_version_id.hex}"
-        },
-    )
-    assert verified.status_code == 200
-    assert verified.json()["payout_verified"] is True
+    if current.bank_account_version_id is not None:
+        verified = db_client.post(
+            f"/api/v1/admin/payees/bank-account-versions/"
+            f"{current.bank_account_version_id}/payout-verification",
+            headers=headers,
+            json={
+                "verification_reference": verification_reference
+                or f"admin-provider-review-{current.bank_account_version_id.hex}"
+            },
+        )
+        assert verified.status_code == 200
+        assert verified.json()["payout_verified"] is True
+        account = db_client.post(
+            f"/api/v1/admin/payees/bank-account-versions/{current.bank_account_version_id}/reveal",
+            headers=headers,
+            json={"purpose": "person_payee_approval"},
+        )
+        assert account.status_code == 200
+        assert account.json()["account_number"] == "0123456789"
     nin = db_client.post(
         f"/api/v1/admin/kyc/submissions/{current.id}/nin/reveal",
         headers=headers,
         json={"purpose": "person_payee_approval"},
     )
-    account = db_client.post(
-        f"/api/v1/admin/payees/bank-account-versions/{current.bank_account_version_id}/reveal",
-        headers=headers,
-        json={"purpose": "person_payee_approval"},
-    )
-    assert nin.status_code == account.status_code == 200
+    assert nin.status_code == 200
     assert nin.json()["nin"] == NIN
-    assert account.json()["account_number"] == "0123456789"
     for file_id in files.values():
         download = db_client.post(
             f"/api/v1/admin/files/{file_id}/download",
@@ -768,7 +777,7 @@ def test_admin_approval_is_idempotent_audited_safe_and_non_work_eligible(
     )
     assert fresh.status_code == 200, fresh.text
     assert fresh.json()["status"] == "approved"
-    assert fresh.json()["agreement_version"] == "1"
+    assert fresh.json()["agreement_version"] == "2"
 
 
 def test_approval_fails_closed_for_unsafe_evidence_and_unavailable_key(

@@ -1,14 +1,15 @@
 import { useFocusEffect, useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { CAR_STEP_DETAIL } from "@web/lib/apply/application-rules";
+import { CAR_STEP_DETAIL, paidToText } from "@web/lib/apply/application-rules";
 import {
   APPLICATION_REVIEW_COPY,
+  detailsCopy,
   isApplicationStep,
   type ApplicationContinuation,
 } from "@web/lib/apply/continuation";
 import { PAY_DAY } from "@web/lib/driver/weekly-pay";
-import { continueApplication, type ApplicationCar } from "../apply/apply-data";
+import { continueApplication, readJoiningFleet, type ApplicationCar } from "../apply/apply-data";
 import {
   APPLY_LINK_COPY,
   onApplicationLink,
@@ -25,7 +26,8 @@ import type { RootStackParamList } from "../navigation/types";
 import { useApiClients, useEmailLinks } from "../runtime/hooks";
 import { APPLICATION_LINK } from "../session/link-parser";
 import { colors, text } from "../theme/tokens";
-import { DriverApplicationForms, NewCodePanel } from "./apply/ApplicationForms";
+import { DriverApplicationForms, NewCodePanel, type JoiningFleet } from "./apply/ApplicationForms";
+import { LeaveFleet } from "./apply/LeaveFleet";
 import { PersonPayeeForm } from "./apply/PersonPayeeForm";
 import { VehicleForm } from "./apply/VehicleForm";
 import { Screen } from "./Screen";
@@ -37,6 +39,9 @@ import { Screen } from "./Screen";
 export function ApplyScreen() {
   const navigation = useNavigation();
   const route = useRoute<RouteProp<RootStackParamList, "Apply">>();
+  const code = route.params?.fleet;
+  const joining = useJoiningFleet(code);
+  const withoutFleet = () => navigation.navigate("Apply", { fleet: undefined });
   return (
     <Screen variant="standalone">
       <AppText variant="title">Apply to drive</AppText>
@@ -44,7 +49,7 @@ export function ApplyScreen() {
         Tell us about yourself and your car. We’ll guide you through the checks.
       </AppText>
       <AppText style={styles.intro}>
-        There is no waiting list. We accept you once your details, documents and car pass our checks. You are paid only once a campaign is running on your car. {PAY_DAY}
+        There is no waiting list. We accept you once your details, documents and car pass our checks. Pay starts only once a campaign is running on your car. {PAY_DAY}
       </AppText>
       <TextLink
         title="Already have a driver account? Sign in"
@@ -52,12 +57,44 @@ export function ApplyScreen() {
         style={styles.signIn}
         textStyle={styles.signInText}
       />
-      <ApplicationJourney requestedStep={route.params?.step} />
+      {code && !joining ? (
+        <Panel style={styles.panel}>
+          <AppText role="status">Opening your joining link…</AppText>
+        </Panel>
+      ) : joining && "problem" in joining ? (
+        <Panel style={styles.panel}>
+          <AppText role="alert">{joining.problem}</AppText>
+          <TextLink title="Apply without a fleet" onPress={withoutFleet} />
+        </Panel>
+      ) : (
+        <ApplicationJourney
+          requestedStep={route.params?.step}
+          fleet={joining && { ...joining, onLeave: withoutFleet }}
+        />
+      )}
     </Screen>
   );
 }
 
-type Continuation = Pick<ApplicationContinuation, "step" | "changes_reason"> & {
+/** The fleet of the joining link that was opened, once read, or why it can't be used. */
+function useJoiningFleet(code: string | undefined) {
+  const { publicApi } = useApiClients();
+  const [read, setRead] = useState<{ code: string; result: { name: string } | { problem: string } }>();
+  useEffect(() => {
+    if (!code) return;
+    let current = true;
+    void readJoiningFleet(publicApi, code).then((result) => {
+      if (current) setRead({ code, result });
+    });
+    return () => {
+      current = false;
+    };
+  }, [publicApi, code]);
+  if (!code || read?.code !== code) return undefined;
+  return "name" in read.result ? { code, name: read.result.name } : read.result;
+}
+
+type Continuation = Omit<ApplicationContinuation, "expires_at"> & {
   token: string;
   cars: ApplicationCar[];
   generation: number;
@@ -71,7 +108,7 @@ type Continuation = Pick<ApplicationContinuation, "step" | "changes_reason"> & {
  * it expires, and everything (the token, the forms and what they hold) goes when the
  * applicant leaves Apply.
  */
-export function ApplicationJourney({ requestedStep }: { requestedStep?: string }) {
+export function ApplicationJourney({ requestedStep, fleet }: { requestedStep?: string; fleet?: JoiningFleet }) {
   const { publicApi } = useApiClients();
   const [current, setCurrent] = useState<Continuation>();
   const [checking, setChecking] = useState(isApplicationStep(requestedStep));
@@ -104,16 +141,11 @@ export function ApplicationJourney({ requestedStep }: { requestedStep?: string }
       setFailed(false);
       setLinkNeeded(false);
       try {
-        const { continuation: data, cars } = await continueApplication(publicApi, token, abort.signal);
+        const { continuation, cars } = await continueApplication(publicApi, token, abort.signal);
+        const { expires_at: expiresAt, ...data } = continuation;
         if (generation.current !== selected || abort.signal.aborted) return;
-        if (Date.parse(data.expires_at) <= Date.now()) throw new Error("unavailable");
-        setCurrent({
-          token,
-          step: data.step,
-          changes_reason: data.changes_reason,
-          cars,
-          generation: selected,
-        });
+        if (Date.parse(expiresAt) <= Date.now()) throw new Error("unavailable");
+        setCurrent({ ...data, token, cars, generation: selected });
         setChecking(false);
         expiry.current = setTimeout(
           () => {
@@ -121,7 +153,7 @@ export function ApplicationJourney({ requestedStep }: { requestedStep?: string }
             setCurrent(undefined);
             setFailed(true);
           },
-          Math.max(0, Date.parse(data.expires_at) - Date.now()),
+          Math.max(0, Date.parse(expiresAt) - Date.now()),
         );
       } catch {
         if (generation.current !== selected || abort.signal.aborted) return;
@@ -167,7 +199,12 @@ export function ApplicationJourney({ requestedStep }: { requestedStep?: string }
           label="Application steps"
           items={[
             { key: "apply", title: "Apply", detail: "Your contact details", current: step === "apply" },
-            { key: "details", title: "Your details", detail: "Your ID and bank details", current: step === "details" },
+            {
+              key: "details",
+              title: "Your details",
+              detail: detailsCopy(current?.fleet_name ?? fleet?.name ?? null).title,
+              current: step === "details",
+            },
             { key: "car", title: "Your car", detail: CAR_STEP_DETAIL, current: step === "car" },
           ]}
         />
@@ -186,6 +223,19 @@ export function ApplicationJourney({ requestedStep }: { requestedStep?: string }
           </Panel>
         ) : (
           <>
+            {current.fleet_name || current.step === "details" ? (
+              <Panel style={styles.panel}>
+                <AppText>{paidToText(current.fleet_name)}</AppText>
+                {current.can_leave_fleet ? (
+                  <LeaveFleet
+                    key={current.generation}
+                    accessToken={current.token}
+                    fleetName={current.fleet_name!}
+                    onLeft={onSent}
+                  />
+                ) : null}
+              </Panel>
+            ) : null}
             {current.changes_reason ? (
               <Panel style={styles.panel}>
                 <AppText variant="h2">Please make a change</AppText>
@@ -193,7 +243,12 @@ export function ApplicationJourney({ requestedStep }: { requestedStep?: string }
               </Panel>
             ) : null}
             {current.step === "details" ? (
-              <PersonPayeeForm key={current.generation} accessToken={current.token} onSent={onSent} />
+              <PersonPayeeForm
+                key={current.generation}
+                accessToken={current.token}
+                fleetName={current.fleet_name}
+                onSent={onSent}
+              />
             ) : (
               <VehicleForm key={current.generation} accessToken={current.token} cars={current.cars} onSent={onSent} />
             )}
@@ -215,7 +270,7 @@ export function ApplicationJourney({ requestedStep }: { requestedStep?: string }
           <SetupLinkNote />
         </Panel>
       ) : (
-        <DriverApplicationForms between={<Panel style={styles.panel}>{paste}</Panel>} />
+        <DriverApplicationForms fleet={fleet} between={<Panel style={styles.panel}>{paste}</Panel>} />
       )}
     </>
   );

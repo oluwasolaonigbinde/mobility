@@ -88,7 +88,9 @@ def test_a_transfer_and_its_reversal_with_every_guard_installed(migrated, settin
     assert "immutable" in refused(url, "UPDATE payout_line_entries SET amount = amount - 1")
     assert "append-only" in refused(url, "DELETE FROM payout_line_entries")
     assert "immutable" in refused(url, "UPDATE payout_batch_lines SET amount = 1")
-    copied = "batch_id, driver_profile_id, payee_version_id, bank_account_version_id, currency"
+    copied = (
+        "batch_id, driver_profile_id, payee_id, payee_version_id, bank_account_version_id, currency"
+    )
     wrong_total = f"""
         INSERT INTO payout_batch_lines (id, {copied}, amount, status, reservation_active,
           instruction, instruction_fingerprint, idempotency_key, void_reason)

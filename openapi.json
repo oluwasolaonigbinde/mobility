@@ -32,9 +32,9 @@
           }
         },
         "required": [
-          "application_access_token",
           "bank_code",
-          "account_number"
+          "account_number",
+          "application_access_token"
         ],
         "title": "AccountNameCheckCreate",
         "type": "object"
@@ -1187,6 +1187,27 @@
             "title": "Email",
             "type": "string"
           },
+          "fleet": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DriverFleetRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fleet_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fleet Name"
+          },
           "full_name": {
             "title": "Full Name",
             "type": "string"
@@ -1217,6 +1238,16 @@
           },
           "onboarding_status": {
             "$ref": "#/components/schemas/DriverOnboardingStatus"
+          },
+          "own_account": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DriverOwnAccountRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "painting": {
             "$ref": "#/components/schemas/PaintingProgressRead"
@@ -1278,6 +1309,7 @@
           "work_blocks": {
             "items": {
               "enum": [
+                "fleet_not_active",
                 "documents_in_review",
                 "documents_rejected",
                 "licence_expired",
@@ -1308,6 +1340,7 @@
           "updated_at",
           "work_blocks",
           "painting",
+          "fleet_name",
           "login_status",
           "stage"
         ],
@@ -1516,6 +1549,119 @@
           "resolved_at"
         ],
         "title": "AdminEvidenceVerificationRead",
+        "type": "object"
+      },
+      "AdminFleetListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminFleetRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "AdminFleetListResponse",
+        "type": "object"
+      },
+      "AdminFleetRead": {
+        "properties": {
+          "bank_account": {
+            "enum": [
+              "not_sent",
+              "waiting",
+              "checked",
+              "refused"
+            ],
+            "title": "Bank Account",
+            "type": "string"
+          },
+          "bank_account_sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Account Sent At"
+          },
+          "bank_account_version_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Account Version Id"
+          },
+          "contact_email": {
+            "title": "Contact Email",
+            "type": "string"
+          },
+          "contact_name": {
+            "title": "Contact Name",
+            "type": "string"
+          },
+          "contact_phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Phone"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/FleetStatus"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "contact_name",
+          "contact_email",
+          "contact_phone",
+          "bank_account",
+          "bank_account_version_id",
+          "bank_account_sent_at"
+        ],
+        "title": "AdminFleetRead",
         "type": "object"
       },
       "AdminFraudDisputeList": {
@@ -4510,46 +4656,6 @@
         "title": "AdvertiserQuoteRequestRead",
         "type": "object"
       },
-      "AdvertiserRegistrationCreate": {
-        "additionalProperties": false,
-        "description": "What a visitor gives to register their company (REQ-406).",
-        "properties": {
-          "company_name": {
-            "maxLength": 255,
-            "minLength": 1,
-            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
-            "title": "Company Name",
-            "type": "string"
-          },
-          "contact_name": {
-            "maxLength": 255,
-            "minLength": 1,
-            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
-            "title": "Contact Name",
-            "type": "string"
-          },
-          "email": {
-            "maxLength": 254,
-            "pattern": "^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$",
-            "title": "Email",
-            "type": "string"
-          },
-          "phone": {
-            "maxLength": 32,
-            "pattern": "^\\+?([ ()./-]*[0-9]){7,15}$",
-            "title": "Phone",
-            "type": "string"
-          }
-        },
-        "required": [
-          "company_name",
-          "contact_name",
-          "email",
-          "phone"
-        ],
-        "title": "AdvertiserRegistrationCreate",
-        "type": "object"
-      },
       "AlertTripRead": {
         "properties": {
           "campaign_name": {
@@ -4838,6 +4944,10 @@
       },
       "ApplicationContinuationRead": {
         "properties": {
+          "can_leave_fleet": {
+            "title": "Can Leave Fleet",
+            "type": "boolean"
+          },
           "changes_reason": {
             "anyOf": [
               {
@@ -4854,6 +4964,17 @@
             "title": "Expires At",
             "type": "string"
           },
+          "fleet_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fleet Name"
+          },
           "step": {
             "enum": [
               "details",
@@ -4867,6 +4988,8 @@
         "required": [
           "step",
           "changes_reason",
+          "fleet_name",
+          "can_leave_fleet",
           "expires_at"
         ],
         "title": "ApplicationContinuationRead",
@@ -5805,6 +5928,29 @@
           "oldest_at"
         ],
         "title": "BadgeSource",
+        "type": "object"
+      },
+      "BankAccountNumber": {
+        "additionalProperties": false,
+        "properties": {
+          "account_number": {
+            "format": "password",
+            "title": "Account Number",
+            "type": "string",
+            "writeOnly": true
+          },
+          "bank_code": {
+            "format": "password",
+            "title": "Bank Code",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "bank_code",
+          "account_number"
+        ],
+        "title": "BankAccountNumber",
         "type": "object"
       },
       "BankAccountPayoutVerificationCreate": {
@@ -10104,6 +10250,46 @@
         "title": "CompanyRecordRead",
         "type": "object"
       },
+      "CompanyRegistrationCreate": {
+        "additionalProperties": false,
+        "description": "What an advertiser or a fleet owner gives to register their company (REQ-406).",
+        "properties": {
+          "company_name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Company Name",
+            "type": "string"
+          },
+          "contact_name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Contact Name",
+            "type": "string"
+          },
+          "email": {
+            "maxLength": 254,
+            "pattern": "^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$",
+            "title": "Email",
+            "type": "string"
+          },
+          "phone": {
+            "maxLength": 32,
+            "pattern": "^\\+?([ ()./-]*[0-9]){7,15}$",
+            "title": "Phone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "company_name",
+          "contact_name",
+          "email",
+          "phone"
+        ],
+        "title": "CompanyRegistrationCreate",
+        "type": "object"
+      },
       "ComplaintCategory": {
         "description": "Support categories, including the owner's D7 campaign cancellation request.",
         "enum": [
@@ -11496,6 +11682,19 @@
             "title": "Email",
             "type": "string"
           },
+          "fleet_code": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fleet Code"
+          },
           "full_name": {
             "maxLength": 255,
             "minLength": 1,
@@ -12511,6 +12710,85 @@
         "title": "DriverFittingRead",
         "type": "object"
       },
+      "DriverFleetChange": {
+        "additionalProperties": false,
+        "properties": {
+          "fleet_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fleet Id"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "fleet_id"
+        ],
+        "title": "DriverFleetChange",
+        "type": "object"
+      },
+      "DriverFleetRead": {
+        "properties": {
+          "contact_email": {
+            "title": "Contact Email",
+            "type": "string"
+          },
+          "contact_name": {
+            "title": "Contact Name",
+            "type": "string"
+          },
+          "contact_phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Phone"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "restore_unfinished": {
+            "title": "Restore Unfinished",
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/FleetStatus"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "contact_name",
+          "contact_email",
+          "contact_phone",
+          "restore_unfinished"
+        ],
+        "title": "DriverFleetRead",
+        "type": "object"
+      },
       "DriverFraudDisputeRead": {
         "properties": {
           "id": {
@@ -12830,9 +13108,16 @@
             "type": "string"
           },
           "bank_account_version_id": {
-            "format": "uuid",
-            "title": "Bank Account Version Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Account Version Id"
           },
           "client_request_id": {
             "format": "uuid",
@@ -12859,7 +13144,6 @@
         "required": [
           "client_request_id",
           "nin",
-          "bank_account_version_id",
           "driver_license_file_id",
           "driver_photo_file_id",
           "agreement_version",
@@ -12871,9 +13155,16 @@
       "DriverKycSubmissionRead": {
         "properties": {
           "bank_account_version_id": {
-            "format": "uuid",
-            "title": "Bank Account Version Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Account Version Id"
           },
           "created_at": {
             "format": "date-time",
@@ -13135,6 +13426,32 @@
         ],
         "title": "DriverOnboardingStatus",
         "type": "string"
+      },
+      "DriverOwnAccountRead": {
+        "description": "A fleet driver's own account, while pay from their earlier jobs is still owed.",
+        "properties": {
+          "bank_account_version_id": {
+            "format": "uuid",
+            "title": "Bank Account Version Id",
+            "type": "string"
+          },
+          "checked": {
+            "title": "Checked",
+            "type": "boolean"
+          },
+          "payee_id": {
+            "format": "uuid",
+            "title": "Payee Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "payee_id",
+          "bank_account_version_id",
+          "checked"
+        ],
+        "title": "DriverOwnAccountRead",
+        "type": "object"
       },
       "DriverPaintingRecord": {
         "additionalProperties": false,
@@ -13490,6 +13807,17 @@
             "title": "Email",
             "type": "string"
           },
+          "fleet_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fleet Name"
+          },
           "full_name": {
             "title": "Full Name",
             "type": "string"
@@ -13547,6 +13875,7 @@
           "work_blocks": {
             "items": {
               "enum": [
+                "fleet_not_active",
                 "documents_in_review",
                 "documents_rejected",
                 "licence_expired",
@@ -13576,7 +13905,8 @@
           "created_at",
           "updated_at",
           "work_blocks",
-          "painting"
+          "painting",
+          "fleet_name"
         ],
         "title": "DriverProfileRead",
         "type": "object"
@@ -14945,6 +15275,239 @@
         ],
         "title": "FinancialAuthorityType",
         "type": "string"
+      },
+      "FleetBankAccountConfirm": {
+        "additionalProperties": false,
+        "properties": {
+          "bank_account_version_id": {
+            "format": "uuid",
+            "title": "Bank Account Version Id",
+            "type": "string"
+          },
+          "verification_reference": {
+            "format": "password",
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Verification Reference",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "verification_reference",
+          "bank_account_version_id"
+        ],
+        "title": "FleetBankAccountConfirm",
+        "type": "object"
+      },
+      "FleetBankAccountCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "account_name": {
+            "format": "password",
+            "title": "Account Name",
+            "type": "string",
+            "writeOnly": true
+          },
+          "account_name_confirmed": {
+            "default": false,
+            "title": "Account Name Confirmed",
+            "type": "boolean"
+          },
+          "account_number": {
+            "format": "password",
+            "title": "Account Number",
+            "type": "string",
+            "writeOnly": true
+          },
+          "agreement_version": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agreement Version"
+          },
+          "bank_check_receipt": {
+            "format": "password",
+            "title": "Bank Check Receipt",
+            "type": "string",
+            "writeOnly": true
+          },
+          "bank_code": {
+            "format": "password",
+            "title": "Bank Code",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "bank_code",
+          "account_number",
+          "account_name",
+          "bank_check_receipt"
+        ],
+        "title": "FleetBankAccountCreate",
+        "type": "object"
+      },
+      "FleetBankAccountRefuse": {
+        "additionalProperties": false,
+        "properties": {
+          "bank_account_version_id": {
+            "format": "uuid",
+            "title": "Bank Account Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bank_account_version_id"
+        ],
+        "title": "FleetBankAccountRefuse",
+        "type": "object"
+      },
+      "FleetDriverRead": {
+        "description": "All a fleet owner reads of a driver: never papers, reasons, trips or routes (D235).",
+        "properties": {
+          "car": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Car"
+          },
+          "driver_profile_id": {
+            "format": "uuid",
+            "title": "Driver Profile Id",
+            "type": "string"
+          },
+          "full_name": {
+            "title": "Full Name",
+            "type": "string"
+          },
+          "plate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plate"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DriverOnboardingStatus"
+          }
+        },
+        "required": [
+          "driver_profile_id",
+          "full_name",
+          "status",
+          "car",
+          "plate"
+        ],
+        "title": "FleetDriverRead",
+        "type": "object"
+      },
+      "FleetNameRead": {
+        "description": "What a joining link shows before anyone applies.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "FleetNameRead",
+        "type": "object"
+      },
+      "FleetRead": {
+        "properties": {
+          "agreement_accepted": {
+            "title": "Agreement Accepted",
+            "type": "boolean"
+          },
+          "bank_account": {
+            "enum": [
+              "not_sent",
+              "waiting",
+              "checked",
+              "refused"
+            ],
+            "title": "Bank Account",
+            "type": "string"
+          },
+          "drivers": {
+            "items": {
+              "$ref": "#/components/schemas/FleetDriverRead"
+            },
+            "title": "Drivers",
+            "type": "array"
+          },
+          "join_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Join Code"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/FleetStatus"
+          }
+        },
+        "required": [
+          "name",
+          "status",
+          "bank_account",
+          "agreement_accepted",
+          "join_code",
+          "drivers"
+        ],
+        "title": "FleetRead",
+        "type": "object"
+      },
+      "FleetStatus": {
+        "enum": [
+          "pending",
+          "active",
+          "suspended"
+        ],
+        "title": "FleetStatus",
+        "type": "string"
+      },
+      "FleetStatusChange": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "FleetStatusChange",
+        "type": "object"
       },
       "FraudDisputeCreate": {
         "additionalProperties": false,
@@ -17840,7 +18403,7 @@
           "payout_released",
           "password_reset_requested",
           "advertiser_login_invite",
-          "advertiser_registration",
+          "company_registration",
           "driver_onboarding_access_requested",
           "driver_account_setup_requested",
           "fraud_hold_raised",
@@ -17853,7 +18416,11 @@
           "payout_automatic_resumed",
           "complaint_received",
           "complaint_replied",
-          "complaint_resolved"
+          "complaint_resolved",
+          "fleet_bank_account_changed",
+          "fleet_bank_account_refused",
+          "driver_fleet_changed",
+          "driver_bank_account_added"
         ],
         "title": "NotificationType",
         "type": "string"
@@ -18553,7 +19120,8 @@
       },
       "PayeeType": {
         "enum": [
-          "driver"
+          "driver",
+          "fleet"
         ],
         "title": "PayeeType",
         "type": "string"
@@ -19635,9 +20203,15 @@
         "additionalProperties": false,
         "properties": {
           "bank_account_match_confirmed": {
-            "default": false,
-            "title": "Bank Account Match Confirmed",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Account Match Confirmed"
           },
           "client_request_id": {
             "format": "uuid",
@@ -19834,10 +20408,17 @@
         "additionalProperties": false,
         "properties": {
           "account_name": {
-            "format": "password",
-            "title": "Account Name",
-            "type": "string",
-            "writeOnly": true
+            "anyOf": [
+              {
+                "format": "password",
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Name"
           },
           "account_name_confirmed": {
             "default": false,
@@ -19845,10 +20426,17 @@
             "type": "boolean"
           },
           "account_number": {
-            "format": "password",
-            "title": "Account Number",
-            "type": "string",
-            "writeOnly": true
+            "anyOf": [
+              {
+                "format": "password",
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Number"
           },
           "agreement_accepted": {
             "title": "Agreement Accepted",
@@ -19879,10 +20467,17 @@
             "title": "Bank Check Receipt"
           },
           "bank_code": {
-            "format": "password",
-            "title": "Bank Code",
-            "type": "string",
-            "writeOnly": true
+            "anyOf": [
+              {
+                "format": "password",
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Code"
           },
           "client_request_id": {
             "format": "uuid",
@@ -19909,9 +20504,6 @@
         "required": [
           "client_request_id",
           "nin",
-          "account_name",
-          "account_number",
-          "bank_code",
           "driver_license_file_id",
           "driver_photo_file_id",
           "agreement_version",
@@ -20839,6 +21431,7 @@
               "staff",
               "driver",
               "advertiser",
+              "fleet",
               "system"
             ],
             "title": "Kind",
@@ -23163,7 +23756,8 @@
         "enum": [
           "admin",
           "advertiser",
-          "driver"
+          "driver",
+          "fleet_owner"
         ],
         "title": "UserRole",
         "type": "string"
@@ -29243,6 +29837,64 @@
         ]
       }
     },
+    "/api/v1/admin/drivers/{driver_profile_id}/fleet": {
+      "post": {
+        "operationId": "admin_change_driver_fleet_api_v1_admin_drivers__driver_profile_id__fleet_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "driver_profile_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Driver Profile Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DriverFleetChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDriverProfileRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Move a driver to another fleet or to none",
+        "tags": [
+          "Drivers"
+        ]
+      }
+    },
     "/api/v1/admin/drivers/{driver_profile_id}/paintings": {
       "post": {
         "operationId": "admin_record_driver_painting_api_v1_admin_drivers__driver_profile_id__paintings_post",
@@ -29861,6 +30513,344 @@
         "summary": "Staff Finance Summary",
         "tags": [
           "Navigation summaries"
+        ]
+      }
+    },
+    "/api/v1/admin/fleets": {
+      "get": {
+        "description": "`bank_check` lists the fleets in Finance's bank checks, oldest first.",
+        "operationId": "admin_list_fleets_api_v1_admin_fleets_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/FleetStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bank_check",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Bank Check",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 120,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminFleetListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "List fleets",
+        "tags": [
+          "Admin fleets"
+        ]
+      }
+    },
+    "/api/v1/admin/fleets/{fleet_id}/bank-account/confirm": {
+      "post": {
+        "operationId": "admin_confirm_fleet_bank_account_api_v1_admin_fleets__fleet_id__bank_account_confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "fleet_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Fleet Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FleetBankAccountConfirm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminFleetRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Confirm a fleet's bank account",
+        "tags": [
+          "Admin fleets"
+        ]
+      }
+    },
+    "/api/v1/admin/fleets/{fleet_id}/bank-account/refuse": {
+      "post": {
+        "operationId": "admin_refuse_fleet_bank_account_api_v1_admin_fleets__fleet_id__bank_account_refuse_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "fleet_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Fleet Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FleetBankAccountRefuse"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminFleetRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Say a fleet's bank account couldn't be confirmed",
+        "tags": [
+          "Admin fleets"
+        ]
+      }
+    },
+    "/api/v1/admin/fleets/{fleet_id}/restore": {
+      "post": {
+        "description": "Repeat it on an active fleet to finish drivers who are still waiting.",
+        "operationId": "admin_restore_fleet_api_v1_admin_fleets__fleet_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "fleet_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Fleet Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FleetStatusChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminFleetRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Restore a fleet",
+        "tags": [
+          "Admin fleets"
+        ]
+      }
+    },
+    "/api/v1/admin/fleets/{fleet_id}/suspend": {
+      "post": {
+        "operationId": "admin_suspend_fleet_api_v1_admin_fleets__fleet_id__suspend_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "fleet_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Fleet Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FleetStatusChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminFleetRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Suspend a fleet",
+        "tags": [
+          "Admin fleets"
         ]
       }
     },
@@ -37890,47 +38880,6 @@
         ]
       }
     },
-    "/api/v1/auth/advertiser-registration/complete": {
-      "post": {
-        "operationId": "advertiser_registration_complete_api_v1_auth_advertiser_registration_complete_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PasswordResetComplete"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PasswordResetResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          }
-        },
-        "summary": "Finish registering an advertiser company",
-        "tags": [
-          "Auth"
-        ]
-      }
-    },
     "/api/v1/auth/change-password": {
       "post": {
         "operationId": "change_password_api_v1_auth_change_password_post",
@@ -37972,6 +38921,47 @@
           }
         ],
         "summary": "Change the current user's password",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/company-registration/complete": {
+      "post": {
+        "operationId": "company_registration_complete_api_v1_auth_company_registration_complete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetComplete"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordResetResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "summary": "Finish registering a company",
         "tags": [
           "Auth"
         ]
@@ -38323,6 +39313,47 @@
         ]
       }
     },
+    "/api/v1/auth/driver-onboarding/leave-fleet": {
+      "post": {
+        "operationId": "leave_fleet_api_v1_auth_driver_onboarding_leave_fleet_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplicantFileUploadConfirm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationContinuationRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "summary": "Say you don't drive for this fleet",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
     "/api/v1/auth/driver-onboarding/person-payee": {
       "post": {
         "operationId": "submit_driver_onboarding_person_payee_api_v1_auth_driver_onboarding_person_payee_post",
@@ -38441,6 +39472,48 @@
           }
         },
         "summary": "List the applicant's own cars by plate",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/fleets/{join_code}": {
+      "get": {
+        "operationId": "read_joining_link_api_v1_auth_fleets__join_code__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "join_code",
+            "required": true,
+            "schema": {
+              "title": "Join Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetNameRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "summary": "Read a joining link's fleet",
         "tags": [
           "Auth"
         ]
@@ -38614,7 +39687,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AdvertiserRegistrationCreate"
+                "$ref": "#/components/schemas/CompanyRegistrationCreate"
               }
             }
           },
@@ -38685,6 +39758,48 @@
           }
         },
         "summary": "Submit a public driver application",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/register-fleet": {
+      "post": {
+        "description": "Email a link to finish registering. The answer is the same for every email address, and no user or fleet exists until the link is used.",
+        "operationId": "register_fleet_api_v1_auth_register_fleet_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyRegistrationCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordResetResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "summary": "Register a fleet",
         "tags": [
           "Auth"
         ]
@@ -41440,6 +42555,170 @@
         "summary": "Update Feedback Status",
         "tags": [
           "Project feedback"
+        ]
+      }
+    },
+    "/api/v1/fleet": {
+      "get": {
+        "operationId": "read_own_fleet_api_v1_fleet_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Read your fleet",
+        "tags": [
+          "Fleet"
+        ]
+      }
+    },
+    "/api/v1/fleet/bank-account": {
+      "post": {
+        "operationId": "send_own_bank_account_api_v1_fleet_bank_account_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FleetBankAccountCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Send your fleet's bank details",
+        "tags": [
+          "Fleet"
+        ]
+      }
+    },
+    "/api/v1/fleet/bank-account/name-check": {
+      "post": {
+        "operationId": "check_own_account_name_api_v1_fleet_bank_account_name_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankAccountNumber"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountNameCheckRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Check the name on your fleet's bank account",
+        "tags": [
+          "Fleet"
+        ]
+      }
+    },
+    "/api/v1/fleet/join-code": {
+      "post": {
+        "operationId": "replace_own_join_code_api_v1_fleet_join_code_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Replace your joining link",
+        "tags": [
+          "Fleet"
         ]
       }
     },

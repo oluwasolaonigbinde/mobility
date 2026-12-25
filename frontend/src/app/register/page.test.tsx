@@ -4,6 +4,7 @@ import { expect, it, vi } from "vitest";
 
 const register = vi.hoisted(() => vi.fn());
 vi.mock("./actions", () => ({ registerCompanyAction: register }));
+import RegisterFleetPage from "./fleet/page";
 import RegisterCompanyPage from "./page";
 
 it("asks for the four details, then only says to check the email", async () => {
@@ -28,6 +29,18 @@ it("asks for the four details, then only says to check the email", async () => {
   );
   expect(screen.getByRole("button", { name: "Use a different email" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Register" })).toBeNull();
+});
+
+it.each([
+  ["advertiser", RegisterCompanyPage, "Register your company"],
+  ["fleet", RegisterFleetPage, "Register your fleet"],
+])("registers as the page says: %s", async (kind, Page, heading) => {
+  register.mockReset().mockResolvedValue({ sentTo: "ada@sunrise.example" });
+  render(<Page />);
+  expect(screen.getByRole("heading", { name: heading })).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Register" }));
+  expect(await screen.findByRole("status")).toBeVisible();
+  expect(register.mock.calls[0]![0]).toBe(kind);
 });
 
 it("keeps what was typed beside each problem", async () => {

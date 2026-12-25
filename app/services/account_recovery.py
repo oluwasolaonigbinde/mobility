@@ -27,7 +27,10 @@ def _recovery_eligible(user: User | None) -> bool:
         user is not None
         and (
             (user.role in RECOVERY_ELIGIBLE_ROLES and user.status in RECOVERY_ELIGIBLE_STATUSES)
-            or (user.role == UserRole.DRIVER.value and user.status == UserStatus.ACTIVE.value)
+            or (
+                user.role in {UserRole.DRIVER.value, UserRole.FLEET_OWNER.value}
+                and user.status == UserStatus.ACTIVE.value
+            )
         )
         and not (user.role == UserRole.ADVERTISER and user.status == UserStatus.INVITED)
     )

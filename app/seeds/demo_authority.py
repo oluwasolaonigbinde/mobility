@@ -59,6 +59,7 @@ from app.services.campaign_assignments import (
     create_rule_binding_for_accept,
     ensure_current_activation_snapshot,
 )
+from app.services.driver_agreement import DRIVER_AGREEMENT_VERSION
 from app.services.installation_evidence import (
     INSTALLATION_EVIDENCE_VIEWS,
 )
@@ -295,9 +296,8 @@ async def ensure_weekly_terms(
     return await create_rule_binding_for_accept(
         session,
         assignment=assignment,
+        fleet_id=profile.fleet_id,
         now=assignment.accepted_at,
-        campaign=campaign,
-        settings=settings,
     )
 
 
@@ -697,7 +697,7 @@ async def _ensure_applicant_review(session, *, application, person, stage, staff
             bank_code=SecretStr("058"),
             driver_license_file_id=files["driver_license"],
             driver_photo_file_id=files["driver_photo"],
-            agreement_version="1",
+            agreement_version=DRIVER_AGREEMENT_VERSION,
             agreement_accepted=True,
             bank_check_receipt=SecretStr(bank_check.bank_check_receipt),
         ),
@@ -717,6 +717,7 @@ async def _ensure_applicant_review(session, *, application, person, stage, staff
         return
     clock[0] += timedelta(hours=1)
     if stage == "approved":
+        assert view.submission.bank_account_version_id is not None
         await verify_bank_account_version_for_payout(
             session,
             bank_account_version_id=view.submission.bank_account_version_id,
@@ -912,7 +913,7 @@ async def ensure_demo_documents(session, *, driver, profile, vehicle, reviewer, 
             document_file_ids=files,
             crypto=crypto,
             settings=settings,
-            agreement_version="1",
+            agreement_version=DRIVER_AGREEMENT_VERSION,
             agreement_accepted=True,
         )
         await reveal_driver_nin(

@@ -88,7 +88,7 @@ for (const stage of [
     expect(intents).toHaveLength(stage.fields.length);
     if (person) {
       expect(bodies[0]).toMatchObject({
-        agreement_version: "1",
+        agreement_version: "2",
         agreement_accepted: true,
         bank_check_receipt: "synthetic-first-access",
       });

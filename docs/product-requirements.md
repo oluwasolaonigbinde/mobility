@@ -108,13 +108,14 @@ rules, not achieved outcomes; no pilot has launched.
 
 ### 2.3 Roles
 
-Cardvert has three account types. Separation of duties is enforced per action,
+Cardvert has four account types. Separation of duties is enforced per action,
 not by creating extra account types.
 
 | Role | Who | What they do |
 | --- | --- | --- |
 | **Advertiser** | A person working for one advertiser company. Every company member has the same advertiser access. | Maintain the company profile, request quotations, accept terms, create campaigns, upload artwork, request changes, cancel, view billing and reports. |
-| **Driver** | An owner-driver whose car is registered to them and who receives their own payouts. | Apply, submit identity, payee and vehicle evidence, accept or decline offers, upload installation photos, track campaign trips, view earnings and holds, dispute holds. |
+| **Driver** | Someone who drives their own car and is paid, or drives a fleet's car while the fleet is paid. | Apply, submit identity, payee and vehicle evidence, accept or decline offers, upload installation photos, track campaign trips, view earnings and holds, dispute holds. |
+| **Fleet owner** | A company whose cars are driven by its drivers, and which is paid for their jobs (D235). | Register, send bank details, accept the fleet agreement, share the joining link, see each driver's standing and car. |
 | **Administrator (operator)** | A Terrax Media staff member. | Create advertiser accounts, review applications and evidence, approve campaigns and artwork, assign vehicles, activate work, review fraud, run measurement, make and approve payouts, reconcile outcomes. |
 
 **Separation of duties within the administrator role:**
@@ -215,7 +216,6 @@ training and handover.
 - Native driver mobile app with true background tracking, secure device
   storage, push notifications and app-store distribution.
 - Automated SMS and WhatsApp messaging.
-- Fleet owners (a vehicle owner who is not the driver) as payees.
 - Person-level exposure retargeting, which additionally requires lawful
   identity data and an approved identity/location-data partner.
 - Expanded recurring billing, edge-AI vehicle and pedestrian counting,
@@ -1171,7 +1171,7 @@ numbers (G-03, G-04, G-07, G-13) are intentionally left unassigned.
 | **Terrax Media** | The business operating Cardvert. |
 | **Cardvert** | The product and driver app name (see G-30 for presentation). |
 | **Advertiser** | A company member who runs campaigns. |
-| **Driver** | An approved owner-driver whose car carries a campaign. |
+| **Driver** | An approved driver whose car carries a campaign. |
 | **Operator / administrator** | Terrax Media staff using the admin area. |
 | **Campaign** | An advertiser's paid placement across dates, zones and budget. |
 | **Artwork (creative)** | The advert file printed on vehicles. |
@@ -1228,7 +1228,7 @@ external prerequisite register. It is for reviewers; it adds no requirements.
 | Cancellation, refunds, expedited waiver | Q24, D18(d), D20(b) |
 | Hourly pay, tiers, cap, parked time | D2, D4, D9, D12, D14, D18(a), D21, D22; Q4, Q5 |
 | Fraud holds and release | D5, Q21, Q22, D18(c) |
-| Payouts, owner-drivers, payee | Q23, Q27, D18(e) |
+| Payouts, drivers, fleets, payee | Q23, Q27, D18(e) |
 | Encryption boundary | D17 |
 | Screen-on tracking, native post-pilot | D3, D18(b), Q10, D23 |
 | Trip evidence and late data | D15, D16, D25 |

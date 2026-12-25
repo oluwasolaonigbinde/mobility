@@ -1,0 +1,194 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api/errors";
+
+const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), role: vi.fn(), refresh: vi.fn() }));
+vi.mock("next/cache", () => ({ revalidatePath: mocks.refresh }));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+}));
+vi.mock("@/lib/api/client", () => ({
+  createApiClient: () => ({ GET: mocks.get, POST: mocks.post }),
+}));
+vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
+vi.mock("@/lib/auth/current-user", () => ({ requireRole: mocks.role }));
+
+import { FLEET_AGREEMENT } from "@/lib/fleet/agreement";
+import { newJoiningLinkAction, sendBankAccountAction } from "./actions";
+import FleetBankAccountPage from "./bank-account/page";
+import FleetLayout from "./layout";
+import FleetPage from "./page";
+
+const fleet = {
+  name: "Eko Cabs",
+  status: "active",
+  bank_account: "checked",
+  agreement_accepted: true,
+  join_code: "abc123",
+  drivers: [
+    {
+      driver_profile_id: "d1",
+      full_name: "Ada Obi",
+      status: "active",
+      car: "Toyota Corolla",
+      plate: "ABC-123",
+    },
+    { driver_profile_id: "d2", full_name: "Musa Bello", status: "pending", car: null, plate: null },
+  ],
+};
+const details = {
+  bank_code: "058",
+  account_number: "0123456789",
+  account_name: "EKO CABS",
+  account_name_confirmed: true,
+  bank_check_receipt: "signed",
+};
+const have = (over: object) => mocks.get.mockResolvedValue({ data: { ...fleet, ...over } });
+
+beforeEach(() => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  for (const mock of Object.values(mocks)) mock.mockReset();
+  mocks.post.mockResolvedValue({ data: fleet });
+  have({});
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) =>
+      url.endsWith("/banks")
+        ? Response.json([{ code: "058", name: "GTBank" }])
+        : Response.json({
+            outcome: "resolved",
+            account_name: "EKO CABS",
+            bank_check_receipt: "signed",
+          }),
+    ),
+  );
+});
+
+it("lists each driver's name, car, plate and standing", async () => {
+  render(await FleetPage());
+  expect(screen.getByRole("heading", { level: 1, name: "Eko Cabs" })).toBeVisible();
+  const [ada, musa] = screen.getAllByRole("listitem");
+  expect(ada).toHaveTextContent("Ada ObiABC-123 · Toyota CorollaActive");
+  expect(musa).toHaveTextContent("Musa BelloNo car yetWaiting");
+  expect(screen.queryByRole("heading", { name: "Your bank account" })).toBeNull();
+});
+
+it.each([
+  ["pending", "not_sent", /Send your company's bank details/, true],
+  ["pending", "waiting", /Your joining link appears here once it's checked/, false],
+  ["pending", "refused", /We couldn't confirm your bank account/, true],
+  ["active", "waiting", /We're checking your new bank account/, false],
+  ["active", "refused", /We couldn't confirm your new bank account/, true],
+])("says what happens next: %s, %s", async (status, bank_account, text, send) => {
+  have({ status, bank_account, join_code: status === "active" ? "abc123" : null, drivers: [] });
+  render(await FleetPage());
+  expect(screen.getByText(text)).toBeVisible();
+  expect(Boolean(screen.queryByRole("link", { name: "Send bank details" }))).toBe(send);
+  expect(Boolean(screen.queryByRole("button", { name: "Copy link" }))).toBe(status === "active");
+  expect(screen.getByText(/No drivers yet/)).toBeVisible();
+});
+
+it("says what a suspended fleet can still do", async () => {
+  have({ status: "suspended", join_code: null });
+  render(await FleetPage());
+  expect(screen.getByRole("status")).toHaveTextContent("Your fleet is suspended.");
+  expect(screen.queryByRole("button", { name: "New link" })).toBeNull();
+});
+
+it("says so when the fleet can't be read", async () => {
+  mocks.get.mockRejectedValue(new ApiError(503, { code: "DOWN", message: "raw" }));
+  const { unmount } = render(await FleetPage());
+  expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute("href", "/fleet");
+  unmount();
+  render(await FleetBankAccountPage());
+  expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
+    "href",
+    "/fleet/bank-account",
+  );
+});
+
+it("copies the joining link, or says how to", async () => {
+  const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error());
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  render(await FleetPage());
+  expect(screen.getByText(/\/apply\?fleet=abc123$/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+  expect(await screen.findByText("Link copied.")).toBeVisible();
+  expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/apply?fleet=abc123`);
+  fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+  expect(await screen.findByText(/We couldn't copy it/)).toBeVisible();
+});
+
+it("replaces the joining link only after a yes", async () => {
+  render(await FleetPage());
+  fireEvent.click(screen.getByRole("button", { name: "New link" }));
+  expect(mocks.post).not.toHaveBeenCalled();
+  mocks.post.mockRejectedValueOnce(new ApiError(409, { code: "FLEET_NOT_ACTIVE", message: "raw" }));
+  fireEvent.click(screen.getByRole("button", { name: "Make new link" }));
+  expect(await screen.findByText(/its joining link is off/)).toBeVisible();
+  fireEvent.click(await screen.findByRole("button", { name: "Make new link" }));
+  expect(await screen.findByText(/The old one no longer works/)).toBeVisible();
+  expect(mocks.post).toHaveBeenLastCalledWith("/api/v1/fleet/join-code");
+  expect(mocks.refresh).toHaveBeenCalledWith("/fleet", "layout");
+});
+
+async function fillAccount() {
+  await screen.findByRole("option", { name: "GTBank" });
+  fireEvent.change(screen.getByLabelText("Bank"), { target: { value: "058" } });
+  fireEvent.change(screen.getByLabelText("Account number (10 digits)"), {
+    target: { value: "0123456789" },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "This is our account" }));
+}
+
+it("sends the first bank details and the agreement together", async () => {
+  have({ status: "pending", bank_account: "not_sent", agreement_accepted: false });
+  render(await FleetBankAccountPage());
+  const agreement = within(screen.getByRole("region", { name: "Fleet agreement" }));
+  for (const { text } of FLEET_AGREEMENT) expect(agreement.getByText(text)).toBeVisible();
+  await fillAccount();
+  fireEvent.click(screen.getByRole("button", { name: "Send bank details" }));
+  expect(await screen.findByText("Read and agree to the fleet agreement.")).toBeVisible();
+  expect(mocks.post).not.toHaveBeenCalled();
+  fireEvent.click(agreement.getByRole("checkbox", { name: "I agree" }));
+  fireEvent.click(screen.getByRole("button", { name: "Send bank details" }));
+  expect(await screen.findByText(/we'll check them/)).toBeVisible();
+  expect(mocks.post).toHaveBeenCalledWith("/api/v1/fleet/bank-account", {
+    body: { ...details, agreement_version: "1" },
+  });
+});
+
+it("changes the account later without the agreement", async () => {
+  render(await FleetBankAccountPage());
+  expect(screen.getByText(/^Your bank account is checked/)).toBeVisible();
+  fireEvent.click(screen.getByText("Use a different account"));
+  expect(screen.queryByRole("region", { name: "Fleet agreement" })).toBeNull();
+  await fillAccount();
+  mocks.post.mockRejectedValueOnce(
+    new ApiError(422, { code: "BANK_CHECK_INVALID", message: "raw" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Send bank details" }));
+  expect(await screen.findByText("Check your bank and account number again.")).toBeVisible();
+  fireEvent.click(await screen.findByRole("button", { name: "Send bank details" }));
+  await waitFor(() =>
+    expect(mocks.post).toHaveBeenLastCalledWith("/api/v1/fleet/bank-account", { body: details }),
+  );
+});
+
+it("keeps a failed request in plain words", async () => {
+  mocks.post.mockRejectedValue(new Error("offline"));
+  expect((await newJoiningLinkAction()).error).toBeTruthy();
+  expect((await sendBankAccountAction(details)).error).toBeTruthy();
+  expect(mocks.refresh).not.toHaveBeenCalled();
+});
+
+it("is for fleet owners only, with help and sign out on every page", async () => {
+  render(await FleetLayout({ children: <p>Inside</p> }));
+  expect(mocks.role).toHaveBeenCalledWith("fleet_owner");
+  expect(screen.getByRole("link", { name: /^Help:/ })).toHaveAttribute(
+    "href",
+    expect.stringMatching(/^mailto:/),
+  );
+  expect(screen.getByRole("button", { name: "Sign out" })).toBeVisible();
+});

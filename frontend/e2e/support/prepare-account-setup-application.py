@@ -180,7 +180,7 @@ async def create_fixture(sessionmaker, settings) -> DriverApplication:
                 bank_code="058",
                 driver_license_file_id=person_files["driver_license"],
                 driver_photo_file_id=person_files["driver_photo"],
-                agreement_version="1",
+                agreement_version="2",
                 agreement_accepted=True,
                 bank_check_receipt=bank_check.bank_check_receipt,
             ),

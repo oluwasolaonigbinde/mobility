@@ -235,15 +235,25 @@ async def review_notice_context(
     rejected_application = bool(
         application and application.status == DriverApplicationStatus.REJECTED
     )
+    # A driver in a fleet sent no bank details (D235).
+    details = (
+        "ID and bank details"
+        if vehicle or type_cast(DriverKycSubmission, submission).bank_account_version_id
+        else "ID"
+    )
     title = (
         ("Your car is approved" if approved else "Your car needs changes")
         if vehicle
-        else ("Your ID and bank details are approved" if approved else "Your details need changes")
+        else (
+            f"Your {details} {'is' if details == 'ID' else 'are'} approved"
+            if approved
+            else "Your details need changes"
+        )
     )
     body = (
         "Your updated car documents have been approved. Open your profile to check them."
         if vehicle and approved and user.status == UserStatus.ACTIVE
-        else "Your updated ID and bank details have been approved. Open your profile to check them."
+        else f"We approved your updated {details}. Open your profile to check."
         if approved and user.status == UserStatus.ACTIVE
         else "Terrax Media will email you when your account setup link is ready."
         if awaiting_setup

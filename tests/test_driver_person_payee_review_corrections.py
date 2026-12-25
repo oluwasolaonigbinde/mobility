@@ -34,7 +34,7 @@ from app.services.driver_applications import (
 from app.services.email_delivery import process_email_notification
 from app.services.payees import (
     VerifiedBankAccountDetails,
-    add_applicant_bank_account_version,
+    add_own_bank_account_version,
     verify_bank_account_version_for_payout,
 )
 from app.services.payout_selection import _payout_accounts
@@ -407,7 +407,7 @@ def test_applicant_capture_is_not_payout_authority(db_client, db_sessionmaker, s
             assert verification_conflict.value.code == "BANK_ACCOUNT_PAYOUT_VERIFICATION_CONFLICT"
             _, permitted = (await _payout_accounts(session, driver))[payee.subject_id]
             assert permitted.id == first_version.id
-            second_version = await add_applicant_bank_account_version(
+            second_version = await add_own_bank_account_version(
                 session,
                 payee_id=payee.id,
                 details=VerifiedBankAccountDetails(

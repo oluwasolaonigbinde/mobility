@@ -17,11 +17,12 @@ from app.schemas.driver_onboarding import (
     VehicleReviewDecisionCreate,
     VehicleReviewReason,
 )
+from app.services.driver_agreement import DRIVER_AGREEMENT_VERSION
 from app.services.driver_onboarding import review_application_person_payee
 from app.services.kyc import submit_driver_kyc, submit_vehicle_evidence
 from app.services.payees import (
     VerifiedBankAccountDetails,
-    add_applicant_bank_account_version,
+    add_own_bank_account_version,
     create_applicant_payee,
 )
 from app.services.vehicle_onboarding import review_application_vehicle
@@ -94,7 +95,7 @@ async def ensure_demo_renewals(session, *, settings, reviewer):
         payee, _ = await create_applicant_payee(
             session, driver_profile_id=profile.id, actor_user_id=driver.id
         )
-        bank = await add_applicant_bank_account_version(
+        bank = await add_own_bank_account_version(
             session,
             payee_id=payee.id,
             details=VerifiedBankAccountDetails(
@@ -113,7 +114,7 @@ async def ensure_demo_renewals(session, *, settings, reviewer):
             crypto=crypto,
             settings=settings,
             document_file_ids={k: files[k] for k in ("driver_license", "driver_photo")},
-            agreement_version="1",
+            agreement_version=DRIVER_AGREEMENT_VERSION,
             agreement_accepted=True,
         )
         for kind in ("driver_photo",):

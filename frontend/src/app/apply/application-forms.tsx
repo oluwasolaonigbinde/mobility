@@ -4,6 +4,7 @@ import { UsualAreasField } from "@/components/driver/usual-areas-field";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Panel } from "@/components/ui/panel";
+import { joiningFleetText } from "@/lib/apply/application-rules";
 import {
   submitDriverApplicationAction,
   requestDriverOnboardingAccessAction,
@@ -11,7 +12,10 @@ import {
   type DriverOnboardingAccessState,
 } from "./actions";
 
-export function DriverApplicationForms() {
+/** The fleet whose joining link was opened. */
+export type JoiningFleet = { code: string; name: string };
+
+export function DriverApplicationForms({ fleet }: { fleet?: JoiningFleet }) {
   const [state, action, pending] = useActionState(
     submitDriverApplicationAction,
     {} as DriverApplicationState,
@@ -26,6 +30,15 @@ export function DriverApplicationForms() {
           </p>
         ) : (
           <form action={action} className="mt-5 grid gap-4" noValidate>
+            {fleet ? (
+              <>
+                <p className="text-ink">{joiningFleetText(fleet.name)}</p>
+                <a href="/apply" className="text-green text-sm underline">
+                  I don’t drive for {fleet.name}
+                </a>
+                <input type="hidden" name="fleet_code" value={fleet.code} />
+              </>
+            ) : null}
             <Field
               label="Full name"
               name="full_name"

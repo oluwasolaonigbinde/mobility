@@ -45,7 +45,6 @@ class Base(DeclarativeBase):
     pass
 
 
-import app.models.advertiser_registration  # noqa: E402,F401
 import app.models.assignment_activity  # noqa: E402,F401
 import app.models.audit  # noqa: E402,F401
 import app.models.billing  # noqa: E402,F401
@@ -57,6 +56,7 @@ import app.models.campaign_engagement  # noqa: E402,F401
 import app.models.campaign_enquiry  # noqa: E402,F401
 import app.models.campaign_report  # noqa: E402,F401
 import app.models.campaign_zone  # noqa: E402,F401
+import app.models.company_registration  # noqa: E402,F401
 import app.models.complaint  # noqa: E402,F401
 import app.models.contact  # noqa: E402,F401
 import app.models.data_purge  # noqa: E402,F401
@@ -67,6 +67,7 @@ import app.models.driver_application  # noqa: E402,F401
 import app.models.driver_painting  # noqa: E402,F401
 import app.models.evidence_verification  # noqa: E402,F401
 import app.models.exposure_score  # noqa: E402,F401
+import app.models.fleet  # noqa: E402,F401
 import app.models.fraud_assessment  # noqa: E402,F401
 import app.models.fraud_dispute  # noqa: E402,F401
 import app.models.impression  # noqa: E402,F401

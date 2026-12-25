@@ -180,11 +180,7 @@ class RedisLoginRateLimiter:
             values = [int(value) for value in raw]
             if values == [1, 0, 0, 0]:
                 return RateLimitDecision(allowed=True)
-            if (
-                values[0] != 0
-                or values[2] < 1
-                or values[3] not in (0, 1)
-            ):
+            if values[0] != 0 or values[2] < 1 or values[3] not in (0, 1):
                 raise ValueError("invalid reserve response values")
             bucket = {1: "ip", 2: "account"}.get(values[1])
             if bucket is None:
@@ -256,11 +252,11 @@ return {1, 0, 0, 0}
 """
 
 
-RegistrationKeySpace = Literal["driver-registration", "advertiser-registration"]
+RegistrationKeySpace = Literal["driver-registration", "company-registration"]
 
 
 class RedisRegistrationRateLimiter:
-    """The public sign-up limits, counted apart for drivers and advertisers."""
+    """The public sign-up limits, counted apart for drivers and companies."""
 
     def __init__(
         self,
@@ -275,7 +271,7 @@ class RedisRegistrationRateLimiter:
 
     def keys(self, ip: str, email: str) -> list[str]:
         address = normalize_email(email)
-        if self.key_space == "advertiser-registration":
+        if self.key_space == "company-registration":
             # Redis keeps its keys on disk; an address that never registers must not stay there.
             address = hmac.new(
                 self.settings.jwt_secret_key.encode(),

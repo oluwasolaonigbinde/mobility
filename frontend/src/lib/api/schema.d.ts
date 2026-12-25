@@ -1085,6 +1085,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/drivers/{driver_profile_id}/fleet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move a driver to another fleet or to none */
+        post: operations["admin_change_driver_fleet_api_v1_admin_drivers__driver_profile_id__fleet_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/drivers/{driver_profile_id}/paintings": {
         parameters: {
             query?: never;
@@ -1232,6 +1249,97 @@ export interface paths {
         get: operations["staff_finance_summary_api_v1_admin_finance_summary_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/fleets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List fleets
+         * @description `bank_check` lists the fleets in Finance's bank checks, oldest first.
+         */
+        get: operations["admin_list_fleets_api_v1_admin_fleets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/fleets/{fleet_id}/bank-account/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm a fleet's bank account */
+        post: operations["admin_confirm_fleet_bank_account_api_v1_admin_fleets__fleet_id__bank_account_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/fleets/{fleet_id}/bank-account/refuse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Say a fleet's bank account couldn't be confirmed */
+        post: operations["admin_refuse_fleet_bank_account_api_v1_admin_fleets__fleet_id__bank_account_refuse_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/fleets/{fleet_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a fleet
+         * @description Repeat it on an active fleet to finish drivers who are still waiting.
+         */
+        post: operations["admin_restore_fleet_api_v1_admin_fleets__fleet_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/fleets/{fleet_id}/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Suspend a fleet */
+        post: operations["admin_suspend_fleet_api_v1_admin_fleets__fleet_id__suspend_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3072,23 +3180,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/auth/advertiser-registration/complete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Finish registering an advertiser company */
-        post: operations["advertiser_registration_complete_api_v1_auth_advertiser_registration_complete_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/auth/change-password": {
         parameters: {
             query?: never;
@@ -3100,6 +3191,23 @@ export interface paths {
         put?: never;
         /** Change the current user's password */
         post: operations["change_password_api_v1_auth_change_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/company-registration/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finish registering a company */
+        post: operations["company_registration_complete_api_v1_auth_company_registration_complete_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3242,6 +3350,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/driver-onboarding/leave-fleet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Say you don't drive for this fleet */
+        post: operations["leave_fleet_api_v1_auth_driver_onboarding_leave_fleet_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/driver-onboarding/person-payee": {
         parameters: {
             query?: never;
@@ -3287,6 +3412,23 @@ export interface paths {
         put?: never;
         /** List the applicant's own cars by plate */
         post: operations["list_driver_onboarding_vehicles_api_v1_auth_driver_onboarding_vehicles_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/fleets/{join_code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a joining link's fleet */
+        get: operations["read_joining_link_api_v1_auth_fleets__join_code__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3398,6 +3540,26 @@ export interface paths {
          * @description Submit the minimal contact fields for a pending driver application. The cohort-gated response does not create a session or grant work access.
          */
         post: operations["register_driver_api_v1_auth_register_driver_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/register-fleet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register a fleet
+         * @description Email a link to finish registering. The answer is the same for every email address, and no user or fleet exists until the link is used.
+         */
+        post: operations["register_fleet_api_v1_auth_register_fleet_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4274,6 +4436,74 @@ export interface paths {
         patch: operations["update_feedback_status_api_v1_feedback__feedback_id__status_patch"];
         trace?: never;
     };
+    "/api/v1/fleet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read your fleet */
+        get: operations["read_own_fleet_api_v1_fleet_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fleet/bank-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send your fleet's bank details */
+        post: operations["send_own_bank_account_api_v1_fleet_bank_account_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fleet/bank-account/name-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check the name on your fleet's bank account */
+        post: operations["check_own_account_name_api_v1_fleet_bank_account_name_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fleet/join-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replace your joining link */
+        post: operations["replace_own_join_code_api_v1_fleet_join_code_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -4906,6 +5136,9 @@ export interface components {
             current_job?: components["schemas"]["DriverCurrentJobRead"] | null;
             /** Email */
             email: string;
+            fleet?: components["schemas"]["DriverFleetRead"] | null;
+            /** Fleet Name */
+            fleet_name: string | null;
             /** Full Name */
             full_name: string;
             /**
@@ -4921,6 +5154,7 @@ export interface components {
                 [key: string]: unknown;
             };
             onboarding_status: components["schemas"]["DriverOnboardingStatus"];
+            own_account?: components["schemas"]["DriverOwnAccountRead"] | null;
             painting: components["schemas"]["PaintingProgressRead"];
             /** Phone */
             phone: string | null;
@@ -4944,7 +5178,7 @@ export interface components {
             /** Waiting Since */
             waiting_since?: string | null;
             /** Work Blocks */
-            work_blocks: ("documents_in_review" | "documents_rejected" | "licence_expired" | "documents_expired" | "documents_not_approved" | "car_in_review" | "car_approval_expired" | "car_rejected" | "no_approved_car")[];
+            work_blocks: ("fleet_not_active" | "documents_in_review" | "documents_rejected" | "licence_expired" | "documents_expired" | "documents_not_approved" | "car_in_review" | "car_approval_expired" | "car_rejected" | "no_approved_car")[];
         };
         /** AdminEvidenceVerificationList */
         AdminEvidenceVerificationList: {
@@ -5018,6 +5252,43 @@ export interface components {
             /** Vehicle Plate */
             vehicle_plate?: string | null;
             verification_type: components["schemas"]["EvidenceVerificationType"];
+        };
+        /** AdminFleetListResponse */
+        AdminFleetListResponse: {
+            /** Items */
+            items: components["schemas"]["AdminFleetRead"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** AdminFleetRead */
+        AdminFleetRead: {
+            /**
+             * Bank Account
+             * @enum {string}
+             */
+            bank_account: "not_sent" | "waiting" | "checked" | "refused";
+            /** Bank Account Sent At */
+            bank_account_sent_at: string | null;
+            /** Bank Account Version Id */
+            bank_account_version_id: string | null;
+            /** Contact Email */
+            contact_email: string;
+            /** Contact Name */
+            contact_name: string;
+            /** Contact Phone */
+            contact_phone: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            status: components["schemas"]["FleetStatus"];
         };
         /** AdminFraudDisputeList */
         AdminFraudDisputeList: {
@@ -6119,20 +6390,6 @@ export interface components {
             /** Source */
             source: string;
         };
-        /**
-         * AdvertiserRegistrationCreate
-         * @description What a visitor gives to register their company (REQ-406).
-         */
-        AdvertiserRegistrationCreate: {
-            /** Company Name */
-            company_name: string;
-            /** Contact Name */
-            contact_name: string;
-            /** Email */
-            email: string;
-            /** Phone */
-            phone: string;
-        };
         /** AlertTripRead */
         AlertTripRead: {
             /** Campaign Name */
@@ -6271,6 +6528,8 @@ export interface components {
         };
         /** ApplicationContinuationRead */
         ApplicationContinuationRead: {
+            /** Can Leave Fleet */
+            can_leave_fleet: boolean;
             /** Changes Reason */
             changes_reason: string | null;
             /**
@@ -6278,6 +6537,8 @@ export interface components {
              * Format: date-time
              */
             expires_at: string;
+            /** Fleet Name */
+            fleet_name: string | null;
             /**
              * Step
              * @enum {string}
@@ -6623,6 +6884,19 @@ export interface components {
              * @description When the oldest waiting record entered its waiting state
              */
             oldest_at: string | null;
+        };
+        /** BankAccountNumber */
+        BankAccountNumber: {
+            /**
+             * Account Number
+             * Format: password
+             */
+            account_number: string;
+            /**
+             * Bank Code
+             * Format: password
+             */
+            bank_code: string;
         };
         /** BankAccountPayoutVerificationCreate */
         BankAccountPayoutVerificationCreate: {
@@ -8195,6 +8469,20 @@ export interface components {
             status: components["schemas"]["OrganizationStatus"];
         };
         /**
+         * CompanyRegistrationCreate
+         * @description What an advertiser or a fleet owner gives to register their company (REQ-406).
+         */
+        CompanyRegistrationCreate: {
+            /** Company Name */
+            company_name: string;
+            /** Contact Name */
+            contact_name: string;
+            /** Email */
+            email: string;
+            /** Phone */
+            phone: string;
+        };
+        /**
          * ComplaintCategory
          * @description Support categories, including the owner's D7 campaign cancellation request.
          * @enum {string}
@@ -8674,6 +8962,8 @@ export interface components {
             country_code?: string | null;
             /** Email */
             email: string;
+            /** Fleet Code */
+            fleet_code?: string | null;
             /** Full Name */
             full_name: string;
             /** Phone */
@@ -9046,6 +9336,32 @@ export interface components {
              */
             state: "waiting" | "late" | "not_ready";
         };
+        /** DriverFleetChange */
+        DriverFleetChange: {
+            /** Fleet Id */
+            fleet_id: string | null;
+            /** Reason */
+            reason: string;
+        };
+        /** DriverFleetRead */
+        DriverFleetRead: {
+            /** Contact Email */
+            contact_email: string;
+            /** Contact Name */
+            contact_name: string;
+            /** Contact Phone */
+            contact_phone: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Restore Unfinished */
+            restore_unfinished: boolean;
+            status: components["schemas"]["FleetStatus"];
+        };
         /** DriverFraudDisputeRead */
         DriverFraudDisputeRead: {
             /**
@@ -9183,11 +9499,8 @@ export interface components {
             agreement_accepted: boolean;
             /** Agreement Version */
             agreement_version: string;
-            /**
-             * Bank Account Version Id
-             * Format: uuid
-             */
-            bank_account_version_id: string;
+            /** Bank Account Version Id */
+            bank_account_version_id?: string | null;
             /**
              * Client Request Id
              * Format: uuid
@@ -9211,11 +9524,8 @@ export interface components {
         };
         /** DriverKycSubmissionRead */
         DriverKycSubmissionRead: {
-            /**
-             * Bank Account Version Id
-             * Format: uuid
-             */
-            bank_account_version_id: string;
+            /** Bank Account Version Id */
+            bank_account_version_id: string | null;
             /**
              * Created At
              * Format: date-time
@@ -9305,6 +9615,24 @@ export interface components {
          * @enum {string}
          */
         DriverOnboardingStatus: "pending" | "active" | "suspended" | "rejected";
+        /**
+         * DriverOwnAccountRead
+         * @description A fleet driver's own account, while pay from their earlier jobs is still owed.
+         */
+        DriverOwnAccountRead: {
+            /**
+             * Bank Account Version Id
+             * Format: uuid
+             */
+            bank_account_version_id: string;
+            /** Checked */
+            checked: boolean;
+            /**
+             * Payee Id
+             * Format: uuid
+             */
+            payee_id: string;
+        };
         /** DriverPaintingRecord */
         DriverPaintingRecord: {
             /**
@@ -9442,6 +9770,8 @@ export interface components {
             created_at: string;
             /** Email */
             email: string;
+            /** Fleet Name */
+            fleet_name: string | null;
             /** Full Name */
             full_name: string;
             /**
@@ -9468,7 +9798,7 @@ export interface components {
             /** Usual Areas */
             usual_areas: components["schemas"]["District"][];
             /** Work Blocks */
-            work_blocks: ("documents_in_review" | "documents_rejected" | "licence_expired" | "documents_expired" | "documents_not_approved" | "car_in_review" | "car_approval_expired" | "car_rejected" | "no_approved_car")[];
+            work_blocks: ("fleet_not_active" | "documents_in_review" | "documents_rejected" | "licence_expired" | "documents_expired" | "documents_not_approved" | "car_in_review" | "car_approval_expired" | "car_rejected" | "no_approved_car")[];
         };
         /** DriverProfileSelfUpdate */
         DriverProfileSelfUpdate: {
@@ -9980,6 +10310,110 @@ export interface components {
          * @enum {string}
          */
         FinancialAuthorityType: "prepaid_cash" | "approved_credit";
+        /** FleetBankAccountConfirm */
+        FleetBankAccountConfirm: {
+            /**
+             * Bank Account Version Id
+             * Format: uuid
+             */
+            bank_account_version_id: string;
+            /**
+             * Verification Reference
+             * Format: password
+             */
+            verification_reference: string;
+        };
+        /** FleetBankAccountCreate */
+        FleetBankAccountCreate: {
+            /**
+             * Account Name
+             * Format: password
+             */
+            account_name: string;
+            /**
+             * Account Name Confirmed
+             * @default false
+             */
+            account_name_confirmed: boolean;
+            /**
+             * Account Number
+             * Format: password
+             */
+            account_number: string;
+            /** Agreement Version */
+            agreement_version?: string | null;
+            /**
+             * Bank Check Receipt
+             * Format: password
+             */
+            bank_check_receipt: string;
+            /**
+             * Bank Code
+             * Format: password
+             */
+            bank_code: string;
+        };
+        /** FleetBankAccountRefuse */
+        FleetBankAccountRefuse: {
+            /**
+             * Bank Account Version Id
+             * Format: uuid
+             */
+            bank_account_version_id: string;
+        };
+        /**
+         * FleetDriverRead
+         * @description All a fleet owner reads of a driver: never papers, reasons, trips or routes (D235).
+         */
+        FleetDriverRead: {
+            /** Car */
+            car: string | null;
+            /**
+             * Driver Profile Id
+             * Format: uuid
+             */
+            driver_profile_id: string;
+            /** Full Name */
+            full_name: string;
+            /** Plate */
+            plate: string | null;
+            status: components["schemas"]["DriverOnboardingStatus"];
+        };
+        /**
+         * FleetNameRead
+         * @description What a joining link shows before anyone applies.
+         */
+        FleetNameRead: {
+            /** Name */
+            name: string;
+        };
+        /** FleetRead */
+        FleetRead: {
+            /** Agreement Accepted */
+            agreement_accepted: boolean;
+            /**
+             * Bank Account
+             * @enum {string}
+             */
+            bank_account: "not_sent" | "waiting" | "checked" | "refused";
+            /** Drivers */
+            drivers: components["schemas"]["FleetDriverRead"][];
+            /** Join Code */
+            join_code: string | null;
+            /** Name */
+            name: string;
+            status: components["schemas"]["FleetStatus"];
+        };
+        /**
+         * FleetStatus
+         * @enum {string}
+         */
+        FleetStatus: "pending" | "active" | "suspended";
+        /** FleetStatusChange */
+        FleetStatusChange: {
+            /** Reason */
+            reason: string;
+        };
         /** FraudDisputeCreate */
         FraudDisputeCreate: {
             /** Message */
@@ -11101,7 +11535,7 @@ export interface components {
          * NotificationType
          * @enum {string}
          */
-        NotificationType: "driver_id_approved" | "driver_id_rejected" | "driver_car_approved" | "driver_car_rejected" | "assignment_offered" | "assignment_accepted" | "campaign_approved" | "campaign_rejected" | "creative_approved" | "creative_rejected" | "quotation_ready" | "report_ready" | "funding_confirmed" | "budget_alert" | "budget_urgent_alert" | "campaign_budget_paused" | "campaign_budget_resumed" | "campaign_cancelled" | "payout_released" | "password_reset_requested" | "advertiser_login_invite" | "advertiser_registration" | "driver_onboarding_access_requested" | "driver_account_setup_requested" | "fraud_hold_raised" | "fraud_review_resolved" | "fraud_dispute_replied" | "assignment_inactive" | "driver_painting_earned" | "payout_automatic_alert" | "payout_automatic_paused" | "payout_automatic_resumed" | "complaint_received" | "complaint_replied" | "complaint_resolved";
+        NotificationType: "driver_id_approved" | "driver_id_rejected" | "driver_car_approved" | "driver_car_rejected" | "assignment_offered" | "assignment_accepted" | "campaign_approved" | "campaign_rejected" | "creative_approved" | "creative_rejected" | "quotation_ready" | "report_ready" | "funding_confirmed" | "budget_alert" | "budget_urgent_alert" | "campaign_budget_paused" | "campaign_budget_resumed" | "campaign_cancelled" | "payout_released" | "password_reset_requested" | "advertiser_login_invite" | "company_registration" | "driver_onboarding_access_requested" | "driver_account_setup_requested" | "fraud_hold_raised" | "fraud_review_resolved" | "fraud_dispute_replied" | "assignment_inactive" | "driver_painting_earned" | "payout_automatic_alert" | "payout_automatic_paused" | "payout_automatic_resumed" | "complaint_received" | "complaint_replied" | "complaint_resolved" | "fleet_bank_account_changed" | "fleet_bank_account_refused" | "driver_fleet_changed" | "driver_bank_account_added";
         /** NotificationUnreadCountRead */
         NotificationUnreadCountRead: {
             /** Unread Count */
@@ -11348,7 +11782,7 @@ export interface components {
          * PayeeType
          * @enum {string}
          */
-        PayeeType: "driver";
+        PayeeType: "driver" | "fleet";
         /** PaymentCheckoutRead */
         PaymentCheckoutRead: {
             /** Amount */
@@ -11766,11 +12200,8 @@ export interface components {
         };
         /** PersonPayeeReviewDecisionCreate */
         PersonPayeeReviewDecisionCreate: {
-            /**
-             * Bank Account Match Confirmed
-             * @default false
-             */
-            bank_account_match_confirmed: boolean;
+            /** Bank Account Match Confirmed */
+            bank_account_match_confirmed?: boolean | null;
             /**
              * Client Request Id
              * Format: uuid
@@ -11845,21 +12276,15 @@ export interface components {
         PersonPayeeStageStatus: "not_submitted" | "pending_review" | "approved" | "rejected" | "expired";
         /** PersonPayeeSubmissionCreate */
         PersonPayeeSubmissionCreate: {
-            /**
-             * Account Name
-             * Format: password
-             */
-            account_name: string;
+            /** Account Name */
+            account_name?: string | null;
             /**
              * Account Name Confirmed
              * @default false
              */
             account_name_confirmed: boolean;
-            /**
-             * Account Number
-             * Format: password
-             */
-            account_number: string;
+            /** Account Number */
+            account_number?: string | null;
             /** Agreement Accepted */
             agreement_accepted: boolean;
             /** Agreement Version */
@@ -11871,11 +12296,8 @@ export interface components {
             application_access_token: string;
             /** Bank Check Receipt */
             bank_check_receipt?: string | null;
-            /**
-             * Bank Code
-             * Format: password
-             */
-            bank_code: string;
+            /** Bank Code */
+            bank_code?: string | null;
             /**
              * Client Request Id
              * Format: uuid
@@ -12349,7 +12771,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "staff" | "driver" | "advertiser" | "system";
+            kind: "staff" | "driver" | "advertiser" | "fleet" | "system";
             /** Name */
             name: string | null;
         };
@@ -13248,7 +13670,7 @@ export interface components {
          * UserRole
          * @enum {string}
          */
-        UserRole: "admin" | "advertiser" | "driver";
+        UserRole: "admin" | "advertiser" | "driver" | "fleet_owner";
         /**
          * UserStatus
          * @enum {string}
@@ -16019,6 +16441,41 @@ export interface operations {
             };
         };
     };
+    admin_change_driver_fleet_api_v1_admin_drivers__driver_profile_id__fleet_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                driver_profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DriverFleetChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminDriverProfileRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     admin_record_driver_painting_api_v1_admin_drivers__driver_profile_id__paintings_post: {
         parameters: {
             query?: never;
@@ -16319,6 +16776,181 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FinanceSummaryRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_list_fleets_api_v1_admin_fleets_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+                status?: components["schemas"]["FleetStatus"] | null;
+                bank_check?: boolean;
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminFleetListResponse"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_confirm_fleet_bank_account_api_v1_admin_fleets__fleet_id__bank_account_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fleet_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FleetBankAccountConfirm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminFleetRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_refuse_fleet_bank_account_api_v1_admin_fleets__fleet_id__bank_account_refuse_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fleet_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FleetBankAccountRefuse"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminFleetRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_restore_fleet_api_v1_admin_fleets__fleet_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fleet_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FleetStatusChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminFleetRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_suspend_fleet_api_v1_admin_fleets__fleet_id__suspend_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fleet_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FleetStatusChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminFleetRead"];
                 };
             };
             /** @description Request validation failed */
@@ -20403,39 +21035,6 @@ export interface operations {
             };
         };
     };
-    advertiser_registration_complete_api_v1_auth_advertiser_registration_complete_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PasswordResetComplete"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PasswordResetResponse"];
-                };
-            };
-            /** @description Request validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
     change_password_api_v1_auth_change_password_post: {
         parameters: {
             query?: never;
@@ -20456,6 +21055,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LoginResponse"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    company_registration_complete_api_v1_auth_company_registration_complete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetComplete"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordResetResponse"];
                 };
             };
             /** @description Request validation failed */
@@ -20733,6 +21365,39 @@ export interface operations {
             };
         };
     };
+    leave_fleet_api_v1_auth_driver_onboarding_leave_fleet_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplicantFileUploadConfirm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationContinuationRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     submit_driver_onboarding_person_payee_api_v1_auth_driver_onboarding_person_payee_post: {
         parameters: {
             query?: never;
@@ -20819,6 +21484,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApplicantVehicleListRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_joining_link_api_v1_auth_fleets__join_code__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                join_code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetNameRead"];
                 };
             };
             /** @description Request validation failed */
@@ -20969,7 +21665,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AdvertiserRegistrationCreate"];
+                "application/json": components["schemas"]["CompanyRegistrationCreate"];
             };
         };
         responses: {
@@ -21013,6 +21709,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DriverApplicationSubmitResponse"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    register_fleet_api_v1_auth_register_fleet_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompanyRegistrationCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordResetResponse"];
                 };
             };
             /** @description Request validation failed */
@@ -22760,6 +23489,130 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FeedbackItemRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_own_fleet_api_v1_fleet_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    send_own_bank_account_api_v1_fleet_bank_account_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FleetBankAccountCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    check_own_account_name_api_v1_fleet_bank_account_name_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankAccountNumber"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountNameCheckRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    replace_own_join_code_api_v1_fleet_join_code_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetRead"];
                 };
             };
             /** @description Request validation failed */

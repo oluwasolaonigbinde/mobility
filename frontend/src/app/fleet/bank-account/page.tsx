@@ -1,0 +1,39 @@
+import type { Metadata } from "next";
+import { DataUnavailable } from "@/components/ui/data-unavailable";
+import { Panel } from "@/components/ui/panel";
+import { bankAccountText } from "@/lib/fleet/views";
+import { readFleet } from "../read-fleet";
+import { BankAccountForm } from "./bank-account-form";
+
+export const metadata: Metadata = { title: "Bank account" };
+
+export default async function FleetBankAccountPage() {
+  const read = await readFleet();
+  if (!read.available)
+    return (
+      <DataUnavailable title="Bank account" reason={read.reason} retryHref="/fleet/bank-account" />
+    );
+  const fleet = read.data;
+  const settled = fleet.bank_account === "waiting" || fleet.bank_account === "checked";
+  const form = <BankAccountForm withAgreement={!fleet.agreement_accepted} />;
+  return (
+    <div className="grid gap-6">
+      <h1 className="font-display text-3xl font-semibold">Bank account</h1>
+      <Panel className="p-6">
+        <p role="status">{bankAccountText(fleet)}</p>
+        {settled ? (
+          // A new account closes this again: the key follows what the server holds.
+          <details key={fleet.bank_account} className="mt-5">
+            <summary className="text-green cursor-pointer text-sm">Use a different account</summary>
+            <p className="text-muted mt-3 text-sm">
+              We check a new account before we pay into it. Your transfers wait until then.
+            </p>
+            {form}
+          </details>
+        ) : (
+          form
+        )}
+      </Panel>
+    </div>
+  );
+}

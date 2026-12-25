@@ -2,7 +2,7 @@ from datetime import datetime
 
 from app.core.errors import AppError
 
-DRIVER_AGREEMENT_VERSION = "1"
+DRIVER_AGREEMENT_VERSION = "2"
 
 
 def require_agreement_retry(existing, *, version, accepted):
@@ -27,6 +27,10 @@ def require_recorded_agreement(version: str | None, accepted_at: datetime | None
         )
 
 
+def agreement_current(version: str | None, accepted_at: datetime | None) -> bool:
+    return version == DRIVER_AGREEMENT_VERSION and accepted_at is not None
+
+
 async def submission_agreement(session, *, current, version, accepted, renewal):
     from app.services.payout_rule_serialization import database_clock
 
@@ -38,8 +42,7 @@ async def submission_agreement(session, *, current, version, accepted, renewal):
     if (
         renewal
         and current is not None
-        and current.agreement_version == DRIVER_AGREEMENT_VERSION
-        and current.agreement_accepted_at is not None
+        and agreement_current(current.agreement_version, current.agreement_accepted_at)
     ):
         return current.agreement_version, current.agreement_accepted_at
     require_agreement(version, accepted)

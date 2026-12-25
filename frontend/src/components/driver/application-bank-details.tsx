@@ -12,7 +12,27 @@ type Check = {
   bank_check_receipt: string;
 };
 
-export function ApplicationBankDetails({ accessToken }: { accessToken: string }) {
+/** The checked account in a form that holds `ApplicationBankDetails`. */
+export function checkedBankDetails(form: FormData) {
+  if (!form.get("bank_check_receipt") || !form.get("account_name"))
+    throw new Error("Check your bank account name first.");
+  if (
+    form.get("bank_check_outcome") === "resolved" &&
+    form.get("account_name_confirmed") !== "true"
+  )
+    throw new Error("Confirm that the account name is yours.");
+  return {
+    account_name: String(form.get("account_name")),
+    account_number: String(form.get("account_number") ?? ""),
+    bank_code: String(form.get("bank_code") ?? ""),
+    bank_check_receipt: String(form.get("bank_check_receipt")),
+    account_name_confirmed: form.get("account_name_confirmed") === "true",
+  };
+}
+
+/** The bank account and its name check: an applicant's by their access token, and with
+ * null the signed-in fleet owner's. */
+export function ApplicationBankDetails({ accessToken }: { accessToken: string | null }) {
   const [bank, setBank] = useState("");
   const [number, setNumber] = useState("");
   const [check, setCheck] = useState<Check>();
@@ -38,19 +58,25 @@ export function ApplicationBankDetails({ accessToken }: { accessToken: string })
   }
   useEffect(() => {
     const current = ++generation.current;
-    if (!bank || !/^[0-9]{10}$/.test(number) || !accessToken.trim()) return;
+    if (!bank || !/^[0-9]{10}$/.test(number) || accessToken?.trim() === "") return;
     const timer = setTimeout(async () => {
       setPending(true);
       try {
-        const response = await fetch("/api/apply/onboarding/account-name", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            application_access_token: accessToken.trim(),
-            bank_code: bank,
-            account_number: number,
-          }),
-        });
+        const account = { bank_code: bank, account_number: number };
+        const response = await fetch(
+          accessToken === null
+            ? "/api/fleet/bank-account/name-check"
+            : "/api/apply/onboarding/account-name",
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(
+              accessToken === null
+                ? account
+                : { application_access_token: accessToken.trim(), ...account },
+            ),
+          },
+        );
         const result = await onboardingResponseJson<Check>(response);
         if (generation.current === current) setCheck(result);
       } catch (caught) {
@@ -101,7 +127,8 @@ export function ApplicationBankDetails({ accessToken }: { accessToken: string })
       {check?.outcome === "resolved" ? (
         <div className="grid gap-2">
           <p role="status" className="text-sm">
-            Account name: {check.account_name}. Is this you?
+            Account name: {check.account_name}.{" "}
+            {accessToken === null ? "Is this your company?" : "Is this you?"}
           </p>
           <Button
             type="button"
@@ -109,7 +136,7 @@ export function ApplicationBankDetails({ accessToken }: { accessToken: string })
             onClick={() => setConfirmed(true)}
             disabled={confirmed}
           >
-            {confirmed ? "Confirmed" : "This is me"}
+            {confirmed ? "Confirmed" : accessToken === null ? "This is our account" : "This is me"}
           </Button>
           <input type="hidden" name="account_name" value={check.account_name ?? ""} />
         </div>

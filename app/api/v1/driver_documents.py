@@ -21,7 +21,7 @@ from app.core.errors import AppError
 from app.core.staff_access import Capability
 from app.models.driver import DriverProfile
 from app.models.user import User
-from app.models.vehicle import Vehicle
+from app.models.vehicle import Vehicle, VehicleStatus
 from app.schemas.driver_onboarding import (
     AdminDriverDocumentsRead,
     AdminPersonPayeeStageRead,
@@ -86,8 +86,11 @@ async def driver_documents(
     now = await database_clock(session)
     vehicle_reads = []
     for stage in vehicles:
+        # A retired car takes no more papers, so its driver is asked for none.
+        if stage.vehicle is None or stage.vehicle.status == VehicleStatus.INACTIVE:
+            continue
         read = _admin_vehicle_response(stage, now)
-        if read.status == "approved" and stage.vehicle is not None:
+        if read.status == "approved":
             from app.services.vehicle_onboarding import _vehicle_approved
 
             approved, _, _ = await _vehicle_approved(

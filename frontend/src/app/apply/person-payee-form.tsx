@@ -1,7 +1,10 @@
 "use client";
 
 import { DriverAgreement } from "@/components/driver/driver-agreement";
-import { ApplicationBankDetails } from "@/components/driver/application-bank-details";
+import {
+  ApplicationBankDetails,
+  checkedBankDetails,
+} from "@/components/driver/application-bank-details";
 import { useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -9,19 +12,26 @@ import { FilePicker } from "@/components/ui/file-picker";
 import { Panel } from "@/components/ui/panel";
 import { onboardingResponseJson, uploadOnboardingFile } from "@/lib/files/onboarding-upload";
 import { ninProblem } from "@/lib/apply/application-rules";
+import { detailsCopy } from "@/lib/apply/continuation";
 import { useUploadStates } from "./upload-states";
 import { useDocumentUploads } from "@/lib/files/use-document-uploads";
 
 const FILES = ["license", "photo"] as const;
 
-/** `onSent` runs once the server has the details; the journey then shows the next step. */
+/**
+ * A fleet's driver is asked for no bank details: the fleet is paid for their jobs.
+ * `onSent` runs once the server has the details; the journey then shows the next step.
+ */
 export function PersonPayeeForm({
   accessToken,
+  fleetName,
   onSent,
 }: {
   accessToken: string;
+  fleetName: string | null;
   onSent: () => void;
 }) {
+  const copy = detailsCopy(fleetName);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
   const uploads = useUploadStates(FILES);
@@ -64,13 +74,7 @@ export function PersonPayeeForm({
       }
       if (form.get("agreement_accepted") !== "on")
         throw new Error("Read and agree to the driver agreement.");
-      if (!form.get("bank_check_receipt") || !form.get("account_name"))
-        throw new Error("Check your bank account name first.");
-      if (
-        form.get("bank_check_outcome") === "resolved" &&
-        form.get("account_name_confirmed") !== "true"
-      )
-        throw new Error("Confirm that the account name is yours.");
+      const bank = fleetName ? {} : checkedBankDetails(form);
       const [licenseId, photoId] = await Promise.all([
         track(
           "license",
@@ -95,15 +99,11 @@ export function PersonPayeeForm({
           application_access_token: accessToken,
           client_request_id: submissionRequestId.current,
           nin,
-          account_name: String(form.get("account_name") ?? ""),
-          account_number: String(form.get("account_number") ?? ""),
-          bank_code: String(form.get("bank_code") ?? ""),
           driver_license_file_id: licenseId,
           driver_photo_file_id: photoId,
           agreement_version: String(form.get("agreement_version")),
           agreement_accepted: form.get("agreement_accepted") === "on",
-          bank_check_receipt: String(form.get("bank_check_receipt")),
-          account_name_confirmed: form.get("account_name_confirmed") === "true",
+          ...bank,
         }),
       });
       await onboardingResponseJson(response);
@@ -125,11 +125,8 @@ export function PersonPayeeForm({
 
   return (
     <Panel className="mt-5 p-6">
-      <h2 className="font-display text-2xl font-semibold">Your ID and bank details</h2>
-      <p className="text-muted mt-2 mb-6 max-w-3xl text-sm">
-        Add your ID, bank details and two files. Read the agreement below. We keep your details
-        private.
-      </p>
+      <h2 className="font-display text-2xl font-semibold">{copy.title}</h2>
+      <p className="text-muted mt-2 mb-6 max-w-3xl text-sm">{copy.intro}</p>
       <form onSubmit={submit} onChange={changed} className="grid grid-cols-1 gap-4" noValidate>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2" data-feedback-private>
           <Field
@@ -142,7 +139,7 @@ export function PersonPayeeForm({
             required
           />
         </div>
-        <ApplicationBankDetails accessToken={accessToken} />
+        {fleetName ? null : <ApplicationBankDetails accessToken={accessToken} />}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <FilePicker
             label="Driver's licence"

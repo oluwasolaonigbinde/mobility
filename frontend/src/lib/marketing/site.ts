@@ -51,11 +51,12 @@ export const TAGLINE = "Transforming City Movement into Brand Impact";
 export const META_DESCRIPTION =
   "Terrax Media is an out-of-home advertising company that turns everyday city journeys into real-world brand visibility — and lets drivers earn from the driving they already do.";
 
-/** Product entry points. Brands register their company and drivers apply, both
- * directly (REQ-406); the enquiry form is for questions. */
+/** Product entry points. Brands and fleet owners register their company and drivers
+ * apply, all directly (REQ-406, REQ-409); the enquiry form is for questions. */
 export const ROUTES = {
   registerCompany: "/register",
   driverApplication: "/apply",
+  registerFleet: "/register/fleet",
   signIn: "/login",
 } as const;
 
@@ -64,6 +65,7 @@ export const CTA = {
   register: "Register your company",
   enquiry: "Ask a question",
   driver: "Apply to drive",
+  fleet: "Register your fleet",
   signIn: "Sign in",
 } as const;
 

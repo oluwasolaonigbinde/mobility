@@ -169,7 +169,7 @@ it("welcomes a waiting driver with only confirmed completed steps", async () => 
   expect(screen.getByRole("header", { name: "No job yet." })).toBeTruthy();
   expect(screen.getByText("You’re all set. We’ll message you when a job is ready.")).toBeTruthy();
   expect(screen.getByText("Your driver account is active")).toBeTruthy();
-  expect(screen.getByText("Your identity and bank details are approved")).toBeTruthy();
+  expect(screen.getByText("Your details are approved")).toBeTruthy();
   expect(screen.getByText("Your car is approved")).toBeTruthy();
   await fireEvent.press(screen.getByRole("link", { name: "See jobs" }));
   expect(await screen.findByText("route:Portal/Jobs")).toBeTruthy();
@@ -260,7 +260,7 @@ it.each([
   expect(screen.getByRole("header", { name: heading })).toBeTruthy();
   expect(screen.queryByText(/make today count/i)).toBeNull();
   // Only a driver with no job is told when pay starts.
-  expect(screen.queryAllByText("You are paid only once a campaign is running on your car.")).toHaveLength(
+  expect(screen.queryAllByText("Pay starts only once a campaign is running on your car.")).toHaveLength(
     heading === "No job yet." ? 1 : 0,
   );
 });

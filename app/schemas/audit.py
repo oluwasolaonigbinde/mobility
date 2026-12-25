@@ -29,7 +29,7 @@ class AuditEventListResponse(BaseModel):
 
 
 class RecordActivityActor(BaseModel):
-    kind: Literal["staff", "driver", "advertiser", "system"]
+    kind: Literal["staff", "driver", "advertiser", "fleet", "system"]
     name: str | None
 
 

@@ -311,16 +311,26 @@ export async function applyCorrectionAction(form: FormData): Promise<ActionResul
 
 // --- Bank checks ------------------------------------------------------------------
 
-/** The bank account version a driver's bank check is for (read when the dialog opens). */
+/**
+ * The bank account version a driver's bank check is for (read when the dialog opens): their
+ * own unchecked account, which a driver who joined a fleet may still be owed pay on, or the
+ * one sent with their papers.
+ */
 export async function bankVersionAction(
   driverId: string,
 ): Promise<{ versionId?: string; error?: string }> {
   if (!uuid.safeParse(driverId).success) return { error: STALE };
   try {
-    const { data } = await createApiClient(await getSessionToken()).GET(
-      "/api/v1/admin/drivers/{driver_profile_id}/documents",
-      { params: { path: { driver_profile_id: driverId } } },
-    );
+    const api = createApiClient(await getSessionToken());
+    const params = { path: { driver_profile_id: driverId } };
+    const { data: driver } = await api.GET("/api/v1/admin/drivers/{driver_profile_id}", {
+      params,
+    });
+    if (driver?.own_account && !driver.own_account.checked)
+      return { versionId: driver.own_account.bank_account_version_id };
+    const { data } = await api.GET("/api/v1/admin/drivers/{driver_profile_id}/documents", {
+      params,
+    });
     const person = data?.person_payee;
     if (!person?.bank_account_version_id || person.bank_account_verified) return { error: STALE };
     return { versionId: person.bank_account_version_id };

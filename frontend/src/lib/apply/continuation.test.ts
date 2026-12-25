@@ -15,6 +15,16 @@ describe("application continuation (REQ-195)", () => {
       step,
       changes_reason: null,
       expires_at: later,
+      fleet_name: null,
+      can_leave_fleet: false,
+    });
+  });
+  it("keeps the fleet, and leaving it only while there is one", () => {
+    const fleet = { fleet_name: "Eko Cabs", can_leave_fleet: true };
+    expect(validContinuation(answer(fleet))).toMatchObject(fleet);
+    expect(validContinuation(answer({ ...fleet, fleet_name: null }))).toMatchObject({
+      fleet_name: null,
+      can_leave_fleet: false,
     });
   });
   it.each(["details", "car"])("keeps the %s step's reason exactly as given", (step) => {
@@ -33,6 +43,7 @@ describe("application continuation (REQ-195)", () => {
     answer({ step: "toString" }),
     answer({ changes_reason: " " }),
     answer({ changes_reason: 7 }),
+    answer({ fleet_name: " " }),
     answer({ step: "review", changes_reason: "Unexpected" }),
     answer({ expires_at: "bad" }),
     answer({ expires_at: new Date(Date.now() - 1000).toISOString() }),

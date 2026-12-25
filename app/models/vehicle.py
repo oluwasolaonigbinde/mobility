@@ -11,7 +11,6 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
-    UniqueConstraint,
     func,
     text,
 )
@@ -43,10 +42,13 @@ class Vehicle(Base):
             "status IN ('pending', 'active', 'inactive', 'suspended')",
             name="ck_vehicles_status",
         ),
-        UniqueConstraint(
+        # A retired car gives its plate back.
+        Index(
+            "uq_vehicles_plate_country_normalized",
             "plate_country_code",
             "plate_number_normalized",
-            name="uq_vehicles_plate_country_normalized",
+            unique=True,
+            postgresql_where=text("status <> 'inactive'"),
         ),
         Index("ix_vehicles_status", "status"),
         Index(

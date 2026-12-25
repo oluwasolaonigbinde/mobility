@@ -73,7 +73,7 @@ MIGRATED_CALL_SITES: dict[str, tuple[str, ...]] = {
     # REQ-346 round 3: closing (and adding) an enquiry rechecks through this read.
     "campaign_enquiries": ("staff_enquiry",),
     "payees": (
-        "create_pilot_payee",
+        "create_driver_payee",
         "add_verified_bank_account_version",
         "verify_bank_account_version_for_payout",
         "read_verified_bank_account",

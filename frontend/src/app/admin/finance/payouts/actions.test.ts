@@ -333,6 +333,14 @@ describe("bankVersionAction", () => {
     expect(await bankVersionAction(ID)).toEqual({ versionId: D1 });
   });
 
+  it("takes a driver's own unchecked account before the one sent with their papers", async () => {
+    mocks.get.mockResolvedValue({
+      data: { own_account: { bank_account_version_id: D1, checked: false } },
+    });
+    expect(await bankVersionAction(ID)).toEqual({ versionId: D1 });
+    expect(mocks.get).toHaveBeenCalledOnce();
+  });
+
   it("is stale when there is nothing left to check or the id is bad", async () => {
     mocks.get.mockResolvedValue({
       data: { person_payee: { bank_account_version_id: D1, bank_account_verified: true } },

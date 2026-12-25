@@ -28,6 +28,7 @@ class UserRole(StrEnum):
     ADMIN = "admin"
     ADVERTISER = "advertiser"
     DRIVER = "driver"
+    FLEET_OWNER = "fleet_owner"
 
 
 class UserStatus(StrEnum):
@@ -41,7 +42,7 @@ class User(Base):
     __tablename__ = "users"
     __table_args__ = (
         CheckConstraint(
-            "role IN ('admin', 'advertiser', 'driver')",
+            "role IN ('admin', 'advertiser', 'driver', 'fleet_owner')",
             name="ck_users_role",
         ),
         CheckConstraint(

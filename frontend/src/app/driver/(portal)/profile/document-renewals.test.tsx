@@ -10,7 +10,7 @@ vi.mock("@/lib/files/onboarding-upload", async (importOriginal) => ({
 const fetchMock = vi.fn();
 const documents = {
   person_payee: {
-    agreement_version: "1",
+    agreement_version: "2",
     agreement_accepted_at: "2026-10-12T12:00:00Z",
     status: "rejected",
     submission_id: "person",
@@ -58,7 +58,7 @@ it.each(["person-submission", "vehicle-submission", "vehicle-id"])(
           release = resolve;
         }),
     );
-    render(<DocumentRenewals driverId="driver" />);
+    render(<DocumentRenewals driverId="driver" fleetName={null} />);
     const label = changedPerson ? "Replace Driving licence" : "Replace Insurance";
     const oldInput = await screen.findByLabelText(label);
     fireEvent.change(oldInput, { target: { files: [selectedFile()] } });
@@ -97,7 +97,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 it("shows each recorded outcome, only failed uploads, no filenames or saved identity/bank fields", async () => {
-  render(<DocumentRenewals driverId="driver" />);
+  render(<DocumentRenewals driverId="driver" fleetName={null} />);
   expect(screen.getByRole("status")).toHaveTextContent("Loading");
   await screen.findByText("hard to read, upload a clearer photo");
   expect(screen.getByText("expired 3 Oct, upload a current document")).toBeTruthy();
@@ -136,7 +136,7 @@ it("offers a named bank list only for rejected bank details", async () => {
           vehicles: [],
         }),
   );
-  render(<DocumentRenewals driverId="driver" />);
+  render(<DocumentRenewals driverId="driver" fleetName={null} />);
   await screen.findByRole("option", { name: "GTBank" });
   expect(screen.getByRole("option", { name: "GTBank" })).toHaveValue("058");
   expect(screen.queryByLabelText("Bank code")).toBeNull();
@@ -162,7 +162,7 @@ it.each([
   fetchMock.mockResolvedValue(
     Response.json({
       person_payee: {
-        agreement_version: "1",
+        agreement_version: "2",
         agreement_accepted_at: "2026-10-12T12:00:00Z",
         documents: {},
         ...stage,
@@ -170,7 +170,7 @@ it.each([
       vehicles: [],
     }),
   );
-  render(<DocumentRenewals driverId="driver" />);
+  render(<DocumentRenewals driverId="driver" fleetName={null} />);
   const heading = await screen.findByRole("heading", { name: "Identity and bank details" });
   expect(heading.parentElement).toHaveTextContent(line);
 });
@@ -180,18 +180,65 @@ it("leaves rejected bank details to the replacement message", async () => {
     url.includes("/banks")
       ? Response.json([])
       : Response.json({
-          person_payee: { ...documents.person_payee, replace_bank: true, documents: {} },
+          person_payee: {
+            ...documents.person_payee,
+            reason_code: "bank_account_mismatch",
+            replace_bank: true,
+            documents: {},
+          },
           vehicles: [],
         }),
   );
-  render(<DocumentRenewals driverId="driver" />);
+  render(<DocumentRenewals driverId="driver" fleetName={null} />);
   expect(await screen.findByText(/Bank details did not match/)).toBeVisible();
   expect(screen.queryByText(/Bank account verified|checking your bank account/)).toBeNull();
 });
 
+const approved = {
+  ...documents.person_payee,
+  status: "approved",
+  reason_code: null,
+  documents: { driver_license: { status: "accepted" }, driver_photo: { status: "accepted" } },
+};
+
+it("says a fleet is paid, and asks its driver for no bank details", async () => {
+  fetchMock.mockResolvedValue(Response.json({ person_payee: approved, vehicles: [] }));
+  render(<DocumentRenewals driverId="driver" fleetName="Eko Cabs" />);
+  expect(await screen.findByRole("heading", { name: "Identity" })).toBeVisible();
+  expect(screen.getByText("Paid to Eko Cabs. Ask them for your share.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Send for review" })).toBeNull();
+});
+
+it("asks a driver who left a fleet for bank details, with their papers kept", async () => {
+  fetchMock.mockImplementation(async (url: string) =>
+    url.includes("/banks")
+      ? Response.json([])
+      : Response.json({ person_payee: { ...approved, replace_bank: true }, vehicles: [] }),
+  );
+  render(<DocumentRenewals driverId="driver" fleetName={null} />);
+  expect(await screen.findByText(/You're no longer in a fleet/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Send for review" })).toBeVisible();
+  expect(screen.queryByLabelText(/^Replace/)).toBeNull();
+});
+
+it("takes the first papers of a car staff added", async () => {
+  const added = { vehicle_id: "new-car", plate_number: "ABC-123", status: "not_submitted" };
+  fetchMock.mockImplementation(async () =>
+    Response.json({ person_payee: approved, vehicles: [added] }),
+  );
+  render(<DocumentRenewals driverId="driver" fleetName="Eko Cabs" />);
+  for (const label of ["Upload Car registration", "Upload Insurance", "Upload Car photo"])
+    fireEvent.change(await screen.findByLabelText(label), { target: { files: [selectedFile()] } });
+  fireEvent.submit(screen.getByRole("button", { name: "Send for review" }).closest("form")!);
+  await waitFor(() => expect(mocks.refresh).toHaveBeenCalled());
+  const [url, init] = fetchMock.mock.calls.find(([, options]) => options?.method === "POST")!;
+  expect(url).toContain("new-car");
+  expect(JSON.parse(init.body)).not.toHaveProperty("expected_submission_id");
+});
+
 it("handles loading failure and retry", async () => {
   fetchMock.mockRejectedValueOnce(new Error("offline"));
-  render(<DocumentRenewals driverId="driver" />);
+  render(<DocumentRenewals driverId="driver" fleetName={null} />);
   await screen.findByRole("alert");
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await screen.findByText("hard to read, upload a clearer photo");
@@ -203,7 +250,7 @@ it("requests all fresh vehicle files after payload purge", async () => {
       vehicles: [{ ...documents.vehicles[0], purged_at: "2026-10-07T10:00:00Z", documents: {} }],
     }),
   );
-  render(<DocumentRenewals driverId="driver" />);
+  render(<DocumentRenewals driverId="driver" fleetName={null} />);
   await screen.findByLabelText("Replace Car registration");
   expect(screen.getByLabelText("Replace Insurance")).toBeTruthy();
   expect(screen.getByLabelText("Replace Car photo")).toBeTruthy();
@@ -215,7 +262,7 @@ it.each(["driver_photo", "insurance"])(
     const group = kind === "insurance" ? data.vehicles[0]!.documents : data.person_payee.documents;
     Object.assign(group, { [kind]: { status: "rejected", reason_code: "missing_evidence" } });
     fetchMock.mockResolvedValue(Response.json(data));
-    render(<DocumentRenewals driverId="driver" />);
+    render(<DocumentRenewals driverId="driver" fleetName={null} />);
     await screen.findByText("missing, upload this document");
     expect(
       screen.getByLabelText(kind === "insurance" ? "Replace Insurance" : "Replace Your photo"),
@@ -232,7 +279,7 @@ it("hides renewal controls while waiting and for approved documents", async () =
       ],
     }),
   );
-  render(<DocumentRenewals driverId="driver" />);
+  render(<DocumentRenewals driverId="driver" fleetName={null} />);
   await screen.findByText("Terrax Media is reviewing your changes.");
   expect(screen.queryByRole("button", { name: "Send for review" })).toBeNull();
 });
@@ -251,7 +298,7 @@ it("offers zero-file renewal for an expired whole-car approval without relabelli
       ],
     }),
   );
-  render(<DocumentRenewals driverId="driver" />);
+  render(<DocumentRenewals driverId="driver" fleetName={null} />);
   await screen.findByText(/Car approval expired/);
   expect(screen.getByText("accepted")).toBeTruthy();
   expect(screen.queryByLabelText(/Replace/)).toBeNull();
@@ -275,7 +322,7 @@ it.each([0, 1])(
   "retries one replacement without duplicate upload or changing the request (%s)",
   async (index) => {
     const file = selectedFile();
-    render(<DocumentRenewals driverId="driver" />);
+    render(<DocumentRenewals driverId="driver" fleetName={null} />);
     await screen.findByText("hard to read, upload a clearer photo");
     const form = screen
       .getAllByRole("button", { name: "Send for review" })
@@ -311,7 +358,7 @@ it.each([0, 1])(
 it("recovers a failed scan without submitting a revision", async () => {
   const file = selectedFile();
   mocks.upload.mockRejectedValueOnce(new Error("Choose another file."));
-  render(<DocumentRenewals driverId="driver" />);
+  render(<DocumentRenewals driverId="driver" fleetName={null} />);
   await screen.findByText("hard to read, upload a clearer photo");
   fireEvent.change(screen.getByLabelText("Replace Driving licence"), { target: { files: [file] } });
   fireEvent.submit(screen.getAllByRole("button", { name: "Send for review" })[0]!.closest("form")!);
@@ -333,7 +380,7 @@ it("reuses a completed renewal sibling and the unfinished file's progress on ret
   mocks.upload
     .mockResolvedValueOnce("license-clean")
     .mockRejectedValueOnce(new Error("Scan offline"));
-  render(<DocumentRenewals driverId="driver" />);
+  render(<DocumentRenewals driverId="driver" fleetName={null} />);
   await screen.findByLabelText("Replace Your photo");
   fireEvent.change(screen.getByLabelText("Replace Driving licence"), {
     target: { files: [selectedFile()] },
@@ -366,7 +413,7 @@ it("does not reuse a renewal File replaced by a new File with identical contents
       return (screen.getByLabelText("Replace Driving licence") as HTMLInputElement).files![0]!;
     return get.call(this, name);
   });
-  render(<DocumentRenewals driverId="driver" />);
+  render(<DocumentRenewals driverId="driver" fleetName={null} />);
   await screen.findByLabelText("Replace Driving licence");
   fireEvent.change(screen.getByLabelText("Replace Driving licence"), {
     target: { files: [selectedFile()] },
@@ -398,7 +445,7 @@ it.each(["owner", "unmount", "logout"])(
           release = resolve;
         }),
     );
-    const view = render(<DocumentRenewals driverId="driver" />);
+    const view = render(<DocumentRenewals driverId="driver" fleetName={null} />);
     await screen.findByLabelText("Replace Driving licence");
     fireEvent.change(screen.getByLabelText("Replace Driving licence"), {
       target: { files: [selectedFile()] },
@@ -407,7 +454,8 @@ it.each(["owner", "unmount", "logout"])(
       screen.getAllByRole("button", { name: "Send for review" })[0]!.closest("form")!,
     );
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
-    if (change === "owner") view.rerender(<DocumentRenewals driverId="other-driver" />);
+    if (change === "owner")
+      view.rerender(<DocumentRenewals driverId="other-driver" fleetName={null} />);
     else if (change === "unmount") view.unmount();
     else fireEvent(window, new Event("cardvert-driver-logout"));
     await act(async () => {
@@ -448,7 +496,7 @@ it("resumes renewal scanning through the real helper and sends only the clean ID
     sent = true;
     return Response.json({ id: "new-submission" });
   });
-  render(<DocumentRenewals driverId="driver" />);
+  render(<DocumentRenewals driverId="driver" fleetName={null} />);
   await screen.findByLabelText("Replace Driving licence");
   fireEvent.change(screen.getByLabelText("Replace Driving licence"), {
     target: { files: [selectedFile()] },

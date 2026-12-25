@@ -1,3 +1,4 @@
+from collections.abc import Collection
 from datetime import datetime
 from typing import Any
 from uuid import UUID
@@ -7,8 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.driver import DriverProfile
 from app.models.driver_application import DriverApplication, DriverApplicationStatus
+from app.models.fleet import Fleet, FleetStatus
 from app.models.user import User
 from app.schemas.drivers import (
     DriverProfileAdminUpdate,
@@ -85,7 +88,7 @@ async def list_driver_profiles(
     """`stage` and `review` use the shared work predicates, so a stage total
     equals the Overview pipeline and a review total its work source."""
     from app.services.work_sources import (
-        bank_check_waiting_clause,
+        driver_bank_checks,
         driver_stage_expression,
         person_review_ready_clause,
         person_waiting_since,
@@ -94,10 +97,14 @@ async def list_driver_profiles(
     filters = []
     if stage is not None:
         filters.append(driver_stage_expression() == stage)
+    waiting_since = null()
     if review is not None:
-        filters.append(
-            person_review_ready_clause() if review == "person" else bank_check_waiting_clause()
+        waiting, waiting_since = (
+            (person_review_ready_clause(), person_waiting_since())
+            if review == "person"
+            else await driver_bank_checks(session)
         )
+        filters.append(waiting)
     if correctable:
         # The drivers a pay correction can be raised for (REQ-358, D187).
         from app.services.payout_corrections import correctable_trip_exists
@@ -113,7 +120,6 @@ async def list_driver_profiles(
     if normalized_country_code is not None:
         filters.append(DriverProfile.country_code == normalized_country_code)
 
-    waiting_since = person_waiting_since() if review is not None else null()
     statement = select(DriverProfile, User, waiting_since).join(
         User, DriverProfile.user_id == User.id
     )
@@ -126,7 +132,7 @@ async def list_driver_profiles(
 
     total = await session.scalar(count_statement)
     order = (
-        (person_waiting_since().asc(), DriverProfile.id)
+        (waiting_since.asc(), DriverProfile.id)
         if review is not None
         else (DriverProfile.created_at.desc(), DriverProfile.id)
     )
@@ -181,6 +187,7 @@ async def driver_row_context(
             latest.setdefault(token.application_id, token)
     jobs = await current_jobs(session, CampaignAssignment.driver_profile_id, profile_ids)
     paintings = await painting_progress(session, profile_ids)
+    fleets = await fleet_names(session, profile_ids)
     now = await database_clock(session)
     context: dict[UUID, dict[str, Any]] = {}
     for profile_id in profile_ids:
@@ -212,10 +219,58 @@ async def driver_row_context(
                 else []
             ),
             "painting": paintings[profile_id],
+            "fleet_name": fleets.get(profile_id),
             "application_id": application_id,
             "account_setup": setup,
         }
     return context
+
+
+async def single_driver_facts(session: AsyncSession, driver_profile_id: UUID) -> dict[str, Any]:
+    """What only one driver's own record shows staff: their fleet, and their own account
+    while pay from their earlier jobs is still owed (D235)."""
+    from app.services.payees import own_accounts_still_owed
+
+    own = await own_accounts_still_owed(session, driver_ids=[driver_profile_id])
+    return {
+        "fleet": await _fleet_facts(session, driver_profile_id),
+        "own_account": own.get(driver_profile_id),
+    }
+
+
+async def _fleet_facts(session: AsyncSession, driver_profile_id: UUID) -> dict[str, Any] | None:
+    from app.services.fleet_changes import restore_unfinished
+
+    row = (
+        await session.execute(
+            select(Fleet, User)
+            .join(DriverProfile, DriverProfile.fleet_id == Fleet.id)
+            .join(User, User.id == Fleet.owner_user_id)
+            .where(DriverProfile.id == driver_profile_id)
+        )
+    ).one_or_none()
+    if row is None:
+        return None
+    fleet, owner = row
+    return {
+        "id": fleet.id,
+        "name": fleet.name,
+        "status": fleet.status,
+        "contact_name": owner.full_name,
+        "contact_email": owner.email,
+        "contact_phone": owner.phone,
+        "restore_unfinished": fleet.status == FleetStatus.ACTIVE
+        and await restore_unfinished(session, fleet.id),
+    }
+
+
+async def fleet_names(session: AsyncSession, driver_ids: Collection[UUID]) -> dict[UUID, str]:
+    rows = await session.execute(
+        select(DriverProfile.id, Fleet.name)
+        .join(Fleet, Fleet.id == DriverProfile.fleet_id)
+        .where(DriverProfile.id.in_(driver_ids))
+    )
+    return dict(rows.tuples().all())
 
 
 async def update_driver_profile(
@@ -278,6 +333,54 @@ async def update_driver_profile(
     await session.flush()
     await session.refresh(profile)
     return profile, user, changed_fields
+
+
+async def lock_driver_for_staff(
+    session: AsyncSession,
+    driver_profile_id: UUID,
+    *,
+    actor_user_id: UUID,
+    capability: Capability,
+    vehicle_id: UUID | None = None,
+) -> tuple[DriverProfile, User, DriverApplication | None]:
+    """Lock a driver as a document review does: the staff and driver logins in id order
+    (rechecking the staff member's permission), the application, the eligibility lock
+    and the profile; then load the current rows. A change that sends a setup link
+    cannot deadlock with a review."""
+    from app.services.admin_authorization import require_active_admin
+    from app.services.users import _lock_users
+    from app.services.vehicle_onboarding import acquire_work_eligibility_lock
+
+    driver_user_id = await session.scalar(
+        select(DriverProfile.user_id).where(DriverProfile.id == driver_profile_id)
+    )
+    if driver_user_id is None:
+        raise AppError(
+            "DRIVER_PROFILE_NOT_FOUND",
+            "Driver profile was not found",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+    await _lock_users(session, {actor_user_id, driver_user_id})
+    await require_active_admin(session, actor_user_id, capability=capability)
+    application = await session.scalar(
+        select(DriverApplication)
+        .where(DriverApplication.driver_profile_id == driver_profile_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    await acquire_work_eligibility_lock(
+        session, driver_profile_id=driver_profile_id, vehicle_id=vehicle_id
+    )
+    profile, user = (
+        await session.execute(
+            select(DriverProfile, User)
+            .join(User, DriverProfile.user_id == User.id)
+            .where(DriverProfile.id == driver_profile_id)
+            .with_for_update(of=DriverProfile)
+            .execution_options(populate_existing=True)
+        )
+    ).one()
+    return profile, user, application
 
 
 async def _lock_for_status_change(

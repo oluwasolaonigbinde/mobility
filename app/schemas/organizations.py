@@ -50,8 +50,8 @@ class AdminOrganizationCreate(BaseModel):
 _OneLine = Annotated[str, Field(min_length=1, max_length=255, pattern=r"^[^\x00-\x1f\x7f]+$")]
 
 
-class AdvertiserRegistrationCreate(BaseModel):
-    """What a visitor gives to register their company (REQ-406)."""
+class CompanyRegistrationCreate(BaseModel):
+    """What an advertiser or a fleet owner gives to register their company (REQ-406)."""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
