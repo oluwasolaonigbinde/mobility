@@ -86,14 +86,19 @@ def show(*rows, **facts):
     return grouped(*rows, **facts)[0]
 
 
+def states(day):
+    """What the day says about its money: "paid 5.00, ready 2.00"."""
+    return ", ".join(f"{part['status']} {part['amount']}" for part in day["parts"])
+
+
 def test_nets_exact_decimals_on_persisted_work_days():
     [day] = show(
         row(), row(amount="0.02", entry_type="reversal", work_days=[("2026-10-09", "0.02")])
     )
-    assert (day["day"], day["amount"], day["status"]) == (
+    assert (day["day"], day["amount"], states(day)) == (
         date(2026, 10, 9),
         Decimal("9.99"),
-        "payment_pending",
+        "ready 9.99",
     )
 
 
@@ -111,24 +116,97 @@ def test_splits_midnight_and_separates_currencies():
 
 def test_paid_needs_a_confirmed_transfer_date():
     paid_at = datetime(2026, 10, 10, 23, 30, tzinfo=UTC)
-    assert show(row(status="paid"))[0]["status"] == "on_hold"
+    assert states(show(row(status="paid"))[0]) == "on_hold 10.01"
     [day] = show(row(status="paid", paid_at=paid_at))
-    assert (day["status"], day["paid_at"]) == ("paid", paid_at)
+    assert day["parts"] == [{"status": "paid", "amount": Decimal("10.01"), "paid_at": paid_at}]
 
 
-def test_latest_payment_date_only_when_every_contribution_is_paid():
+@pytest.mark.parametrize("status,shown", [("pending", "being_checked"), ("available", "ready")])
+def test_an_entry_settled_by_its_trips_cash_does_not_hold_later_pay(status, shown):
+    """₦1,000 and ₦300 less ₦500 were paid as ₦800 on the first; ₦50 came later."""
+    day = "2026-10-09"
+    entries = (
+        row(
+            amount="1000.00",
+            status="paid",
+            paid_at=datetime(2026, 10, 10, 20, tzinfo=UTC),
+            work_days=[(day, "1000.00")],
+        ),
+        row(amount="300.00", entry_type="adjustment", status="paid", work_days=[(day, "300.00")]),
+        row(amount="500.00", entry_type="reversal", work_days=[(day, "500.00")]),
+        row(amount="50.00", entry_type="adjustment", status=status, work_days=[(day, "50.00")]),
+    )
+    [shown_day], held = grouped(*entries, cash={(TRIP, "NGN"): Decimal("800.00")})
+    assert (shown_day["amount"], states(shown_day), held) == (
+        Decimal("850.00"),
+        f"paid 800.00, {shown} 50.00",
+        {},
+    )
+
+
+def test_a_day_says_what_is_paid_apart_from_what_is_not():
     first = datetime(2026, 10, 9, 20, tzinfo=UTC)
     second = datetime(2026, 10, 10, 20, tzinfo=UTC)
     paid = row(status="paid", paid_at=first)
-    assert show(paid, row(entry_type="adjustment"))[0]["status"] == "payment_pending"
+    [day] = show(paid, row(entry_type="adjustment"))
+    assert states(day) == "paid 10.01, ready 10.01"
+    assert [part["paid_at"] for part in day["parts"]] == [first, None]
     [day] = show(paid, row(status="paid", paid_at=second))
-    assert (day["status"], day["paid_at"]) == ("paid", second)
+    assert (states(day), day["parts"][0]["paid_at"]) == ("paid 20.02", second)
 
 
-@pytest.mark.parametrize("amount,status", [("10.01", "being_sent"), ("10.00", "payment_pending")])
-def test_a_day_is_being_sent_only_when_all_it_is_owed_is(amount, status):
+def test_trips_of_one_day_keep_their_own_states():
+    held, checking, sending = uuid4(), uuid4(), uuid4()
+    [day], held_amounts = grouped(
+        paid_credit("10.00"),
+        *(
+            row(amount=amount, status=status, trip=trip, work_days=[("2026-10-24", amount)])
+            for amount, status, trip in (
+                ("1.00", "available", uuid4()),
+                ("2.00", "available", held),
+                ("3.00", "pending", checking),
+                ("4.00", "available", sending),
+            )
+        ),
+        held={held},
+        sending={(sending, "NGN"): Decimal("4.00")},
+    )
+    assert states(day) == (
+        "paid 10.00, being_sent 4.00, ready 1.00, being_checked 3.00, on_hold 2.00"
+    )
+    assert (day["amount"], held_amounts) == (Decimal("20.00"), {"NGN": Decimal("2.00")})
+
+
+@pytest.mark.parametrize(
+    "amount,shown", [("10.01", "being_sent 10.01"), ("10.00", "being_sent 10.00, ready 0.01")]
+)
+def test_only_the_money_on_its_way_is_being_sent(amount, shown):
     [day] = show(row(), sending={(TRIP, "NGN"): Decimal(amount)})
-    assert day["status"] == status
+    assert states(day) == shown
+
+
+def test_later_pay_on_a_paid_trip_over_midnight_is_ready_on_its_own_day():
+    days = show(
+        row(
+            amount="100.00",
+            status="paid",
+            paid_at=PAID_AT,
+            work_days=[("2026-10-09", "60.00"), ("2026-10-10", "40.00")],
+        ),
+        row(amount="5.00", entry_type="adjustment", work_days=[("2026-10-10", "5.00")]),
+    )
+    assert [states(day) for day in days] == ["paid 40.00, ready 5.00", "paid 60.00"]
+
+
+def test_a_deduction_on_another_day_comes_off_the_pay_still_owed():
+    days = show(
+        row(amount="50.00", work_days=[("2026-10-09", "50.00")]),
+        row(amount="20.00", entry_type="reversal", work_days=[("2026-10-10", "20.00")]),
+    )
+    assert [(day["amount"], states(day)) for day in days] == [
+        (Decimal("-20.00"), ""),
+        (Decimal("50.00"), "ready 30.00"),
+    ]
 
 
 @pytest.mark.parametrize("status", ["pending", "available", "paid"])
@@ -140,14 +218,12 @@ def test_payment_hold_keeps_only_unpaid_money_held(status):
             paid_at=datetime(2026, 10, 9, 20, tzinfo=UTC),
         )
     )
-    assert (day["status"], day["paid_at"]) == (
-        ("paid", datetime(2026, 10, 9, 20, tzinfo=UTC)) if status == "paid" else ("on_hold", None)
-    )
+    assert states(day) == ("paid 10.01" if status == "paid" else "on_hold 10.01")
 
 
 def test_public_trip_holds_hold_unpaid_earnings():
-    assert show(row(status="pending"), held={TRIP})[0]["status"] == "on_hold"
-    assert show(row(), held={TRIP})[0]["status"] == "on_hold"
+    assert states(show(row(status="pending"), held={TRIP})[0]) == "on_hold 10.01"
+    assert states(show(row(), held={TRIP})[0]) == "on_hold 10.01"
 
 
 def test_missing_allocations_withhold_every_figure():
@@ -161,7 +237,7 @@ def test_reversed_original_nets_with_its_reversal():
         row(amount="100.00", status="reversed", work_days=[("2026-10-09", "100.00")]),
         row(amount="20.00", entry_type="reversal", work_days=[("2026-10-09", "20.00")]),
     )
-    assert (day["amount"], day["status"]) == (Decimal("80.00"), "on_hold")
+    assert (day["amount"], states(day)) == (Decimal("80.00"), "on_hold 80.00")
     assert show(row(status="voided")) == []
 
 
@@ -290,7 +366,8 @@ def test_net_adjusted_credit_is_paid_when_actual_cash_covers_net_award():
         row(amount="20.00", entry_type="reversal", work_days=[("2026-10-09", "20.00")]),
         cash={(TRIP, "NGN"): Decimal("80.00")},
     )
-    assert (day["amount"], day["status"], day["paid_at"]) == (Decimal("80.00"), "paid", paid_at)
+    assert day["amount"] == Decimal("80.00")
+    assert day["parts"] == [{"status": "paid", "amount": Decimal("80.00"), "paid_at": paid_at}]
     # The deduction came off before the money went out: nothing left to deduct.
     assert day["to_deduct"] == 0
 
@@ -315,10 +392,10 @@ def deduction(amount="100.00", day="2026-10-24", trip=TRIP, occurred_at=None):
 def test_deduction_after_payment_keeps_the_net_and_reports_the_cash_above_it():
     # REQ-256: ₦10,000 reached the bank, then staff recorded a ₦100 deduction.
     [day] = show(paid_credit(), deduction(), cash={(TRIP, "NGN"): Decimal("10000.00")})
-    assert (day["day"], day["amount"], day["status"], day["to_deduct"]) == (
+    assert (day["day"], day["amount"], states(day), day["to_deduct"]) == (
         date(2026, 10, 24),
         Decimal("9900.00"),
-        "paid",
+        "paid 10000.00",
         Decimal("100.00"),
     )
 
@@ -345,7 +422,7 @@ def test_offset_settled_credit_does_not_hold_new_pay():
             )
         },
     )
-    assert days[0]["status"] == "payment_pending"
+    assert states(days[0]) == "paid 1000.00, ready 200.00"
     assert held == {}
 
 
@@ -372,7 +449,8 @@ def test_displayed_paid_includes_funded_offsets(multi_day):
             )
         },
     )
-    assert sum(d["cash_paid"] for d in days) == Decimal("1000.00")
+    assert {part["status"] for d in days for part in d["parts"]} == {"paid"}
+    assert sum(part["amount"] for d in days for part in d["parts"]) == Decimal("1000.00")
     assert sum(d["to_deduct"] for d in days) == Decimal("1000.00")
 
 
@@ -393,7 +471,7 @@ def test_zero_worth_day_stays_paid_as_recovery_settles(recovered, remaining):
     )
     assert day["amount"] == 0
     assert day["to_deduct"] == Decimal(remaining)
-    assert day["status"] == "paid"
+    assert states(day) == "paid 100.00"
 
 
 def test_day_mixing_an_overpaid_trip_and_an_unpaid_trip():
@@ -404,9 +482,9 @@ def test_day_mixing_an_overpaid_trip_and_an_unpaid_trip():
         row(amount="500.00", trip=other, work_days=[("2026-10-24", "500.00")]),
         cash={(TRIP, "NGN"): Decimal("10000.00"), (other, "NGN"): Decimal("0.00")},
     )
-    assert (day["amount"], day["status"], day["to_deduct"]) == (
+    assert (day["amount"], states(day), day["to_deduct"]) == (
         Decimal("10400.00"),
-        "payment_pending",
+        "paid 10000.00, ready 500.00",
         Decimal("100.00"),
     )
     assert set(day["trip_ids"]) == {TRIP, other}
@@ -515,18 +593,17 @@ def test_partial_multi_day_cash_has_no_invented_allocation():
         cash={(TRIP, "NGN"): Decimal("30.00")},
     )
     assert [day["amount"] for day in days] == [Decimal("40.00"), Decimal("60.00")]
-    assert all(day["status"] == "on_hold" and day["paid_at"] is None for day in days)
+    assert [states(day) for day in days] == ["on_hold 40.00", "on_hold 60.00"]
     assert held == {"NGN": Decimal("70.00")}
 
 
-def test_released_unsent_day_is_payment_pending():
-    assert show(row(status="available"))[0]["status"] == "payment_pending"
-    assert show(row(status="pending"))[0]["status"] == "being_checked"
+def test_released_unsent_day_is_ready():
+    assert states(show(row(status="available"))[0]) == "ready 10.01"
+    assert states(show(row(status="pending"))[0]) == "being_checked 10.01"
 
 
 def test_fully_deducted_unpaid_trip_does_not_promise_payment():
     [day] = show(
         row(), row(amount="-10.01", entry_type="adjustment", work_days=[("2026-10-09", "-10.01")])
     )
-    assert day["amount"] == 0
-    assert day["status"] == "being_checked"
+    assert (day["amount"], day["parts"]) == (0, [])

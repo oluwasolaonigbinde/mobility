@@ -2,13 +2,16 @@ import type { components } from "@/lib/api/schema";
 import { formatMoney, formatMoneyExact } from "@/lib/format";
 
 type Day = components["schemas"]["DriverEarningsDayRead"];
+type DayPart = components["schemas"]["DriverEarningsPartRead"];
+export type DriverPayment = components["schemas"]["DriverPaymentRead"];
 export type EarningsTotals = components["schemas"]["DriverEarningsTotalsRead"];
+/** One line under a day's amount. */
+export type EarningsLine = { text: string; tone: "paid" | "held" | "plain" };
 export type EarningsDay = {
   day: string;
   currency: string;
   amount: string;
-  status: string;
-  paidAt: string | null;
+  lines: EarningsLine[];
   tripIds: string[];
 };
 export const watDay = (date: Date) =>
@@ -29,59 +32,76 @@ export function paidBeforeDeduction(cash: string, toDeduct: string, currency: st
   )}`;
 }
 
-/** Plain words for a day the server already totalled (REQ-208). */
+const paidOn = (at: string | null) =>
+  at
+    ? `Paid ${new Intl.DateTimeFormat("en-NG", { timeZone: "Africa/Lagos", day: "numeric", month: "short" }).format(new Date(at))}`
+    : "Paid";
+
+/** One word for each state of a driver's money, on every page. */
+const PART_WORDS: Record<Exclude<DayPart["status"], "paid">, string> = {
+  being_sent: "Being sent",
+  ready: "Ready",
+  being_checked: "Being checked",
+  on_hold: "On hold – contact support",
+};
+
+export const paymentStatus = (payment: DriverPayment) =>
+  payment.status === "paid" ? paidOn(payment.paid_at) : PART_WORDS.being_sent;
+
+/** A day's money: one state in a word, several each with its own amount. */
 export function presentEarningsDay(day: Day): EarningsDay {
-  const status =
-    day.status === "on_hold"
-      ? "On hold – contact support"
-      : day.status === "paid" && day.paid_at
-        ? `Paid ${new Intl.DateTimeFormat("en-NG", { timeZone: "Africa/Lagos", day: "numeric", month: "short" }).format(new Date(day.paid_at))}`
-        : day.status === "paying_tonight"
-          ? "Paying tonight"
-          : day.status === "payment_pending"
-            ? "Payment pending"
-            : "Being checked";
-  const toDeduct = day.to_deduct ?? "0.00";
-  const base = {
+  const several = day.parts.length > 1;
+  const lines = day.parts.map((part): EarningsLine => {
+    const words = part.status === "paid" ? paidOn(part.paid_at) : PART_WORDS[part.status];
+    return {
+      text: several ? `${formatMoneyExact(part.amount, day.currency)} · ${words}` : words,
+      tone: part.status === "paid" ? "paid" : part.status === "on_hold" ? "held" : "plain",
+    };
+  });
+  if (Number(day.to_deduct) > 0)
+    lines.push({
+      text: overpaidNote(formatMoneyExact(day.to_deduct, day.currency)),
+      tone: "plain",
+    });
+  return {
     day: day.day,
     currency: day.currency,
-    paidAt: day.paid_at,
+    // The amount its one word is about, before any deduction still to come.
+    amount: day.parts.length === 1 ? day.parts[0]!.amount : day.amount,
+    lines: lines.length ? lines : [{ text: "Nothing to pay", tone: "plain" }],
     tripIds: day.trip_ids,
   };
-  if (!(Number(toDeduct) > 0)) return { ...base, amount: day.amount, status };
-  const note = overpaidNote(formatMoneyExact(toDeduct, day.currency));
-  const beforeDeduction = day.cash_paid ?? "0.00";
-  // A deduction on a day with no pay of its own: the deduction alone, no "₦0".
-  if (!(Number(beforeDeduction) > 0)) return { ...base, amount: day.amount, status: note };
-  // The day shows the cash that went out; the deduction is still to come.
-  return { ...base, amount: beforeDeduction, status: `${status} · ${note}` };
 }
 
 /** The Home "Your earnings" card, as the lines it shows. */
 export interface HomeEarnings {
-  /** One entry per currency earned today, e.g. "Today ₦1,500" and "Paying tonight". */
-  today: { currency: string; headline: string; status: string }[];
+  /** One entry per currency earned today, e.g. "Today ₦1,500" and "Being checked". */
+  today: { currency: string; headline: string; lines: EarningsLine[] }[];
   /** The single line shown instead when nothing was earned today. */
   headline: string;
-  /** The latest payment, shown under today's figures. */
-  lastPaid: string | null;
+  /** The latest transfer, shown under today's figures. */
+  lastPayment: string | null;
   /** One entry per currency with earnings this week, e.g. "This week ₦9,000". */
   weeks: { currency: string; line: string }[];
 }
 
 export function presentHomeEarnings(
-  days: EarningsDay[],
-  totals: EarningsTotals[],
+  {
+    days,
+    totals,
+    payments,
+  }: { days: EarningsDay[]; totals: EarningsTotals[]; payments: DriverPayment[] },
   now: Date,
 ): HomeEarnings {
   const today = watDay(now);
   const yesterday = watDay(new Date(now.getTime() - 86400000));
-  const paid = days
-    .filter((day) => day.paidAt && Number(day.amount) > 0)
-    .sort((a, b) => Date.parse(b.paidAt!) - Date.parse(a.paidAt!))[0];
-  const lastPaid = paid
-    ? `${formatMoney(paid.amount, paid.currency)} · ${
-        watDay(new Date(paid.paidAt!)) === yesterday ? "Paid yesterday" : paid.status
+  // The server lists the newest first.
+  const [last] = payments;
+  const lastPayment = last
+    ? `${formatMoney(last.amount, last.currency)} · ${
+        last.paid_at && watDay(new Date(last.paid_at)) === yesterday
+          ? "Paid yesterday"
+          : paymentStatus(last)
       }`
     : null;
   return {
@@ -90,10 +110,10 @@ export function presentHomeEarnings(
       .map((day) => ({
         currency: day.currency,
         headline: `Today ${formatMoney(day.amount, day.currency)}`,
-        status: day.status,
+        lines: day.lines,
       })),
-    headline: lastPaid ?? (days.length ? "See your earnings" : "No earnings yet"),
-    lastPaid,
+    headline: lastPayment ?? (days.length ? "See your earnings" : "No earnings yet"),
+    lastPayment,
     weeks: totals
       .filter((total) => Number(total.this_week) !== 0)
       .map((total) => ({

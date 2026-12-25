@@ -23,6 +23,11 @@ describe("driver pay introduction", () => {
     expect(
       within(card).getByText("Fewer hours pay a share; more hours pay nothing extra"),
     ).toBeInTheDocument();
+    expect(
+      within(card).getByText(
+        "Paid every week, usually on Monday, for the week that ended on Sunday",
+      ),
+    ).toBeInTheDocument();
     expect(card).not.toHaveTextContent(/miles|daily/i);
     expect(within(card).getByRole("link", { name: "Apply to drive" })).toHaveAttribute(
       "href",

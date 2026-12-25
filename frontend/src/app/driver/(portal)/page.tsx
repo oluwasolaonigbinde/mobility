@@ -11,6 +11,7 @@ import { PhonePrompt } from "@/components/driver/phone-prompt";
 import { loadDriverCampaignJourney } from "@/lib/driver/load-campaign-journey";
 import { loadDailyEarnings } from "@/lib/driver/load-daily-earnings";
 import { presentHomeEarnings } from "@/lib/driver/daily-earnings";
+import { PAY_DAY } from "@/lib/driver/weekly-pay";
 import { TripTracker } from "./track/trip-tracker";
 import { JobVisual } from "@/components/driver/job-visual";
 import { frozenJob } from "@/lib/driver/frozen-job";
@@ -30,10 +31,7 @@ export default async function DriverHomePage() {
   const next =
     work.journey.steps.find((step) => step.state === "degraded") ??
     work.journey.steps.find((step) => step.state !== "complete" && step.id !== "tracking");
-  const money =
-    earnings.state === "ready"
-      ? presentHomeEarnings(earnings.data.days, earnings.data.totals, new Date())
-      : null;
+  const money = earnings.state === "ready" ? presentHomeEarnings(earnings.data, new Date()) : null;
   const noOffer = next?.id === "offer" && /^No (current|campaign) offer/.test(next.title);
   return (
     <FreshDriverAuthority
@@ -183,20 +181,25 @@ export default async function DriverHomePage() {
               money.today.map((day) => (
                 <div key={day.currency}>
                   <p className="font-display text-2xl font-semibold">{day.headline}</p>
-                  <p className="text-muted mt-1 text-base">{day.status}</p>
+                  {day.lines.map((line) => (
+                    <p key={line.text} className="text-muted mt-1 text-base">
+                      {line.text}
+                    </p>
+                  ))}
                 </div>
               ))
             ) : (
               <p className="font-display text-2xl font-semibold">{money.headline}</p>
             )}
-            {money.today.length && money.lastPaid ? (
-              <p className="text-muted mt-3 text-base">{money.lastPaid}</p>
+            {money.today.length && money.lastPayment ? (
+              <p className="text-muted mt-3 text-base">{money.lastPayment}</p>
             ) : null}
             {money.weeks.map((week) => (
               <p key={week.currency} className="text-muted mt-3 text-base">
                 {week.line}
               </p>
             ))}
+            <p className="text-muted mt-3 text-sm">{PAY_DAY}</p>
             <Link
               href="/driver/earnings"
               className="text-amber mt-3 inline-block text-base font-medium"

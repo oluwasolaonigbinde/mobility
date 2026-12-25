@@ -83,7 +83,7 @@ const continueAnswer = (answer: unknown) =>
   });
 
 const NO_WAITING_LIST =
-  "There is no waiting list. We accept you once your details, documents and car pass our checks. You are paid only once a campaign is running on your car.";
+  "There is no waiting list. We accept you once your details, documents and car pass our checks. You are paid only once a campaign is running on your car. Paid every week, usually on Monday, for the week that ended on Sunday.";
 
 describe("Apply page (website app/apply/page.tsx)", () => {
   it("shows the application journey with a sign-in link for existing drivers", async () => {

@@ -26,7 +26,7 @@ const ledgerBase = {
   created_at: "2026-10-09T23:30:00Z",
   currency: "NGN",
   driver_profile_id: "00000000-0000-4000-8000-0000000000d1",
-  paying_tonight: false,
+  being_sent: false,
   payment_on_hold: false,
   payout_calculation_id: null,
   trip_session_id: PARITY_TRIP_ID,
@@ -35,65 +35,110 @@ const ledgerBase = {
 
 // --- Earnings page (`GET /driver/earnings/days`) ----------------------------------
 
+const oneState = (
+  day: string,
+  amount: string,
+  status: S["DriverEarningsPartRead"]["status"],
+): S["DriverEarningsDayRead"] => ({
+  day,
+  amount,
+  to_deduct: "0.00",
+  currency: "NGN",
+  parts: [{ status, amount, paid_at: null }],
+  trip_ids: [],
+});
+const transferTrip = (
+  trip_session_id: string,
+  day: string,
+  seconds: number,
+  amount: string,
+): S["TransferTripRead"] => ({
+  trip_session_id,
+  day,
+  campaign_name: "Marula Kitchens",
+  seconds,
+  amount,
+});
+
 export const PARITY_EARNINGS_DAYS: S["DriverEarningsDaysRead"] = {
   totals: [
-    { currency: "NGN", today: "0.00", this_week: "2500.00", total: "12500.00", on_hold: "2500.00" },
+    { currency: "NGN", today: "0.00", this_week: "2500.00", total: "12500.00", on_hold: "200.00" },
   ],
   days: [
     {
       // A deduction on a day with no pay of its own: a negative day.
       day: "2026-10-14",
       amount: "-100.00",
-      cash_paid: "0.00",
       to_deduct: "100.00",
       currency: "NGN",
-      status: "being_checked",
-      paid_at: null,
+      parts: [],
       trip_ids: [],
     },
     {
-      // Cash already went out; part of it is still to be deducted.
+      // Money already out, money still to come and a deduction, each said apart.
       day: "2026-10-13",
-      amount: "300.00",
-      cash_paid: "400.00",
+      amount: "750.00",
       to_deduct: "100.00",
       currency: "NGN",
-      status: "payment_pending",
-      paid_at: null,
+      parts: [
+        { status: "paid", amount: "400.00", paid_at: "2026-10-19T08:00:00Z" },
+        { status: "ready", amount: "250.00", paid_at: null },
+        { status: "on_hold", amount: "200.00", paid_at: null },
+      ],
       trip_ids: [],
     },
-    {
-      day: "2026-10-12",
-      amount: "1200.50",
-      currency: "NGN",
-      status: "paying_tonight",
-      paid_at: null,
-      trip_ids: [],
-    },
-    {
-      day: "2026-10-11",
-      amount: "750.00",
-      currency: "NGN",
-      status: "being_checked",
-      paid_at: null,
-      trip_ids: [],
-    },
-    {
-      day: "2026-10-10",
-      amount: "2500.00",
-      currency: "NGN",
-      status: "on_hold",
-      paid_at: null,
-      trip_ids: [],
-    },
+    oneState("2026-10-12", "1200.50", "being_sent"),
+    oneState("2026-10-11", "750.00", "being_checked"),
+    oneState("2026-10-10", "2500.00", "ready"),
     {
       // Paid just after midnight in Lagos (23:30 UTC on the 9th).
       day: "2026-10-09",
       amount: "10000.00",
+      to_deduct: "0.00",
       currency: "NGN",
-      status: "paid",
-      paid_at: "2026-10-09T23:30:00Z",
+      parts: [{ status: "paid", amount: "10000.00", paid_at: "2026-10-09T23:30:00Z" }],
       trip_ids: [PARITY_TRIP_ID, OTHER_TRIP_ID],
+    },
+  ],
+  payments: [
+    {
+      id: "00000000-0000-4000-8000-000000000101",
+      status: "being_sent",
+      amount: "1200.50",
+      currency: "NGN",
+      paid_at: null,
+      weeks: [
+        {
+          week_start: "2026-10-12",
+          amount: "1200.50",
+          trips: [transferTrip(PARITY_TRIP_ID, "2026-10-12", 7_200, "1200.50")],
+        },
+      ],
+    },
+    {
+      // One transfer for two ended weeks: each week shows only its own share.
+      id: "00000000-0000-4000-8000-000000000102",
+      status: "paid",
+      amount: "10400.00",
+      currency: "NGN",
+      paid_at: "2026-10-09T23:30:00Z",
+      weeks: [
+        {
+          week_start: "2026-10-05",
+          amount: "10000.00",
+          trips: [
+            transferTrip(PARITY_TRIP_ID, "2026-10-09", 9_000, "6000.00"),
+            transferTrip(OTHER_TRIP_ID, "2026-10-09", 5_400, "4000.00"),
+          ],
+        },
+        {
+          week_start: "2026-09-28",
+          amount: "400.00",
+          trips: [
+            transferTrip("00000000-0000-4000-8000-0000000000a3", "2026-10-02", 600, "400.00"),
+          ],
+        },
+      ],
     },
   ],
   area_days: [
@@ -107,7 +152,7 @@ export const PARITY_EARNINGS_DAYS: S["DriverEarningsDaysRead"] = {
   full_week_seconds: 144_000,
 };
 
-/** In page order. "Help" follows only the held day. */
+/** In page order. "Help" follows only the held money. */
 export const PARITY_EARNINGS_TEXT = [
   "Earnings",
   "12 h 30 min of 40 hours this week",
@@ -117,25 +162,37 @@ export const PARITY_EARNINGS_TEXT = [
   "Total",
   "₦12,500.00",
   "On hold",
-  "₦2,500.00",
+  "₦200.00",
+  "Payments",
+  "Paid every week, usually on Monday, for the week that ended on Sunday.",
+  "Being sent",
+  "₦1,200.50",
+  "1 trip",
+  "Paid 10 Oct",
+  "₦10,400.00",
+  "3 trips",
+  "Each day",
   "14 Oct 2026",
   "-₦100.00",
   "₦100.00 to be deducted",
   "13 Oct 2026",
-  "₦400.00",
+  "₦750.00",
   "12 h 30 min",
-  "Payment pending · ₦100.00 to be deducted",
+  "₦400.00 · Paid 19 Oct",
+  "₦250.00 · Ready",
+  "₦200.00 · On hold – contact support",
+  "Help",
+  "₦100.00 to be deducted",
   "12 Oct 2026",
   "₦1,200.50",
-  "Paying tonight",
+  "Being sent",
   "11 Oct 2026",
   "₦750.00",
   "59 sec",
   "Being checked",
   "10 Oct 2026",
   "₦2,500.00",
-  "On hold – contact support",
-  "Help",
+  "Ready",
   "9 Oct 2026",
   "₦10,000.00",
   "2 h 30 min",
@@ -147,13 +204,36 @@ export const PARITY_EARNINGS_TEXT = [
   "No extra pay after 40 hours",
 ];
 
+/** The two-week payment, once its "3 trips" are opened. */
+export const PARITY_PAYMENT_TEXT = [
+  "3 trips",
+  "Week of 5 Oct 2026",
+  "₦10,000.00",
+  "9 Oct 2026",
+  "Marula Kitchens · 2 h 30 min",
+  "₦6,000.00",
+  "9 Oct 2026",
+  "Marula Kitchens · 1 h 30 min",
+  "₦4,000.00",
+  "Week of 28 Sept 2026",
+  "₦400.00",
+  "2 Oct 2026",
+  "Marula Kitchens · 10 min",
+  "₦400.00",
+  "Each day",
+];
+
 /** The paid day's trips, once its "Trips" list is opened. */
 export const PARITY_EARNINGS_TRIPS = [
   { label: "Trip 1", tripId: PARITY_TRIP_ID },
   { label: "Trip 2", tripId: OTHER_TRIP_ID },
 ];
 
-export const PARITY_EARNINGS_EMPTY_TEXT = ["Earnings", "No earnings yet."];
+export const PARITY_EARNINGS_EMPTY_TEXT = [
+  "Earnings",
+  "No earnings yet.",
+  "Paid every week, usually on Monday, for the week that ended on Sunday.",
+];
 export const PARITY_EARNINGS_UNAVAILABLE_TEXT = [
   "Earnings",
   "Can't load this right now",
@@ -271,8 +351,8 @@ export const PARITY_HOLDS = {
       public_status: "under_review",
       reason: {
         code: "route_pattern_review",
-        title: "Route pattern needs review",
-        body: "We are checking an unusual route pattern before releasing these earnings.",
+        title: "Route",
+        body: "This check is about the route of this trip.",
         version: "v1",
       },
       notices: [
@@ -293,9 +373,9 @@ export const PARITY_HOLDS = {
       id: HOLD_REPLIED,
       public_status: "issue_confirmed",
       reason: {
-        code: "speed_review",
-        title: "Speed needs review",
-        body: "Part of this trip moved faster than a car can.",
+        code: "movement_review",
+        title: "Car movement",
+        body: "This check is about how the car moved on this trip.",
         version: "v1",
       },
       notices: [
@@ -320,9 +400,9 @@ export const PARITY_HOLDS = {
       id: HOLD_CLEARED,
       public_status: "review_cleared",
       reason: {
-        code: "gap_review",
-        title: "Location gap checked",
-        body: "We checked a gap in this trip's location.",
+        code: "location_data_incomplete",
+        title: "Missing location",
+        body: "Some location information was missing on this trip.",
         version: "v1",
       },
       notices: [],
@@ -333,9 +413,9 @@ export const PARITY_HOLDS = {
       id: HOLD_WAITING,
       public_status: "assessment_pending",
       reason: {
-        code: "duplicate_review",
-        title: "Possible duplicate trip",
-        body: "We are checking whether this trip overlaps another.",
+        code: "trip_review",
+        title: "Trip details",
+        body: "This check is about this trip.",
         version: "v1",
       },
       dispute: {
@@ -361,9 +441,9 @@ export const PARITY_TRIP_TEXT = [
   "Updated after a Terrax Media review — the entries below show every change.",
   // Open hold: dispute form.
   "Trip check",
-  "Route pattern needs review",
+  "Route",
   "On hold – under review",
-  "We are checking an unusual route pattern before releasing these earnings.",
+  "This check is about the route of this trip.",
   "Updates",
   "This trip was put on hold for a check.",
   "10 Oct 2026",
@@ -376,9 +456,9 @@ export const PARITY_TRIP_TEXT = [
   "Submit dispute",
   // Replied dispute.
   "Trip check",
-  "Speed needs review",
+  "Car movement",
   "Problem found",
-  "Part of this trip moved faster than a car can.",
+  "This check is about how the car moved on this trip.",
   "Updates",
   "Terrax Media replied to you.",
   "12 Oct 2026",
@@ -389,15 +469,15 @@ export const PARITY_TRIP_TEXT = [
   "We checked the route and the hold stays.",
   // Cleared.
   "Trip check",
-  "Location gap checked",
+  "Missing location",
   "Cleared",
-  "We checked a gap in this trip's location.",
+  "Some location information was missing on this trip.",
   "This review is closed and no dispute is needed.",
   // Waiting for a reply.
   "Trip check",
-  "Possible duplicate trip",
+  "Trip details",
   "On hold – being checked",
-  "We are checking whether this trip overlaps another.",
+  "This check is about this trip.",
   "What you told Terrax Media",
   "Waiting for a reply",
   "This was one trip only.",
@@ -421,6 +501,7 @@ export const PARITY_TRIP_TEXT = [
   "30 sec",
   // Ledger.
   "Pay for this trip",
+  "Paid every week, usually on Monday, for the week that ended on Sunday.",
   "Trip pay",
   "9 Oct 2026",
   "₦10,000.00",
@@ -428,11 +509,11 @@ export const PARITY_TRIP_TEXT = [
   "Trip pay",
   "11 Oct 2026",
   "₦500.00",
-  "Being checked",
+  "On hold",
   "Trip pay",
   "11 Oct 2026",
   "₦200.00",
-  "Ready",
+  "On hold",
   "Deduction",
   "12 Oct 2026",
   "−₦208.92",
@@ -529,14 +610,14 @@ export const PARITY_DISPUTE_TEXT = {
   /** The form shows the action's answer after a tick. */
   submitted: "✓ Your dispute was submitted for staff review.",
   afterLostReply: [
-    "Route pattern needs review",
+    "Route",
     "On hold – under review",
     "What you told Terrax Media",
     "Waiting for a reply",
     "My signal dropped near the bridge.",
   ],
   afterReply: [
-    "Route pattern needs review",
+    "Route",
     "On hold – under review",
     "What you told Terrax Media",
     "Replied",

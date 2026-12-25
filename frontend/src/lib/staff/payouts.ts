@@ -9,9 +9,9 @@ import { shortDay } from "./format";
 export const TO_PAY_REASONS = [
   "automatic_paused",
   "new_bank_account",
+  "bank_refused",
   "released_earlier",
   "flagged",
-  "open_dispute",
   "adjusted",
   "not_weekly_pay",
   "not_naira",
@@ -25,15 +25,15 @@ export type ToPayReason = (typeof TO_PAY_REASONS)[number];
 export type PayRow = components["schemas"]["PayableDriverRead"];
 /** One payment to a driver (`GET /payout-lines`). */
 export type PayoutLine = components["schemas"]["PayoutLineRowRead"];
-/** What Pay and Retry answer. `queued` means accepted for sending, never paid. */
+/** What Pay answers. `queued` means accepted for sending, never paid. */
 export type PayResult = components["schemas"]["PayoutPaidRead"];
 
 const REASON_WORDS: Record<ToPayReason, string> = {
   automatic_paused: "Automatic payouts paused",
   new_bank_account: "New bank account",
+  bank_refused: "The bank refused the last payment",
   released_earlier: "Moved from automatic",
   flagged: "Trip was flagged",
-  open_dispute: "Open trip dispute",
   adjusted: "Pay was corrected",
   not_weekly_pay: "Not on weekly pay",
   not_naira: "Not in naira",
@@ -63,58 +63,38 @@ export function sumMoney(values: readonly string[]): string | undefined {
   return `${negative ? "-" : ""}${digits.slice(0, -places)}.${digits.slice(-places)}`;
 }
 
-const drivers = (rows: readonly PayRow[]) => new Set(rows.map((row) => row.driver_profile_id));
+/** The most drivers one Pay may send to (the server's own limit). */
+export const PAY_DRIVER_LIMIT = 200;
+export const TOO_MANY_DRIVERS = `Pay ${PAY_DRIVER_LIMIT} drivers or fewer at a time.`;
 
-/** The most pay entries one Pay may send (the server's own limit, api.md Changes). */
-export const PAY_ENTRY_LIMIT = 200;
-export const TOO_MANY_PAYMENTS = "That's too many payments at once. Pay fewer drivers at a time.";
-
-/** The rows chosen for one Pay: total, driver count and everything the dialog says. */
+/** The rows chosen for one Pay, one transfer each: the total and everything the dialog says. */
 export function payPlan(rows: readonly PayRow[]) {
   const total = sumMoney(rows.map((row) => row.amount)) ?? "0.00";
   const currency = rows[0]?.currency ?? "NGN";
   const money = (value: string) => formatMoney(value, currency);
-  const byDriver = new Map<string, { name: string; amounts: string[]; fresh: boolean }>();
-  for (const row of rows) {
-    const found = byDriver.get(row.driver_profile_id) ?? {
-      name: row.driver_name,
-      amounts: [],
-      fresh: false,
-    };
-    found.amounts.push(row.amount);
-    // Its own field: while automatic payouts are paused the reason says that instead.
-    found.fresh ||= row.new_bank_account;
-    byDriver.set(row.driver_profile_id, found);
-  }
-  const people = [...byDriver.values()];
-  const count = drivers(rows).size;
-  const fresh = people.filter((person) => person.fresh).length;
-  const lines = people
-    .slice(0, 5)
-    .map((person) => `${person.name} ${money(sumMoney(person.amounts) ?? "0")}`);
-  if (people.length > 5) lines.push(`and ${people.length - 5} more`);
-  // A driver's row is one payment per pay entry with cash left after money owed back.
-  const paymentCount = rows.reduce((sum, row) => sum + row.payment_count, 0);
+  const count = rows.length;
+  // Its own field: while automatic payouts are paused the reason says that instead.
+  const fresh = rows.filter((row) => row.new_bank_account).length;
+  const nothing = rows.filter((row) => Number(row.amount) === 0).length;
+  const lines = rows.slice(0, 5).map((row) => `${row.driver_name} ${money(row.amount)}`);
+  if (count > 5) lines.push(`and ${count - 5} more`);
   return {
     total,
     currency,
     count,
-    entryIds: rows.flatMap((row) => row.ledger_entry_ids),
-    /** Refused before confirming: more entries than one Pay may send. */
-    tooMany: rows.reduce((sum, row) => sum + row.ledger_entry_ids.length, 0) > PAY_ENTRY_LIMIT,
+    driverIds: rows.map((row) => row.driver_profile_id),
+    /** Refused before confirming: more drivers than one Pay may send to. */
+    tooMany: count > PAY_DRIVER_LIMIT,
     title:
       count === 1
-        ? `Pay ${people[0]!.name} ${money(total)}?`
+        ? `Pay ${rows[0]!.driver_name} ${money(total)}?`
         : `Pay ${money(total)} to ${count} drivers?`,
     lines: count === 1 ? [] : lines,
-    // Said only when it isn't simply one payment for each driver.
-    payments: rows.every((row) => row.payment_count === 1)
+    owedBack: !nothing
       ? undefined
-      : paymentCount === 0
+      : nothing === count
         ? "No payment will be sent: this pay goes against money owed back."
-        : paymentCount === 1
-          ? "Sent as 1 payment."
-          : `Sent as ${paymentCount} separate payments.`,
+        : `${nothing} of ${count} drivers get no payment: their pay goes against money owed back.`,
     // The reason a person approves it (D40b): one short warning, only when it applies; the
     // row already says "New bank account", so this does not explain it again.
     newAccount: !fresh
@@ -136,8 +116,13 @@ const ALERT_WORDS: Record<string, string> = {
 };
 
 /** A Finance payment alert in staff words (no provider words). */
-export function financeAlertWords(kind: string): string {
-  return ALERT_WORDS[kind] ?? "Payment problem";
+export function financeAlertWords(alert: {
+  kind: string;
+  detail: Record<string, unknown>;
+}): string {
+  if (alert.kind === "unpriced_trip" && alert.detail.waiting_for === "release")
+    return "Trip pay not released";
+  return ALERT_WORDS[alert.kind] ?? "Payment problem";
 }
 
 /** The automatic switch as one sentence (no frequency, identity or provider words). */

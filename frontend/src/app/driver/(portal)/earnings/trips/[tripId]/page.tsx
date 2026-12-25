@@ -9,7 +9,7 @@ import { DriverDataUnavailable } from "@/components/driver/data-unavailable";
 import { FreshDriverAuthority } from "@/components/driver/fresh-authority";
 import { presentFraudHold, presentTripEarnings } from "@/lib/driver/earnings-views";
 import { loadTripEarnings } from "@/lib/driver/trip-earnings-loader";
-import { FULL_WEEK_NOTE } from "@/lib/driver/weekly-pay";
+import { FULL_WEEK_NOTE, PAY_DAY } from "@/lib/driver/weekly-pay";
 import { DisputeForm } from "./dispute-form";
 
 export const metadata: Metadata = { title: "Trip earnings" };
@@ -44,7 +44,7 @@ export default async function DriverTripEarningsPage({
       </div>
     );
   }
-  const trip = presentTripEarnings(result.breakdown);
+  const trip = presentTripEarnings(result.breakdown, result.holds);
   const holds = result.holds.map(presentFraudHold);
 
   return (
@@ -165,6 +165,7 @@ export default async function DriverTripEarningsPage({
           <Panel className="overflow-hidden">
             <div className="border-edge border-b px-5 py-3.5">
               <h2 className="micro text-muted">Pay for this trip</h2>
+              <p className="text-muted mt-1 text-sm">{PAY_DAY}</p>
             </div>
             <ul className="divide-edge/60 divide-y">
               {trip.entries.map((e) => (

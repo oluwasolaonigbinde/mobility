@@ -50,7 +50,6 @@ export default async function DriverPayoutsPage({
           query={query}
           automatic={status}
           can={{
-            retry: access.can("payouts.prepare") && access.can("payouts.approve"),
             check: access.can("payouts.prepare"),
             followUp: canSwitch,
           }}

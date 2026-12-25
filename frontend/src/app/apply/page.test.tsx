@@ -11,7 +11,7 @@ vi.mock("./application-journey", () => ({ ApplicationJourney }));
 import ApplyPage from "./page";
 
 const NO_WAITING_LIST =
-  "There is no waiting list. We accept you once your details, documents and car pass our checks. You are paid only once a campaign is running on your car.";
+  "There is no waiting list. We accept you once your details, documents and car pass our checks. You are paid only once a campaign is running on your car. Paid every week, usually on Monday, for the week that ended on Sunday.";
 
 async function renderStep(step?: string) {
   render(await ApplyPage({ searchParams: Promise.resolve(step ? { step } : {}) }));

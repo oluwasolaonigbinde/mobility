@@ -98,8 +98,8 @@ function hold(current) {
     public_status: current.resolved ? "review_cleared" : "under_review",
     reason: {
       code: "route_pattern_review",
-      title: "Route pattern needs review",
-      body: "We are checking an unusual route pattern before releasing these earnings.",
+      title: "Route",
+      body: "This check is about the route of this trip.",
       version: "v1",
     },
     detected_at: "2026-08-26T10:00:00Z",
@@ -149,7 +149,7 @@ function ledgerEntry(id, tripId, entryType, status, amount, description) {
     created_at: "2026-08-26T18:00:00Z",
     work_days: [{ day: entryType === "adjustment" ? "2026-08-25" : "2026-08-26", amount }],
     paid_at: status === "paid" ? "2026-08-26T12:00:00Z" : null,
-    paying_tonight: false,
+    being_sent: false,
     payment_on_hold: false,
   };
 }

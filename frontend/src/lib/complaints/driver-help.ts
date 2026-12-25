@@ -1,5 +1,5 @@
 import type { DriverApiRead } from "@/lib/driver/driver-read";
-import { PAY_SHARE_RULE, weeklyPayText } from "@/lib/driver/weekly-pay";
+import { PAY_DAY, PAY_SHARE_RULE, weeklyPayText } from "@/lib/driver/weekly-pay";
 
 type ActiveAssignment = { assignment?: { offer_terms?: unknown } | null };
 
@@ -11,5 +11,5 @@ export function driverHelpPayText(active: DriverApiRead<ActiveAssignment>): stri
   const pay = active.state === "ready" ? weeklyPayText(active.data.assignment?.offer_terms) : null;
   return pay
     ? `Your job pays ${pay}`
-    : `Each job pays a weekly amount for 40 hours in the campaign area. ${PAY_SHARE_RULE} Open Jobs to see your job's amount.`;
+    : `Each job pays a weekly amount for 40 hours in the campaign area. ${PAY_SHARE_RULE} ${PAY_DAY} Open Jobs to see your job's amount.`;
 }

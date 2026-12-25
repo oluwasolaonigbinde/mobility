@@ -1,66 +1,20 @@
 import type { components } from "@/lib/api/schema";
-import { formatDateTime, formatMoneyExact } from "@/lib/format";
+import { formatMoneyExact } from "@/lib/format";
 
 export type AutomaticAlert = components["schemas"]["AutomaticPayoutAlertRead"];
-
-const WAT = "Africa/Lagos";
-
-const watDateTime = new Intl.DateTimeFormat("en-NG", {
-  timeZone: WAT,
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-});
-
-/** An instant shown in Nigeria time; callers label it "(WAT)". */
-export function formatWat(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "—" : watDateTime.format(d);
-}
-
-/** Today's calendar day in Nigeria (WAT), as YYYY-MM-DD. */
-export function todayInWat(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: WAT }).format(now);
-}
-
-/** A valid YYYY-MM-DD from the query string, else today in WAT. */
-export function reconciliationDay(raw: string | undefined, now: Date = new Date()): string {
-  if (raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) && !Number.isNaN(Date.parse(`${raw}T00:00:00Z`))) {
-    return raw;
-  }
-  return todayInWat(now);
-}
 
 const ALERT_LABELS: Record<string, string> = {
   business_health: "System check needs attention",
   failed_payment: "A payment failed",
   duplicate_payment: "A possible duplicate payment",
   weekly_limit: "Weekly pay kept for a person to check",
-  unpriced_trip: "Trip pay not worked out after 24 hours",
+  unpriced_trip: "A trip's pay is still waiting after 24 hours",
   run_failed: "Automatic payouts could not run",
   submission_blocked: "A payment could not be sent",
 };
 
 export function alertLabel(kind: string): string {
   return ALERT_LABELS[kind] ?? "Payment problem to review";
-}
-
-const OUTCOME_LABELS: Record<string, string> = {
-  reserved: "Waiting to send",
-  unknown: "Payment result not known",
-  queued: "Waiting to send",
-  provider_unknown: "Sent — result not known yet",
-  submitted: "Sent — waiting for the bank",
-  succeeded: "Paid",
-  failed: "Failed",
-  void: "Moved to manual review",
-};
-
-export function outcomeText(outcome: string): string {
-  return OUTCOME_LABELS[outcome] ?? "Payment result not known";
 }
 
 function weeklyLimitDetail(detail: Record<string, unknown>): string | null {
@@ -116,8 +70,9 @@ export function alertDetail(alert: AutomaticAlert): string | null {
   }
   if (alert.kind === "weekly_limit") return weeklyLimitDetail(detail);
   if (alert.kind === "unpriced_trip") {
-    const started = typeof detail.trip_started_at === "string" ? detail.trip_started_at : null;
-    return `${started ? `Trip of ${formatDateTime(started)}. ` : ""}Cardvert keeps trying, and the driver's later pay that week waits for it. If this stays, report it to technical support.`;
+    const waiting =
+      detail.waiting_for === "release" ? "The pay is worked out but not released yet. " : "";
+    return `${waiting}Cardvert keeps trying. If this stays, report it to technical support.`;
   }
   if (alert.kind === "submission_blocked" && detail.error_code === "provider_refused") {
     // The bank's own words when it gave them; the pay goes back to To pay.

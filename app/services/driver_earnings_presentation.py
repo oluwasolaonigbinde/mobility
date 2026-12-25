@@ -16,7 +16,7 @@ from app.models.trip import TripSession
 from app.models.trip_analytics import FraudFlag
 from app.schemas.payouts import DriverAreaDayRead, EarningsWorkDayRead
 from app.services.drivers import get_required_driver_profile_with_user_by_user_id
-from app.services.payout_balances import trip_money_positions
+from app.services.payout_balances import TripMoneyPosition, trip_money_positions
 from app.services.payout_eligibility import FULL_WEEK_SECONDS, lagos_week_start
 from app.services.payout_operations import line_trip_parts, pay_weeks
 from app.services.payouts.breakdown import overpaid_deductions
@@ -93,122 +93,148 @@ def _recovery_days(members, position):
     return result
 
 
-def _add_trip_day_money(groups, members, position, currency):
-    amounts = {}
+def _day_amounts(members, position) -> dict[date, Decimal]:
+    """The trip's pay by work day; a floor on its total lands on the first day."""
+    amounts: dict[date, Decimal] = {}
     for entry, response in members:
         for allocation in response.work_days:
             amounts[allocation.day] = amounts.get(allocation.day, Decimal(0)) + (
                 _entry_sign(entry) * allocation.amount
             )
-    first_day = min(amounts)
-    floor = position.earned_net - sum(amounts.values(), Decimal(0))
-    amounts[first_day] += floor
-    groups[(first_day, currency)]["amount"] += floor
-    raw_debt = _recovery_days(members, replace(position, offsets_received=Decimal(0)))
+    amounts[min(amounts)] += position.earned_net - sum(amounts.values(), Decimal(0))
+    return amounts
+
+
+def _paid_days(
+    members, amounts: dict[date, Decimal], position: TripMoneyPosition
+) -> dict[date, Decimal] | None:
+    """What was paid for each work day; none when a part payment does not say."""
     paid = position.cash_paid + position.offsets_funded
-    if len(amounts) == 1:
-        groups[(first_day, currency)]["cash_paid"] += paid
-    elif paid >= position.earned_net:
-        for day, amount in amounts.items():
-            groups[(day, currency)]["cash_paid"] += amount + raw_debt.get(day, Decimal(0))
-    for day, amount in _recovery_days(members, position).items():
-        groups[(day, currency)]["to_deduct"] += amount
+    if len(amounts) == 1 or paid == 0:
+        return {day: paid for day in amounts}
+    if paid >= position.earned_net:
+        debt = _recovery_days(members, replace(position, offsets_received=Decimal(0)))
+        return {day: amount + debt.get(day, Decimal(0)) for day, amount in amounts.items()}
+    settled = dict.fromkeys(amounts, Decimal(0))
+    for entry, response in members:
+        if entry.status == "paid" or entry.entry_type == "reversal":
+            for allocation in response.work_days:
+                settled[allocation.day] += _entry_sign(entry) * allocation.amount
+    # Later pay on a paid trip: the settled entries are exactly the money that went out.
+    return settled if sum(settled.values(), Decimal(0)) == paid else None
+
+
+def _owed_days(amounts, paid_days, outstanding) -> dict[date, Decimal]:
+    """What is still owed for each work day. A part payment that does not say its days
+    leaves them whole."""
+    if outstanding == 0:
+        return {}
+    if paid_days is None:
+        return amounts
+    owed = {day: max(amount - paid_days[day], Decimal(0)) for day, amount in amounts.items()}
+    owed[max(owed, key=owed.__getitem__)] += outstanding - sum(owed.values(), Decimal(0))
+    return {day: amount for day, amount in owed.items() if amount > 0}
+
+
+# A day's money in the order it moves.
+PART_STATUSES = ("paid", "being_sent", "ready", "being_checked", "on_hold")
 
 
 def group_earnings_days(
     entries, responses, held_trips: set[UUID], positions
 ) -> tuple[list[dict], dict[str, Decimal]]:
-    """Work-day awards stay explicit; cash settlement is determined per whole trip.
+    """Each work day's pay, and how much of it stands where.
 
-    A partial transfer has no invented allocation across a multi-day trip. Its
-    days remain unsettled until verified cash and final offsets cover the trip's award.
-    Headline held money counts each trip's unpaid award once. A day's amount stays
-    net; cash and remaining recovery are returned separately.
+    A day can hold money in several states, so each state carries its own amount. A
+    part payment has no invented allocation across a multi-day trip. Headline held
+    money counts each trip's unpaid award once.
     """
-    trip_members = {}
-    groups = {}
+    trips: dict[tuple[UUID | None, str], list] = {}
     for entry, response in zip(entries, responses, strict=True):
         scope = (entry.trip_session_id, entry.currency)
         if entry.status == "voided" and positions[scope].cash_paid == 0:
             continue
         if not response.work_days:
             raise earnings_unavailable()
-        trip_members.setdefault(scope, []).append((entry, response))
-        sign = _entry_sign(entry)
-        for allocation in response.work_days:
-            group = groups.setdefault(
-                (allocation.day, entry.currency),
-                {
-                    "amount": Decimal(0),
-                    "to_deduct": Decimal(0),
-                    "cash_paid": Decimal(0),
-                    "scopes": set(),
-                },
-            )
-            group["amount"] += sign * allocation.amount
-            if allocation.amount:
-                group["scopes"].add(scope)
-    states = {}
-    held_amounts = {}
-    for scope, members in trip_members.items():
-        position = positions[scope]
-        _add_trip_day_money(groups, members, position, scope[1])
+        trips.setdefault(scope, []).append((entry, response))
+    groups: dict[tuple[date, str], dict] = {}
+    held_amounts: dict[str, Decimal] = {}
+    for (trip_id, currency), members in trips.items():
+        position = positions[(trip_id, currency)]
         outstanding = max(position.earned_net - position.settled, Decimal(0))
-        dates = [response.paid_at for entry, response in members if response.paid_at]
-        if position.offset_at:
-            dates.append(position.offset_at)
         held = outstanding > 0 and any(
             response.payment_on_hold
             or entry.status == "reversed"
-            or (entry.status == "paid" and not response.paid_at and not position.offsets_funded)
+            or (
+                entry.status == "paid"
+                and not response.paid_at
+                and position.cash_paid + position.offsets_funded == 0
+            )
             or entry.trip_session_id in held_trips
             for entry, response in members
         )
-        paid = position.cash_paid + position.offsets_funded > 0 and outstanding == 0 and bool(dates)
-        sending = outstanding > 0 and position.reserved + position.in_flight >= outstanding
-        released = bool(members) and all(
-            entry.status in {"available", "paid"} for entry, _ in members
-        )
-        states[scope] = (
-            held,
-            paid,
-            sending,
-            max(dates) if dates else None,
-            released,
-            outstanding > 0,
-        )
         if held:
-            held_amounts[scope[1]] = held_amounts.get(scope[1], Decimal(0)) + outstanding
-    days = []
-    for (day, currency), group in sorted(groups.items(), key=lambda item: item[0][1]):
-        scopes = group["scopes"]
-        held = any(states[scope][0] for scope in scopes)
-        paid = bool(scopes) and all(states[scope][1] for scope in scopes)
-        # A settled trip on the same day does not hide the one being sent.
-        sending = any(states[scope][2] for scope in scopes) and all(
-            states[scope][1] or states[scope][2] for scope in scopes
-        )
-        released = bool(scopes) and all(states[scope][4] for scope in scopes)
-        days.append(
-            {
-                "day": day,
-                "currency": currency,
-                "amount": group["amount"],
-                "status": "on_hold"
-                if held
-                else "paid"
-                if paid
-                else "being_sent"
-                if sending
-                else "payment_pending"
-                if released and any(states[scope][5] for scope in scopes)
-                else "being_checked",
-                "paid_at": max(states[scope][3] for scope in scopes) if paid and not held else None,
-                "trip_ids": sorted({scope[0] for scope in scopes if scope[0]}, key=str),
-                "cash_paid": group["cash_paid"],
-                "to_deduct": group["to_deduct"],
-            }
-        )
+            held_amounts[currency] = held_amounts.get(currency, Decimal(0)) + outstanding
+        released = all(entry.status in {"available", "paid"} for entry, _ in members)
+        waiting = "on_hold" if held else "ready" if released else "being_checked"
+        amounts = _day_amounts(members, position)
+        paid_days = _paid_days(members, amounts, position)
+        owed = _owed_days(amounts, paid_days, outstanding)
+        sending = Decimal(0) if held else position.reserved + position.in_flight
+        dates = [response.paid_at for _, response in members if response.paid_at]
+        if position.offset_at:
+            dates.append(position.offset_at)
+        deductions = _recovery_days(members, position)
+        worked = {
+            allocation.day
+            for _, response in members
+            for allocation in response.work_days
+            if allocation.amount
+        }
+        for day, amount in amounts.items():
+            group = groups.setdefault(
+                (day, currency),
+                {
+                    "amount": Decimal(0),
+                    "to_deduct": Decimal(0),
+                    "parts": dict.fromkeys(PART_STATUSES, Decimal(0)),
+                    "paid_dates": [],
+                    "trip_ids": set(),
+                },
+            )
+            group["amount"] += amount
+            group["to_deduct"] += deductions.get(day, Decimal(0))
+            if trip_id and day in worked:
+                group["trip_ids"].add(trip_id)
+            paid = (paid_days or {}).get(day, Decimal(0))
+            if paid > 0:
+                group["parts"]["paid"] += paid
+                group["paid_dates"] += dates
+            due = owed.get(day, Decimal(0))
+            # Part of a trip's pay on its way belongs to a day only when one day is owed.
+            sent = due if sending >= outstanding else sending if len(owed) == 1 else Decimal(0)
+            sent = min(sent, due)
+            group["parts"]["being_sent"] += sent
+            group["parts"][waiting] += due - sent
+    days = [
+        {
+            "day": day,
+            "currency": currency,
+            "amount": group["amount"],
+            "parts": [
+                {
+                    "status": status,
+                    "amount": amount,
+                    "paid_at": max(group["paid_dates"], default=None) if status == "paid" else None,
+                }
+                for status, amount in group["parts"].items()
+                if amount > 0
+            ],
+            "trip_ids": sorted(group["trip_ids"], key=str),
+            "to_deduct": group["to_deduct"],
+        }
+        for (day, currency), group in sorted(groups.items(), key=lambda item: item[0][1])
+    ]
     days.sort(key=lambda row: row["day"], reverse=True)
     return days, held_amounts
 

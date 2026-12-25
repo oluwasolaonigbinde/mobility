@@ -291,7 +291,7 @@ describe("Jobs page (web page.test.tsx)", () => {
       }),
     ]);
     await renderJobs();
-    expect(await screen.findByText("₦61,500.00 a week for 40 hours in the campaign area. Fewer hours pay a share. More hours pay nothing extra.")).toBeTruthy();
+    expect(await screen.findByText("₦61,500.00 a week for 40 hours in the campaign area. Fewer hours pay a share. More hours pay nothing extra. Paid every week, usually on Monday, for the week that ended on Sunday.")).toBeTruthy();
     expect(screen.queryByText("Full job terms")).toBeNull();
     expect(allText()).not.toMatch(/f{64}|r-1|z-1|MULTIPOLYGON|Technical reference/);
     expect(screen.getByText("A new job for you. Take a look and decide.")).toBeTruthy();
@@ -394,7 +394,7 @@ describe("Jobs page (web page.test.tsx)", () => {
       }),
     ]);
     await renderJobs();
-    expect(await screen.findByText("₦61,500.00 a week for 40 hours in the campaign area. Fewer hours pay a share. More hours pay nothing extra.")).toBeTruthy();
+    expect(await screen.findByText("₦61,500.00 a week for 40 hours in the campaign area. Fewer hours pay a share. More hours pay nothing extra. Paid every week, usually on Monday, for the week that ended on Sunday.")).toBeTruthy();
     expect(screen.getByText("Wuse II")).toBeTruthy();
     expect(screen.getByText(/1 Oct 2026.*1 Dec 2026/)).toBeTruthy();
     const text = allText();

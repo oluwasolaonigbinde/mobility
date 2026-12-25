@@ -44,10 +44,17 @@ function answer(answers: Record<string, unknown>) {
   });
 }
 
-const HOURS = { area_days: [], week_area_seconds: 0, full_week_seconds: 144_000 };
+const HOURS = { payments: [], area_days: [], week_area_seconds: 0, full_week_seconds: 144_000 };
 
-function rawDay(overrides: Partial<components["schemas"]["DriverEarningsDayRead"]>) {
-  return { day: "2026-10-09", amount: "100.00", currency: "NGN", status: "paid", paid_at: null, trip_ids: [], ...overrides };
+type Part = components["schemas"]["DriverEarningsPartRead"];
+
+function rawDay({
+  amount = "100.00",
+  status = "paid",
+  paid_at = null,
+  trip_ids = [],
+}: Partial<Part> & { trip_ids?: string[] }): components["schemas"]["DriverEarningsDayRead"] {
+  return { day: "2026-10-09", amount, currency: "NGN", parts: [{ status, amount, paid_at }], to_deduct: "0.00", trip_ids };
 }
 
 function breakdown(overrides: Partial<Breakdown> = {}): Breakdown {

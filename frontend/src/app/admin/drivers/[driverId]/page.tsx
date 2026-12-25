@@ -11,6 +11,7 @@ import { RecordHeader } from "@/components/staff/record-header";
 import { Facts, Panel } from "@/components/staff/review-layout";
 import { RouteLine } from "@/components/staff/route-line";
 import { Empty, Unavailable } from "@/components/staff/states";
+import { TransferTrips } from "@/components/staff/transfer-trips";
 import { Pagination } from "@/components/ui/pagination";
 import { ViewTabs } from "@/components/ui/tabs";
 import { adminValueFailure } from "@/lib/api/admin-read";
@@ -1181,18 +1182,9 @@ async function PaymentsTab({
             empty={<Empty>{words.empty}</Empty>}
             columns={[
               {
-                key: "for",
-                header: "For",
-                cell: (row) => (
-                  <span className="grid">
-                    <span>{row.campaign_name ?? "Trip pay"}</span>
-                    {row.trip_day ? (
-                      <span className="staff-sub staff-num">
-                        {shortDay(`${row.trip_day}T12:00:00+01:00`)}
-                      </span>
-                    ) : null}
-                  </span>
-                ),
+                key: "trips",
+                header: "Trips",
+                cell: (row) => <TransferTrips weeks={row.weeks} currency={row.currency} />,
               },
               {
                 key: "date",

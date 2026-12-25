@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * Driver payouts › To pay: one confirmed Pay per driver, the screen says "Paying" and
+ * Driver payouts › To pay: one confirmed Pay, one payment per driver; the screen says "Paying" and
  * never "Paid", and the payment then shows on the driver's own page. Runs against the
  * seeded stack with payments in test mode; when nobody waits to be paid it checks the
  * empty state only.
@@ -69,7 +69,7 @@ test("Pay asks once, says Paying, and the payment shows on the driver's page", a
   await expect(page.getByRole("region", { name: "Payments" })).toBeVisible();
 });
 
-test("Problems opens from its own address and offers Retry only where it applies", async ({
+test("Problems opens from its own address and sends failed pay back through To pay", async ({
   page,
 }) => {
   await loginAsAdmin(page);
@@ -79,11 +79,8 @@ test("Problems opens from its own address and offers Retry only where it applies
     "aria-current",
     "page",
   );
-  for (const row of await page
-    .getByRole("row")
-    .filter({ hasText: "No checked bank account" })
-    .all())
-    await expect(row.getByRole("button", { name: /^Retry/ })).toHaveCount(0);
+  for (const row of await page.getByRole("row").filter({ hasText: "is still owed" }).all())
+    await expect(row.getByRole("link", { name: "Find in To pay" })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   // One page, two lists that page on their own: failed payments, then the other problems.
   const views = page.getByRole("navigation", { name: "Problems" });

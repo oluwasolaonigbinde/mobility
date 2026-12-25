@@ -12121,10 +12121,6 @@
             "title": "Amount",
             "type": "string"
           },
-          "cash_paid": {
-            "title": "Cash Paid",
-            "type": "string"
-          },
           "currency": {
             "title": "Currency",
             "type": "string"
@@ -12134,28 +12130,12 @@
             "title": "Day",
             "type": "string"
           },
-          "paid_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Paid At"
-          },
-          "status": {
-            "enum": [
-              "on_hold",
-              "paid",
-              "being_sent",
-              "being_checked",
-              "payment_pending"
-            ],
-            "title": "Status",
-            "type": "string"
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/DriverEarningsPartRead"
+            },
+            "title": "Parts",
+            "type": "array"
           },
           "to_deduct": {
             "title": "To Deduct",
@@ -12174,9 +12154,9 @@
           "day",
           "currency",
           "amount",
-          "status",
-          "paid_at",
-          "trip_ids"
+          "parts",
+          "trip_ids",
+          "to_deduct"
         ],
         "title": "DriverEarningsDayRead",
         "type": "object"
@@ -12376,6 +12356,45 @@
           "created_at"
         ],
         "title": "DriverEarningsLedgerEntryRead",
+        "type": "object"
+      },
+      "DriverEarningsPartRead": {
+        "description": "The part of a day's money that is in one state.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "paid_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid At"
+          },
+          "status": {
+            "enum": [
+              "paid",
+              "being_sent",
+              "ready",
+              "being_checked",
+              "on_hold"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "amount",
+          "paid_at"
+        ],
+        "title": "DriverEarningsPartRead",
         "type": "object"
       },
       "DriverEarningsSummary": {

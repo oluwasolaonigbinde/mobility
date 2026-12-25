@@ -40,6 +40,7 @@ const SHARED = [
   "lib/files/installation-photo-upload.ts",
   "lib/format.ts",
   "lib/notifications/notification-feed.ts",
+  "lib/payouts/transfer-weeks.ts",
   "lib/trips/fix-point.ts",
   "lib/trips/tracker-messages.ts",
   "lib/trips/tracking-presentation.ts",

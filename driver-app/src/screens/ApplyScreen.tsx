@@ -7,6 +7,7 @@ import {
   isApplicationStep,
   type ApplicationContinuation,
 } from "@web/lib/apply/continuation";
+import { PAY_DAY } from "@web/lib/driver/weekly-pay";
 import { continueApplication, type ApplicationCar } from "../apply/apply-data";
 import {
   APPLY_LINK_COPY,
@@ -43,7 +44,7 @@ export function ApplyScreen() {
         Tell us about yourself and your car. We’ll guide you through the checks.
       </AppText>
       <AppText style={styles.intro}>
-        There is no waiting list. We accept you once your details, documents and car pass our checks. You are paid only once a campaign is running on your car.
+        There is no waiting list. We accept you once your details, documents and car pass our checks. You are paid only once a campaign is running on your car. {PAY_DAY}
       </AppText>
       <TextLink
         title="Already have a driver account? Sign in"

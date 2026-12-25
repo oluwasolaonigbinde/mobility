@@ -39,7 +39,7 @@ let openURL: jest.SpyInstance;
 beforeEach(() => {
   resetHooks();
   api.GET.mockResolvedValue({ data: { user: { id: "driver-1", full_name: "Ada Driver" } } });
-  earnings.mockReset().mockResolvedValue({ state: "ready", data: { totals: [], days: [] } });
+  earnings.mockReset().mockResolvedValue({ state: "ready", data: { totals: [], days: [], payments: [] } });
   journey.mockReset().mockResolvedValue(ready);
   phone.mockReset().mockResolvedValue(PHONE_READY);
   openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
@@ -272,49 +272,31 @@ it("fails closed for unavailable photo authority", async () => {
   expect(screen.queryByRole("button", { name: "Start trip" })).toBeNull();
 });
 
-it("shows compact pay without payment-operation copy", async () => {
+const PAY_DAY = "Paid every week, usually on Monday, for the week that ended on Sunday.";
+const payment = (over: object) => ({ id: "p1", status: "paid", amount: "50000.00", currency: "NGN", paid_at: null, weeks: [], ...over });
+
+it("shows the last payment and when money comes, without payment-operation copy", async () => {
   earnings.mockResolvedValue({
     state: "ready",
-    data: {
-      totals: [],
-      days: [{ day: "2026-09-08", amount: "10000.00", currency: "NGN", status: "Paid 9 Sept", paidAt: "2026-09-09T01:00:00Z", tripIds: [] }],
-    },
+    data: { totals: [], days: [], payments: [payment({ paid_at: "2026-09-09T01:00:00Z" })] },
   });
   await open();
-  expect(screen.getByText(/Paid 9 Sept/)).toBeTruthy();
-  expect(screen.queryByText(/Ready to be paid|Still being checked|first payment|Paying tonight/i)).toBeNull();
+  expect(screen.getByText("₦50,000.00 · Paid 9 Sept")).toBeTruthy();
+  expect(screen.getByText(PAY_DAY)).toBeTruthy();
+  expect(screen.queryByText(/Ready to be paid|Still being checked|first payment|Payment pending/i)).toBeNull();
 });
 
-it("leads with the last actual payment when today's amount is zero", async () => {
-  jest.useFakeTimers({ now: new Date("2026-10-10T12:00:00Z"), doNotFake: ["setTimeout", "setInterval", "setImmediate", "nextTick", "queueMicrotask", "clearTimeout", "clearInterval"] });
+it("leads with the last payment when today's amount is zero", async () => {
   earnings.mockResolvedValue({
     state: "ready",
     data: {
       totals: [],
-      days: [
-        { day: "2026-10-10", amount: "0.00", currency: "NGN", status: "Being checked", tripIds: [] },
-        { day: "2026-10-08", amount: "10000.00", currency: "NGN", status: "Paid 9 Oct", paidAt: "2026-10-09T01:00:00Z", tripIds: [] },
-      ],
+      days: [{ day: watDay(new Date()), amount: "0.00", currency: "NGN", lines: [], tripIds: [] }],
+      payments: [payment({ status: "being_sent" })],
     },
   });
   await open();
-  expect(screen.getByText("₦10,000.00 · Paid yesterday")).toBeTruthy();
-  expect(screen.queryByText(/Today ₦|Being checked/)).toBeNull();
-});
-
-it("orders payments by payment time rather than work day", async () => {
-  earnings.mockResolvedValue({
-    state: "ready",
-    data: {
-      totals: [],
-      days: [
-        { day: "2026-09-08", amount: "7000.00", currency: "NGN", status: "Paid 9 Sept", paidAt: "2026-09-09T01:00:00Z", tripIds: [] },
-        { day: "2026-09-06", amount: "10000.00", currency: "NGN", status: "Paid 10 Sept", paidAt: "2026-09-10T01:00:00Z", tripIds: [] },
-      ],
-    },
-  });
-  await open();
-  expect(screen.getByText("₦10,000.00 · Paid 10 Sept")).toBeTruthy();
+  expect(screen.getByText("₦50,000.00 · Being sent")).toBeTruthy();
   expect(screen.queryByText(/Today ₦/)).toBeNull();
 });
 
@@ -328,12 +310,12 @@ it("shows an honest empty money state without a zero Today headline", async () =
   expect(openURL).not.toHaveBeenCalled();
 });
 
-it.each(["Being checked", "On hold – contact support", "Paying tonight"])(
-  "shows a nonzero today's payment status: %s",
+it.each(["Being checked", "On hold – contact support", "Being sent"])(
+  "shows where today's money stands: %s",
   async (status) => {
     earnings.mockResolvedValue({
       state: "ready",
-      data: { totals: [], days: [{ day: watDay(new Date()), amount: "7143.00", currency: "NGN", status, tripIds: [] }] },
+      data: { totals: [], days: [{ day: watDay(new Date()), amount: "7143.00", currency: "NGN", lines: [{ text: status, tone: "plain" }], tripIds: [] }], payments: [] },
     });
     await open();
     expect(screen.getByText("Today ₦7,143.00")).toBeTruthy();
@@ -344,7 +326,7 @@ it.each(["Being checked", "On hold – contact support", "Paying tonight"])(
 it("hides today's earnings on disconnect and shows them again only after a fresh read (stage 4)", async () => {
   earnings.mockResolvedValue({
     state: "ready",
-    data: { totals: [], days: [{ day: watDay(new Date()), amount: "7143.00", currency: "NGN", status: "Being checked", tripIds: [] }] },
+    data: { totals: [], days: [{ day: watDay(new Date()), amount: "7143.00", currency: "NGN", lines: [{ text: "Being checked", tone: "plain" }], tripIds: [] }], payments: [] },
   });
   await open();
   expect(screen.getByText("Today ₦7,143.00")).toBeTruthy();
@@ -364,7 +346,7 @@ it("adds this week's earnings under today's", async () => {
     state: "ready",
     data: {
       totals: [{ currency: "NGN", today: "7143.00", this_week: "21429.00", total: "90000.00", on_hold: "0.00" }],
-      days: [{ day: watDay(new Date()), amount: "7143.00", currency: "NGN", status: "Being checked", tripIds: [] }],
+      days: [{ day: watDay(new Date()), amount: "7143.00", currency: "NGN", lines: [{ text: "Being checked", tone: "plain" }], tripIds: [] }], payments: [],
     },
   });
   await open();
@@ -377,7 +359,7 @@ it.each([{ state: "unavailable" }, { state: "auth" }])("withholds money when its
   await open();
   expect(screen.getByRole("alert")).toHaveTextContent(/Today’s earnings unavailable/);
   expect(screen.queryByText(/Today ₦/)).toBeNull();
-  earnings.mockResolvedValue({ state: "ready", data: { totals: [], days: [] } });
+  earnings.mockResolvedValue({ state: "ready", data: { totals: [], days: [], payments: [] } });
   await fireEvent.press(screen.getByRole("button", { name: "Reconnect and try again →" }));
   expect(await screen.findByText("No earnings yet")).toBeTruthy();
 });

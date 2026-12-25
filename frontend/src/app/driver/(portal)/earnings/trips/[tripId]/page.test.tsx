@@ -170,8 +170,8 @@ describe("DriverTripEarningsPage", () => {
               public_status: "under_review",
               reason: {
                 code: "route_pattern_review",
-                title: "Route pattern needs review",
-                body: "We are checking an unusual route pattern before releasing these earnings.",
+                title: "Route",
+                body: "This check is about the route of this trip.",
                 version: "v1",
               },
               detected_at: "2026-08-21T09:00:00Z",
@@ -211,13 +211,63 @@ describe("DriverTripEarningsPage", () => {
       }),
     );
 
-    expect(screen.getByText("Route pattern needs review")).toBeInTheDocument();
+    expect(screen.getByText("Route")).toBeInTheDocument();
     expect(screen.getByText("On hold – under review")).toBeInTheDocument();
     expect(screen.getByText("Terrax Media replied to you.")).toBeInTheDocument();
     expect(screen.getByText("My signal dropped near the bridge.")).toBeInTheDocument();
     expect(screen.getByText("We checked the route and completed the review.")).toBeInTheDocument();
     expect(container).not.toHaveTextContent(/secret_route_hash|do_not_expose|private_matched_trip/);
     expect(container).not.toHaveTextContent("raw_internal_outcome");
+  });
+
+  it.each([
+    ["Ready", {}, []],
+    ["Being sent", { being_sent: true }, []],
+    ["On hold", { being_sent: true }, ["issue_confirmed"]],
+    ["Being sent", { being_sent: true }, ["review_cleared"]],
+  ])("shows unpaid pay as %s, with when it is paid", async (label, state, checks) => {
+    get.mockImplementation(async (path: string) =>
+      path.includes("earnings-breakdown")
+        ? {
+            data: breakdown({
+              entries: [
+                {
+                  id: "00000000-0000-4000-8000-0000000000e4",
+                  currency: "NGN",
+                  description: "Trip payout",
+                  entry_type: "trip_payout",
+                  status: "available",
+                  amount: "750.00",
+                  occurred_at: "2026-10-26T10:00:00Z",
+                  ...state,
+                },
+              ] as Breakdown["entries"],
+            }),
+          }
+        : {
+            data: {
+              items: checks.map((public_status) => ({
+                id: "00000000-0000-4000-8000-00000000000a",
+                trip_session_id: "00000000-0000-4000-8000-000000000001",
+                public_status,
+                reason: { code: "route", title: "Route", body: "", version: "v1" },
+                detected_at: "2026-10-26T11:00:00Z",
+                reviewed_at: null,
+                notices: [],
+                dispute: null,
+              })),
+            },
+          },
+    );
+
+    render(await DriverTripEarningsPage({ params: Promise.resolve({ tripId: "trip-v4" }) }));
+
+    const entry = screen.getByText("Trip pay").closest("li");
+    if (!entry) throw new Error("expected the pay entry");
+    expect(within(entry).getByText(label)).toBeInTheDocument();
+    expect(
+      screen.getByText("Paid every week, usually on Monday, for the week that ended on Sunday."),
+    ).toBeInTheDocument();
   });
 
   it("does not request holds after a missing earnings breakdown", async () => {

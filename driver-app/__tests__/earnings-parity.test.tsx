@@ -17,6 +17,7 @@ import {
   PARITY_EARNINGS_TRIPS,
   PARITY_EARNINGS_UNAVAILABLE_TEXT,
   PARITY_HOLDS,
+  PARITY_PAYMENT_TEXT,
   PARITY_PROFILE,
   PARITY_PROFILE_COUNTS_UNAVAILABLE_TEXT,
   PARITY_PROFILE_QUERY,
@@ -102,10 +103,12 @@ describe("Earnings screen parity", () => {
   it("shows every day, status and server total as the website does", async () => {
     answer({ [DAYS]: PARITY_EARNINGS_DAYS });
     const view = await renderScreen(EarningsScreen);
-    await screen.findByText("Paid 10 Oct");
+    await screen.findByText("Payments");
 
     expectInOrder(appText(view.toJSON()), PARITY_EARNINGS_TEXT);
     expect(screen.getAllByRole("link", { name: "Help" })).toHaveLength(1);
+    await fireEvent.press(screen.getByRole("button", { name: "3 trips" }));
+    expectInOrder(appText(view.toJSON()), PARITY_PAYMENT_TEXT);
     await fireEvent.press(screen.getByRole("button", { name: "Trips" }));
     expectInOrder(
       appText(view.toJSON()),
@@ -114,7 +117,7 @@ describe("Earnings screen parity", () => {
   });
 
   it("shows the empty and unavailable states as the website does", async () => {
-    answer({ [DAYS]: { days: [], totals: [], area_days: [], week_area_seconds: 0, full_week_seconds: 144_000 } });
+    answer({ [DAYS]: { days: [], payments: [], totals: [], area_days: [], week_area_seconds: 0, full_week_seconds: 144_000 } });
     const empty = await renderScreen(EarningsScreen);
     await screen.findByText("No earnings yet.");
     expectInOrder(appText(empty.toJSON()), PARITY_EARNINGS_EMPTY_TEXT);

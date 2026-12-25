@@ -114,7 +114,7 @@ const dispute = (over: Record<string, unknown> = {}) => ({
   trip_started_at: "2026-11-28T09:00:00Z",
   campaign_name: "Marula Kitchens",
   flag_status: "open",
-  flag_reason_label: "Route needs review",
+  flag_reason_label: "Route",
   held_amount: "8000.00",
   message: "I drove the route.",
   replied_at: null,
@@ -287,7 +287,7 @@ describe("Inbox · All", () => {
     expect(disputeRow).toHaveTextContent("Trip dispute");
     expect(disputeRow).toHaveTextContent("Trip Sat 28 Nov · Marula Kitchens");
     expect(disputeRow).toHaveTextContent("₦8,000.00 held");
-    expect(disputeRow).toHaveTextContent("OpenIn review · Route needs review");
+    expect(disputeRow).toHaveTextContent("OpenIn review · Route");
     expect(disputeRow).toHaveTextContent("Received Fri 27 Nov");
     expect(within(disputeRow!).getByRole("link", { name: "View Bola Ade" })).toHaveAttribute(
       "href",
@@ -618,7 +618,7 @@ describe("Inbox · status words", () => {
     });
     expect(word({ kind: "dispute", row: dispute() })).toEqual({
       word: "Open",
-      note: "In review · Route needs review",
+      note: "In review · Route",
     });
     expect(
       word({ kind: "dispute", row: dispute({ flag_status: null, flag_reason_label: null }) }),
@@ -1038,10 +1038,9 @@ describe("Inbox · View", () => {
     const dialog = within(screen.getByRole("dialog", { name: "Contact Chidi Eze" }));
     const cell = dialog.getByText("Phone", { selector: "dt" }).nextElementSibling!;
     expect(cell).toHaveAttribute("data-feedback-private");
-    expect(within(cell as HTMLElement).getByRole("link", { name: "+2348030000000" })).toHaveAttribute(
-      "href",
-      "tel:+2348030000000",
-    );
+    expect(
+      within(cell as HTMLElement).getByRole("link", { name: "+2348030000000" }),
+    ).toHaveAttribute("href", "tel:+2348030000000");
     expect(dialog.queryByText("+234 *** *** 0000")).toBeNull();
   });
 

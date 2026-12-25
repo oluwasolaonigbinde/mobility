@@ -8866,8 +8866,6 @@ export interface components {
         DriverEarningsDayRead: {
             /** Amount */
             amount: string;
-            /** Cash Paid */
-            cash_paid?: string;
             /** Currency */
             currency: string;
             /**
@@ -8875,15 +8873,10 @@ export interface components {
              * Format: date
              */
             day: string;
-            /** Paid At */
-            paid_at: string | null;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "on_hold" | "paid" | "being_sent" | "being_checked" | "payment_pending";
+            /** Parts */
+            parts: components["schemas"]["DriverEarningsPartRead"][];
             /** To Deduct */
-            to_deduct?: string;
+            to_deduct: string;
             /** Trip Ids */
             trip_ids: string[];
         };
@@ -8970,6 +8963,21 @@ export interface components {
             vehicle_id: string | null;
             /** Work Days */
             work_days?: components["schemas"]["EarningsWorkDayRead"][];
+        };
+        /**
+         * DriverEarningsPartRead
+         * @description The part of a day's money that is in one state.
+         */
+        DriverEarningsPartRead: {
+            /** Amount */
+            amount: string;
+            /** Paid At */
+            paid_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "paid" | "being_sent" | "ready" | "being_checked" | "on_hold";
         };
         /** DriverEarningsSummary */
         DriverEarningsSummary: {

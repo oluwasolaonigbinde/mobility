@@ -8,6 +8,7 @@ import { DriverDataUnavailable } from "@/components/driver/data-unavailable";
 import { FreshDriverAuthority } from "@/components/driver/fresh-authority";
 import { loadDailyEarnings } from "@/lib/driver/load-daily-earnings";
 import { presentEarningsPage } from "@/lib/driver/earnings-views";
+import { PAY_DAY } from "@/lib/driver/weekly-pay";
 import { PortalIcon } from "@/components/brand/portal-icon";
 
 export const metadata: Metadata = { title: "Earnings" };
@@ -34,7 +35,10 @@ export default async function DriverEarningsPage() {
             retryHref="/driver/earnings"
           />
         ) : page.days.length === 0 ? (
-          <Panel className="p-5 text-sm">No earnings yet.</Panel>
+          <Panel className="p-5 text-sm">
+            <p>No earnings yet.</p>
+            <p className="text-muted mt-1">{PAY_DAY}</p>
+          </Panel>
         ) : (
           <>
             <Panel className="p-5">
@@ -60,6 +64,53 @@ export default async function DriverEarningsPage() {
               </Panel>
             ))}
             <Panel className="overflow-hidden">
+              <div className="px-5 pt-5 pb-4">
+                <h2 className="font-semibold">Payments</h2>
+                <p className="text-muted mt-1 text-sm">{PAY_DAY}</p>
+                {page.payments.length ? null : <p className="mt-3 text-sm">No payments yet.</p>}
+              </div>
+              <ul className="divide-edge divide-y">
+                {page.payments.map((payment) => (
+                  <li key={payment.id} className="px-5 py-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className={payment.paid ? "text-green font-medium" : "font-medium"}>
+                        {payment.status}
+                      </p>
+                      <p className="font-mono">{payment.amount}</p>
+                    </div>
+                    <details className="mt-2 text-sm">
+                      <summary className="text-muted cursor-pointer">{payment.trips}</summary>
+                      {payment.weeks.map((week) => (
+                        <div key={week.key} className="mt-3">
+                          <div className="flex justify-between gap-3">
+                            <p className="font-medium">{week.title}</p>
+                            <p className="font-mono">{week.amount}</p>
+                          </div>
+                          <ul className="mt-2 grid gap-2">
+                            {week.trips.map((trip) => (
+                              <li key={trip.key} className="flex justify-between gap-3">
+                                <div className="min-w-0">
+                                  <Link
+                                    href={`/driver/earnings/trips/${trip.tripId}`}
+                                    className="text-amber"
+                                  >
+                                    {trip.date}
+                                  </Link>
+                                  <p className="text-muted break-words">{trip.detail}</p>
+                                </div>
+                                <p className="font-mono">{trip.amount}</p>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ))}
+                    </details>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+            <Panel className="overflow-hidden">
+              <h2 className="px-5 pt-5 font-semibold">Each day</h2>
               <ul className="divide-edge divide-y">
                 {page.days.map((day) => (
                   <li key={day.key} className="px-5 py-4">
@@ -68,16 +119,21 @@ export default async function DriverEarningsPage() {
                       <p className="font-mono">{day.amount}</p>
                     </div>
                     {day.hours ? <p className="mt-1 text-sm">{day.hours}</p> : null}
-                    <div className="mt-1 flex items-center justify-between gap-3">
-                      <p className={`text-sm ${day.paid ? "text-green" : "text-muted"}`}>
-                        {day.status}
-                      </p>
-                      {day.onHold ? (
-                        <Link href="/driver/help" className="text-amber text-sm">
-                          Help
-                        </Link>
-                      ) : null}
-                    </div>
+                    {day.lines.map((line) => (
+                      <div
+                        key={line.text}
+                        className="mt-1 flex items-center justify-between gap-3 text-sm"
+                      >
+                        <p className={line.tone === "paid" ? "text-green" : "text-muted"}>
+                          {line.text}
+                        </p>
+                        {line.tone === "held" ? (
+                          <Link href="/driver/help" className="text-amber">
+                            Help
+                          </Link>
+                        ) : null}
+                      </div>
+                    ))}
                     {day.trips.length ? (
                       <details className="mt-2 text-sm">
                         <summary className="text-muted cursor-pointer">Trips</summary>

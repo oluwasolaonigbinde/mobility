@@ -668,8 +668,21 @@ it("lists the driver's payments for every staff login, by status", async () => {
     items: [
       {
         id: "l1",
-        campaign_name: "Wuse Blitz",
-        trip_day: "2026-11-20",
+        weeks: [
+          {
+            week_start: "2026-11-16",
+            amount: "1500.00",
+            trips: [
+              {
+                trip_session_id: "t1",
+                day: "2026-11-20",
+                campaign_name: "Wuse Blitz",
+                seconds: 9000,
+                amount: "1500.00",
+              },
+            ],
+          },
+        ],
         amount: "1500.00",
         currency: "NGN",
         automatic: true,
@@ -680,8 +693,7 @@ it("lists the driver's payments for every staff login, by status", async () => {
       },
       {
         id: "l2",
-        campaign_name: null,
-        trip_day: null,
+        weeks: [],
         amount: "900.00",
         currency: "NGN",
         automatic: false,
@@ -699,8 +711,10 @@ it("lists the driver's payments for every staff login, by status", async () => {
   });
   const rows = within(screen.getByRole("table", { name: "Payments" })).getAllByRole("row");
   expect(rows[0]).toHaveTextContent("Paid");
-  expect(rows[1]).toHaveTextContent(/Wuse Blitz.*Fri 20 Nov.*Sat 21 Nov.*Automatic.*₦1,500\.00/);
-  expect(rows[2]).toHaveTextContent(/Trip pay.*—.*Bisi.*₦900\.00/);
+  expect(rows[1]).toHaveTextContent(
+    /1 trip.*20 Nov 2026Wuse Blitz · 2 h 30 min.*Sat 21 Nov.*Automatic.*₦1,500\.00/,
+  );
+  expect(rows[2]).toHaveTextContent(/—.*Bisi.*₦900\.00/);
 });
 
 it.each([
@@ -720,8 +734,7 @@ it.each([
     expect(screen.getByRole("combobox", { name: "Show" })).toHaveValue(status);
     cleanup();
     const row = {
-      campaign_name: "Wuse Blitz",
-      trip_day: null,
+      weeks: [],
       currency: "NGN",
       automatic: false,
       by_name: null,
@@ -740,7 +753,7 @@ it.each([
     const rows = within(screen.getByRole("table", { name: "Payments" })).getAllByRole("row");
     expect(rows[0]).toHaveTextContent(header);
     // No date yet, no named payer and no amount each read plainly, never blank.
-    expect(rows[1]).toHaveTextContent(new RegExp(`Wuse Blitz.*${missing}.*—.*—`));
+    expect(rows[1]).toHaveTextContent(new RegExp(`${missing}.*—.*—`));
     expect(rows[2]).toHaveTextContent(/Sun 22 Nov.*₦700\.00/);
   },
 );

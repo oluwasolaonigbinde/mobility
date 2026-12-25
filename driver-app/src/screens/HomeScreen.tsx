@@ -3,6 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { loadCampaignJourney } from "@web/lib/driver/campaign-journey-loader";
 import { loadDailyEarnings } from "@web/lib/driver/daily-earnings-loader";
 import { presentHomeEarnings } from "@web/lib/driver/daily-earnings";
+import { PAY_DAY } from "@web/lib/driver/weekly-pay";
 import { frozenJob } from "@web/lib/driver/frozen-job";
 import type { ApiClient } from "../api/client";
 import { Button } from "../components/Button";
@@ -114,7 +115,7 @@ function HomeContent({
     work.journey.steps.find((step) => step.state !== "complete" && step.id !== "tracking");
   const money =
     earnings.state === "ready"
-      ? presentHomeEarnings(earnings.data.days, earnings.data.totals, new Date())
+      ? presentHomeEarnings(earnings.data, new Date())
       : null;
   const noOffer = next?.id === "offer" && /^No (current|campaign) offer/.test(next.title);
 
@@ -254,20 +255,27 @@ function HomeContent({
             money.today.map((day) => (
               <View key={day.currency}>
                 <AppText variant="h1">{day.headline}</AppText>
-                <AppText style={styles.mutedBase}>{day.status}</AppText>
+                {day.lines.map((line) => (
+                  <AppText key={line.text} style={styles.mutedBase}>
+                    {line.text}
+                  </AppText>
+                ))}
               </View>
             ))
           ) : (
             <AppText variant="h1">{money.headline}</AppText>
           )}
-          {money.today.length && money.lastPaid ? (
-            <AppText style={[styles.mutedBase, styles.gap3]}>{money.lastPaid}</AppText>
+          {money.today.length && money.lastPayment ? (
+            <AppText style={[styles.mutedBase, styles.gap3]}>{money.lastPayment}</AppText>
           ) : null}
           {money.weeks.map((week) => (
             <AppText key={week.currency} style={[styles.mutedBase, styles.gap3]}>
               {week.line}
             </AppText>
           ))}
+          <AppText variant="muted" style={styles.gap3}>
+            {PAY_DAY}
+          </AppText>
           <TextLink title="Earnings" onPress={() => openLink("/driver/earnings")} textStyle={styles.earningsLink} />
         </Panel>
       )}

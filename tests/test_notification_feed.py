@@ -319,7 +319,10 @@ def test_driver_context_resolves_trip_and_denies_another_drivers_assignment(
     headers = auth_headers(db_client, driver.email, PASSWORD)
     item = db_client.get("/api/v1/notifications", headers=headers).json()["items"][0]
     assert item["action_url"] == "/driver/earnings"
-    assert item["body"] == "Pay for this trip is ready."
+    assert item["body"] == (
+        "Pay for this trip is ready. Paid every week, usually on Monday, "
+        "for the week that ended on Sunday."
+    )
     stranger = create_test_user(
         db_sessionmaker, email="trip-stranger@example.com", role=UserRole.DRIVER, password=PASSWORD
     )

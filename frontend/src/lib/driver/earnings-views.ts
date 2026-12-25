@@ -11,7 +11,13 @@ import type { components } from "@/lib/api/schema";
 import { ApiError } from "@/lib/api/errors";
 import { formatDate, formatDuration, formatMoney, formatMoneyExact } from "@/lib/format";
 import { driverEarningsStatus } from "@/lib/status/driver";
-import { paidBeforeDeduction, type EarningsDay, type EarningsTotals } from "./daily-earnings";
+import { presentTransferWeeks, tripCount } from "@/lib/payouts/transfer-weeks";
+import {
+  paidBeforeDeduction,
+  paymentStatus,
+  type EarningsDay,
+  type EarningsTotals,
+} from "./daily-earnings";
 
 export type ChipTone = "green" | "amber" | "coral" | "default";
 export type TripEarningsBreakdown = components["schemas"]["DriverTripEarningsBreakdown"];
@@ -24,8 +30,9 @@ type CurrencySummary = components["schemas"]["DriverEarningsCurrencySummary"];
 // --- Earnings page -------------------------------------------------------------
 
 /**
- * The Earnings page: the week's hours, one totals row per currency, then each day with
- * its hours and trips. A day that earned nothing still shows, and says why.
+ * The Earnings page: the week's hours, one totals row per currency, the bank transfers
+ * with their trips, then each day with its hours and trips. A day that earned nothing
+ * still shows, and says why.
  */
 export function presentEarningsPage(
   data: Omit<EarningsDays, "days" | "totals"> & { days: EarningsDay[]; totals: EarningsTotals[] },
@@ -39,8 +46,12 @@ export function presentEarningsPage(
       day: day.day,
       currency: data.totals[0]?.currency ?? "NGN",
       amount: "0",
-      status: day.seconds > 0 ? `No extra pay after ${fullWeek} hours` : "No time counted",
-      paidAt: null,
+      lines: [
+        {
+          text: day.seconds > 0 ? `No extra pay after ${fullWeek} hours` : "No time counted",
+          tone: "plain",
+        },
+      ],
       tripIds: [],
     }));
   const days = [...data.days, ...unpaidDays].sort((a, b) => b.day.localeCompare(a.day));
@@ -55,16 +66,21 @@ export function presentEarningsPage(
       total: formatMoneyExact(total.total, total.currency),
       onHold: formatMoneyExact(total.on_hold, total.currency),
     })),
+    payments: data.payments.map((payment) => ({
+      id: payment.id,
+      amount: formatMoneyExact(payment.amount, payment.currency),
+      status: paymentStatus(payment),
+      paid: payment.status === "paid",
+      trips: tripCount(payment.weeks),
+      weeks: presentTransferWeeks(payment.weeks, payment.currency),
+    })),
     days: days.map((day) => ({
       key: `${day.day}:${day.currency}`,
       date: formatDate(day.day),
       /** Time in the campaign area; none on a day with only a deduction. */
       hours: area.get(day.day)?.seconds ? formatDuration(area.get(day.day)?.seconds) : null,
       amount: formatMoneyExact(day.amount, day.currency),
-      status: day.status,
-      paid: day.status.startsWith("Paid"),
-      /** A held day links to Help. */
-      onHold: day.status.startsWith("On hold"),
+      lines: day.lines,
       trips: [...new Set([...day.tripIds, ...(area.get(day.day)?.trip_ids ?? [])])].map(
         (id, index) => ({ id, label: `Trip ${index + 1}` }),
       ),
@@ -121,7 +137,9 @@ function excludedTime(secondsByReason: Record<string, number>) {
 }
 
 /** The trip page's figures, in the order it shows them. Ledger descriptions never show. */
-export function presentTripEarnings(data: TripEarningsBreakdown) {
+export function presentTripEarnings(data: TripEarningsBreakdown, holds: DriverFraudHold[]) {
+  // As on Earnings: a check that is open or found a problem holds what isn't paid.
+  const checkHolds = holds.some((hold) => hold.public_status !== "review_cleared");
   const alreadyDeducted = Math.max(
     0,
     Math.round(
@@ -148,7 +166,14 @@ export function presentTripEarnings(data: TripEarningsBreakdown) {
     excluded: excludedTime(data.excluded_seconds_by_reason ?? {}),
     entries: data.entries.map((e) => {
       const deduction = e.entry_type === "reversal";
-      const status = own(driverEarningsStatus, e.status);
+      const waiting = e.status === "pending" || e.status === "available";
+      const state =
+        waiting && (checkHolds || e.payment_on_hold)
+          ? "on_hold"
+          : waiting && e.being_sent
+            ? "being_sent"
+            : e.status;
+      const status = own(driverEarningsStatus, state);
       return {
         id: e.id,
         label: deduction

@@ -1,7 +1,7 @@
 import { useNavigation, useRoute, type NavigationProp, type RouteProp } from "@react-navigation/native";
 import { StyleSheet, View } from "react-native";
 import { presentFraudHold, presentTripEarnings } from "@web/lib/driver/earnings-views";
-import { FULL_WEEK_NOTE } from "@web/lib/driver/weekly-pay";
+import { FULL_WEEK_NOTE, PAY_DAY } from "@web/lib/driver/weekly-pay";
 import { Button } from "../components/Button";
 import { Notice } from "../components/Notice";
 import { Panel } from "../components/Panel";
@@ -63,7 +63,7 @@ export function TripEarningsScreen() {
     body = (
       <TripContent
         tripId={tripId}
-        trip={presentTripEarnings(result.data.breakdown)}
+        trip={presentTripEarnings(result.data.breakdown, result.data.holds)}
         holds={result.data.holds.map(presentFraudHold)}
         reload={reload}
       />
@@ -245,6 +245,9 @@ function TripContent({
         <Panel style={styles.ledger}>
           <View style={styles.ledgerHead}>
             <AppText style={styles.micro}>Pay for this trip</AppText>
+            <AppText variant="muted" style={styles.gap1}>
+              {PAY_DAY}
+            </AppText>
           </View>
           <View role="list">
             {trip.entries.map((e, index) => (

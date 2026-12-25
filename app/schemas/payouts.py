@@ -178,7 +178,6 @@ class DriverEarningsLedgerEntryRead(_EarningsLedgerEntryFields):
 class DriverMoneyMixin(BaseModel):
     @field_serializer(
         "amount",
-        "cash_paid",
         "to_deduct",
         "today",
         "this_week",
@@ -190,15 +189,21 @@ class DriverMoneyMixin(BaseModel):
         return str(value.quantize(Decimal("0.01")))
 
 
+class DriverEarningsPartRead(DriverMoneyMixin):
+    """The part of a day's money that is in one state."""
+
+    status: Literal["paid", "being_sent", "ready", "being_checked", "on_hold"]
+    amount: Decimal
+    paid_at: datetime | None
+
+
 class DriverEarningsDayRead(DriverMoneyMixin):
     day: date
     currency: str
     amount: Decimal
-    status: Literal["on_hold", "paid", "being_sent", "being_checked", "payment_pending"]
-    paid_at: datetime | None
+    parts: list[DriverEarningsPartRead]
     trip_ids: list[UUID]
-    cash_paid: Decimal = Decimal("0.00")
-    to_deduct: Decimal = Decimal("0.00")
+    to_deduct: Decimal
 
 
 class DriverEarningsTotalsRead(DriverMoneyMixin):

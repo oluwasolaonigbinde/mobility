@@ -177,7 +177,9 @@ def test_a_deduction_is_add_only_audited_and_repeats_safely(db_client, db_sessio
     )
     assert response.status_code == 200, response.text
     [day] = response.json()["days"]
-    assert day["amount"] == "80.00" and day["status"] == "paid" and day["paid_at"]
+    [part] = day["parts"]
+    assert (day["amount"], part["amount"], part["status"]) == ("80.00", "80.00", "paid")
+    assert part["paid_at"]
 
 
 @pytest.mark.parametrize(
@@ -337,7 +339,7 @@ def test_confirmed_flag_holds_without_money_rewrite_and_driver_earnings_stay_rea
     earnings = db_client.get("/api/v1/driver/earnings/days", headers=driver)
     assert earnings.status_code == 200, earnings.text
     assert earnings.json()["days"][0]["amount"] == "100.00"
-    assert earnings.json()["days"][0]["status"] == "on_hold"
+    assert [part["status"] for part in earnings.json()["days"][0]["parts"]] == ["on_hold"]
 
     async def verify():
         async with db_sessionmaker() as session:
