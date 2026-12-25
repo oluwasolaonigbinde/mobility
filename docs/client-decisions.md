@@ -681,7 +681,8 @@ anyone, but gives no bank details, because the fleet is paid. The owner sees
 each driver's name, standing, car, plate and weekly hours and pay, never papers,
 photos, review reasons, trips, routes or disputes. Operations can move a driver between fleets
 or out of one when nothing is open; their cars are then added again with new
-papers. Suspending a fleet stops new jobs and trips for its drivers. Previously
+papers. Suspending a fleet stops new jobs and trips for its drivers; the owner
+is emailed, and again when it is restored. Previously
 only drivers with their own car could join (Q23). Cardvert owns, fits and
 repairs the wraps.
 
@@ -971,8 +972,10 @@ goes out weekly as below, one transfer for each driver, and the fleet passes on
 the driver's share itself; Cardvert does not record that share. A driver who
 changed fleet can have a payment to each payee for one week, within one 40-hour
 limit. Money paid too much comes off later pay to the same payee for that
-driver. The fleet owner sees each week's hours and pay for each driver, and is
-asked to check the bank details when the bank returns a payment.
+driver. The fleet owner sees each week's hours and pay for each driver, with any
+amount the bank returned, and is asked to check the bank details then. Pay that
+waits only for a bank account is listed in To pay with that reason, and a driver
+whose own pay waits is told why.
 
 **Current rule (client, 23 December 2026; owner, 24 December 2026; D231,
 REQ-361, REQ-408):** drivers are paid every week, usually on Monday, for the

@@ -15,7 +15,7 @@ import { FilterChips } from "@/components/ui/tabs";
 import { countFigure, shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
 import { offsetOf } from "@/lib/staff/query";
-import { askForBankDetails, financeAlertWords, paidTo, type PayoutLine } from "@/lib/staff/payouts";
+import { financeAlertWords, paidTo, returnedNext, type PayoutLine } from "@/lib/staff/payouts";
 import { followUpAlertAction } from "../../alert-actions";
 import { checkNowAction, moveUnsentAction } from "./actions";
 import { payoutsHref, type PayoutQuery } from "./query";
@@ -137,19 +137,22 @@ export async function Problems({
         {returnedWords(line)}
         {line.still_owed ? (
           <span className="staff-sub">
-            {formatMoney(line.still_owed, line.currency)} is still owed. {askForBankDetails(line)},
-            then pay it from To pay.
+            {formatMoney(line.still_owed, line.currency)} is still owed. {returnedNext(line)}
           </span>
         ) : null}
       </>,
     ),
     amount: line.amount,
     currency: line.currency,
-    action: line.still_owed ? (
+    action: !line.still_owed ? undefined : line.newer_account === "checking" ? (
+      <Link href={payoutsHref({ tab: "bank-checks" })} className="staff-link">
+        Bank checks
+      </Link>
+    ) : (
       <Link href={payoutsHref({ q: line.driver_name })} className="staff-link">
         Find in To pay
       </Link>
-    ) : undefined,
+    ),
   });
   const sendingRow = (line: PayoutLine): ProblemRow => ({
     key: `stuck:${line.id}`,

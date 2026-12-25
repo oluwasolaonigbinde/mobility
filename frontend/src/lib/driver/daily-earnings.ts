@@ -5,6 +5,7 @@ type Day = components["schemas"]["DriverEarningsDayRead"];
 type DayPart = components["schemas"]["DriverEarningsPartRead"];
 export type DriverPayment = components["schemas"]["DriverPaymentRead"];
 type Owed = components["schemas"]["DriverOwedRead"];
+type OwnPayWaits = components["schemas"]["DriverEarningsDaysRead"]["own_pay_waits"];
 export type EarningsTotals = components["schemas"]["DriverEarningsTotalsRead"];
 /** One line under a day's amount. */
 export type EarningsLine = { text: string; tone: "paid" | "held" | "plain" };
@@ -67,15 +68,29 @@ export function paymentStatus({ status, paid_to, paid_at, returned_at }: DriverP
   return onDay(paid_to ? `${words} to ${paid_to}` : words, paid_at);
 }
 
-/** Who the driver's pay still to come goes to; nothing when that is only the driver.
- * `payees`: fleets by name, then null for the driver. */
+/** Who the driver's pay goes to; nothing when that is only the driver. `payees`: fleets
+ * by name, then null for the driver. */
 export function payeeNote(payees: (string | null)[]): string | null {
   const fleets = payees.filter((payee) => payee !== null);
   if (!fleets.length) return null;
   // By hand: the driver app's engine has no Intl.ListFormat.
-  const names = [fleets.slice(0, -1).join(", "), ...fleets.slice(-1)].filter(Boolean).join(" and ");
-  return `${payees.includes(null) ? "Some of your" : "Your"} pay goes to ${names}. Ask them for your share.`;
+  const names = (last: string) =>
+    [fleets.slice(0, -1).join(", "), ...fleets.slice(-1)].filter(Boolean).join(` ${last} `);
+  return payees.includes(null)
+    ? `Pay for jobs you accept while in ${names("or")} goes to ${fleets.length > 1 ? "that fleet" : "them"}. Ask them for your share. Pay for your other jobs comes to you.`
+    : `Your pay goes to ${names("and")}. Ask them for your share.`;
 }
+
+/** Why pay to the driver themselves can't be sent yet, when it is their bank account. */
+const OWN_PAY_WAITS: Record<NonNullable<OwnPayWaits>, string> = {
+  bank_details_checking: "We're checking your bank details. We can't pay you until that's done.",
+  bank_details_needed:
+    "We need your bank details before we can pay you. Open Profile, or contact Terrax Media.",
+};
+
+/** What a driver must know about who and what their pay waits for, on Home and Earnings. */
+export const payNotes = (payees: (string | null)[], waits: OwnPayWaits): string[] =>
+  [payeeNote(payees), waits && OWN_PAY_WAITS[waits]].filter((note) => note !== null);
 
 /** Where a day's or a trip's money stands: one state in words, several each with its amount. */
 export function moneyLines(parts: DayPart[], currency: string): EarningsLine[] {
@@ -160,12 +175,14 @@ export function presentHomeEarnings(
     payments,
     owed,
     payees,
+    own_pay_waits,
   }: {
     days: EarningsDay[];
     totals: EarningsTotals[];
     payments: DriverPayment[];
     owed: Owed[];
     payees: (string | null)[];
+    own_pay_waits: OwnPayWaits;
   },
   now: Date,
 ): HomeEarnings {
@@ -183,7 +200,6 @@ export function presentHomeEarnings(
   const earnedToday = days.filter((day) => day.day === today && Number(day.amount) !== 0);
   const monday = mondayOf(today);
   const toCome = toComeLines(days.filter((day) => day.day < monday));
-  const payee = payeeNote(payees);
   const latest = [...toCome, ...(lastPayment ? [lastPayment] : [])];
   // With nothing earned today the first of these is the headline.
   const leading = earnedToday.length ? 0 : toCome.length || 1;
@@ -203,7 +219,7 @@ export function presentHomeEarnings(
       ...totals
         .filter((total) => Number(total.this_week) !== 0)
         .map((total) => `This week ${formatMoney(total.this_week, total.currency)}`),
-      ...(payee ? [payee] : []),
+      ...payNotes(payees, own_pay_waits),
     ],
   };
 }

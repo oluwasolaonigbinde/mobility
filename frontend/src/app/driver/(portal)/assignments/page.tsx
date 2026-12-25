@@ -23,6 +23,7 @@ import { readDriverApi } from "@/lib/driver/api-read";
 import { DriverDataUnavailable } from "@/components/driver/data-unavailable";
 import { FreshDriverAuthority } from "@/components/driver/fresh-authority";
 import { frozenJob } from "@/lib/driver/frozen-job";
+import { fleetNote } from "@/lib/driver/profile-views";
 import { JobVisual } from "@/components/driver/job-visual";
 import { PortalIcon } from "@/components/brand/portal-icon";
 
@@ -245,6 +246,9 @@ export default async function DriverAssignmentsPage({
       history.state === "ready" ? history.data.items.at(-1) : undefined,
     ]),
   );
+  // Only a note: the jobs stay readable when it can't be read.
+  const profile = await readDriverApi(() => api.GET("/api/v1/driver/profile"));
+  const note = profile.state === "ready" ? fleetNote(profile.data.work_blocks) : null;
   const { current, offers, past } = groupAssignments(items);
   const now = new Date().getTime();
   const card = (a: Assignment) => (
@@ -268,6 +272,12 @@ export default async function DriverAssignmentsPage({
     >
       <div className="animate-rise flex flex-col gap-6">
         <h1 className="font-display text-2xl font-semibold tracking-tight">Jobs</h1>
+
+        {note ? (
+          <Panel className="p-5">
+            <p>{note}</p>
+          </Panel>
+        ) : null}
 
         {items.length === 0 ? (
           <Panel className="p-6 text-center">

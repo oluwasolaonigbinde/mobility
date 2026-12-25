@@ -59,6 +59,7 @@ const ASSIGNMENT_ID = "00000000-0000-4000-8000-000000000001";
 const LIST = "/api/v1/driver/campaign-assignments";
 const ONE = "/api/v1/driver/campaign-assignments/{assignment_id}";
 const ACTIVE = "/api/v1/driver/campaign-assignments/active";
+const PROFILE = "/api/v1/driver/profile";
 const POLICY = "/api/v1/driver/installation-evidence/policy";
 const HISTORY = "/api/v1/driver/campaign-assignments/{assignment_id}/installation-evidence";
 const FIVE_VIEWS = ["front", "back", "left", "right", "close_up"];
@@ -67,9 +68,15 @@ type Get = (path: string, options?: unknown) => Promise<unknown>;
 
 function mockJobs(
   items: unknown[],
-  { views = FIVE_VIEWS, history = [] as unknown[], active = { assignment: null, photo_status: "ready" } } = {},
+  {
+    views = FIVE_VIEWS,
+    history = [] as unknown[],
+    active = { assignment: null, photo_status: "ready" },
+    blocks = [] as string[],
+  } = {},
 ) {
   const get: Get = async (path) => {
+    if (path === PROFILE) return { data: { work_blocks: blocks } };
     if (path === ACTIVE) return { data: active };
     if (path === LIST) return { data: { items } };
     if (path === POLICY) return { data: { required_views: views, evidence_validity_hours: 168 } };
@@ -310,6 +317,23 @@ describe("Jobs page (web page.test.tsx)", () => {
     await screen.findByText(/a week for 40 hours/);
     expect(Boolean(screen.queryByText("Paid to Sunrise Cabs. Ask them for your share."))).toBe(Boolean(paid_to));
     expect(screen.queryByText("Paid to you.")).toBeNull();
+  });
+
+  it("says when the driver's fleet isn't active, and never hides jobs over that read", async () => {
+    const note = "Your fleet isn't active right now, so you can't take jobs or start trips. Ask them about it.";
+    const empty = "Job offers appear here once Terrax Media assigns your car.";
+    mockJobs([], { blocks: ["fleet_not_active"] });
+    const first = await renderJobs();
+    expect(await screen.findByText(note)).toBeTruthy();
+    await first.unmount();
+    const read = mockJobs([]);
+    api.GET.mockImplementation(async (path: string) => {
+      if (path === PROFILE) throw new Error("down");
+      return read(path);
+    });
+    await renderJobs();
+    expect(await screen.findByText(empty)).toBeTruthy();
+    expect(screen.queryByText(note)).toBeNull();
   });
 
   it("does not display an unset weekly amount as zero", async () => {

@@ -369,8 +369,9 @@ async def advertiser_invite_complete(
     status_code=status.HTTP_202_ACCEPTED,
     summary="Register an advertiser company",
     description=(
-        "Email a link to finish registering. The answer is the same for every email address, "
-        "and no user or company exists until the link is used."
+        "Email a link to finish registering, or tell an address that has an account to sign in. "
+        "The answer is the same for every email address, and no user or company exists until the "
+        "link is used."
     ),
 )
 async def register_advertiser(
@@ -392,8 +393,9 @@ async def register_advertiser(
     status_code=status.HTTP_202_ACCEPTED,
     summary="Register a fleet",
     description=(
-        "Email a link to finish registering. The answer is the same for every email address, "
-        "and no user or fleet exists until the link is used."
+        "Email a link to finish registering, or tell an address that has an account to sign in. "
+        "The answer is the same for every email address, and no user or fleet exists until the "
+        "link is used."
     ),
 )
 async def register_fleet(

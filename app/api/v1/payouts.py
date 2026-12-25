@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
@@ -68,6 +69,7 @@ from app.services.payouts.read import (
     driver_earnings_summary,
     list_driver_ledger_entries,
     list_payout_calculations,
+    staff_deductions,
 )
 from app.services.payouts.rules import (
     get_campaign_payout_rule,
@@ -408,11 +410,13 @@ async def admin_list_payout_calculations(
         calculation_status=status,
         currency=currency,
     )
+    deducted = await staff_deductions(session, {row[0].trip_session_id for row in calculations})
     items = [
         AdminPayoutCalculationRead(
             **(await payout_calculation_response(session, calculation)).model_dump(),
             trip_started_at=trip_started_at,
             campaign_name=campaign_name,
+            deducted=deducted.get(calculation.trip_session_id, Decimal("0.00")),
         )
         for calculation, trip_started_at, campaign_name in calculations
     ]

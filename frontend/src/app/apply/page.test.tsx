@@ -38,7 +38,10 @@ describe("a fleet's joining link", () => {
   });
 
   it.each([
-    [new ApiError(404, { code: "FLEET_LINK_INVALID", message: "raw" }), /no longer works/],
+    [
+      new ApiError(404, { code: "FLEET_LINK_INVALID", message: "raw" }),
+      /This joining link doesn't work\. Check it with the fleet\./,
+    ],
     [new Error("down"), /Try again in a few minutes/],
   ])("shows no form for a link it can't use", async (error, words) => {
     get.mockRejectedValueOnce(error);

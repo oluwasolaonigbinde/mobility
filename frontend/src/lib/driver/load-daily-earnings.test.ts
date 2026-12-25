@@ -17,6 +17,7 @@ const hours = {
   full_week_seconds: 144_000,
   owed: [],
   payees: [null],
+  own_pay_waits: null,
   payments: [],
 };
 

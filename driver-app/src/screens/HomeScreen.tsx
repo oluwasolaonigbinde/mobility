@@ -117,6 +117,8 @@ function HomeContent({
     earnings.state === "ready"
       ? presentHomeEarnings(earnings.data, new Date())
       : null;
+  // The note says it; there is nothing for the driver to do in Profile.
+  const fleetIsNext = Boolean(work.fleetNote) && next?.id === "person_payee";
   const noOffer = next?.id === "offer" && /^No (current|campaign) offer/.test(next.title);
 
   const link = (title: string, href: string) => (
@@ -160,12 +162,16 @@ function HomeContent({
             ? work.needsUsualAreas
               ? "Add where you drive"
               : "See jobs"
-            : (next?.title ?? "See jobs"),
+            : fleetIsNext
+              ? "See jobs"
+              : (next?.title ?? "See jobs"),
       work.photoStatus === "installation_required"
         ? `/driver/assignments#photos-${assignment?.id}`
         : noOffer && work.needsUsualAreas
           ? "/driver/profile"
-          : (next?.href ?? "/driver/assignments"),
+          : fleetIsNext
+            ? "/driver/assignments"
+            : (next?.href ?? "/driver/assignments"),
     );
   }
 
@@ -230,6 +236,7 @@ function HomeContent({
             job={work.visualAssignment?.id === assignment.id ? work.visualAssignment.job : frozenJob(null)}
           />
         ) : null}
+        {work.fleetNote ? <AppText style={styles.waiting}>{work.fleetNote}</AppText> : null}
         {work.currentJobError ? (
           <AppText role="alert" variant="muted" style={styles.jobError}>
             {work.currentJobError}

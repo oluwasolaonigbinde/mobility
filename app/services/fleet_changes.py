@@ -177,7 +177,7 @@ async def suspend_fleet(
     session: AsyncSession, *, fleet_id: UUID, reason: str, actor_user_id: UUID
 ) -> Fleet:
     """No new jobs or trips for its drivers. A running trip can finish and earned pay is
-    still sent."""
+    still sent. The owner is emailed, as when it is restored."""
     fleet = await lock_fleet_for_staff(
         session, fleet_id, actor_user_id=actor_user_id, capability=Capability.DRIVERS_STATUS
     )
@@ -222,13 +222,23 @@ async def _set_status(
 ) -> None:
     before, fleet.status = fleet.status, to.value
     await session.flush()
-    await create_audit_event(
+    event = await create_audit_event(
         session,
         actor_user_id=actor_user_id,
         action=f"admin.fleet.{'restored' if to == FleetStatus.ACTIVE else 'suspended'}",
         entity_type="fleet",
         entity_id=str(fleet.id),
         metadata={"status_before": before, "status_after": to.value, "reason": reason},
+    )
+    await create_account_email(
+        session,
+        recipient_user_id=fleet.owner_user_id,
+        type_key=(
+            NotificationType.FLEET_RESTORED
+            if to == FleetStatus.ACTIVE
+            else NotificationType.FLEET_SUSPENDED
+        ),
+        event_id=event.id,
     )
 
 

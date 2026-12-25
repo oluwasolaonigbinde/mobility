@@ -117,7 +117,7 @@ describe("Earnings screen parity", () => {
   });
 
   it("shows the empty and unavailable states as the website does", async () => {
-    answer({ [DAYS]: { days: [], owed: [], payees: [null], payments: [], totals: [], area_days: [], week_area_seconds: 0, full_week_seconds: 144_000 } });
+    answer({ [DAYS]: { days: [], owed: [], payees: [null], own_pay_waits: null, payments: [], totals: [], area_days: [], week_area_seconds: 0, full_week_seconds: 144_000 } });
     const empty = await renderScreen(EarningsScreen);
     await screen.findByText("No earnings yet.");
     expectInOrder(appText(empty.toJSON()), PARITY_EARNINGS_EMPTY_TEXT);

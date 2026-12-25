@@ -602,6 +602,53 @@ it("lets a login with pay corrections deduct from a trip that still has pay", as
   expect(dialog.getByRole("textbox", { name: "Reason" })).toBeVisible();
 });
 
+it("shows what was already deducted, and what each payee was overpaid", async () => {
+  setup(["pay_corrections.manage"]);
+  mocks.routes["/api/v1/admin/payout-calculations"] = {
+    items: [
+      {
+        id: "p1",
+        trip_session_id: "t1",
+        campaign_id: "c1",
+        campaign_name: "Wuse Blitz",
+        currency: "NGN",
+        final_payout: "1500.00",
+        deducted: "500.00",
+        trip_started_at: "2026-11-20T09:00:00Z",
+        ledger_entry: { id: "e1", status: "paid", amount: "1500.00", currency: "NGN" },
+      },
+    ],
+    total: 1,
+  };
+  mocks.routes["/api/v1/admin/payout-batches/money-balances/{driver_profile_id}"] = {
+    batch_payable: "0.00",
+    cash_paid: "1500.00",
+    overpaid: [
+      { paid_to: null, amount: "200.00" },
+      { paid_to: "Eko Cabs", amount: "300.00" },
+    ],
+  };
+  const overpaid = () => {
+    for (const words of ["Ada Obi was paid ₦200.00", "Eko Cabs was paid ₦300.00"])
+      expect(
+        screen.getByText(
+          `${words} too much for this driver's jobs. It comes off their later pay for these jobs.`,
+        ),
+      ).toBeVisible();
+  };
+  await page({ tab: "trips" });
+  overpaid();
+  const table = within(screen.getByRole("table", { name: "Trips" }));
+  expect(table.getByText("₦500.00 already deducted")).toBeVisible();
+  fireEvent.click(table.getByRole("button", { name: "Deduct" }));
+  expect(
+    screen.getByText("Fri 20 Nov · Wuse Blitz · Pay ₦1,500.00 · ₦500.00 already deducted"),
+  ).toBeVisible();
+  document.body.innerHTML = "";
+  await page({ tab: "payments" });
+  overpaid();
+});
+
 it("lets a login with the system tools recalculate any trip, with the same confirmation as before", async () => {
   setup(["system.tools"]);
   const trip = {

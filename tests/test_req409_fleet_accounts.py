@@ -185,6 +185,12 @@ def test_a_fleet_registers_and_becomes_active_when_finance_confirms_its_account(
     assert sent.json()["status"] == "pending"
     [notice] = emails(db_sessionmaker, CHANGED)
     assert notice.recipient_user_id == user.id and set(notice.payload) == {"event_id"}
+    message = sent_email(db_sessionmaker, settings, notice)
+    assert message.subject == "We received your fleet's bank details"
+    assert message.text_body.startswith(
+        "We received bank details for your fleet and will check them before we pay into that "
+        "account. If you didn't send them, contact Terrax Media now."
+    )
 
     finance = staff(web, db_sessionmaker, "finance")
     assert waiting(web, finance) == 1

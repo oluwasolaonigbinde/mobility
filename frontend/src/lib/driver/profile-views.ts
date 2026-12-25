@@ -75,6 +75,13 @@ export const DRIVER_WORK_BLOCK_WORDS: Record<DriverWorkBlock, string> = {
   no_approved_car: "You have no approved car",
 };
 
+/** Said wherever a driver looks for work while their fleet isn't active. */
+export const FLEET_NOT_ACTIVE_NOTE = `${DRIVER_WORK_BLOCK_WORDS.fleet_not_active}, so you can't take jobs or start trips. Ask them about it.`;
+
+/** That note for a driver these reasons keep from work, or null. */
+export const fleetNote = (blocks: readonly DriverWorkBlock[]): string | null =>
+  blocks.includes("fleet_not_active") ? FLEET_NOT_ACTIVE_NOTE : null;
+
 /** Reasons that wait on Terrax Media's checks or the driver's fleet, not on the driver. */
 const WAITING_BLOCKS: readonly DriverWorkBlock[] = [
   "fleet_not_active",
@@ -91,8 +98,8 @@ export function driverMustRenew(blocks: readonly DriverWorkBlock[]): boolean {
 /** The line under an Active driver's chip when they can't take jobs, or null when they can. */
 export function workBlockLine(blocks: readonly DriverWorkBlock[]): string | null {
   if (!blocks.length) return null;
-  if (blocks.includes("fleet_not_active"))
-    return `${DRIVER_WORK_BLOCK_WORDS.fleet_not_active}. Ask them.`;
+  const fleet = fleetNote(blocks);
+  if (fleet) return fleet;
   const reasons = blocks
     .map((block) => DRIVER_WORK_BLOCK_WORDS[block])
     .map((words) => words[0]!.toLowerCase() + words.slice(1))

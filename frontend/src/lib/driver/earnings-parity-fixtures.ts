@@ -142,6 +142,7 @@ export const PARITY_EARNINGS_DAYS: S["DriverEarningsDaysRead"] = {
     { paid_to: "Sunrise Cabs", amount: "50.00", currency: "NGN" },
   ],
   payees: ["Sunrise Cabs", null],
+  own_pay_waits: null,
   payments: [
     {
       id: "00000000-0000-4000-8000-000000000101",
@@ -261,7 +262,7 @@ export const PARITY_EARNINGS_TEXT = [
   "Sunrise Cabs was paid ₦50.00 too much for your jobs. It comes off their next pay for your jobs.",
   "Payments",
   "Paid every week, usually on Monday, for the week that ended on Sunday.",
-  "Some of your pay goes to Sunrise Cabs. Ask them for your share.",
+  "Pay for jobs you accept while in Sunrise Cabs goes to them. Ask them for your share. Pay for your other jobs comes to you.",
   "Being sent",
   "₦1,200.50",
   "1 trip",

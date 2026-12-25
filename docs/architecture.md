@@ -233,7 +233,7 @@ Next.js server.
   relays the edge's `X-Client-IP`, believed from the same two peers.
 - **Company registration.** `POST /auth/register-advertiser` and
   `/auth/register-fleet` give every email the same answer and create only a
-  pending `company_registrations` row and its email (neither for a known user).
+  pending `company_registrations` row and its email (no link for a known user).
   `POST /auth/company-registration/complete` creates the active user and their
   company or fleet and deletes the row in one transaction. The link is stored
   as a hash, lasts 7 days and is replaced by registering again after 10
@@ -381,7 +381,7 @@ feature is missing, add a row.
 | QR links and scans | `services/campaign_engagement.py`, `core/qr_privacy.py` | destination parameters; scan IP/UA retention |
 | Public front door and enquiries | `frontend/src/app/page.tsx`, `frontend/src/components/marketing/`, `services/campaign_enquiries.py` | creating accounts |
 | Fleets | `services/fleets.py`, `services/fleet_*.py`, `frontend/src/app/fleet/` | driver papers or trips in a fleet read |
-| Company registration | `services/company_registrations.py`, `frontend/src/app/register/` | an answer, email or error that shows whether an email is known; what the visitor typed in the email |
+| Company registration | `services/company_registrations.py`, `frontend/src/app/register/` | an answer or error that shows whether an email is known; what the visitor typed in the email |
 | Feedback button (test versions) | `services/project_feedback.py`, `api/v1/project_feedback.py`, root `FeedbackWidget`, `/feedback` | enabling it in production |
 | Retention and partitions | `services/data_lifecycle.py`, `jobs/data_lifecycle.py` | aggregates, `trip_sessions` |
 | Health and business alerts | `api/v1/health.py`, `services/business_health.py`, `jobs/business_health.py`, `jobs/monitoring.py` | resolving operator-owned alerts automatically |
@@ -499,15 +499,15 @@ feature is missing, add a row.
   `payout_line_entries` holds the ledger entries it pays and how much of each.
   The database checks that they add up to the line and that an entry has one
   active payment. What a trip, campaign or week was paid is read from those
-  amounts, never the line's total. `payout_selection.py` is the one
-  answer to what a driver can be sent now: ended Lagos weeks only (a trip
+  amounts, never the line's total. `payout_selection.py` alone
+  says what a driver can be sent now: ended Lagos weeks only (a trip
   belongs to the week it ends in), per trip the released worth less cash,
   offsets and active payments. The run, To pay, Pay
   (`POST /admin/payout-batches/pay`, up to 200 rows, all exactly as shown)
-  and the check just before a send all use it. An entry's status only
+  and the check just before a send all use it. Pay with no checked account is only listed. An entry's status only
   labels that position.
 - **Payee (D235).** Accepting a job freezes the driver's fleet in its binding.
-  A line has one payee, that fleet or else the driver, checked by the
+  A line has one payee, that fleet or the driver, checked by the
   database. Hours, limits and holds are per driver; debts per payee.
 - **Before and after a send (D204, D205, D231).** A line never attempted whose
   trip is flagged, loses pay or has a stale fraud check, or whose account was

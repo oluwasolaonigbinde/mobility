@@ -1,3 +1,4 @@
+from dataclasses import asdict
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -26,7 +27,7 @@ from app.services.disbursements import (
     pay_drivers,
     poll_payout_line,
 )
-from app.services.payout_balances import driver_money_balance
+from app.services.payout_balances import driver_money_balance, driver_overpaid
 from app.services.payout_operations import (
     campaign_money_position,
     eligible_driver_rows,
@@ -174,11 +175,10 @@ async def admin_get_driver_money_balance(
             "Driver profile was not found",
             status_code=status.HTTP_404_NOT_FOUND,
         )
-    return DriverMoneyBalanceRead.model_validate(
-        await driver_money_balance(
-            session,
-            driver_profile_id=driver_profile_id,
-            currency=currency,
-        ),
-        from_attributes=True,
+    balance = await driver_money_balance(
+        session, driver_profile_id=driver_profile_id, currency=currency
     )
+    overpaid = await driver_overpaid(
+        session, driver_profile_id=driver_profile_id, currency=balance.currency
+    )
+    return DriverMoneyBalanceRead.model_validate({**asdict(balance), "overpaid": overpaid})

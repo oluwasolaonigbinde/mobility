@@ -257,16 +257,43 @@ def test_every_email_gets_the_same_answer(web, db_sessionmaker, settings):
             for row in rows(db_sessionmaker, User)
         }
 
-    before, accounts = counts(db_sessionmaker), users()
+    accounts = users()
     answers = [web.post(REGISTER, json=DETAILS | {"email": email}) for email in known]
-    # A known email leaves no row, no mail and no trace, and its user is untouched.
-    assert counts(db_sessionmaker) == before and users() == accounts
     # A new email, then the same one again while its registration is pending.
     answers += [web.post(REGISTER, json=DETAILS) for _ in range(2)]
     assert {(answer.status_code, answer.text) for answer in answers} == {
         (202, answers[0].text),
     }
-    assert counts(db_sessionmaker)[:2] == (1, 1)
+    # Every address got the same writes, and no user changed.
+    assert counts(db_sessionmaker)[:2] == (len(known) + 1,) * 2 and users() == accounts
+
+
+def test_an_email_with_an_account_is_told_so_and_gets_no_link(web, db_sessionmaker, settings):
+    """Whatever the role; either form, and at most once in ten minutes for both."""
+    create_test_user(db_sessionmaker, email=EMAIL, role=UserRole.DRIVER)
+    fleet_form = "/api/v1/auth/register-fleet"
+    for form in (REGISTER, fleet_form, REGISTER):
+        assert web.post(form, json=DETAILS).status_code == 202
+    [notice] = rows(db_sessionmaker, Notification)
+    result, [message] = deliver(db_sessionmaker, settings, notice.id)
+    assert (result, message.recipient) == ("sent", EMAIL)
+    assert message.subject == "You already have a Terrax Media account"
+    assert message.text_body == (
+        "Someone used this email address to register with Terrax Media, but it already has an "
+        "account. Sign in, or reset your password from the sign-in page. To register a company "
+        "or fleet as well, use a different email address. If you can't sign in, contact Terrax "
+        "Media. If this wasn't you, you can ignore this email.\n"
+        "Sign in: http://localhost:3221/login"
+    )
+    # Nothing the visitor typed, no role and no way to finish a registration.
+    for private in ("Sunrise", "Ada", DETAILS["phone"], EMAIL, "driver", "token"):
+        assert private not in message.subject + message.text_body + message.html_body
+    assert finish(web, token_of(db_sessionmaker, settings)).status_code == 400
+
+    shift(db_sessionmaker, minutes=11)
+    assert web.post(fleet_form, json=DETAILS).status_code == 202
+    assert len(rows(db_sessionmaker, Notification)) == 2
+    assert len(rows(db_sessionmaker, User)) == 1
 
 
 def test_the_answer_never_waits_for_the_queue(web, db_sessionmaker, monkeypatch):
@@ -420,7 +447,7 @@ def test_two_submits_at_once_send_one_mail(db_sessionmaker, settings):
     assert counts(db_sessionmaker)[:2] == (1, 1)
 
 
-def test_submitting_while_finishing_leaves_no_registration_for_the_new_user(
+def test_submitting_while_finishing_only_tells_the_new_user_they_have_an_account(
     db_sessionmaker, settings
 ):
     payload = CompanyRegistrationCreate(**DETAILS)
@@ -463,7 +490,15 @@ def test_submitting_while_finishing_leaves_no_registration_for_the_new_user(
             await asyncio.wait_for(waiting, timeout=10)
 
     asyncio.run(exercise())
-    assert counts(db_sessionmaker)[:4] == (0, 1, 1, 1)
+    assert counts(db_sessionmaker)[:4] == (1, 2, 1, 1)
+    [row] = rows(db_sessionmaker, CompanyRegistration)
+    [notice] = [
+        notice
+        for notice in rows(db_sessionmaker, Notification)
+        if notice.payload == {"company_registration_id": str(row.id)}
+    ]
+    _, [message] = deliver(db_sessionmaker, settings, notice.id)
+    assert message.subject == "You already have a Terrax Media account"
 
 
 @pytest.mark.parametrize("while_finishing", [False, True])
@@ -502,9 +537,10 @@ def test_a_user_who_appears_meanwhile_is_never_touched(
     assert refused.json()["error"]["message"] == "This link is no longer valid."
     [user] = rows(db_sessionmaker, User)
     assert (user.password_hash, user.role) == ("theirs", "driver")
-    # A link that can no longer work is not sent either.
+    # A link that can no longer work is not sent: the email says they have an account.
     [notice] = rows(db_sessionmaker, Notification)
-    assert deliver(db_sessionmaker, settings, notice.id)[1] == []
+    _, [message] = deliver(db_sessionmaker, settings, notice.id)
+    assert "already has an account" in message.text_body and "token" not in message.text_body
     assert rows(db_sessionmaker, AdvertiserOrganization) == []
 
 

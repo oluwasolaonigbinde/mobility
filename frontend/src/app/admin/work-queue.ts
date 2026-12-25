@@ -154,19 +154,31 @@ export const sources: Source[] = [
   ),
   source(
     "bank_checks",
-    (api, limit, offset) =>
-      api.GET("/api/v1/admin/drivers", {
-        params: { query: { review: "bank_check", limit, offset } },
-      }),
+    // Drivers and fleets, as the server's count: the oldest of both lists, read together.
+    async (api, limit, offset) => {
+      const query = { limit: offset + limit, offset: 0 };
+      const [drivers, fleets] = await Promise.all([
+        api.GET("/api/v1/admin/drivers", { params: { query: { review: "bank_check", ...query } } }),
+        api.GET("/api/v1/admin/fleets", { params: { query: { bank_check: true, ...query } } }),
+      ]);
+      if (!drivers.data || !fleets.data) return {};
+      const items = [
+        ...drivers.data.items.map((r) => ({ id: r.id, since: r.waiting_since, name: r.full_name })),
+        ...fleets.data.items.map((r) => ({
+          id: r.id,
+          since: r.bank_account_sent_at,
+          name: r.name,
+        })),
+      ].sort((a, b) => Date.parse(a.since ?? "") - Date.parse(b.since ?? ""));
+      return {
+        data: {
+          items: items.slice(offset, offset + limit),
+          total: drivers.data.total + fleets.data.total,
+        },
+      };
+    },
     (r) =>
-      task(
-        `bank:${r.id}`,
-        r.waiting_since,
-        "Since",
-        r.full_name,
-        "Bank check",
-        `${PAYOUTS}?tab=bank-checks`,
-      ),
+      task(`bank:${r.id}`, r.since, "Since", r.name, "Bank check", `${PAYOUTS}?tab=bank-checks`),
   ),
   source(
     "budget_paused",
@@ -208,7 +220,7 @@ export const sources: Source[] = [
         api.GET("/api/v1/admin/payout-batches/eligible", {
           params: { query: { manual: true, limit, offset } },
         }),
-        (r) => `${r.driver_profile_id}:${r.payee_id}:${r.currency}`,
+        (r) => `${r.driver_profile_id}:${r.payee_id ?? r.fleet_name}:${r.currency}`,
       ),
     (r) =>
       task(

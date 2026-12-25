@@ -18,6 +18,8 @@ export const TO_PAY_REASONS = [
   "weekly_amounts_differ",
   "no_weekly_amount",
   "over_weekly_limit",
+  "bank_details_checking",
+  "bank_details_needed",
 ] as const;
 export type ToPayReason = (typeof TO_PAY_REASONS)[number];
 
@@ -40,6 +42,8 @@ const REASON_WORDS: Record<ToPayReason, string> = {
   weekly_amounts_differ: "Weekly amounts differ",
   no_weekly_amount: "No weekly amount",
   over_weekly_limit: "Over the weekly limit",
+  bank_details_checking: "New bank details waiting for a check",
+  bank_details_needed: "Bank details needed",
 };
 
 /** Why a person pays this, in a few words; automatic pay says so. */
@@ -78,6 +82,25 @@ export const askForBankDetails = (row: { fleet_name: string | null }) =>
   row.fleet_name
     ? "Ask the fleet to check its bank details"
     : "Ask the driver to check their bank details";
+
+/** What to do about money the bank sent back and that is still owed. */
+export function returnedNext(line: Pick<PayoutLine, "fleet_name" | "newer_account">): string {
+  if (line.newer_account === "checking")
+    return "New bank details are waiting for a check. Check them in Bank checks, then pay it from To pay.";
+  if (line.newer_account === "checked") return "New bank details are checked. Pay it from To pay.";
+  return `${askForBankDetails(line)}, then pay it from To pay.`;
+}
+
+/** What each payee of a driver's jobs was overpaid, and how it is settled. */
+export const overpaidLines = (
+  overpaid: components["schemas"]["OverpaidRead"][],
+  driverName: string,
+  currency: string,
+) =>
+  overpaid.map(
+    ({ paid_to, amount }) =>
+      `${paid_to ?? driverName} was paid ${formatMoney(amount, currency)} too much for this driver's jobs. It comes off their later pay for these jobs.`,
+  );
 
 /** The rows chosen for one Pay, one transfer each: the total and everything the dialog says. */
 export function payPlan(rows: readonly PayRow[]) {

@@ -1,8 +1,9 @@
 """An advertiser or a fleet owner registers their own company (REQ-406, REQ-409).
 
-Registering stores one pending row and emails its link; every email address gets
-the same answer. The user and the company are created only when the link is used. It
-never touches an existing user, company or staff invitation.
+Registering stores one pending row and sends one email; every email address gets the
+same answer. An address without a user gets the link that creates the user and the
+company; one that has a user is told so, without a link. It never touches an existing
+user, company or staff invitation.
 """
 
 import hashlib
@@ -32,7 +33,7 @@ from app.services.organizations import create_advertiser_organization
 from app.services.payout_rule_serialization import database_clock
 from app.services.users import get_user_by_email, validate_password_length
 
-REGISTRATION_RESPONSE = "Check your email for a link to finish."
+REGISTRATION_RESPONSE = "Check your email for what to do next."
 REGISTRATION_COOLDOWN = timedelta(minutes=10)
 SELF_REGISTRATION = "self_registration"
 
@@ -61,7 +62,7 @@ def registration_token_for_delivery(row: CompanyRegistration, settings: Settings
 async def registration_for_notice(
     session: AsyncSession, notice: Notification, now: datetime
 ) -> CompanyRegistration | None:
-    """The row this email was issued for, or None once its link can no longer be used.
+    """The row this email was issued for, or None once it was replaced, used or expired.
 
     Mail already with the provider still arrives; its link is refused.
     """
@@ -70,9 +71,7 @@ async def registration_for_notice(
     except (KeyError, TypeError, ValueError):
         return None
     row = await session.get(CompanyRegistration, registration_id)
-    if row is None or _utc(now) >= _utc(row.expires_at):
-        return None
-    return row if await get_user_by_email(session, row.email) is None else None
+    return row if row is not None and _utc(now) < _utc(row.expires_at) else None
 
 
 async def _issue(
@@ -123,9 +122,9 @@ async def request_company_registration(
     payload: CompanyRegistrationCreate,
     settings: Settings,
 ) -> None:
-    """Email a new link, unless the email has a user or got this kind of link in the last
-    10 minutes. The other kind corrects a form filled in by mistake: it replaces the link
-    at once, and its wait with it.
+    """Email this address, unless the same form did in the last 10 minutes. The other
+    form corrects one filled in by mistake: it replaces the link at once, and its wait
+    with it. An address with a user gets no link, so either form makes it wait.
 
     The caller commits either way and gives every address the same answer.
     """
@@ -133,17 +132,19 @@ async def request_company_registration(
     await _lock_email(session, payload.email)
     now = await database_clock(session)
     user = await get_user_by_email(session, payload.email)
-    issued_at = await session.scalar(
-        select(CompanyRegistration.created_at).where(
-            CompanyRegistration.email == payload.email, CompanyRegistration.kind == kind.value
-        )
+    last = await session.scalar(
+        select(CompanyRegistration).where(CompanyRegistration.email == payload.email)
     )
-    cooling = issued_at is not None and now < _utc(issued_at) + REGISTRATION_COOLDOWN
+    cooling = (
+        last is not None
+        and (user is not None or last.kind == kind.value)
+        and now < _utc(last.created_at) + REGISTRATION_COOLDOWN
+    )
     # Every address does the same writes, undone when nothing may change, so the
     # time taken doesn't tell a stranger which emails are known.
     async with session.begin_nested() as issue:
         await _issue(session, kind, payload, now, settings)
-        if user is not None or cooling:
+        if cooling:
             await issue.rollback()
 
 

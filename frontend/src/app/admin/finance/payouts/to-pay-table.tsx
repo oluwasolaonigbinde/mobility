@@ -13,8 +13,11 @@ import { shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
 import { paidTo, payPlan, payReason, type PayRow } from "@/lib/staff/payouts";
 import { payAction } from "./actions";
+import { payoutsHref } from "./query";
 
-const keyOf = (row: PayRow) => `${row.driver_profile_id}:${row.payee_id}:${row.currency}`;
+// A payee with no checked account has no id here, but a driver has one row for each fleet.
+const keyOf = (row: PayRow) =>
+  `${row.driver_profile_id}:${row.payee_id ?? row.fleet_name}:${row.currency}`;
 const isPayable = (row: PayRow) => row.kind === "to_pay";
 
 /**
@@ -33,7 +36,8 @@ export function ToPayTable({
 }) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [paying, setPaying] = useState<{ rows: PayRow[]; requestId: string }>();
-  // Automatic rows only show what the next run sends: they are never chosen or paid here.
+  // Automatic rows only show what the next run sends, and blocked ones wait for a bank
+  // account: neither is ever chosen or paid here.
   const payable = rows.filter(isPayable);
   // Rows that left the list (paid, or no longer payable) drop out of the choice.
   const chosen = payable.filter((row) => selected.has(keyOf(row)));
@@ -118,7 +122,16 @@ export function ToPayTable({
       key: "why",
       header: "Why",
       cell: (row) => (
-        <Chip tone={row.reason === "new_bank_account" ? "gold" : undefined}>{payReason(row)}</Chip>
+        <>
+          <Chip tone={row.reason === "new_bank_account" ? "gold" : undefined}>
+            {payReason(row)}
+          </Chip>
+          {row.reason === "bank_details_checking" ? (
+            <Link href={payoutsHref({ tab: "bank-checks" })} className="staff-link staff-sub">
+              Bank checks
+            </Link>
+          ) : null}
+        </>
       ),
     },
     {

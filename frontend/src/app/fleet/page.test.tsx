@@ -118,6 +118,7 @@ const ada = {
     },
     { status: "being_sent", amount: "500.00", transfer_amount: "500.00", paid_at: null },
   ],
+  returned: "300.00",
   not_sent: "250.00",
   went_to_overpaid: "1500.00",
 };
@@ -129,6 +130,7 @@ it("shows each week's hours and pay for each driver, and where the money is", as
     full_name: "Musa Bello",
     seconds: 5400,
     transfers: [{ ...ada.transfers[0]!, amount: "80000.00" }],
+    returned: "0.00",
     not_sent: "0.00",
     went_to_overpaid: "0.00",
   };
@@ -147,6 +149,9 @@ it("shows each week's hours and pay for each driver, and where the money is", as
       "We paid you ₦900.00 too much for Ada Obi's jobs. It comes off your next pay for Ada Obi.",
     ),
   ).toBeVisible();
+  expect(
+    screen.getByText(/only the first 40 hours in a week, Monday to Sunday, are paid\.$/),
+  ).toBeVisible();
   const [latest, earlier] = screen
     .getAllByText(/^Week of/)
     .map((title) => title.closest("details")!);
@@ -156,15 +161,16 @@ it("shows each week's hours and pay for each driver, and where the money is", as
   const [first, second] = within(latest!).getAllByRole("listitem");
   expect([...first!.querySelectorAll("p")].map((line) => line.textContent)).toEqual([
     "Ada Obi",
-    "40 h of paid driving",
+    "40 h in the campaign area",
     "₦60,000.00 · Paid 10 Aug 2026, part of a ₦80,000.00 transfer",
     "₦500.00 · Being sent",
+    "₦300.00 · Returned by the bank, not paid yet",
     "₦250.00 · Not sent yet",
     "₦1,500.00 · Not sent: it settled an earlier overpayment",
   ]);
   expect([...second!.querySelectorAll("p")].map((line) => line.textContent)).toEqual([
     "Musa Bello",
-    "1 h 30 min of paid driving",
+    "1 h 30 min in the campaign area",
     "₦80,000.00 · Paid 10 Aug 2026",
   ]);
 });

@@ -17,7 +17,7 @@ export function RegisterForm({ kind }: { kind: CompanyKind }) {
     return (
       <div className="flex flex-col gap-4 text-sm">
         <p role="status" className="text-green wrap-anywhere" data-feedback-private>
-          Check {state.sentTo} for a link to finish.
+          Check {state.sentTo}. We&apos;ve emailed you what to do next.
         </p>
         <p className="text-muted">
           Nothing after a few minutes? Look in your spam folder. If you already have an account,{" "}

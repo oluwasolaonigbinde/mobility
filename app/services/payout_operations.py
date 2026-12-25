@@ -25,16 +25,22 @@ from app.models.disbursement import (
 )
 from app.models.driver import DriverProfile
 from app.models.fleet import Fleet
-from app.models.payee import Payee
+from app.models.payee import (
+    Payee,
+    PayeeBankAccount,
+    PayeeBankAccountPayoutVerification,
+    PayeeBankAccountVersion,
+)
 from app.models.payout import EarningsLedgerEntry, PayoutCalculation
 from app.models.trip import TripSession
 from app.models.user import User
 from app.services.billing.queries import campaign_settlement_position
+from app.services.fleets import fleet_bank_check_waiting_clause
 from app.services.payout_balances import ZERO, driver_money_balance, trip_money_positions
 from app.services.payout_selection import (
     TO_PAY_REASONS,
     EntryPart,
-    ready_driver_pay,
+    ready_and_blocked_pay,
     take_debts,
     trip_pay_week,
 )
@@ -161,22 +167,42 @@ def _by_trip(parts: Iterable[EntryPart]) -> TripParts:
     return [(trip_id, *amounts) for trip_id, amounts in totals.items()]
 
 
+async def bank_checks_waiting(session: AsyncSession, subjects: Collection[UUID]) -> set[UUID]:
+    """The payees (fleets or driver profiles) whose newest account is in Finance's Bank
+    checks."""
+    from app.services.work_sources import driver_bank_checks
+
+    if not subjects:
+        return set()
+    waiting, _ = await driver_bank_checks(session, driver_ids=subjects)
+    return {
+        *await session.scalars(
+            select(DriverProfile.id).where(DriverProfile.id.in_(subjects), waiting)
+        ),
+        *await session.scalars(
+            select(Fleet.id).where(Fleet.id.in_(subjects), fleet_bank_check_waiting_clause())
+        ),
+    }
+
+
 async def payable_driver_rows(session: AsyncSession, *, manual: bool = True) -> list[dict]:
     """What can be sent now, one row per driver, payee and currency, oldest first:
     exactly the transfer Pay makes. `manual`: only the rows holding pay the automatic
-    run leaves to a person (the `to_pay` count)."""
+    run leaves to a person (the `to_pay` count). Pay that only a bank account holds up is
+    listed too, as `blocked`: Pay never sends it."""
     from app.services.automatic_payouts import load_control
 
     control = await load_control(session)
     paused = control is None or control.paused
-    pays = await ready_driver_pay(session, now=clock.now(), settings=get_settings())
+    pays, blocked = await ready_and_blocked_pay(session, now=clock.now(), settings=get_settings())
+    checking = await bank_checks_waiting(session, {pay.payee_subject_id for pay in blocked})
     names: dict[UUID, str] = {
         driver_id: name
         for driver_id, name in (
             await session.execute(
                 select(DriverProfile.id, User.full_name)
                 .join(User, User.id == DriverProfile.user_id)
-                .where(DriverProfile.id.in_({pay.driver_profile_id for pay in pays}))
+                .where(DriverProfile.id.in_({pay.driver_profile_id for pay in (*pays, *blocked)}))
             )
         ).tuples()
     }
@@ -204,10 +230,30 @@ async def payable_driver_rows(session: AsyncSession, *, manual: bool = True) -> 
             "new_bank_account": pay.new_bank_account,
             "refused_account": pay.refused_account,
         }
+    for pay in blocked:
+        scope = (pay.driver_profile_id, pay.payee_subject_id, pay.currency)
+        parts[scope] = _by_trip(take_debts(pay.entries, pay.debts))
+        rows[scope] = {
+            "driver_profile_id": pay.driver_profile_id,
+            "driver_name": names[pay.driver_profile_id],
+            "payee_id": None,
+            "fleet_name": pay.fleet_name,
+            "bank_account_version_id": None,
+            "amount": pay.amount,
+            "currency": pay.currency,
+            "trip_count": len(parts[scope]),
+            "oldest_at": min(item.entry.occurred_at for item in pay.entries),
+            "reason": "bank_details_checking"
+            if pay.payee_subject_id in checking
+            else "bank_details_needed",
+            "kind": "blocked",
+            "new_bank_account": False,
+            "refused_account": False,
+        }
     weeks = await pay_weeks(session, parts)
     return sorted(
         ({**row, "weeks": weeks[scope]} for scope, row in rows.items()),
-        key=lambda row: (row["oldest_at"], row["driver_name"], str(row["payee_id"])),
+        key=lambda row: (row["oldest_at"], row["driver_name"], row["fleet_name"] or ""),
     )
 
 
@@ -314,6 +360,43 @@ def _in_state(
     return query
 
 
+async def _newer_accounts(
+    session: AsyncSession, lines: Collection[PayoutBatchLine]
+) -> dict[UUID, str]:
+    """By payment: its payee has since sent another bank account, and whether that waits
+    for Finance's check or is checked."""
+    version = PayeeBankAccountVersion
+    newest = {
+        payee_id: (subject_id, version_id, checked)
+        for payee_id, subject_id, version_id, checked in (
+            await session.execute(
+                select(
+                    Payee.id,
+                    Payee.subject_id,
+                    version.id,
+                    exists().where(
+                        PayeeBankAccountPayoutVerification.bank_account_version_id == version.id
+                    ),
+                )
+                .join(PayeeBankAccount, PayeeBankAccount.payee_id == Payee.id)
+                .join(version, version.bank_account_id == PayeeBankAccount.id)
+                .where(Payee.id.in_({line.payee_id for line in lines}))
+                .order_by(Payee.id, version.version.desc())
+                .distinct(Payee.id)
+            )
+        ).tuples()
+    }
+    waiting = await bank_checks_waiting(
+        session, {subject_id for subject_id, _, checked in newest.values() if not checked}
+    )
+    states = {}
+    for line in lines:
+        subject_id, version_id, checked = newest[line.payee_id]
+        if version_id != line.bank_account_version_id and (checked or subject_id in waiting):
+            states[line.id] = "checked" if checked else "checking"
+    return states
+
+
 async def payout_line_rows(
     session: AsyncSession,
     *,
@@ -382,6 +465,9 @@ async def payout_line_rows(
     }
     parts = await line_trip_parts(session, [row[0].id for row in rows])
     weeks = await pay_weeks(session, parts)
+    newer_accounts = await _newer_accounts(
+        session, [row[0] for row in rows if row[0].id in still_owed]
+    )
     items = []
     for line, batch, driver_name, fleet_name, approver_name in rows:
         failed = line.status == PayoutBatchLineStatus.FAILED.value
@@ -403,6 +489,7 @@ async def payout_line_rows(
                 "failed_at": line.last_provider_evidence_at if failed else None,
                 "failure_reason": reasons.get(line.id) if failed else None,
                 "still_owed": still_owed.get(line.id),
+                "newer_account": newer_accounts.get(line.id),
                 "check_available": line.status == PayoutBatchLineStatus.SUBMITTED.value
                 and line.provider_transfer_reference is not None,
             }

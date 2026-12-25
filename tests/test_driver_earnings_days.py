@@ -371,6 +371,7 @@ def test_endpoint_matches_the_ledger_and_summary(db_client, db_sessionmaker, set
         "payments": [],
         "owed": [],
         "payees": [None],
+        "own_pay_waits": None,
         "area_days": [],
         "week_area_seconds": 0,
         "full_week_seconds": 144000,

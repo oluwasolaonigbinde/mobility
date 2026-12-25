@@ -33,7 +33,7 @@ export const APPLICATION_COPY = {
   sendFailed: "We couldn't send your application right now. Please try again later.",
   noConnection: "We couldn't connect. Check your internet connection and try again.",
   linkSent: "If your application is still open, we've emailed you a link to continue.",
-  joiningLinkDead: "This joining link no longer works. Ask the fleet for a new one.",
+  joiningLinkDead: "This joining link doesn't work. Check it with the fleet.",
   joiningLinkUnread: "We couldn't open this joining link. Try again in a few minutes.",
   linkFailed: "We couldn't send a new link right now. Try again in a few minutes.",
 } as const;
@@ -50,7 +50,7 @@ export const APPLICATION_ERRORS: Readonly<Record<string, string>> = {
   EMAIL_NOT_CONFIGURED:
     "Driver applications aren't available right now. Please contact Terrax Media.",
   FLEET_LINK_INVALID:
-    "This joining link no longer works. Ask the fleet for a new one, or apply without a fleet.",
+    "This joining link doesn't work. Check it with the fleet, or apply without a fleet.",
 };
 
 /** Approved words for a refused "email me a link", by error code. */
@@ -62,6 +62,14 @@ export const ONBOARDING_ACCESS_ERRORS: Readonly<Record<string, string>> = {
 /** A fleet's joining link: whose it is and what it means for pay. */
 export const joiningFleetText = (fleetName: string): string =>
   `You're applying to drive for ${fleetName}. They're paid for your jobs, so ask them for your share. We won't ask for your bank details.`;
+
+/** Asked before an applicant leaves the fleet whose link they used. */
+export const leaveFleetQuestion = (fleetName: string) => ({
+  title: `You don't drive for ${fleetName}?`,
+  description: `You'll apply on your own. You'll be paid yourself, so we'll ask for your bank details. If you want to drive for ${fleetName} later, contact Terrax Media.`,
+  cancelLabel: "Go back",
+  confirmLabel: "Apply on my own",
+});
 
 /** Who the pay for a driver's jobs goes to, in the same words on every screen (D235). */
 export const paidToText = (fleetName: string | null | undefined): string =>

@@ -19,6 +19,7 @@ import Earnings from "./page";
 const HOURS = {
   owed: [],
   payees: [null],
+  own_pay_waits: null,
   payments: [],
   area_days: [],
   week_area_seconds: 0,
@@ -60,6 +61,7 @@ it("says why a day earned nothing and links all of a day's trips", async () => {
     data: {
       owed: [],
       payees: [null],
+      own_pay_waits: null,
       payments: [],
       full_week_seconds: 144_000,
       week_area_seconds: 154_800,

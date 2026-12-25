@@ -52,6 +52,14 @@ const vehicleStep = (result: Awaited<ReturnType<typeof loadCampaignJourney>>) =>
   result.journey.steps.find((step) => step.id === "vehicle")?.state;
 
 describe("loadCampaignJourney with no current job", () => {
+  it("says when it is the driver's fleet that keeps them from work", async () => {
+    const profile = { ...base["/api/v1/driver/profile"], work_blocks: ["fleet_not_active"] };
+    const { api } = client({ ...base, "/api/v1/driver/profile": profile });
+    expect((await loadCampaignJourney(api)).fleetNote).toBe(
+      "Your fleet isn't active right now, so you can't take jobs or start trips. Ask them about it.",
+    );
+  });
+
   it("takes readiness from the driver's work blocks alone", async () => {
     const { api, get } = client(base);
 
@@ -65,6 +73,7 @@ describe("loadCampaignJourney with no current job", () => {
       currentTrip: null,
       photoStatus: "unavailable",
       needsUsualAreas: false,
+      fleetNote: null,
     });
     expect(get.mock.calls.map(([path]) => path).sort()).toEqual([
       "/api/v1/driver/current-job",

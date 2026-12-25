@@ -32,6 +32,8 @@ export default async function DriverHomePage() {
     work.journey.steps.find((step) => step.state === "degraded") ??
     work.journey.steps.find((step) => step.state !== "complete" && step.id !== "tracking");
   const money = earnings.state === "ready" ? presentHomeEarnings(earnings.data, new Date()) : null;
+  // The note says it; there is nothing for the driver to do in Profile.
+  const fleetIsNext = Boolean(work.fleetNote) && next?.id === "person_payee";
   const noOffer = next?.id === "offer" && /^No (current|campaign) offer/.test(next.title);
   return (
     <FreshDriverAuthority
@@ -113,6 +115,7 @@ export default async function DriverHomePage() {
               }
             />
           ) : null}
+          {work.fleetNote ? <p className="mt-3 text-base leading-6">{work.fleetNote}</p> : null}
           {work.currentJobError ? (
             <p className="text-muted mt-3 text-sm" role="alert">
               {work.currentJobError}
@@ -148,7 +151,9 @@ export default async function DriverHomePage() {
                     ? `/driver/assignments#photos-${assignment?.id}`
                     : noOffer && work.needsUsualAreas
                       ? "/driver/profile"
-                      : (next?.href ?? "/driver/assignments")
+                      : fleetIsNext
+                        ? "/driver/assignments"
+                        : (next?.href ?? "/driver/assignments")
                 }
                 className={actionClass}
               >
@@ -160,7 +165,9 @@ export default async function DriverHomePage() {
                       ? work.needsUsualAreas
                         ? "Add where you drive"
                         : "See jobs"
-                      : (next?.title ?? "See jobs")}
+                      : fleetIsNext
+                        ? "See jobs"
+                        : (next?.title ?? "See jobs")}
               </Link>
             )}
           </div>

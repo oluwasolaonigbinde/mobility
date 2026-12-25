@@ -14,7 +14,8 @@ class CompanyRegistrationKind(StrEnum):
 
 
 class CompanyRegistration(Base):
-    """A company waiting for its emailed link (REQ-406). No user or company exists yet.
+    """A company waiting for its emailed link (REQ-406). Its user and company don't exist
+    yet. When the address already has a user, the row only times the next email.
 
     The id names one issued link and never changes meaning: registering again
     replaces the row, so an earlier link stops working and is never sent.

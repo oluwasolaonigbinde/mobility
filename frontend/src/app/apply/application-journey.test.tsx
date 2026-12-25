@@ -112,6 +112,7 @@ it("names the fleet that is paid, and the person can say they don't drive for it
   expect(await screen.findByText("Details form one-link for Eko Cabs")).toBeInTheDocument();
   expect(screen.getByText("Paid to Eko Cabs. Ask them for your share.")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "I don’t drive for Eko Cabs" }));
+  fireEvent.click(screen.getByRole("button", { name: "Apply on my own" }));
   expect(await screen.findByText("Details form one-link")).toBeInTheDocument();
   expect(screen.getByText("Paid to you.")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /I don’t drive for/ })).toBeNull();

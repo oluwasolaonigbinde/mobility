@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { LeaveFleet } from "./leave-fleet";
 
@@ -16,10 +16,19 @@ it("takes the person out of the fleet, and says so when that fails", async () =>
   render(<LeaveFleet accessToken="private-code" fleetName="Eko Cabs" onLeft={onLeft} />);
   expect(screen.getByText(/we’ll ask for your bank details/)).toBeVisible();
   const button = screen.getByRole("button", { name: "I don’t drive for Eko Cabs" });
+  // A slip can be taken back before anything is sent.
   fireEvent.click(button);
+  const dialog = within(screen.getByRole("alertdialog", { name: "You don't drive for Eko Cabs?" }));
+  expect(dialog.getByText(/You'll be paid yourself/)).toBeVisible();
+  fireEvent.click(dialog.getByRole("button", { name: "Go back" }));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+  const leave = () => fireEvent.click(screen.getByRole("button", { name: "Apply on my own" }));
+  fireEvent.click(button);
+  leave();
   expect(await screen.findByRole("alert")).toBeVisible();
   expect(onLeft).not.toHaveBeenCalled();
-  fireEvent.click(button);
+  leave();
   await waitFor(() => expect(onLeft).toHaveBeenCalledOnce());
   expect(fetch).toHaveBeenLastCalledWith(
     "/api/apply/onboarding/leave-fleet",

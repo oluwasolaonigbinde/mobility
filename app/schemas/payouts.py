@@ -19,7 +19,7 @@ from app.models.payout import (
     PayoutCorrectionOrderStatus,
 )
 from app.schemas.campaigns import ensure_timezone_aware
-from app.schemas.disbursements import FleetName, TransferWeekRead
+from app.schemas.disbursements import FleetName, Money, TransferWeekRead
 
 
 class DecimalStringMixin(BaseModel):
@@ -264,6 +264,10 @@ class DriverEarningsDaysRead(BaseModel):
         description="Everyone the driver's pay still to come, and from new jobs, goes to; "
         "the driver, as null, comes last"
     )
+    own_pay_waits: Literal["bank_details_checking", "bank_details_needed"] | None = Field(
+        description="Why pay to the driver themselves can't be sent yet, when it is their "
+        "bank account"
+    )
     area_days: list[DriverAreaDayRead]
     week_area_seconds: int = Field(description="Time in the area this Monday-to-Sunday week")
     full_week_seconds: int = Field(description="The time that earns the whole weekly amount")
@@ -297,6 +301,7 @@ class PayoutCalculationRead(DecimalStringMixin):
 class AdminPayoutCalculationRead(PayoutCalculationRead):
     trip_started_at: datetime
     campaign_name: str
+    deducted: Money = Field(description="What staff took off this trip's pay, all together")
 
 
 class PayoutCalculationListResponse(BaseModel):

@@ -27,7 +27,7 @@ beforeEach(() => {
     photoStatus: "unavailable",
     visualAssignment: null,
   });
-  (loadDailyEarnings as jest.Mock).mockResolvedValue({ state: "ready", data: { totals: [], days: [], owed: [], payees: [null], payments: [], area_days: [], week_area_seconds: 0, full_week_seconds: 144_000 } });
+  (loadDailyEarnings as jest.Mock).mockResolvedValue({ state: "ready", data: { totals: [], days: [], owed: [], payees: [null], own_pay_waits: null, payments: [], area_days: [], week_area_seconds: 0, full_week_seconds: 144_000 } });
   (readPhoneReadiness as jest.Mock).mockResolvedValue({
     preciseLocation: true,
     approximateOnly: false,
@@ -135,7 +135,9 @@ describe("driver portal shell", () => {
           ? { data: { required_views: ["front"], evidence_validity_hours: 168 } }
           : path === "/api/v1/driver/campaign-assignments/active"
             ? { data: { assignment: null, photo_status: "ready" } }
-            : { data: { items: [] } },
+            : path === "/api/v1/driver/profile"
+              ? { data: { work_blocks: [] } }
+              : { data: { items: [] } },
     );
     await renderApp();
     await fireEvent.press(screen.getByRole("tab", { name: "Jobs" }));
@@ -150,7 +152,7 @@ describe("driver portal shell", () => {
       state: "ready",
       data: {
         totals: [],
-        owed: [], payees: [null], payments: [],
+        owed: [], payees: [null], own_pay_waits: null, payments: [],
         area_days: [],
         week_area_seconds: 0,
         full_week_seconds: 144_000,

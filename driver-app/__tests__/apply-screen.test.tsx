@@ -120,7 +120,7 @@ describe("A fleet's joining link", () => {
   });
 
   it.each([
-    [new ApiError(404, { code: "FLEET_LINK_INVALID", message: "raw" }), /no longer works/],
+    [new ApiError(404, { code: "FLEET_LINK_INVALID", message: "raw" }), /This joining link doesn't work\. Check it with the fleet\./],
     [new Error("offline"), /Try again in a few minutes/],
   ])("shows no form for a link it can't use", async (error, words) => {
     publicApi.GET.mockRejectedValue(error);
@@ -147,7 +147,18 @@ describe("A fleet's joining link", () => {
     await paste(linkFor("one-link"));
     expect(await screen.findByText("Details form one-link for Eko Cabs")).toBeTruthy();
     expect(screen.getByText("Paid to Eko Cabs. Ask them for your share.")).toBeTruthy();
-    const leave = () => fireEvent.press(screen.getByRole("button", { name: "I don’t drive for Eko Cabs" }));
+    const ask = () => fireEvent.press(screen.getByRole("button", { name: "I don’t drive for Eko Cabs" }));
+    const leave = async () => {
+      await ask();
+      await fireEvent.press(screen.getByRole("button", { name: "Apply on my own" }));
+    };
+    // A slip can be taken back before anything is sent.
+    await ask();
+    expect(screen.getByText("You don't drive for Eko Cabs?")).toBeTruthy();
+    expect(screen.getByText(/You'll be paid yourself/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Go back" }));
+    expect(screen.queryByText("You don't drive for Eko Cabs?")).toBeNull();
+    expect(publicApi.POST).toHaveBeenCalledTimes(1);
     await leave();
     expect(await screen.findByRole("alert")).toBeTruthy();
     await leave();

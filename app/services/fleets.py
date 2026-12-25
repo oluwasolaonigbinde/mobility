@@ -76,7 +76,7 @@ async def fleet_for_joining(session: AsyncSession, join_code: str) -> Fleet:
     if fleet is None:
         raise AppError(
             "FLEET_LINK_INVALID",
-            "This joining link no longer works. Ask the fleet for a new one.",
+            "This joining link doesn't work. Check it with the fleet.",
             status_code=status.HTTP_404_NOT_FOUND,
         )
     return fleet

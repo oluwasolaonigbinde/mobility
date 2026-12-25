@@ -31,6 +31,7 @@ import { readActivity } from "@/lib/staff/activity";
 import { documentKinds, documentLabel, reasonWords } from "@/lib/staff/documents";
 import { moneyFigure, shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
+import { overpaidLines } from "@/lib/staff/payouts";
 import { oneOf } from "@/lib/staff/query";
 import {
   DRIVER_STAGE_TONES,
@@ -513,6 +514,7 @@ export default async function DriverPage({
         <TripsTab
           api={api}
           driverId={driverId}
+          driverName={driver.full_name}
           offset={offset}
           here={here}
           canReview={access.can("trip_checks.decide") || access.can("disputes.reply")}
@@ -523,6 +525,7 @@ export default async function DriverPage({
         <PaymentsTab
           api={api}
           driverId={driverId}
+          driverName={driver.full_name}
           status={oneOf(["paid", "sending", "failed"] as const, query.status)}
           offset={offset}
         />
@@ -1009,9 +1012,18 @@ async function JobsTab({
   );
 }
 
+const readBalance = (api: Api, driverId: string, currency: string) =>
+  api
+    .GET("/api/v1/admin/payout-batches/money-balances/{driver_profile_id}", {
+      params: { path: { driver_profile_id: driverId }, query: { currency } },
+    })
+    .then(({ data }) => data)
+    .catch(adminValueFailure);
+
 async function TripsTab({
   api,
   driverId,
+  driverName,
   offset,
   here,
   canReview,
@@ -1020,6 +1032,7 @@ async function TripsTab({
 }: {
   api: Api;
   driverId: string;
+  driverName: string;
   offset: number;
   here: string;
   canReview: boolean;
@@ -1043,12 +1056,7 @@ async function TripsTab({
   ]);
   if (!trips) return <Unavailable retryHref={here} />;
   const currency = trips.items[0]?.currency ?? "NGN";
-  const balance = await api
-    .GET("/api/v1/admin/payout-batches/money-balances/{driver_profile_id}", {
-      params: { path: { driver_profile_id: driverId }, query: { currency } },
-    })
-    .then(({ data }) => data)
-    .catch(adminValueFailure);
+  const balance = await readBalance(api, driverId, currency);
   const flagFor = new Map((flags ?? []).map((flag) => [flag.trip_session_id, flag]));
   return (
     <>
@@ -1059,6 +1067,7 @@ async function TripsTab({
           { label: "Paid", value: moneyFigure(balance?.cash_paid, currency) },
         ]}
       />
+      <Overpaid lines={overpaidLines(balance?.overpaid ?? [], driverName, currency)} />
       <section className="staff-surface mt-6" aria-label="Trips">
         <DataTable
           caption="Trips"
@@ -1081,9 +1090,14 @@ async function TripsTab({
               header: "Pay",
               align: "end",
               cell: (trip) => (
-                <span className="staff-num">
-                  {moneyFigure(trip.final_payout, trip.currency) ?? "—"}
-                </span>
+                <>
+                  <span className="staff-num">
+                    {moneyFigure(trip.final_payout, trip.currency) ?? "—"}
+                  </span>
+                  {deductedWords(trip) ? (
+                    <span className="staff-sub staff-num">{deductedWords(trip)}</span>
+                  ) : null}
+                </>
               ),
             },
             {
@@ -1143,6 +1157,20 @@ type PayoutLine = components["schemas"]["PayoutLineRowRead"];
 /** Trip pay that still exists to take money off (not voided or reversed). */
 const DEDUCTIBLE = new Set<LedgerEntry["status"]>(["pending", "available", "paid"]);
 
+/** What staff already took off a trip, so nobody takes it twice. */
+const deductedWords = (trip: Trip) =>
+  Number(trip.deducted) > 0
+    ? `${moneyFigure(trip.deducted, trip.currency)} already deducted`
+    : undefined;
+
+function Overpaid({ lines }: { lines: string[] }) {
+  return lines.map((line) => (
+    <p key={line} className="staff-note staff-surface mt-4">
+      {line}
+    </p>
+  ));
+}
+
 function RecalculateDialog({ trip }: { trip: Trip }) {
   return (
     <ActionDialog
@@ -1165,7 +1193,7 @@ function DeductDialog({ trip, entry }: { trip: Trip; entry: LedgerEntry }) {
       label="Deduct"
       variant="secondary"
       title="Deduct from this trip"
-      description={[day, trip.campaign_name, pay ? `Pay ${pay}` : undefined]
+      description={[day, trip.campaign_name, pay ? `Pay ${pay}` : undefined, deductedWords(trip)]
         .filter(Boolean)
         .join(" · ")}
       confirmLabel="Deduct"
@@ -1210,22 +1238,28 @@ async function PaymentsTab({
   driverId,
   status,
   offset,
+  driverName,
 }: {
   api: Api;
   driverId: string;
   status: "paid" | "sending" | "failed" | undefined;
   offset: number;
+  driverName: string;
 }) {
   const { state, empty } = PAYMENT_FILTERS[status ?? "all"];
   const root = `/admin/drivers/${driverId}?tab=payments${status ? `&status=${status}` : ""}`;
-  const page = await api
-    .GET("/api/v1/admin/payout-lines", {
-      params: { query: { state, driver_profile_id: driverId, limit: PAGE, offset } },
-    })
-    .then(({ data }) => data)
-    .catch(adminValueFailure);
+  const [page, balance] = await Promise.all([
+    api
+      .GET("/api/v1/admin/payout-lines", {
+        params: { query: { state, driver_profile_id: driverId, limit: PAGE, offset } },
+      })
+      .then(({ data }) => data)
+      .catch(adminValueFailure),
+    readBalance(api, driverId, "NGN"),
+  ]);
   return (
     <>
+      <Overpaid lines={overpaidLines(balance?.overpaid ?? [], driverName, "NGN")} />
       <TableToolbar
         label="Filter payments"
         hidden={{ tab: "payments" }}

@@ -2549,6 +2549,11 @@
             "title": "Currency",
             "type": "string"
           },
+          "deducted": {
+            "description": "What staff took off this trip's pay, all together",
+            "title": "Deducted",
+            "type": "string"
+          },
           "driver_profile_id": {
             "format": "uuid",
             "title": "Driver Profile Id",
@@ -2697,7 +2702,8 @@
           "created_at",
           "updated_at",
           "trip_started_at",
-          "campaign_name"
+          "campaign_name",
+          "deducted"
         ],
         "title": "AdminPayoutCalculationRead",
         "type": "object"
@@ -12429,6 +12435,22 @@
             "title": "Owed",
             "type": "array"
           },
+          "own_pay_waits": {
+            "anyOf": [
+              {
+                "enum": [
+                  "bank_details_checking",
+                  "bank_details_needed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why pay to the driver themselves can't be sent yet, when it is their bank account",
+            "title": "Own Pay Waits"
+          },
           "payees": {
             "description": "Everyone the driver's pay still to come, and from new jobs, goes to; the driver, as null, comes last",
             "items": {
@@ -12471,6 +12493,7 @@
           "payments",
           "owed",
           "payees",
+          "own_pay_waits",
           "area_days",
           "week_area_seconds",
           "full_week_seconds"
@@ -13326,6 +13349,13 @@
             "title": "In Flight",
             "type": "string"
           },
+          "overpaid": {
+            "items": {
+              "$ref": "#/components/schemas/OverpaidRead"
+            },
+            "title": "Overpaid",
+            "type": "array"
+          },
           "reserved": {
             "title": "Reserved",
             "type": "string"
@@ -13338,7 +13368,8 @@
           "reserved",
           "in_flight",
           "cash_paid",
-          "batch_payable"
+          "batch_payable",
+          "overpaid"
         ],
         "title": "DriverMoneyBalanceRead",
         "type": "object"
@@ -15534,11 +15565,17 @@
             "type": "string"
           },
           "not_sent": {
+            "description": "Pay not sent yet, without the returned part",
             "title": "Not Sent",
             "type": "string"
           },
+          "returned": {
+            "description": "Pay the bank returned and nothing has sent since",
+            "title": "Returned",
+            "type": "string"
+          },
           "seconds": {
-            "description": "Paid time in the campaign area",
+            "description": "Time in the campaign area, also beyond the hours a week pays for",
             "title": "Seconds",
             "type": "integer"
           },
@@ -15567,6 +15604,7 @@
           "seconds",
           "currency",
           "transfers",
+          "returned",
           "not_sent",
           "went_to_overpaid"
         ],
@@ -18680,6 +18718,8 @@
           "fleet_bank_account_changed",
           "fleet_bank_account_refused",
           "fleet_ready",
+          "fleet_suspended",
+          "fleet_restored",
           "driver_fleet_changed",
           "driver_bank_account_added"
         ],
@@ -18878,6 +18918,33 @@
           "amount"
         ],
         "title": "OutstandingInvoiceAmountRead",
+        "type": "object"
+      },
+      "OverpaidRead": {
+        "description": "What one payee was sent above what the driver's trips are worth now. It comes off\nlater pay to that payee for this driver's jobs (D235).",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "paid_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The fleet the money goes to; null when it goes to the driver",
+            "title": "Paid To"
+          }
+        },
+        "required": [
+          "paid_to",
+          "amount"
+        ],
+        "title": "OverpaidRead",
         "type": "object"
       },
       "OverviewAttention": {
@@ -19247,9 +19314,9 @@
         },
         "required": [
           "driver_profile_id",
+          "amount",
           "payee_id",
-          "bank_account_version_id",
-          "amount"
+          "bank_account_version_id"
         ],
         "title": "PayRowCreate",
         "type": "object"
@@ -19293,9 +19360,16 @@
             "type": "string"
           },
           "bank_account_version_id": {
-            "format": "uuid",
-            "title": "Bank Account Version Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Account Version Id"
           },
           "currency": {
             "title": "Currency",
@@ -19323,9 +19397,11 @@
             "title": "Fleet Name"
           },
           "kind": {
+            "description": "Blocked: nothing can be sent until the payee's bank account is checked",
             "enum": [
               "to_pay",
-              "automatic"
+              "automatic",
+              "blocked"
             ],
             "title": "Kind",
             "type": "string"
@@ -19341,9 +19417,17 @@
             "type": "string"
           },
           "payee_id": {
-            "format": "uuid",
-            "title": "Payee Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null on a blocked row, like its account",
+            "title": "Payee Id"
           },
           "reason": {
             "anyOf": [
@@ -19359,7 +19443,9 @@
                   "not_naira",
                   "weekly_amounts_differ",
                   "no_weekly_amount",
-                  "over_weekly_limit"
+                  "over_weekly_limit",
+                  "bank_details_checking",
+                  "bank_details_needed"
                 ],
                 "type": "string"
               },
@@ -19388,9 +19474,9 @@
         },
         "required": [
           "driver_profile_id",
+          "amount",
           "payee_id",
           "bank_account_version_id",
-          "amount",
           "driver_name",
           "fleet_name",
           "currency",
@@ -20170,6 +20256,22 @@
             "title": "Id",
             "type": "string"
           },
+          "newer_account": {
+            "anyOf": [
+              {
+                "enum": [
+                  "checking",
+                  "checked"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set on a payment still owed once its payee has sent another bank account: whether that waits for Finance's check",
+            "title": "Newer Account"
+          },
           "paid_at": {
             "anyOf": [
               {
@@ -20244,6 +20346,7 @@
           "failed_at",
           "failure_reason",
           "still_owed",
+          "newer_account",
           "check_available"
         ],
         "title": "PayoutLineRowRead",
@@ -40010,7 +40113,7 @@
     },
     "/api/v1/auth/register-advertiser": {
       "post": {
-        "description": "Email a link to finish registering. The answer is the same for every email address, and no user or company exists until the link is used.",
+        "description": "Email a link to finish registering, or tell an address that has an account to sign in. The answer is the same for every email address, and no user or company exists until the link is used.",
         "operationId": "register_advertiser_api_v1_auth_register_advertiser_post",
         "requestBody": {
           "content": {
@@ -40094,7 +40197,7 @@
     },
     "/api/v1/auth/register-fleet": {
       "post": {
-        "description": "Email a link to finish registering. The answer is the same for every email address, and no user or fleet exists until the link is used.",
+        "description": "Email a link to finish registering, or tell an address that has an account to sign in. The answer is the same for every email address, and no user or fleet exists until the link is used.",
         "operationId": "register_fleet_api_v1_auth_register_fleet_post",
         "requestBody": {
           "content": {

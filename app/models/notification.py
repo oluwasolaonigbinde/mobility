@@ -62,6 +62,8 @@ class NotificationType(StrEnum):
     FLEET_BANK_ACCOUNT_CHANGED = "fleet_bank_account_changed"
     FLEET_BANK_ACCOUNT_REFUSED = "fleet_bank_account_refused"
     FLEET_READY = "fleet_ready"
+    FLEET_SUSPENDED = "fleet_suspended"
+    FLEET_RESTORED = "fleet_restored"
     DRIVER_FLEET_CHANGED = "driver_fleet_changed"
     DRIVER_BANK_ACCOUNT_ADDED = "driver_bank_account_added"
 

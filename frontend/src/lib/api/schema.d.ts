@@ -3520,7 +3520,7 @@ export interface paths {
         put?: never;
         /**
          * Register an advertiser company
-         * @description Email a link to finish registering. The answer is the same for every email address, and no user or company exists until the link is used.
+         * @description Email a link to finish registering, or tell an address that has an account to sign in. The answer is the same for every email address, and no user or company exists until the link is used.
          */
         post: operations["register_advertiser_api_v1_auth_register_advertiser_post"];
         delete?: never;
@@ -3560,7 +3560,7 @@ export interface paths {
         put?: never;
         /**
          * Register a fleet
-         * @description Email a link to finish registering. The answer is the same for every email address, and no user or fleet exists until the link is used.
+         * @description Email a link to finish registering, or tell an address that has an account to sign in. The answer is the same for every email address, and no user or fleet exists until the link is used.
          */
         post: operations["register_fleet_api_v1_auth_register_fleet_post"];
         delete?: never;
@@ -5651,6 +5651,11 @@ export interface components {
             created_at: string;
             /** Currency */
             currency: string;
+            /**
+             * Deducted
+             * @description What staff took off this trip's pay, all together
+             */
+            deducted: string;
             /**
              * Driver Profile Id
              * Format: uuid
@@ -9243,6 +9248,11 @@ export interface components {
             /** Owed */
             owed: components["schemas"]["DriverOwedRead"][];
             /**
+             * Own Pay Waits
+             * @description Why pay to the driver themselves can't be sent yet, when it is their bank account
+             */
+            own_pay_waits: ("bank_details_checking" | "bank_details_needed") | null;
+            /**
              * Payees
              * @description Everyone the driver's pay still to come, and from new jobs, goes to; the driver, as null, comes last
              */
@@ -9607,6 +9617,8 @@ export interface components {
             earned_net: string;
             /** In Flight */
             in_flight: string;
+            /** Overpaid */
+            overpaid: components["schemas"]["OverpaidRead"][];
             /** Reserved */
             reserved: string;
         };
@@ -10452,11 +10464,19 @@ export interface components {
             driver_profile_id: string;
             /** Full Name */
             full_name: string;
-            /** Not Sent */
+            /**
+             * Not Sent
+             * @description Pay not sent yet, without the returned part
+             */
             not_sent: string;
             /**
+             * Returned
+             * @description Pay the bank returned and nothing has sent since
+             */
+            returned: string;
+            /**
              * Seconds
-             * @description Paid time in the campaign area
+             * @description Time in the campaign area, also beyond the hours a week pays for
              */
             seconds: number;
             /** Transfers */
@@ -11684,7 +11704,7 @@ export interface components {
          * NotificationType
          * @enum {string}
          */
-        NotificationType: "driver_id_approved" | "driver_id_rejected" | "driver_car_approved" | "driver_car_rejected" | "assignment_offered" | "assignment_accepted" | "campaign_approved" | "campaign_rejected" | "creative_approved" | "creative_rejected" | "quotation_ready" | "report_ready" | "funding_confirmed" | "budget_alert" | "budget_urgent_alert" | "campaign_budget_paused" | "campaign_budget_resumed" | "campaign_cancelled" | "payout_released" | "password_reset_requested" | "advertiser_login_invite" | "company_registration" | "driver_onboarding_access_requested" | "driver_account_setup_requested" | "fraud_hold_raised" | "fraud_review_resolved" | "fraud_dispute_replied" | "assignment_inactive" | "driver_painting_earned" | "payout_automatic_alert" | "payout_automatic_paused" | "payout_automatic_resumed" | "complaint_received" | "complaint_replied" | "complaint_resolved" | "fleet_bank_account_changed" | "fleet_bank_account_refused" | "fleet_ready" | "driver_fleet_changed" | "driver_bank_account_added";
+        NotificationType: "driver_id_approved" | "driver_id_rejected" | "driver_car_approved" | "driver_car_rejected" | "assignment_offered" | "assignment_accepted" | "campaign_approved" | "campaign_rejected" | "creative_approved" | "creative_rejected" | "quotation_ready" | "report_ready" | "funding_confirmed" | "budget_alert" | "budget_urgent_alert" | "campaign_budget_paused" | "campaign_budget_resumed" | "campaign_cancelled" | "payout_released" | "password_reset_requested" | "advertiser_login_invite" | "company_registration" | "driver_onboarding_access_requested" | "driver_account_setup_requested" | "fraud_hold_raised" | "fraud_review_resolved" | "fraud_dispute_replied" | "assignment_inactive" | "driver_painting_earned" | "payout_automatic_alert" | "payout_automatic_paused" | "payout_automatic_resumed" | "complaint_received" | "complaint_replied" | "complaint_resolved" | "fleet_bank_account_changed" | "fleet_bank_account_refused" | "fleet_ready" | "fleet_suspended" | "fleet_restored" | "driver_fleet_changed" | "driver_bank_account_added";
         /** NotificationUnreadCountRead */
         NotificationUnreadCountRead: {
             /** Unread Count */
@@ -11755,6 +11775,20 @@ export interface components {
             amount: string;
             /** Currency */
             currency: string;
+        };
+        /**
+         * OverpaidRead
+         * @description What one payee was sent above what the driver's trips are worth now. It comes off
+         *     later pay to that payee for this driver's jobs (D235).
+         */
+        OverpaidRead: {
+            /** Amount */
+            amount: string;
+            /**
+             * Paid To
+             * @description The fleet the money goes to; null when it goes to the driver
+             */
+            paid_to: string | null;
         };
         /** OverviewAttention */
         OverviewAttention: {
@@ -11888,11 +11922,8 @@ export interface components {
              * @description What Pay sends in one transfer, after money owed back
              */
             amount: string;
-            /**
-             * Bank Account Version Id
-             * Format: uuid
-             */
-            bank_account_version_id: string;
+            /** Bank Account Version Id */
+            bank_account_version_id: string | null;
             /** Currency */
             currency: string;
             /** Driver Name */
@@ -11909,9 +11940,10 @@ export interface components {
             fleet_name: string | null;
             /**
              * Kind
+             * @description Blocked: nothing can be sent until the payee's bank account is checked
              * @enum {string}
              */
-            kind: "to_pay" | "automatic";
+            kind: "to_pay" | "automatic" | "blocked";
             /**
              * New Bank Account
              * @description Paying this row would be the first payment to its checked bank account, whatever the reason shows
@@ -11924,11 +11956,11 @@ export interface components {
             oldest_at: string;
             /**
              * Payee Id
-             * Format: uuid
+             * @description Null on a blocked row, like its account
              */
-            payee_id: string;
+            payee_id: string | null;
             /** Reason */
-            reason: ("automatic_paused" | "bank_refused" | "new_bank_account" | "released_earlier" | "flagged" | "adjusted" | "not_weekly_pay" | "not_naira" | "weekly_amounts_differ" | "no_weekly_amount" | "over_weekly_limit") | null;
+            reason: ("automatic_paused" | "bank_refused" | "new_bank_account" | "released_earlier" | "flagged" | "adjusted" | "not_weekly_pay" | "not_naira" | "weekly_amounts_differ" | "no_weekly_amount" | "over_weekly_limit" | "bank_details_checking" | "bank_details_needed") | null;
             /**
              * Refused Account
              * @description The bank returned the last payment to the account this row pays
@@ -12272,6 +12304,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Newer Account
+             * @description Set on a payment still owed once its payee has sent another bank account: whether that waits for Finance's check
+             */
+            newer_account: ("checking" | "checked") | null;
             /** Paid At */
             paid_at: string | null;
             /** Sent At */
