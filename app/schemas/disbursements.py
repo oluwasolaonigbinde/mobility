@@ -56,8 +56,8 @@ Money = Annotated[Decimal, PlainSerializer(str, return_type=str)]
 
 TO_PAY_REASON_CODES = Literal[
     "automatic_paused",
-    "new_bank_account",
     "bank_refused",
+    "new_bank_account",
     "released_earlier",
     "flagged",
     "adjusted",
@@ -75,6 +75,9 @@ class TransferTripRead(BaseModel):
     campaign_name: str
     seconds: int = Field(description="Paid time in the campaign area")
     amount: Money = Field(description="The trip's part of the transfer")
+    went_to_debt: Money = Field(
+        description="The trip's pay that went to money the driver owed instead"
+    )
 
 
 class TransferWeekRead(BaseModel):
@@ -100,6 +103,9 @@ class PayableDriverRead(BaseModel):
     new_bank_account: bool = Field(
         description="Paying this row would be the first payment to the driver's current "
         "checked bank account, whatever the reason shows"
+    )
+    refused_account: bool = Field(
+        description="The bank returned the last payment to the account this row pays"
     )
 
 

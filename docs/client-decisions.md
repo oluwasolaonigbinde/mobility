@@ -901,11 +901,16 @@ Offsets are final noncash settlement records; cash paid history is not rewritten
 Built in `98a86547` on master.
 
 **Implementation clarification (REQ-260/262):** a correction records every
-trip's corrected hours and pay, also when a trip's amount does not change. The driver's displayed
-paid figure includes pay that went towards a debt (cash paid plus offsets
-funded), rather than implying that offset pay is still unpaid. These implement
-the existing correction/settlement rules, without a new product decision.
+trip's corrected hours and pay, also when a trip's amount does not change.
 Built in `71ebcd01` on master.
+
+**What the driver reads (REQ-361):** only money that reached the bank is
+"Paid". Pay that went towards a debt says "Went to money you owed", and Home
+and Earnings say how much is still owed. Money the bank returned says
+"Returned by the bank – check your bank details" until it is paid again; a
+review's hold comes first. A trip with nothing outstanding says "Nothing to
+pay". The trip page and its day always say the same. Home shows pay still to
+come from weeks before this one.
 
 Owner, 27–29 October 2026 (D140 / REQ-256): a paid day with a later deduction
 shows "₦X paid · ₦Y to be deducted" until recovered, then the plain net amount.
@@ -925,8 +930,9 @@ Rates are set per campaign on an audited revision and frozen when the driver
 accepts; "on request" areas may have their own rate (D39a, D43a–c). D80 removes the obsolete hourly engines: there is no live accepted hourly work. Switching daily-rate pay
 on for real campaigns: [REQ-048](requests.md).
 Driver Home shows today's and this week's earnings (Monday to Sunday, Nigeria
-time). Earnings shows this week, total earned and money on hold: the unpaid part
-of days on hold. Paid money is never counted as on hold (REQ-208).
+time). Earnings shows this week, total earned and money on hold: unpaid money a
+review holds, never money that was paid or that the bank returned (REQ-208,
+REQ-361).
 
 **History:**
 - **2026-12-24** — Client (D230, REQ-408): weekly pay for hours in the campaign area, up to 40 a week. Before, from 20 October 2026 (D111), a driver earned a day rate for the expected in-area miles of that day, a share of it for fewer, and no more than one day rate a day.
@@ -960,8 +966,10 @@ the driver's pay, by hand too.
 
 A transfer not yet sent is made again without a trip that is flagged or loses
 pay. A payment the bank returned goes back to To pay with "The bank refused the
-last payment"; there is no Retry button, and Finance pays it with whatever else
-is ready. A payment with an unknown answer waits for the bank's answer.
+last payment"; there is no Retry button. Finance is told to ask the driver to
+check their bank details first, then pays it with whatever else is ready. The
+driver sees the returned payment in their Payments. A payment with an unknown
+answer waits for the bank's answer.
 
 **Automatic payouts:** they run under Pause and send clean earnings only; the first payment to a new bank account is made by a person. The automatic run never sends a driver more than one weekly amount for one week, across campaigns (D230). D112 permits same admin for manual preparation/approval/reconciliation and corrections with reasons/audit and stale checks. D146 / REQ-262 takes actual overpaid cash from the next eligible payout(s), after computing the corrected trip worth under owner rule A; it supersedes D113's no-carry-forward direction. Fully offset credits settle without a batch, and any remaining cash uses the existing provider and reconciliation controls. Built in `98a86547` on master.
 

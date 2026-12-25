@@ -96,6 +96,11 @@ function EarningsContent({ page }: { page: ReturnType<typeof presentEarningsPage
           ))}
         </Panel>
       ))}
+      {page.owed.map((line) => (
+        <Panel key={line}>
+          <AppText>{line}</AppText>
+        </Panel>
+      ))}
       <Panel style={styles.list}>
         <View style={styles.listHead}>
           <AppText variant="h3">Payments</AppText>
@@ -134,6 +139,7 @@ function EarningsContent({ page }: { page: ReturnType<typeof presentEarningsPage
                               textStyle={styles.tripLink}
                             />
                             <AppText variant="muted">{trip.detail}</AppText>
+                            {trip.wentToDebt ? <AppText variant="muted">{trip.wentToDebt}</AppText> : null}
                           </View>
                           <AppText style={styles.mono}>{trip.amount}</AppText>
                         </View>

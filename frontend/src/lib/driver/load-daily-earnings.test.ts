@@ -48,6 +48,8 @@ describe("daily earnings loading", () => {
             amount: "5.00",
             lines: [{ text: "Being sent", tone: "plain" }],
             tripIds: [],
+            toCome: 0,
+            toDeduct: 0,
           },
         ],
       },

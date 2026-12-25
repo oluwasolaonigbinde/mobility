@@ -6,8 +6,8 @@
  * assert these same strings, so the two cannot drift. The expected strings are
  * written out literally, never computed from the formatters under test.
  *
- * Covers: unavailable, pending, held, cleared, released, paid, reversed and voided,
- * negative amounts, Lagos dates across midnight, server totals with a paginated
+ * Covers: unavailable, pending, held, cleared, released, paid, sent to a debt, returned
+ * by the bank, reversed and voided, negative amounts, Lagos dates across midnight, server totals with a paginated
  * ledger, and dispute submit, lost reply, reload and reply.
  */
 import type { components } from "@/lib/api/schema";
@@ -27,7 +27,7 @@ const ledgerBase = {
   currency: "NGN",
   driver_profile_id: "00000000-0000-4000-8000-0000000000d1",
   being_sent: false,
-  payment_on_hold: false,
+  payment_returned: false,
   payout_calculation_id: null,
   trip_session_id: PARITY_TRIP_ID,
   vehicle_id: null,
@@ -52,12 +52,14 @@ const transferTrip = (
   day: string,
   seconds: number,
   amount: string,
+  went_to_debt = "0.00",
 ): S["TransferTripRead"] => ({
   trip_session_id,
   day,
   campaign_name: "Marula Kitchens",
   seconds,
   amount,
+  went_to_debt,
 });
 
 export const PARITY_EARNINGS_DAYS: S["DriverEarningsDaysRead"] = {
@@ -99,6 +101,29 @@ export const PARITY_EARNINGS_DAYS: S["DriverEarningsDaysRead"] = {
       parts: [{ status: "paid", amount: "10000.00", paid_at: "2026-10-09T23:30:00Z" }],
       trip_ids: [PARITY_TRIP_ID, OTHER_TRIP_ID],
     },
+    {
+      // Part of the pay went to money the driver owed: only the rest was paid.
+      day: "2026-10-02",
+      amount: "500.00",
+      to_deduct: "0.00",
+      currency: "NGN",
+      parts: [
+        { status: "paid", amount: "400.00", paid_at: "2026-10-09T23:30:00Z" },
+        { status: "went_to_debt", amount: "100.00", paid_at: null },
+      ],
+      trip_ids: [],
+    },
+    oneState("2026-10-01", "300.00", "went_to_debt"),
+    oneState("2026-09-30", "1800.00", "returned"),
+    {
+      // Paid, corrected away and taken back.
+      day: "2026-09-29",
+      amount: "0.00",
+      to_deduct: "0.00",
+      currency: "NGN",
+      parts: [],
+      trip_ids: [],
+    },
   ],
   payments: [
     {
@@ -107,6 +132,7 @@ export const PARITY_EARNINGS_DAYS: S["DriverEarningsDaysRead"] = {
       amount: "1200.50",
       currency: "NGN",
       paid_at: null,
+      returned_at: null,
       weeks: [
         {
           week_start: "2026-10-12",
@@ -122,6 +148,7 @@ export const PARITY_EARNINGS_DAYS: S["DriverEarningsDaysRead"] = {
       amount: "10400.00",
       currency: "NGN",
       paid_at: "2026-10-09T23:30:00Z",
+      returned_at: null,
       weeks: [
         {
           week_start: "2026-10-05",
@@ -135,7 +162,30 @@ export const PARITY_EARNINGS_DAYS: S["DriverEarningsDaysRead"] = {
           week_start: "2026-09-28",
           amount: "400.00",
           trips: [
-            transferTrip("00000000-0000-4000-8000-0000000000a3", "2026-10-02", 600, "400.00"),
+            transferTrip(
+              "00000000-0000-4000-8000-0000000000a3",
+              "2026-10-02",
+              600,
+              "400.00",
+              "100.00",
+            ),
+          ],
+        },
+      ],
+    },
+    {
+      id: "00000000-0000-4000-8000-000000000103",
+      status: "returned",
+      amount: "1800.00",
+      currency: "NGN",
+      paid_at: null,
+      returned_at: "2026-10-05T23:30:00Z",
+      weeks: [
+        {
+          week_start: "2026-09-28",
+          amount: "1800.00",
+          trips: [
+            transferTrip("00000000-0000-4000-8000-0000000000a4", "2026-09-30", 3_240, "1800.00"),
           ],
         },
       ],
@@ -152,7 +202,7 @@ export const PARITY_EARNINGS_DAYS: S["DriverEarningsDaysRead"] = {
   full_week_seconds: 144_000,
 };
 
-/** In page order. "Help" follows only the held money. */
+/** In page order. "Help" follows only money that needs the driver. */
 export const PARITY_EARNINGS_TEXT = [
   "Earnings",
   "12 h 30 min of 40 hours this week",
@@ -163,6 +213,7 @@ export const PARITY_EARNINGS_TEXT = [
   "₦12,500.00",
   "On hold",
   "₦200.00",
+  "You still owe ₦200.00 from corrected pay. It comes off your next pay.",
   "Payments",
   "Paid every week, usually on Monday, for the week that ended on Sunday.",
   "Being sent",
@@ -171,6 +222,9 @@ export const PARITY_EARNINGS_TEXT = [
   "Paid 10 Oct",
   "₦10,400.00",
   "3 trips",
+  "Returned by the bank 6 Oct",
+  "₦1,800.00",
+  "1 trip",
   "Each day",
   "14 Oct 2026",
   "-₦100.00",
@@ -202,6 +256,20 @@ export const PARITY_EARNINGS_TEXT = [
   "₦0.00",
   "1 h",
   "No extra pay after 40 hours",
+  "2 Oct 2026",
+  "₦500.00",
+  "₦400.00 · Paid 10 Oct",
+  "₦100.00 · Went to money you owed",
+  "1 Oct 2026",
+  "₦300.00",
+  "Went to money you owed",
+  "30 Sept 2026",
+  "₦1,800.00",
+  "Returned by the bank – check your bank details",
+  "Help",
+  "29 Sept 2026",
+  "₦0.00",
+  "Nothing to pay",
 ];
 
 /** The two-week payment, once its "3 trips" are opened. */
@@ -219,6 +287,7 @@ export const PARITY_PAYMENT_TEXT = [
   "₦400.00",
   "2 Oct 2026",
   "Marula Kitchens · 10 min",
+  "₦100.00 went to money you owed",
   "₦400.00",
   "Each day",
 ];
@@ -248,7 +317,10 @@ export const PARITY_BREAKDOWN = {
   trip_session_id: PARITY_TRIP_ID,
   formula_version: "payout_v5",
   amount: "9700.00",
-  cash_paid: "10000.00",
+  parts: [
+    { status: "paid", amount: "9500.00", paid_at: "2026-10-09T23:30:00Z" },
+    { status: "went_to_debt", amount: "500.00", paid_at: null },
+  ],
   to_deduct: "208.92",
   currency: "NGN",
   eligible_seconds: 2700,
@@ -437,7 +509,9 @@ export const PARITY_TRIP_TEXT = [
   "Trip earnings",
   "This trip earned",
   "₦9,700.00",
-  "₦10,000.00 paid · ₦208.92 to be deducted · ₦91.08 already deducted",
+  "₦9,500.00 · Paid 10 Oct",
+  "₦500.00 · Went to money you owed",
+  "₦9,500.00 paid · ₦208.92 to be deducted · ₦91.08 already deducted",
   "Updated after a Terrax Media review — the entries below show every change.",
   // Open hold: dispute form.
   "Trip check",
@@ -505,15 +579,12 @@ export const PARITY_TRIP_TEXT = [
   "Trip pay",
   "9 Oct 2026",
   "₦10,000.00",
-  "Paid",
   "Trip pay",
   "11 Oct 2026",
   "₦500.00",
-  "On hold",
   "Trip pay",
   "11 Oct 2026",
   "₦200.00",
-  "On hold",
   "Deduction",
   "12 Oct 2026",
   "−₦208.92",

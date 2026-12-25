@@ -1,7 +1,6 @@
 """Computed trip worth, verified cash and final recovery offsets."""
 
 from dataclasses import dataclass
-from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -31,7 +30,6 @@ class TripMoneyPosition:
     batch_payable: Decimal = ZERO
     offsets_funded: Decimal = ZERO
     offsets_received: Decimal = ZERO
-    offset_at: datetime | None = None
 
     @property
     def debt(self) -> Decimal:
@@ -100,7 +98,7 @@ def may_be_at_the_bank(line_status: str, intent_state: str | None) -> bool:
 
 
 def trip_cash_position(
-    entries, payments, *, offsets_funded=ZERO, offsets_received=ZERO, offset_at=None
+    entries, payments, *, offsets_funded=ZERO, offsets_received=ZERO
 ) -> TripMoneyPosition:
     """`payments`: (amount, line status, line reserved, intent state) of each part of
     a line that pays one of the trip's entries."""
@@ -133,7 +131,6 @@ def trip_cash_position(
         batch_payable=payable,
         offsets_funded=offsets_funded,
         offsets_received=offsets_received,
-        offset_at=offset_at,
     )
 
 
@@ -182,20 +179,18 @@ async def trip_money_positions(
             )
         )
     ).all()
-    funded, received, times = {}, {}, {}
+    funded, received = {}, {}
     for offset, funding_trip in offsets:
         source_scope = (offset.source_trip_id, offset.currency)
         funding_scope = (funding_trip, offset.currency)
         received[source_scope] = received.get(source_scope, ZERO) + offset.amount
         funded[funding_scope] = funded.get(funding_scope, ZERO) + offset.amount
-        times[funding_scope] = max(times.get(funding_scope, offset.created_at), offset.created_at)
     return {
         trip_id: trip_cash_position(
             trip_entries,
             payments_by_trip.get(trip_id, []),
             offsets_funded=funded.get(trip_id, ZERO),
             offsets_received=received.get(trip_id, ZERO),
-            offset_at=times.get(trip_id),
         )
         for trip_id, trip_entries in by_trip.items()
     }

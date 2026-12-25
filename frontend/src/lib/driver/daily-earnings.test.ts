@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { components } from "@/lib/api/schema";
 import {
-  paidBeforeDeduction,
+  owedLines,
   presentEarningsDay,
   presentHomeEarnings,
   watDay,
@@ -35,6 +35,8 @@ describe("daily earnings words", () => {
     [part("being_sent", "10.01"), "Being sent", "plain"],
     [part("being_checked", "10.01"), "Being checked", "plain"],
     [part("ready", "10.01"), "Ready", "plain"],
+    [part("went_to_debt", "10.01"), "Went to money you owed", "plain"],
+    [part("returned", "10.01"), "Returned by the bank – check your bank details", "held"],
   ])("says one word for a day in one state: %o", (only, text, tone) => {
     expect(presentEarningsDay(day([only]))).toEqual({
       day: "2026-10-09",
@@ -42,6 +44,8 @@ describe("daily earnings words", () => {
       amount: "10.01",
       lines: [{ text, tone }],
       tripIds: ["t"],
+      toCome: ["ready", "being_checked"].includes(only.status) ? 10.01 : 0,
+      toDeduct: 0,
     });
   });
   it("never calls a whole day paid or ready when part of it isn't", () => {
@@ -76,10 +80,10 @@ describe("daily earnings words", () => {
   it("promises nothing for a day whose pay was all taken off", () => {
     expect(shownLines(day([], { amount: "0.00" }))).toEqual(["Nothing to pay"]);
   });
-  it("words a trip paid before its deduction in one line", () =>
-    expect(paidBeforeDeduction("10000.00", "100.00", "NGN")).toBe(
-      "₦10,000.00 paid · ₦100.00 to be deducted",
-    ));
+  it("calls only cash paid when part of the pay went to a debt", () => {
+    const input = day([part("paid", "100.00"), part("went_to_debt", "300.00")]);
+    expect(shownLines(input)).toEqual(["₦100.00 · Paid", "₦300.00 · Went to money you owed"]);
+  });
   it("uses Nigeria's date across midnight", () =>
     expect(watDay(new Date("2026-10-09T23:30:00Z"))).toBe("2026-10-10"));
 });
@@ -93,6 +97,8 @@ describe("Home earnings card", () => {
     amount: "7143.00",
     lines: [{ text: "Being checked", tone: "plain" }],
     tripIds: ["t"],
+    toCome: 0,
+    toDeduct: 0,
     ...changes,
   });
   const week = (this_week: string, currency = "NGN") => ({
@@ -108,6 +114,7 @@ describe("Home earnings card", () => {
     amount: "50000.00",
     currency: "NGN",
     paid_at: null,
+    returned_at: null,
     weeks: [],
     ...changes,
   });
@@ -119,14 +126,13 @@ describe("Home earnings card", () => {
   it("says so when there is nothing yet, or nothing today", () => {
     expect(home([])).toEqual({
       today: [],
-      headline: "No earnings yet",
-      lastPayment: null,
-      weeks: [],
+      headlines: ["No earnings yet"],
+      notes: [],
     });
     expect(home([shown({ day: "2026-11-20" }), shown({ amount: "0.00" })])).toMatchObject({
       today: [],
-      headline: "See your earnings",
-      lastPayment: null,
+      headlines: ["See your earnings"],
+      notes: [],
     });
   });
 
@@ -147,9 +153,8 @@ describe("Home earnings card", () => {
         lines: [{ text: "Being checked", tone: "plain" }],
       },
     ]);
-    expect(result.lastPayment).toBeNull();
-    expect(result.weeks.map((item) => item.currency)).toEqual(["NGN", "GHS"]);
-    expect(result.weeks[0]!.line).toBe("This week ₦21,429.00");
+    expect(result.headlines).toEqual([]);
+    expect(result.notes).toEqual(["This week ₦21,429.00", expect.stringContaining("-")]);
   });
 
   it("leads with the newest transfer, whole, and calls yesterday's by name", () => {
@@ -159,15 +164,72 @@ describe("Home earnings card", () => {
 
     expect(home([], { payments: [yesterday, older] })).toMatchObject({
       today: [],
-      headline: "₦50,000.00 · Paid yesterday",
+      headlines: ["₦50,000.00 · Paid yesterday"],
+      notes: [],
     });
     expect(home([shown()], { payments: [yesterday] })).toMatchObject({
       today: [{ headline: "Today ₦7,143.00" }],
-      lastPayment: "₦50,000.00 · Paid yesterday",
+      headlines: [],
+      notes: ["₦50,000.00 · Paid yesterday"],
     });
-    expect(home([], { payments: [older] }).headline).toBe("₦5,000.00 · Paid 20 Nov");
-    expect(home([], { payments: [payment({ status: "being_sent" }), older] }).headline).toBe(
-      "₦50,000.00 · Being sent",
-    );
+    const newest = (...payments: Payment[]) => home([], { payments }).headlines;
+    expect(newest(older)).toEqual(["₦5,000.00 · Paid 20 Nov"]);
+    expect(newest(payment({ status: "being_sent" }), older)).toEqual(["₦50,000.00 · Being sent"]);
+    const returned = payment({ status: "returned", returned_at: "2026-11-25T23:30:00Z" });
+    expect(newest(returned, older)).toEqual(["₦50,000.00 · Returned by the bank 26 Nov"]);
+  });
+
+  it("says what is still to come from weeks before this Monday, per currency", () => {
+    // 27 November 2026 is a Friday: its week began on Monday the 23rd.
+    const days = [
+      shown({ toCome: 7143 }),
+      shown({ day: "2026-11-23", toCome: 100 }),
+      shown({ day: "2026-11-22", toCome: 38000.1 }),
+      shown({ day: "2026-11-02", toCome: 99.9 }),
+      shown({ day: "2026-11-02", currency: "USD", toCome: 5 }),
+    ];
+    const payments = [payment({ paid_at: "2026-11-20T20:00:00Z" })];
+    const naira = "₦38,100.00 from earlier weeks, not paid yet";
+    const dollars = "US$5.00 from earlier weeks, not paid yet";
+    expect(home(days, { payments, totals: [week("7243.00")] })).toMatchObject({
+      today: [{ headline: "Today ₦7,143.00" }],
+      headlines: [],
+      notes: [naira, dollars, "₦50,000.00 · Paid 20 Nov", "This week ₦7,243.00"],
+    });
+    // Nothing earned today: it leads, with the last payment under it.
+    expect(home(days.slice(1), { payments })).toEqual({
+      today: [],
+      headlines: [naira, dollars],
+      notes: ["₦50,000.00 · Paid 20 Nov"],
+    });
+    expect(home(days.slice(0, 2)).notes).toEqual([]);
+  });
+
+  it("counts the week from Monday on a Sunday and on a Monday", () => {
+    const sunday = shown({ day: "2026-11-22", toCome: 100 });
+    const on = (now: string) =>
+      presentHomeEarnings({ days: [sunday], totals: [], payments: [] }, new Date(now)).notes;
+    // 22:59 UTC on Sunday is still Sunday in Lagos; a minute later it is Monday.
+    expect(on("2026-11-22T22:59:00Z")).toEqual([]);
+    expect(
+      presentHomeEarnings(
+        { days: [sunday], totals: [], payments: [] },
+        new Date("2026-11-22T23:00:00Z"),
+      ).headlines,
+    ).toEqual(["₦100.00 from earlier weeks, not paid yet"]);
+  });
+
+  it("says what is still owed back once per currency, added to the kobo", () => {
+    const days = [
+      shown({ toDeduct: 0.1 }),
+      shown({ day: "2026-11-20", toDeduct: 12199.9 }),
+      shown({ day: "2026-11-20", currency: "USD", toDeduct: 3 }),
+    ];
+    expect(owedLines(days)).toEqual([
+      "You still owe ₦12,200.00 from corrected pay. It comes off your next pay.",
+      "You still owe US$3.00 from corrected pay. It comes off your next pay.",
+    ]);
+    expect(home(days).notes).toEqual(owedLines(days));
+    expect(owedLines([shown()])).toEqual([]);
   });
 });

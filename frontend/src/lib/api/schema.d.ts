@@ -1811,7 +1811,9 @@ export interface paths {
         };
         /**
          * Admin Payout Lines
-         * @description Payments to drivers by state: Paid, Problems and the driver page.
+         * @description Payments to drivers by state, or all but cancelled ones: Paid, Problems and the
+         *     driver page. `returned` is every payment the bank sent back; `failed` only those still
+         *     owed.
          */
         get: operations["admin_payout_lines_api_v1_admin_payout_lines_get"];
         put?: never;
@@ -8980,10 +8982,10 @@ export interface components {
             /** Paid At */
             paid_at?: string | null;
             /**
-             * Payment On Hold
+             * Payment Returned
              * @default false
              */
-            payment_on_hold: boolean;
+            payment_returned: boolean;
             /** Payout Calculation Id */
             payout_calculation_id: string | null;
             status: components["schemas"]["EarningsLedgerEntryStatus"];
@@ -9007,7 +9009,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "paid" | "being_sent" | "ready" | "being_checked" | "on_hold";
+            status: "paid" | "went_to_debt" | "being_sent" | "ready" | "being_checked" | "returned" | "on_hold";
         };
         /** DriverEarningsSummary */
         DriverEarningsSummary: {
@@ -9331,11 +9333,13 @@ export interface components {
             id: string;
             /** Paid At */
             paid_at: string | null;
+            /** Returned At */
+            returned_at: string | null;
             /**
              * Status
              * @enum {string}
              */
-            status: "being_sent" | "paid";
+            status: "being_sent" | "paid" | "returned";
             /** Weeks */
             weeks: components["schemas"]["TransferWeekRead"][];
         };
@@ -9531,8 +9535,6 @@ export interface components {
         DriverTripEarningsBreakdown: {
             /** Amount */
             amount: string | null;
-            /** Cash Paid */
-            cash_paid?: string | null;
             /** Currency */
             currency: string;
             /** Days */
@@ -9547,6 +9549,11 @@ export interface components {
             } | null;
             /** Formula Version */
             formula_version: string;
+            /**
+             * Parts
+             * @description Where the trip's money stands, as its days on Earnings show it
+             */
+            parts: components["schemas"]["DriverEarningsPartRead"][];
             /** Superseded By Recompute */
             superseded_by_recompute: boolean;
             /** To Deduct */
@@ -11307,7 +11314,12 @@ export interface components {
              */
             oldest_at: string;
             /** Reason */
-            reason: ("automatic_paused" | "new_bank_account" | "bank_refused" | "released_earlier" | "flagged" | "adjusted" | "not_weekly_pay" | "not_naira" | "weekly_amounts_differ" | "no_weekly_amount" | "over_weekly_limit") | null;
+            reason: ("automatic_paused" | "bank_refused" | "new_bank_account" | "released_earlier" | "flagged" | "adjusted" | "not_weekly_pay" | "not_naira" | "weekly_amounts_differ" | "no_weekly_amount" | "over_weekly_limit") | null;
+            /**
+             * Refused Account
+             * @description The bank returned the last payment to the account this row pays
+             */
+            refused_account: boolean;
             /** Trip Count */
             trip_count: number;
             /** Weeks */
@@ -12814,6 +12826,11 @@ export interface components {
              * Format: uuid
              */
             trip_session_id: string;
+            /**
+             * Went To Debt
+             * @description The trip's pay that went to money the driver owed instead
+             */
+            went_to_debt: string;
         };
         /**
          * TransferWeekRead
@@ -17435,8 +17452,8 @@ export interface operations {
     };
     admin_payout_lines_api_v1_admin_payout_lines_get: {
         parameters: {
-            query: {
-                state: "paid" | "sending" | "failed" | "stuck";
+            query?: {
+                state?: ("paid" | "sending" | "returned" | "failed" | "stuck") | null;
                 month?: ("this" | "last") | null;
                 driver_profile_id?: string | null;
                 q?: string;

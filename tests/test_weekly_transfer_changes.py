@@ -536,7 +536,8 @@ def test_the_driver_reads_the_same_state_on_the_day_and_on_the_trip(
         days = client.get("/api/v1/driver/earnings/days", headers=headers).json()
         [day] = [day for day in days["days"] if str(second.id) in day["trip_ids"]]
         [entry] = trip.json()["entries"]
-        return entry["being_sent"], entry["payment_on_hold"], [p["status"] for p in day["parts"]]
+        assert trip.json()["parts"] == day["parts"]
+        return entry["being_sent"], entry["payment_returned"], [p["status"] for p in day["parts"]]
 
     assert reads() == (False, False, ["ready"])
     fake = LosesTheAnswer()

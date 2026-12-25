@@ -197,7 +197,7 @@ export function ToPayTable({
             currency: plan.currency,
           }}
           description={
-            plan.lines.length || plan.owedBack || plan.newAccount ? (
+            plan.lines.length || plan.owedBack || plan.newAccount || plan.refusedAccount ? (
               <>
                 {plan.lines.length ? (
                   <ul className="staff-pay-lines">
@@ -208,6 +208,7 @@ export function ToPayTable({
                 ) : null}
                 {plan.owedBack ? <p>{plan.owedBack}</p> : null}
                 {plan.newAccount ? <p>{plan.newAccount}</p> : null}
+                {plan.refusedAccount ? <p>{plan.refusedAccount}</p> : null}
               </>
             ) : undefined
           }

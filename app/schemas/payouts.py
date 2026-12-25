@@ -28,7 +28,6 @@ class DecimalStringMixin(BaseModel):
         "gross_payout",
         "final_payout",
         "amount",
-        "cash_paid",
         "to_deduct",
         "pending_amount",
         "available_amount",
@@ -169,7 +168,7 @@ class DriverEarningsLedgerEntryRead(_EarningsLedgerEntryFields):
     work_days: list[EarningsWorkDayRead] = Field(default_factory=list)
     paid_at: datetime | None = None
     being_sent: bool = False
-    payment_on_hold: bool = False
+    payment_returned: bool = False
 
 
 class DriverMoneyMixin(BaseModel):
@@ -189,7 +188,9 @@ class DriverMoneyMixin(BaseModel):
 class DriverEarningsPartRead(DriverMoneyMixin):
     """The part of a day's money that is in one state."""
 
-    status: Literal["paid", "being_sent", "ready", "being_checked", "on_hold"]
+    status: Literal[
+        "paid", "went_to_debt", "being_sent", "ready", "being_checked", "returned", "on_hold"
+    ]
     amount: Decimal
     paid_at: datetime | None
 
@@ -215,10 +216,11 @@ class DriverPaymentRead(DriverMoneyMixin):
     """One bank transfer to the driver, with its trips by the week they are paid for."""
 
     id: UUID
-    status: Literal["being_sent", "paid"]
+    status: Literal["being_sent", "paid", "returned"]
     amount: Decimal
     currency: str
     paid_at: datetime | None
+    returned_at: datetime | None
     weeks: list[TransferWeekRead]
 
 
@@ -395,5 +397,7 @@ class DriverTripEarningsBreakdown(DecimalStringMixin):
     superseded_by_recompute: bool
     entries: list[DriverEarningsLedgerEntryRead]
     days: list[DriverTripDay] | None = None
-    cash_paid: Decimal = Decimal("0.00")
+    parts: list[DriverEarningsPartRead] = Field(
+        description="Where the trip's money stands, as its days on Earnings show it"
+    )
     to_deduct: Decimal = Decimal("0.00")

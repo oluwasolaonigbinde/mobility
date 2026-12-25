@@ -63,6 +63,11 @@ export default async function DriverEarningsPage() {
                 </div>
               </Panel>
             ))}
+            {page.owed.map((line) => (
+              <Panel key={line} className="p-5">
+                <p>{line}</p>
+              </Panel>
+            ))}
             <Panel className="overflow-hidden">
               <div className="px-5 pt-5 pb-4">
                 <h2 className="font-semibold">Payments</h2>
@@ -97,6 +102,9 @@ export default async function DriverEarningsPage() {
                                     {trip.date}
                                   </Link>
                                   <p className="text-muted break-words">{trip.detail}</p>
+                                  {trip.wentToDebt ? (
+                                    <p className="text-muted">{trip.wentToDebt}</p>
+                                  ) : null}
                                 </div>
                                 <p className="font-mono">{trip.amount}</p>
                               </li>

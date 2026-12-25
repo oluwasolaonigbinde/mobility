@@ -52,7 +52,7 @@ PAID_AT = datetime(2026, 10, 9, 20, tzinfo=UTC)
 
 
 @pytest.mark.parametrize(
-    "states,paid_at,being_sent,on_hold",
+    "states,paid_at,being_sent,returned",
     [
         ([], None, False, False),
         (["reserved"], None, True, False),
@@ -63,13 +63,13 @@ PAID_AT = datetime(2026, 10, 9, 20, tzinfo=UTC)
         (["submitted"], None, True, False),
         (["succeeded"], PAID_AT, False, False),
         (["failed"], None, False, True),
-        # A new payment after a failed one is on its way, not held.
+        # A new payment after a failed one is on its way, not returned.
         (["failed", "reserved"], None, True, False),
         # A later payment of the rest does not hide what arrived.
         (["succeeded", "submitted"], PAID_AT, True, False),
     ],
 )
-def test_an_entry_shows_how_its_payments_stand(monkeypatch, states, paid_at, being_sent, on_hold):
+def test_an_entry_shows_how_its_payments_stand(monkeypatch, states, paid_at, being_sent, returned):
     entry = SimpleNamespace(id=uuid4(), trip_session_id=uuid4())
     held = "held" in states
     states = [state for state in states if state != "held"]
@@ -95,8 +95,8 @@ def test_an_entry_shows_how_its_payments_stand(monkeypatch, states, paid_at, bei
     worked = {entry.id: {date(2026, 10, 9): Decimal("10.00")}}
     monkeypatch.setattr(presentation, "worked_days", AsyncMock(return_value=worked))
     asyncio.run(presentation.enrich_driver_ledger(session, [entry], [response]))
-    assert (response.paid_at, response.being_sent, response.payment_on_hold) == (
+    assert (response.paid_at, response.being_sent, response.payment_returned) == (
         paid_at,
         being_sent,
-        on_hold,
+        returned,
     )

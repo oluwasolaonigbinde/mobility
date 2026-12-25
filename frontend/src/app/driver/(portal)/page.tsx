@@ -177,26 +177,25 @@ export default async function DriverHomePage() {
               <IconTile name="wallet" tone="gold" />
               <h2 className="font-semibold">Your earnings</h2>
             </div>
-            {money.today.length ? (
-              money.today.map((day) => (
-                <div key={day.currency}>
-                  <p className="font-display text-2xl font-semibold">{day.headline}</p>
-                  {day.lines.map((line) => (
-                    <p key={line.text} className="text-muted mt-1 text-base">
-                      {line.text}
-                    </p>
-                  ))}
-                </div>
-              ))
-            ) : (
-              <p className="font-display text-2xl font-semibold">{money.headline}</p>
-            )}
-            {money.today.length && money.lastPayment ? (
-              <p className="text-muted mt-3 text-base">{money.lastPayment}</p>
-            ) : null}
-            {money.weeks.map((week) => (
-              <p key={week.currency} className="text-muted mt-3 text-base">
-                {week.line}
+            {money.today.length
+              ? money.today.map((day) => (
+                  <div key={day.currency}>
+                    <p className="font-display text-2xl font-semibold">{day.headline}</p>
+                    {day.lines.map((line) => (
+                      <p key={line.text} className="text-muted mt-1 text-base">
+                        {line.text}
+                      </p>
+                    ))}
+                  </div>
+                ))
+              : money.headlines.map((headline) => (
+                  <p key={headline} className="font-display text-2xl font-semibold">
+                    {headline}
+                  </p>
+                ))}
+            {money.notes.map((note) => (
+              <p key={note} className="text-muted mt-3 text-base">
+                {note}
               </p>
             ))}
             <p className="text-muted mt-3 text-sm">{PAY_DAY}</p>

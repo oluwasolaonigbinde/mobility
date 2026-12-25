@@ -741,7 +741,10 @@ async def driver_get_trip_earnings_breakdown(
         user_id=current_user.id,
         trip_id=trip_id,
     )
-    from app.services.driver_earnings_presentation import enrich_driver_ledger
+    from app.services.driver_earnings_presentation import (
+        enrich_driver_ledger,
+        trip_earnings_parts,
+    )
 
     entries = await enrich_driver_ledger(
         session,
@@ -757,7 +760,7 @@ async def driver_get_trip_earnings_breakdown(
         excluded_seconds_by_reason=breakdown.excluded_seconds_by_reason,
         superseded_by_recompute=breakdown.superseded_by_recompute,
         entries=entries,
-        cash_paid=breakdown.cash_paid,
+        parts=await trip_earnings_parts(session, breakdown.entries, entries),
         to_deduct=breakdown.to_deduct,
         days=(
             [

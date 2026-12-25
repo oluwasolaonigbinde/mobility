@@ -20,6 +20,7 @@ const row = (over: Partial<PayRow> = {}): PayRow => ({
   reason: "automatic_paused",
   kind: "to_pay",
   new_bank_account: false,
+  refused_account: false,
   ...over,
 });
 
@@ -125,6 +126,22 @@ describe("payPlan", () => {
     expect(
       payPlan([row({ reason: "new_bank_account", new_bank_account: false })]).newAccount,
     ).toBeUndefined();
+  });
+});
+
+describe("payPlan for an account the bank refused", () => {
+  it("asks for the bank details first, and says nothing once the account changed", () => {
+    const refused = (id: string) => row({ driver_profile_id: id, refused_account: true });
+    expect(payPlan([row()]).refusedAccount).toBeUndefined();
+    // The pay was refused once, but it now goes to another account.
+    expect(payPlan([row({ reason: "bank_refused" })]).refusedAccount).toBeUndefined();
+    expect(payPlan([refused("a")]).refusedAccount).toBe(
+      "The bank refused the last payment to this account. Ask the driver to check their bank details first.",
+    );
+    const others = ["c", "d", "e"].map((id) => row({ driver_profile_id: id }));
+    expect(payPlan([refused("a"), refused("b"), ...others]).refusedAccount).toBe(
+      "For 2 of 5 drivers, the bank refused the last payment to the same account. Ask them to check their bank details first.",
+    );
   });
 });
 

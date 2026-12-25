@@ -64,7 +64,7 @@ def test_payout_reads_are_exact_bounded_and_read_only(postgis_db_client, postgis
     assert counts() == before
     for path in ("/payout-batches/eligible?limit=101", "/payout-lines?state=paid&offset=-1"):
         assert client.get(f"/api/v1/admin{path}", headers=headers).status_code == 422
-    assert client.get("/api/v1/admin/payout-lines", headers=headers).status_code == 422
+    assert client.get("/api/v1/admin/payout-lines?state=void", headers=headers).status_code == 422
 
     client.app.dependency_overrides[get_disbursement_adapter] = lambda: FakeDisbursementAdapter()
     paid = client.post(
