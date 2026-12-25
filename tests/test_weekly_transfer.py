@@ -28,6 +28,7 @@ from payout_fixtures import (
     lines,
     pause,
     pay,
+    pay_ready,
     provider_says,
     ready_total,
     release_all,
@@ -50,7 +51,6 @@ from app.models.disbursement import (
 )
 from app.models.payout import EarningsLedgerEntry
 from app.services import automatic_payouts as automatic
-from app.services.disbursements import pay_drivers
 from app.services.payout_balances import driver_money_balance
 from app.services.payout_operations import campaign_money_position, payable_driver_rows
 from app.services.payout_selection import ready_driver_pay
@@ -93,7 +93,7 @@ def test_forty_three_trips_of_a_week_are_one_transfer(postgis_db_sessionmaker, s
     # The first payment to a bank account is a person's: the driver's whole week.
     assert run_week(db, settings)["line_count"] == 0
     assert pay(db, graph) == {
-        "driver_count": 1,
+        "transfer_count": 1,
         "total_amount": 43 * THOUSAND,
         "currency": "NGN",
         "queued": True,
@@ -343,15 +343,7 @@ def test_the_run_and_finance_at_once_pay_a_driver_once(
     async def finance():
         async with db() as session:
             try:
-                await pay_drivers(
-                    session,
-                    request_id=uuid4(),
-                    driver_profile_ids=(graph.profile.id,),
-                    expected_total=THOUSAND,
-                    currency="NGN",
-                    actor_user_id=graph.admin.id,
-                    adapter=FakeDisbursementAdapter(),
-                )
+                await pay_ready(session, graph, expected=THOUSAND)
                 await session.commit()
                 return 1
             except AppError as exc:
@@ -466,8 +458,8 @@ def test_debt_is_taken_from_the_week_once(postgis_db_sessionmaker, settings) -> 
         return (
             await driver_money_balance(session, driver_profile_id=graph.profile.id, currency="NGN"),
             await trip_money_position(session, trip_session_id=graph.trip.id, currency="NGN"),
-            await ready_total(session, [graph.profile.id], settings=settings, now=week_three),
+            await ready_total(session, [graph.profile.id]),
         )
 
-    driver, source, left = in_session(db, balance)
+    driver, source, left = in_session(db, balance, now=week_three)
     assert (driver.batch_payable, source.debt, left) == (0, 0, 0)

@@ -522,17 +522,16 @@ def _clean_part(ready: list[DriverPay]) -> list[DriverPay]:
     return clean
 
 
-async def _drivers_sent(session: AsyncSession, week: date) -> set[UUID]:
-    """The drivers whose week the run already filled. A failed payment fills it too: a
-    person sends that pay again."""
-    return set(
-        await session.scalars(
-            select(PayoutBatchLine.driver_profile_id).where(
-                PayoutBatchLine.lagos_week_start == week,
-                PayoutBatchLine.status != PayoutBatchLineStatus.VOID.value,
-            )
+async def _payees_sent(session: AsyncSession, week: date) -> set[tuple[UUID, UUID]]:
+    """The (driver, payee id)s whose week the run already filled. A failed payment fills
+    it too: a person sends that pay again."""
+    rows = await session.execute(
+        select(PayoutBatchLine.driver_profile_id, PayoutBatchLine.payee_id).where(
+            PayoutBatchLine.lagos_week_start == week,
+            PayoutBatchLine.status != PayoutBatchLineStatus.VOID.value,
         )
     )
+    return set(rows.tuples())
 
 
 async def _pay_driver_automatically(
@@ -544,16 +543,20 @@ async def _pay_driver_automatically(
     settings: Settings,
     now: datetime,
 ) -> None:
-    """One driver's transfer for the last ended week, with everything checked again
-    under the locks. The caller commits."""
+    """One driver's transfers for the last ended week, one to each payee, with everything
+    checked again under the locks. The caller commits."""
     if await automatic_submission_blocker(session) is not None:
         return
     await lock_driver_fraud_scopes(session, (driver_id,))
     week = last_ended_week(now)
-    if driver_id in await _drivers_sent(session, week):
-        return
     clean = _clean_part(
-        await lock_ready_driver_pay(session, (driver_id,), now=now, settings=settings)
+        await lock_ready_driver_pay(
+            session,
+            (driver_id,),
+            now=now,
+            settings=settings,
+            leave_out=await _payees_sent(session, week),
+        )
     )
     if not clean:
         return
@@ -606,22 +609,19 @@ async def run_automatic_payouts(
     adapter: DisbursementAdapter,
     now: datetime | None = None,
 ) -> dict[str, object]:
-    """Send every ready driver's clean pay of the ended weeks, one transfer and one
-    transaction per driver (D231). Safe to run at any time and again after a crash: a
-    driver whose week is filled is left alone, and one driver's error stops no other."""
+    """Send every ready driver's clean pay of the ended weeks, one transaction per driver
+    and in it one transfer per payee (D231, D235). Safe to run at any time and again after
+    a crash: a payee whose week is filled is left alone, and one driver's error stops no
+    other."""
     now = now or clock.now()
     async with sessionmaker() as session:
         blocker = await run_blocker(session, adapter=adapter, now=now)
         drivers: list[UUID] = []
         if blocker is None:
-            ready = await ready_driver_pay(session, now=now, settings=settings)
+            sent = await _payees_sent(session, last_ended_week(now))
+            ready = await ready_driver_pay(session, now=now, settings=settings, leave_out=sent)
             await _raise_weekly_limit_alerts(session, ready)
-            sent = await _drivers_sent(session, last_ended_week(now))
-            drivers = [
-                pay.driver_profile_id
-                for pay in _clean_part(ready)
-                if pay.driver_profile_id not in sent
-            ]
+            drivers = list(dict.fromkeys(pay.driver_profile_id for pay in _clean_part(ready)))
         await session.commit()
     if blocker is not None:
         return {"outcome": blocker}

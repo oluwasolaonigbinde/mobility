@@ -15,6 +15,7 @@ from payout_fixtures import (
     provider_says,
     seed_released_pay,
     sent_payment,
+    sent_rows,
 )
 from test_mny03a_earnings_release import build_graph
 
@@ -72,8 +73,7 @@ def test_payout_reads_are_exact_bounded_and_read_only(postgis_db_client, postgis
         headers=headers,
         json={
             "request_id": str(uuid4()),
-            "driver_profile_ids": [str(graph.profile.id) for graph in graphs],
-            "expected_total": "132.10",
+            "rows": sent_rows(eligible.json()["items"]),
             "currency": "NGN",
         },
     )
@@ -169,8 +169,7 @@ def test_a_failed_payment_counts_everywhere_until_nothing_of_it_is_owed(
             headers=headers,
             json={
                 "request_id": str(uuid4()),
-                "driver_profile_ids": [str(graph.profile.id)],
-                "expected_total": left,
+                "rows": sent_rows([row]),
                 "currency": "NGN",
             },
         )

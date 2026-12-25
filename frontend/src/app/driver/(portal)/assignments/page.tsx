@@ -18,6 +18,7 @@ import {
   type DriverInstallationEvidence as Evidence,
   type InstallationEvidencePolicy as EvidencePolicy,
 } from "@/lib/driver/assignments";
+import { paidToText } from "@/lib/apply/application-rules";
 import { readDriverApi } from "@/lib/driver/api-read";
 import { DriverDataUnavailable } from "@/components/driver/data-unavailable";
 import { FreshDriverAuthority } from "@/components/driver/fresh-authority";
@@ -29,10 +30,13 @@ export const metadata: Metadata = { title: "Jobs" };
 
 function JobTerms({ a }: { a: Assignment }) {
   return (
-    <p className="mt-3 flex items-center gap-2 text-base font-semibold">
-      <PortalIcon name="wallet" className="size-5 shrink-0" />
-      {jobPayLine(a)}
-    </p>
+    <>
+      <p className="mt-3 flex items-center gap-2 text-base font-semibold">
+        <PortalIcon name="wallet" className="size-5 shrink-0" />
+        {jobPayLine(a)}
+      </p>
+      {a.paid_to ? <p className="mt-1 text-sm">{paidToText(a.paid_to)}</p> : null}
+    </>
   );
 }
 

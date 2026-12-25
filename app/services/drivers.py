@@ -9,9 +9,11 @@ from starlette import status
 
 from app.core.errors import AppError
 from app.core.staff_access import Capability
+from app.models.campaign_assignment import CampaignAssignment, CampaignAssignmentStatus
 from app.models.driver import DriverProfile
 from app.models.driver_application import DriverApplication, DriverApplicationStatus
 from app.models.fleet import Fleet, FleetStatus
+from app.models.payout import AssignmentRuleBinding
 from app.models.user import User
 from app.schemas.drivers import (
     DriverProfileAdminUpdate,
@@ -271,6 +273,18 @@ async def fleet_names(session: AsyncSession, driver_ids: Collection[UUID]) -> di
         .where(DriverProfile.id.in_(driver_ids))
     )
     return dict(rows.tuples().all())
+
+
+async def job_fleet_name(session: AsyncSession, assignment: CampaignAssignment) -> str | None:
+    """The fleet paid for a job: fixed at acceptance, and until then the driver's own (D235)."""
+    fleet_id = (
+        select(DriverProfile.fleet_id).where(DriverProfile.id == assignment.driver_profile_id)
+        if assignment.status == CampaignAssignmentStatus.OFFERED
+        else select(AssignmentRuleBinding.fleet_id).where(
+            AssignmentRuleBinding.assignment_id == assignment.id
+        )
+    )
+    return await session.scalar(select(Fleet.name).where(Fleet.id == fleet_id.scalar_subquery()))
 
 
 async def update_driver_profile(

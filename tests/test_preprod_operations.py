@@ -479,6 +479,7 @@ NOT_NATIVE: tuple[tuple[str, str], ...] = (
     ("POST", "/api/v1/auth/register-advertiser"),
     ("POST", "/api/v1/auth/register-fleet"),
     ("GET", "/api/v1/fleet"),
+    ("GET", "/api/v1/fleet/pay"),
     ("POST", "/api/v1/fleet/join-code"),
     ("POST", "/api/v1/fleet/bank-account"),
     ("GET", "/api/v1/admin/fleets"),

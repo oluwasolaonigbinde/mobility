@@ -664,6 +664,7 @@ it("puts Recalculate and Deduct side by side for a login with both", async () =>
 });
 
 const line = {
+  fleet_name: null,
   weeks: [],
   amount: "900.00",
   currency: "NGN",
@@ -681,6 +682,7 @@ it("lists the driver's payments for every staff login, newest first with their s
     items: [
       {
         id: "l1",
+        fleet_name: "Sunrise Cabs",
         weeks: [
           {
             week_start: "2026-11-16",
@@ -724,7 +726,7 @@ it("lists the driver's payments for every staff login, newest first with their s
   });
   const rows = within(screen.getByRole("table", { name: "Payments" })).getAllByRole("row");
   expect(rows[1]).toHaveTextContent(
-    /1 trip.*20 Nov 2026Wuse Blitz · 2 h 30 min₦250\.00 went to money owed back.*Paid.*Sat 21 Nov.*Automatic.*₦1,500\.00/,
+    /1 trip.*20 Nov 2026Wuse Blitz · 2 h 30 min₦250\.00 went to money owed back.*Paidto Sunrise Cabs.*Sat 21 Nov.*Automatic.*₦1,500\.00/,
   );
   // The bank's reason shows only where the server gave it.
   expect(rows[2]).toHaveTextContent(

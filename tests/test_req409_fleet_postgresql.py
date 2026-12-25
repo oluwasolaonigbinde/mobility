@@ -15,18 +15,12 @@ from database_helpers import (
     fetch_all,
     upgrade_to,
 )
-from fleet_fixtures import CRYPTO, add_fleet
-from payout_fixtures import TRIP_START, clean_graph, copy_trips, in_session, lines, pay
+from fleet_fixtures import add_fleet, add_fleet_account
+from payout_fixtures import TRIP_START, clean_graph, copy_trips, lines, pay
 from sqlalchemy.exc import DBAPIError
 from test_weekly_transfer_postgresql import migrated  # noqa: F401 - a fixture
 
 from alembic import command
-from app.models.payee import PayeeType
-from app.services.payees import (
-    VerifiedBankAccountDetails,
-    add_own_bank_account_version,
-    create_payee,
-)
 
 BEFORE, AFTER = "0134_one_transfer_a_week", "0135_fleets"
 UNGUARDED = "SET LOCAL session_replication_role = replica"
@@ -61,33 +55,11 @@ def test_the_database_pays_only_the_payee_a_job_names(migrated, settings):  # no
     [line] = lines(db)
     first_trip, second_trip = line.paid
 
-    def fleet_payee(fleet):
-        async def create(session):
-            payee, version = await create_payee(
-                session,
-                payee_type=PayeeType.FLEET,
-                subject_id=fleet.id,
-                owner_user_id=fleet.owner.id,
-                actor_user_id=fleet.owner.id,
-                audit_action="fleet.payee.created",
-            )
-            account = await add_own_bank_account_version(
-                session,
-                payee_id=payee.id,
-                details=VerifiedBankAccountDetails(
-                    account_name=fleet.name, account_number="0123456789", bank_code="058"
-                ),
-                verification_reference=f"owner-{uuid4().hex}",
-                actor_user_id=fleet.owner.id,
-                crypto=CRYPTO,
-            )
-            return payee.id, version.id, account.id
-
-        return create
-
     fleets = [add_fleet(db), add_fleet(db, "Harbour Cars")]
-    payees = [in_session(db, fleet_payee(fleet)) for fleet in fleets]
-    a, b = payees
+    a, b = (
+        (made.payee, made.version, made.account)
+        for made in (add_fleet_account(db, fleet, checked=False) for fleet in fleets)
+    )
     [row] = asyncio.run(
         fetch_all(
             url,

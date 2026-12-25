@@ -61,8 +61,9 @@ async def admin_payable_drivers(
     limit: int = Query(default=25, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ) -> PayableDriverListRead:
-    """What each driver can be sent now, one transfer each: only the rows with pay a
-    person must send (`manual=true`, the `to_pay` count), or all (`manual=false`)."""
+    """What can be sent now, one row per transfer, so a driver with jobs under two payees
+    has two: only the rows with pay a person must send (`manual=true`, the `to_pay`
+    count), or all (`manual=false`)."""
     return PayableDriverListRead.model_validate(
         await eligible_driver_rows(session, manual=manual, search=q, limit=limit, offset=offset)
     )
@@ -78,8 +79,7 @@ async def admin_pay_drivers(
     result = await pay_drivers(
         session,
         request_id=payload.request_id,
-        driver_profile_ids=tuple(payload.driver_profile_ids),
-        expected_total=payload.expected_total,
+        rows=payload.rows,
         currency=payload.currency,
         actor_user_id=current_user.id,
         adapter=adapter,

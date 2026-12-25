@@ -38,6 +38,7 @@ from app.services.unexpected_errors import report_unexpected
 _ACCOUNT_EMAIL_PATHS: dict[str, str] = {
     NotificationType.FLEET_BANK_ACCOUNT_CHANGED: "/fleet/bank-account",
     NotificationType.FLEET_BANK_ACCOUNT_REFUSED: "/fleet/bank-account",
+    NotificationType.FLEET_READY: "/fleet",
     NotificationType.DRIVER_FLEET_CHANGED: "/driver/profile",
     NotificationType.DRIVER_BANK_ACCOUNT_ADDED: "/driver/profile",
 }

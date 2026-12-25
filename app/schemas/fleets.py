@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 from app.models.driver import DriverOnboardingStatus
 from app.models.fleet import FleetStatus
 from app.schemas.banks import BankAccountNumber
+from app.schemas.disbursements import Money
 from app.schemas.payees import BankAccountPayoutVerificationCreate
 
 BankState = Literal["not_sent", "waiting", "checked", "refused"]
@@ -33,10 +34,56 @@ class FleetRead(BaseModel):
     name: str
     status: FleetStatus
     bank_account: BankState
+    payment_returned: bool = Field(
+        description="The bank returned the last payment to the current account"
+    )
     agreement_accepted: bool
     # Only an active fleet has a joining link.
     join_code: str | None
     drivers: list[FleetDriverRead]
+
+
+class FleetTransferRead(BaseModel):
+    """A week's part of one bank transfer to the fleet for one driver."""
+
+    status: Literal["being_sent", "paid"]
+    amount: Money
+    transfer_amount: Money = Field(
+        description="The whole transfer, more than `amount` when it also pays other weeks"
+    )
+    paid_at: datetime | None
+
+
+class FleetDriverWeekRead(BaseModel):
+    """What one driver's jobs for the fleet earned it in one pay week, and where it is."""
+
+    week_start: date
+    driver_profile_id: UUID
+    full_name: str
+    seconds: int = Field(description="Paid time in the campaign area")
+    currency: str
+    transfers: list[FleetTransferRead]
+    not_sent: Money
+    went_to_overpaid: Money = Field(
+        description="Pay kept back against money the fleet was overpaid for this driver"
+    )
+
+
+class FleetOverpaidRead(BaseModel):
+    driver_profile_id: UUID
+    full_name: str
+    amount: Money
+    currency: str
+
+
+class FleetPayRead(BaseModel):
+    """The fleet's money, only from jobs its drivers accepted while in it (D235). It never
+    says why pay waits, and names no trip, campaign or member of staff."""
+
+    weeks: list[FleetDriverWeekRead] = Field(description="Newest week first, then by driver")
+    overpaid: list[FleetOverpaidRead] = Field(
+        description="Comes off the fleet's later pay for the same driver"
+    )
 
 
 class FleetBankAccountCreate(BankAccountNumber):

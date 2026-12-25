@@ -107,6 +107,11 @@ function EarningsContent({ page }: { page: ReturnType<typeof presentEarningsPage
           <AppText variant="muted" style={styles.gap}>
             {PAY_DAY}
           </AppText>
+          {page.payeeNote ? (
+            <AppText variant="muted" style={styles.gap}>
+              {page.payeeNote}
+            </AppText>
+          ) : null}
           {page.payments.length ? null : (
             <AppText variant="small" style={styles.noPayments}>
               No payments yet.

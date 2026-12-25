@@ -51,7 +51,7 @@ beforeEach(() => {
   localStorage.setItem("cardvert-phone-intro:driver", "seen");
   mocks.earnings.mockResolvedValue({
     state: "ready",
-    data: { totals: [], days: [], payments: [] },
+    data: { totals: [], days: [], owed: [], payees: [null], payments: [] },
   });
   mocks.journey.mockResolvedValue(ready);
   mocks.visual.mockResolvedValue({
@@ -263,7 +263,13 @@ const payment = (over: Record<string, unknown>) => ({
 it("shows the last payment and when money comes, without payment-operation copy", async () => {
   mocks.earnings.mockResolvedValue({
     state: "ready",
-    data: { totals: [], days: [], payments: [payment({ paid_at: "2026-09-09T01:00:00Z" })] },
+    data: {
+      totals: [],
+      days: [],
+      owed: [],
+      payees: [null],
+      payments: [payment({ paid_at: "2026-09-09T01:00:00Z" })],
+    },
   });
   render(await Home());
   expect(screen.getByText("₦50,000.00 · Paid 9 Sept")).toBeVisible();
@@ -285,9 +291,10 @@ it("leads with the last payment when today's amount is zero", async () => {
           lines: [],
           tripIds: [],
           toCome: 0,
-          toDeduct: 0,
         },
       ],
+      owed: [],
+      payees: [null],
       payments: [payment({ status: "being_sent" })],
     },
   });
@@ -315,9 +322,10 @@ it.each(["Being checked", "On hold – contact support", "Being sent"])(
             lines: [{ text: status, tone: "plain" }],
             tripIds: [],
             toCome: 0,
-            toDeduct: 0,
           },
         ],
+        owed: [],
+        payees: [null],
         payments: [],
       },
     });
@@ -339,9 +347,10 @@ it("keeps the last payment under today's earnings", async () => {
           lines: [],
           tripIds: [],
           toCome: 0,
-          toDeduct: 0,
         },
       ],
+      owed: [],
+      payees: [null],
       payments: [payment({ paid_at: "2026-09-09T01:00:00Z" })],
     },
   });
@@ -370,9 +379,10 @@ it("adds this week's earnings under today's", async () => {
           lines: [{ text: "Being checked", tone: "plain" }],
           tripIds: [],
           toCome: 0,
-          toDeduct: 0,
         },
       ],
+      owed: [],
+      payees: [null],
       payments: [],
     },
   });
@@ -393,9 +403,13 @@ it("leads with pay from earlier weeks, then the last payment and money owed", as
           lines: [],
           tripIds: [],
           toCome: 38100,
-          toDeduct: 12200,
         },
       ],
+      owed: [
+        { paid_to: null, amount: "12200.00", currency: "NGN" },
+        { paid_to: "Sunrise Cabs", amount: "300.00", currency: "NGN" },
+      ],
+      payees: ["Sunrise Cabs", null],
       payments: [payment({ status: "returned", returned_at: "2026-09-09T01:00:00Z" })],
     },
   });
@@ -403,11 +417,13 @@ it("leads with pay from earlier weeks, then the last payment and money owed", as
   const lines = [
     "₦38,100.00 from earlier weeks, not paid yet",
     "₦50,000.00 · Returned by the bank 9 Sept",
-    "You still owe ₦12,200.00 from corrected pay. It comes off your next pay.",
+    "You still owe ₦12,200.00 from corrected pay. It comes off the next pay sent to you.",
+    "Sunrise Cabs was paid ₦300.00 too much for your jobs. It comes off their next pay for your jobs.",
+    "Some of your pay goes to Sunrise Cabs. Ask them for your share.",
   ].map((text) => screen.getByText(text));
   expect(lines[0]).toHaveClass("text-2xl");
   expect(lines[0]!.nextElementSibling).toBe(lines[1]);
-  expect(lines[1]!.nextElementSibling).toBe(lines[2]);
+  for (const at of [2, 3, 4]) expect(lines[at - 1]!.nextElementSibling).toBe(lines[at]);
 });
 it("withholds money when complete history is unavailable", async () => {
   mocks.earnings.mockResolvedValue({ state: "unavailable" });

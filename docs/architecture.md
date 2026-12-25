@@ -238,8 +238,8 @@ Next.js server.
   company or fleet and deletes the row in one transaction. The link is stored
   as a hash, lasts 7 days and is replaced by registering again after 10
   minutes; opening it writes nothing.
-- **Fleet owners (D235).** `FleetDriverRead` is all they see of a driver, once
-  the driver has sent their details: never papers, reasons, trips or routes.
+- **Fleet owners (D235).** `FleetDriverRead`, after the details are sent, and
+  `FleetPayRead` are all they see: no papers, reasons, trips or routes.
 - **Staff departments (D181).** A staff login (role `admin`) holds departments
   in `users.staff_departments`: `super_admin`, `operations`, `compliance`,
   `finance`, `customer_service`. `app/core/staff_access.py` is the one table
@@ -380,7 +380,7 @@ feature is missing, add a row.
 | Advertiser reports and disclosure | `services/disclosure.py`, `services/campaign_report_*.py`, `services/report_issuances.py`, `services/campaign_live_positions.py`, `services/heatmaps.py`, `jobs/campaign_reports.py` | raw identifiers or routes in advertiser output |
 | QR links and scans | `services/campaign_engagement.py`, `core/qr_privacy.py` | destination parameters; scan IP/UA retention |
 | Public front door and enquiries | `frontend/src/app/page.tsx`, `frontend/src/components/marketing/`, `services/campaign_enquiries.py` | creating accounts |
-| Fleets | `services/fleets.py`, `services/fleet_changes.py`, `frontend/src/app/fleet/` | driver papers or trips in a fleet read |
+| Fleets | `services/fleets.py`, `services/fleet_*.py`, `frontend/src/app/fleet/` | driver papers or trips in a fleet read |
 | Company registration | `services/company_registrations.py`, `frontend/src/app/register/` | an answer, email or error that shows whether an email is known; what the visitor typed in the email |
 | Feedback button (test versions) | `services/project_feedback.py`, `api/v1/project_feedback.py`, root `FeedbackWidget`, `/feedback` | enabling it in production |
 | Retention and partitions | `services/data_lifecycle.py`, `jobs/data_lifecycle.py` | aggregates, `trip_sessions` |
@@ -503,12 +503,12 @@ feature is missing, add a row.
   answer to what a driver can be sent now: ended Lagos weeks only (a trip
   belongs to the week it ends in), per trip the released worth less cash,
   offsets and active payments. The run, To pay, Pay
-  (`POST /admin/payout-batches/pay`, a confirmed total and up to 200 drivers)
+  (`POST /admin/payout-batches/pay`, up to 200 rows, all exactly as shown)
   and the check just before a send all use it. An entry's status only
   labels that position.
 - **Payee (D235).** Accepting a job freezes the driver's fleet in its binding.
-  The database checks that a line's `payee_id` is that fleet, or else the
-  driver. `driver_owns_pay` keeps fleet pay out of every send for now.
+  A line has one payee, that fleet or else the driver, checked by the
+  database. Hours, limits and holds are per driver; debts per payee.
 - **Before and after a send (D204, D205, D231).** A line never attempted whose
   trip is flagged, loses pay or has a stale fraud check, or whose account was
   replaced, is voided with a stored reason; its entries are free and the next

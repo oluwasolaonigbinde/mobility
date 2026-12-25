@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
 import { Empty, Unavailable } from "@/components/staff/states";
+import { ToFleet } from "@/components/staff/to-fleet";
 import { TransferTrips } from "@/components/staff/transfer-trips";
 import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
@@ -95,12 +96,15 @@ export async function Paid({ query }: { query: PayoutQuery }) {
                 key: "driver",
                 header: "Driver",
                 cell: (row) => (
-                  <Link
-                    href={`/admin/drivers/${row.driver_profile_id}?tab=payments`}
-                    className="staff-row-link font-medium"
-                  >
-                    {row.driver_name}
-                  </Link>
+                  <>
+                    <Link
+                      href={`/admin/drivers/${row.driver_profile_id}?tab=payments`}
+                      className="staff-row-link font-medium"
+                    >
+                      {row.driver_name}
+                    </Link>
+                    <ToFleet name={row.fleet_name} />
+                  </>
                 ),
               },
               {

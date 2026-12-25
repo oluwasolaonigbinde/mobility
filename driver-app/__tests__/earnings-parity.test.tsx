@@ -106,7 +106,7 @@ describe("Earnings screen parity", () => {
     await screen.findByText("Payments");
 
     expectInOrder(appText(view.toJSON()), PARITY_EARNINGS_TEXT);
-    expect(screen.getAllByRole("link", { name: "Help" })).toHaveLength(2);
+    expect(screen.getAllByRole("link", { name: "Help" })).toHaveLength(3);
     await fireEvent.press(screen.getByRole("button", { name: "3 trips" }));
     expectInOrder(appText(view.toJSON()), PARITY_PAYMENT_TEXT);
     await fireEvent.press(screen.getByRole("button", { name: "Trips" }));
@@ -117,7 +117,7 @@ describe("Earnings screen parity", () => {
   });
 
   it("shows the empty and unavailable states as the website does", async () => {
-    answer({ [DAYS]: { days: [], payments: [], totals: [], area_days: [], week_area_seconds: 0, full_week_seconds: 144_000 } });
+    answer({ [DAYS]: { days: [], owed: [], payees: [null], payments: [], totals: [], area_days: [], week_area_seconds: 0, full_week_seconds: 144_000 } });
     const empty = await renderScreen(EarningsScreen);
     await screen.findByText("No earnings yet.");
     expectInOrder(appText(empty.toJSON()), PARITY_EARNINGS_EMPTY_TEXT);

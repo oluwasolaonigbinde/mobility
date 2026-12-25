@@ -288,6 +288,27 @@ describe("DriverAssignmentsPage history availability", () => {
     expect(container.textContent).not.toMatch(/f{64}|r-1|z-1|MULTIPOLYGON|Technical reference/);
   });
 
+  it("says who is paid for a job only when it's a fleet", async () => {
+    const terms = { payout: { formula_version: "payout_v5", weekly_amount_naira: "61500.00" } };
+    const job = (id: string, status: string, paid_to: string | null) => ({
+      id,
+      campaign_id: id,
+      status,
+      paid_to,
+      offered_at: "2026-09-01T09:00:00Z",
+      offer_terms: { currency: "NGN", ...terms },
+      campaign: { name: id },
+      vehicle: { plate_number: "ABC-127" },
+    });
+    mockJobs([job("own", "offered", null)]);
+    const own = render(await DriverAssignmentsPage({}));
+    expect(own.container).not.toHaveTextContent(/Paid to/);
+    own.unmount();
+    mockJobs([job("fleet", "offered", "Sunrise Cabs")]);
+    render(await DriverAssignmentsPage({}));
+    expect(screen.getByText("Paid to Sunrise Cabs. Ask them for your share.")).toBeVisible();
+  });
+
   it("does not display an unset weekly amount as zero", async () => {
     mockJobs([
       {

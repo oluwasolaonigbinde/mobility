@@ -1,5 +1,6 @@
 import { useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
 import { StyleSheet, View } from "react-native";
+import { paidToText } from "@web/lib/apply/application-rules";
 import {
   assignmentStatusMeta as statusMeta,
   groupAssignments,
@@ -145,10 +146,17 @@ function JobsContent({ view, reload }: { view: JobsView; reload: () => void }) {
 
 function JobTerms({ a }: { a: DriverAssignment }) {
   return (
-    <View style={styles.terms}>
-      <Icon name="wallet" />
-      <AppText style={styles.termsText}>{jobPayLine(a)}</AppText>
-    </View>
+    <>
+      <View style={styles.terms}>
+        <Icon name="wallet" />
+        <AppText style={styles.termsText}>{jobPayLine(a)}</AppText>
+      </View>
+      {a.paid_to ? (
+        <AppText variant="small" style={styles.gap1}>
+          {paidToText(a.paid_to)}
+        </AppText>
+      ) : null}
+    </>
   );
 }
 

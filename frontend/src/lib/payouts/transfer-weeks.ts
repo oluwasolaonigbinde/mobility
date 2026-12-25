@@ -9,13 +9,19 @@ export function tripCount(weeks: TransferWeek[]) {
   return `${trips} ${trips === 1 ? "trip" : "trips"}`;
 }
 
-/** What one bank transfer pays for, by week: drivers and staff read the same lines. */
+const DEBT_WORDS = {
+  driver: "money you owed",
+  fleet: "money your fleet owed",
+  staff: "money owed back",
+};
+
+/** What one bank transfer pays for, by week: drivers and staff read the same lines.
+ * `reader`: staff, or a driver whose pay it is, or a driver whose fleet's pay it is. */
 export function presentTransferWeeks(
   weeks: TransferWeek[],
   currency: string,
-  reader: "driver" | "staff",
+  reader: keyof typeof DEBT_WORDS,
 ) {
-  const debt = reader === "driver" ? "money you owed" : "money owed back";
   return weeks.map((week) => ({
     key: week.week_start,
     title: `Week of ${formatDate(week.week_start)}`,
@@ -28,7 +34,7 @@ export function presentTransferWeeks(
       amount: formatMoneyExact(trip.amount, currency),
       wentToDebt:
         Number(trip.went_to_debt) > 0
-          ? `${formatMoneyExact(trip.went_to_debt, currency)} went to ${debt}`
+          ? `${formatMoneyExact(trip.went_to_debt, currency)} went to ${DEBT_WORDS[reader]}`
           : null,
     })),
   }));

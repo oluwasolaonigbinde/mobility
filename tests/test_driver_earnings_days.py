@@ -82,7 +82,9 @@ def grouped(*rows, held=frozenset(), cash=None, sending=None, at_the_bank=None):
             reserved=(sending or {}).get(scope, Decimal(0)),
             in_flight=(at_the_bank or {}).get(scope, Decimal(0)),
         )
-    return group_earnings_days([e for e, _ in rows], [r for _, r in rows], set(held), positions)
+    return group_earnings_days(
+        [e for e, _ in rows], [r for _, r in rows], set(held), positions, set()
+    )
 
 
 def show(*rows, **facts):
@@ -367,6 +369,8 @@ def test_endpoint_matches_the_ledger_and_summary(db_client, db_sessionmaker, set
         "totals": [],
         "days": [],
         "payments": [],
+        "owed": [],
+        "payees": [None],
         "area_days": [],
         "week_area_seconds": 0,
         "full_week_seconds": 144000,
@@ -451,6 +455,7 @@ def test_offset_settled_credit_does_not_hold_new_pay():
                 offsets_funded=Decimal("1000.00"),
             )
         },
+        set(),
     )
     # It went to money the driver owed: not paid, and no payment date.
     assert states(days[0]) == "went_to_debt 1000.00, ready 200.00"
@@ -480,6 +485,7 @@ def test_only_cash_is_paid_and_the_rest_went_to_a_debt(multi_day):
                 offsets_funded=Decimal("300.00"),
             )
         },
+        set(),
     )
     settled = dict.fromkeys(("paid", "went_to_debt"), Decimal(0))
     for part in (part for d in days for part in d["parts"]):
@@ -502,6 +508,7 @@ def test_zero_worth_day_stays_paid_until_the_recovery_settles(recovered, remaini
                 offsets_received=Decimal(recovered),
             )
         },
+        set(),
     )
     assert day["amount"] == 0
     assert day["to_deduct"] == Decimal(remaining)
@@ -532,6 +539,7 @@ def test_a_recovered_overpayment_leaves_the_plain_net(multi_day):
             ),
             (other[0].trip_session_id, "NGN"): TripMoneyPosition(earned_net=Decimal("500.00")),
         },
+        set(),
     )
     last = "300.00" if multi_day else "700.00"
     assert states(days[0]) == f"paid {last}, ready 500.00"
@@ -576,6 +584,7 @@ def test_pay_added_after_a_recovery_that_went_to_a_debt_is_not_paid(taken_back, 
                 offsets_funded=Decimal(added),
             )
         },
+        set(),
     )
     assert states(day) == shown
 
@@ -603,6 +612,7 @@ def test_a_reversed_payment_never_lowers_what_another_trip_was_paid():
                 earned_net=Decimal("800.00"), cash_paid=Decimal("800.00")
             ),
         },
+        set(),
     )
     assert states(day) == "paid 800.00, ready 1000.00"
 
@@ -625,6 +635,7 @@ def test_a_debt_stays_on_the_same_day_once_the_rest_is_paid():
                 offsets_funded=Decimal("300.00"),
             )
         },
+        set(),
     )
     assert [states(day) for day in days] == [
         "paid 400.00",
@@ -672,6 +683,7 @@ def test_a_trip_over_midnight_that_pays_an_old_debt_shows_only_the_rest_on_its_w
                     reserved=Decimal(sending),
                 )
             },
+            set(),
         )
         assert [states(day) for day in days] == shown
 

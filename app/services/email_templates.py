@@ -226,6 +226,10 @@ _TEMPLATES: dict[NotificationType, Callable[[dict[str, Any]], RenderedEmail]] = 
         "We couldn't confirm your fleet's bank account",
         "We couldn't confirm the bank details you sent. Check them and send them again.",
     ),
+    NotificationType.FLEET_READY: _static(
+        "Your fleet is ready",
+        "Your fleet is ready. Share your joining link with your drivers.",
+    ),
     NotificationType.DRIVER_FLEET_CHANGED: _driver_fleet_changed,
     NotificationType.DRIVER_BANK_ACCOUNT_ADDED: _static(
         "Your bank details were changed",

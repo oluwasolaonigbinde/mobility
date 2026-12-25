@@ -26,7 +26,7 @@ beforeEach(() => {
     photoStatus: "unavailable",
     visualAssignment: null,
   });
-  (loadDailyEarnings as jest.Mock).mockResolvedValue({ state: "ready", data: { totals: [], days: [], payments: [] } });
+  (loadDailyEarnings as jest.Mock).mockResolvedValue({ state: "ready", data: { totals: [], days: [], owed: [], payees: [null], payments: [] } });
 });
 afterEach(() => logs.restore());
 

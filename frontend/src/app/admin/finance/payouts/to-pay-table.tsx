@@ -6,14 +6,15 @@ import { ActionDialog } from "@/components/staff/action-dialog";
 import { Chip } from "@/components/staff/chips";
 import { DataTable, type Column } from "@/components/staff/data-table";
 import { Empty } from "@/components/staff/states";
+import { ToFleet } from "@/components/staff/to-fleet";
 import { TransferTrips } from "@/components/staff/transfer-trips";
 import { formatMoney } from "@/lib/format";
 import { shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
-import { payPlan, payReason, type PayRow } from "@/lib/staff/payouts";
+import { paidTo, payPlan, payReason, type PayRow } from "@/lib/staff/payouts";
 import { payAction } from "./actions";
 
-const keyOf = (row: PayRow) => `${row.driver_profile_id}:${row.currency}`;
+const keyOf = (row: PayRow) => `${row.driver_profile_id}:${row.payee_id}:${row.currency}`;
 const isPayable = (row: PayRow) => row.kind === "to_pay";
 
 /**
@@ -59,7 +60,7 @@ export function ToPayTable({
               <input
                 type="checkbox"
                 className="staff-tick"
-                aria-label="Choose every driver on this page"
+                aria-label="Choose every payment on this page"
                 checked={allChosen}
                 onChange={() => setSelected(allChosen ? new Set() : new Set(payable.map(keyOf)))}
               />
@@ -69,7 +70,7 @@ export function ToPayTable({
                 <input
                   type="checkbox"
                   className="staff-tick"
-                  aria-label={`Choose ${row.driver_name}`}
+                  aria-label={`Choose ${paidTo(row)}`}
                   checked={selected.has(keyOf(row))}
                   onChange={() => toggle(keyOf(row))}
                 />
@@ -82,12 +83,15 @@ export function ToPayTable({
       phone: "lead",
       header: "Driver",
       cell: (row) => (
-        <Link
-          href={`/admin/drivers/${row.driver_profile_id}`}
-          className="staff-row-link font-medium"
-        >
-          {row.driver_name}
-        </Link>
+        <>
+          <Link
+            href={`/admin/drivers/${row.driver_profile_id}`}
+            className="staff-row-link font-medium"
+          >
+            {row.driver_name}
+          </Link>
+          <ToFleet name={row.fleet_name} />
+        </>
       ),
     },
     {
@@ -135,7 +139,7 @@ export function ToPayTable({
                 <button
                   type="button"
                   className="staff-btn staff-btn-secondary staff-btn-small"
-                  aria-label={`Pay ${row.driver_name}`}
+                  aria-label={`Pay ${paidTo(row)}`}
                   onClick={() => pay([row])}
                 >
                   Pay
@@ -192,8 +196,7 @@ export function ToPayTable({
           }}
           hidden={{
             request_id: paying.requestId,
-            driver_profile_ids: JSON.stringify(plan.driverIds),
-            expected_total: plan.total,
+            rows: JSON.stringify(plan.rows),
             currency: plan.currency,
           }}
           description={

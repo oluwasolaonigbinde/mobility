@@ -27,7 +27,7 @@ beforeEach(() => {
     photoStatus: "unavailable",
     visualAssignment: null,
   });
-  (loadDailyEarnings as jest.Mock).mockResolvedValue({ state: "ready", data: { totals: [], days: [], payments: [], area_days: [], week_area_seconds: 0, full_week_seconds: 144_000 } });
+  (loadDailyEarnings as jest.Mock).mockResolvedValue({ state: "ready", data: { totals: [], days: [], owed: [], payees: [null], payments: [], area_days: [], week_area_seconds: 0, full_week_seconds: 144_000 } });
   (readPhoneReadiness as jest.Mock).mockResolvedValue({
     preciseLocation: true,
     approximateOnly: false,
@@ -150,7 +150,7 @@ describe("driver portal shell", () => {
       state: "ready",
       data: {
         totals: [],
-        payments: [],
+        owed: [], payees: [null], payments: [],
         area_days: [],
         week_area_seconds: 0,
         full_week_seconds: 144_000,

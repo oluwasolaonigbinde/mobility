@@ -12,6 +12,9 @@ import {
 const row = (over: Partial<PayRow> = {}): PayRow => ({
   driver_profile_id: "d1",
   driver_name: "Emeka Nwankwo",
+  payee_id: "p1",
+  fleet_name: null,
+  bank_account_version_id: "b1",
   amount: "10000.00",
   currency: "NGN",
   trip_count: 1,
@@ -61,17 +64,35 @@ describe("payPlan", () => {
   it("names one driver and their total, with no list", () => {
     // Only To pay rows are ever paid; automatic rows are read-only.
     const plan = payPlan([row({ amount: "10500.00" })]);
-    expect(plan.count).toBe(1);
-    expect(plan.total).toBe("10500.00");
-    expect(plan.title).toBe("Pay Emeka Nwankwo ₦10,500.00?");
+    expect(plan.title).toBe("Pay ₦10,500.00 to Emeka Nwankwo?");
     expect(plan.lines).toEqual([]);
-    expect(plan.driverIds).toEqual(["d1"]);
+    expect(plan.rows).toEqual([
+      {
+        driver_profile_id: "d1",
+        payee_id: "p1",
+        bank_account_version_id: "b1",
+        amount: "10500.00",
+      },
+    ]);
     expect(plan.owedBack).toBeUndefined();
     expect(plan.newAccount).toBeUndefined();
-    expect(plan.summary).toBe("1 driver · ₦10,500.00");
+    expect(plan.summary).toBe("1 payment · ₦10,500.00");
   });
 
-  it("says who gets no payment because their pay goes against money owed back", () => {
+  it("names the fleet where it is paid for the driver's jobs", () => {
+    const fleet = row({ payee_id: "p2", fleet_name: "Sunrise Cabs", amount: "4000.00" });
+    expect(payPlan([fleet]).title).toBe("Pay ₦4,000.00 to Sunrise Cabs for Emeka Nwankwo?");
+    // One driver under two payees is two payments.
+    const both = payPlan([row(), fleet]);
+    expect(both.title).toBe("Pay ₦14,000.00 in 2 payments?");
+    expect(both.lines).toEqual([
+      "Emeka Nwankwo ₦10,000.00",
+      "Sunrise Cabs for Emeka Nwankwo ₦4,000.00",
+    ]);
+    expect(both.rows.map((paid) => paid.payee_id)).toEqual(["p1", "p2"]);
+  });
+
+  it("says which payments are not sent because their pay goes against money owed back", () => {
     const none = { amount: "0.00" };
     const other = { driver_profile_id: "d2" };
     expect(payPlan([row(), row(other)]).owedBack).toBeUndefined();
@@ -79,16 +100,16 @@ describe("payPlan", () => {
       "No payment will be sent: this pay goes against money owed back.",
     );
     expect(payPlan([row(), row({ ...other, ...none })]).owedBack).toBe(
-      "1 of 2 drivers get no payment: their pay goes against money owed back.",
+      "1 of 2 payments won't be sent: that pay goes against money owed back.",
     );
   });
 
-  it("lists up to five drivers, then how many more", () => {
+  it("lists up to five payments, then how many more", () => {
     const rows = Array.from({ length: 7 }, (_, index) =>
       row({ driver_profile_id: `d${index}`, driver_name: `Driver ${index}`, amount: "1000.00" }),
     );
     const plan = payPlan(rows);
-    expect(plan.title).toBe("Pay ₦7,000.00 to 7 drivers?");
+    expect(plan.title).toBe("Pay ₦7,000.00 in 7 payments?");
     expect(plan.lines).toHaveLength(6);
     expect(plan.lines[0]).toBe("Driver 0 ₦1,000.00");
     expect(plan.lines.at(-1)).toBe("and 2 more");
@@ -104,10 +125,10 @@ describe("payPlan", () => {
       });
     expect(payPlan([fresh("a")]).newAccount).toBe("First payment to a new bank account.");
     expect(payPlan([fresh("a"), row({ driver_profile_id: "b" })]).newAccount).toBe(
-      "First payment to a new bank account for 1 of 2 drivers.",
+      "First payment to a new bank account for 1 of 2 payments.",
     );
     expect(payPlan([fresh("a"), fresh("b")]).newAccount).toBe(
-      "First payment to a new bank account for 2 of 2 drivers.",
+      "First payment to a new bank account for 2 of 2 payments.",
     );
   });
 
@@ -120,7 +141,7 @@ describe("payPlan", () => {
         new_bank_account: first,
       });
     expect(payPlan([paused("a", true), paused("b", true), paused("c", false)]).newAccount).toBe(
-      "First payment to a new bank account for 2 of 3 drivers.",
+      "First payment to a new bank account for 2 of 3 payments.",
     );
     // The reason alone never makes a payment count as going to a new account.
     expect(
@@ -138,6 +159,11 @@ describe("payPlan for an account the bank refused", () => {
     expect(payPlan([refused("a")]).refusedAccount).toBe(
       "The bank refused the last payment to this account. Ask the driver to check their bank details first.",
     );
+    expect(
+      payPlan([row({ fleet_name: "Sunrise Cabs", refused_account: true })]).refusedAccount,
+    ).toBe(
+      "The bank refused the last payment to this account. Ask the fleet to check its bank details first.",
+    );
     // One warning: this account is not worth trying as a new one.
     expect(payPlan([row({ refused_account: true, new_bank_account: true })])).toMatchObject({
       newAccount: undefined,
@@ -145,7 +171,7 @@ describe("payPlan for an account the bank refused", () => {
     });
     const others = ["c", "d", "e"].map((id) => row({ driver_profile_id: id }));
     expect(payPlan([refused("a"), refused("b"), ...others]).refusedAccount).toBe(
-      "For 2 of 5 drivers, the bank refused the last payment to the same account. Ask them to check their bank details first.",
+      "For 2 of 5 payments, the bank refused the last payment to the same account. Ask the driver or fleet to check the bank details first.",
     );
   });
 });

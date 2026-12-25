@@ -25,6 +25,7 @@ const fleet = {
   status: "active",
   bank_account: "checked",
   agreement_accepted: true,
+  payment_returned: false,
   join_code: "abc123",
   drivers: [
     {
@@ -44,7 +45,13 @@ const details = {
   account_name_confirmed: true,
   bank_check_receipt: "signed",
 };
-const have = (over: object) => mocks.get.mockResolvedValue({ data: { ...fleet, ...over } });
+/** What the fleet and its pay read as; a pay of `null` can't be read. */
+const have = (over: object, pay: object | null = { weeks: [], overpaid: [] }) =>
+  mocks.get.mockImplementation(async (path: string) => {
+    if (path !== "/api/v1/fleet/pay") return { data: { ...fleet, ...over } };
+    if (!pay) throw new ApiError(503, { code: "DOWN", message: "raw" });
+    return { data: pay };
+  });
 
 beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -94,6 +101,105 @@ it("says what a suspended fleet can still do", async () => {
   render(await FleetPage());
   expect(screen.getByRole("status")).toHaveTextContent("Your fleet is suspended.");
   expect(screen.queryByRole("button", { name: "New link" })).toBeNull();
+});
+
+const ada = {
+  week_start: "2026-08-03",
+  driver_profile_id: "d1",
+  full_name: "Ada Obi",
+  seconds: 144_000,
+  currency: "NGN",
+  transfers: [
+    {
+      status: "paid",
+      amount: "60000.00",
+      transfer_amount: "80000.00",
+      paid_at: "2026-08-10T09:00:00Z",
+    },
+    { status: "being_sent", amount: "500.00", transfer_amount: "500.00", paid_at: null },
+  ],
+  not_sent: "250.00",
+  went_to_overpaid: "1500.00",
+};
+
+it("shows each week's hours and pay for each driver, and where the money is", async () => {
+  const musaWeek = {
+    ...ada,
+    driver_profile_id: "d2",
+    full_name: "Musa Bello",
+    seconds: 5400,
+    transfers: [{ ...ada.transfers[0]!, amount: "80000.00" }],
+    not_sent: "0.00",
+    went_to_overpaid: "0.00",
+  };
+  have(
+    {},
+    {
+      weeks: [ada, musaWeek, { ...musaWeek, week_start: "2026-07-27" }],
+      overpaid: [
+        { driver_profile_id: "d1", full_name: "Ada Obi", amount: "900.00", currency: "NGN" },
+      ],
+    },
+  );
+  render(await FleetPage());
+  expect(
+    screen.getByText(
+      "We paid you ₦900.00 too much for Ada Obi's jobs. It comes off your next pay for Ada Obi.",
+    ),
+  ).toBeVisible();
+  const [latest, earlier] = screen
+    .getAllByText(/^Week of/)
+    .map((title) => title.closest("details")!);
+  expect(latest).toHaveAttribute("open");
+  expect(earlier).not.toHaveAttribute("open");
+  expect(latest).toHaveTextContent("Week of 3 Aug 2026");
+  const [first, second] = within(latest!).getAllByRole("listitem");
+  expect([...first!.querySelectorAll("p")].map((line) => line.textContent)).toEqual([
+    "Ada Obi",
+    "40 h",
+    "₦60,000.00 · Paid 10 Aug 2026, part of a ₦80,000.00 transfer",
+    "₦500.00 · Being sent",
+    "₦250.00 · Not sent yet",
+    "₦1,500.00 · Not sent: it settled an earlier overpayment",
+  ]);
+  expect([...second!.querySelectorAll("p")].map((line) => line.textContent)).toEqual([
+    "Musa Bello",
+    "1 h 30 min",
+    "₦80,000.00 · Paid 10 Aug 2026",
+  ]);
+});
+
+it("says when there is no pay yet, and never calls unread pay none", async () => {
+  const { unmount } = render(await FleetPage());
+  expect(screen.getByText(/No pay yet/)).toBeVisible();
+  unmount();
+  have({}, null);
+  render(await FleetPage());
+  expect(screen.queryByText(/No pay yet/)).toBeNull();
+  expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute("href", "/fleet");
+  // The rest of the page still works.
+  expect(screen.getByText("Ada Obi")).toBeVisible();
+});
+
+it("asks for the bank details after the bank returns a payment", async () => {
+  const text = "The bank returned a payment. Check your bank details.";
+  const { unmount } = render(await FleetPage());
+  expect(screen.queryByText(text)).toBeNull();
+  unmount();
+  have({ payment_returned: true });
+  const home = render(await FleetPage());
+  expect(screen.getByRole("alert")).toHaveTextContent(text);
+  expect(screen.getByRole("link", { name: "Change bank details" })).toHaveAttribute(
+    "href",
+    "/fleet/bank-account",
+  );
+  home.unmount();
+  render(await FleetBankAccountPage());
+  expect(screen.getByText(text)).toBeVisible();
+  expect(screen.queryByText(/^Your bank account is checked/)).toBeNull();
+  // The form is open, not behind a choice.
+  expect(screen.queryByText("Use a different account")).toBeNull();
+  expect(screen.getByLabelText("Bank")).toBeVisible();
 });
 
 it("says so when the fleet can't be read", async () => {

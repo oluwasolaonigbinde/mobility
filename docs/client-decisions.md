@@ -678,8 +678,8 @@ registers their company on the website, sends bank details and accepts the fleet
 agreement. Once Finance has checked the account, the owner gets a joining link
 for their drivers. Each driver applies with it and passes the same checks as
 anyone, but gives no bank details, because the fleet is paid. The owner sees
-each driver's name, standing, car and plate, never papers, photos, review
-reasons, trips, routes or disputes. Operations can move a driver between fleets
+each driver's name, standing, car, plate and weekly hours and pay, never papers,
+photos, review reasons, trips, routes or disputes. Operations can move a driver between fleets
 or out of one when nothing is open; their cars are then added again with new
 papers. Suspending a fleet stops new jobs and trips for its drivers. Previously
 only drivers with their own car could join (Q23). Cardvert owns, fits and
@@ -917,7 +917,10 @@ Built in `71ebcd01` on master.
 "Paid". Pay that went towards a debt says "Went to money you owed", and Home
 and Earnings say how much is still owed. Money the bank returned says
 "Returned by the bank – check your bank details" until it is paid again; a
-review's hold comes first. A trip with nothing outstanding says "Nothing to
+review's hold comes first. Pay that goes to a fleet names it: "Paid to Sunrise
+Cabs 28 Dec", "Went to money your fleet owed", "Returned by the bank – your
+fleet is checking its bank details"; the driver is told to ask the fleet for
+their share (D235, REQ-409). A trip with nothing outstanding says "Nothing to
 pay". The trip page and its day always say the same. Home shows pay still to
 come from weeks before this one.
 
@@ -964,8 +967,12 @@ REQ-361).
 
 **Fleets (client, 23 December 2026; D224, D235, REQ-409):** who is paid is fixed
 when the driver accepts a job: the driver, or the fleet they drove for then. Pay
-from a fleet driver's jobs is counted but sent to nobody until the fleet payment
-part is built.
+goes out weekly as below, one transfer for each driver, and the fleet passes on
+the driver's share itself; Cardvert does not record that share. A driver who
+changed fleet can have a payment to each payee for one week, within one 40-hour
+limit. Money paid too much comes off later pay to the same payee for that
+driver. The fleet owner sees each week's hours and pay for each driver, and is
+asked to check the bank details when the bank returns a payment.
 
 **Current rule (client, 23 December 2026; owner, 24 December 2026; D231,
 REQ-361, REQ-408):** drivers are paid every week, usually on Monday, for the

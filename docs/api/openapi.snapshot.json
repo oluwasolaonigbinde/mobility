@@ -12059,6 +12059,18 @@
             "title": "Offered At",
             "type": "string"
           },
+          "paid_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The fleet paid for this job: an offer's is the fleet the driver is in now, a job's the one it was accepted in. Null when the driver is paid",
+            "title": "Paid To"
+          },
           "status": {
             "anyOf": [
               {
@@ -12409,6 +12421,29 @@
             "title": "Full Week Seconds",
             "type": "integer"
           },
+          "owed": {
+            "items": {
+              "$ref": "#/components/schemas/DriverOwedRead"
+            },
+            "title": "Owed",
+            "type": "array"
+          },
+          "payees": {
+            "description": "Everyone the driver's pay so far, and from new jobs, goes to; the driver, as null, comes last",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The fleet the money goes to; null when it goes to the driver"
+            },
+            "title": "Payees",
+            "type": "array"
+          },
           "payments": {
             "items": {
               "$ref": "#/components/schemas/DriverPaymentRead"
@@ -12433,6 +12468,8 @@
           "totals",
           "days",
           "payments",
+          "owed",
+          "payees",
           "area_days",
           "week_area_seconds",
           "full_week_seconds"
@@ -12585,7 +12622,7 @@
         "type": "object"
       },
       "DriverEarningsPartRead": {
-        "description": "The part of a day's money that is in one state.",
+        "description": "The part of a day's money that is in one state. The `fleet_` states are a fleet's\npay, where who owes or checks the bank details is the fleet and not the driver.",
         "properties": {
           "amount": {
             "title": "Amount",
@@ -12607,10 +12644,12 @@
             "enum": [
               "paid",
               "went_to_debt",
+              "fleet_went_to_debt",
               "being_sent",
               "ready",
               "being_checked",
               "returned",
+              "fleet_returned",
               "on_hold"
             ],
             "title": "Status",
@@ -13429,6 +13468,38 @@
         "title": "DriverOnboardingStatus",
         "type": "string"
       },
+      "DriverOwedRead": {
+        "description": "What one payee was overpaid. It comes off later pay to that payee only (D235).",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "paid_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The fleet the money goes to; null when it goes to the driver",
+            "title": "Paid To"
+          }
+        },
+        "required": [
+          "paid_to",
+          "amount",
+          "currency"
+        ],
+        "title": "DriverOwedRead",
+        "type": "object"
+      },
       "DriverOwnAccountRead": {
         "description": "A fleet driver's own account, while pay from their earlier jobs is still owed.",
         "properties": {
@@ -13477,7 +13548,7 @@
         "type": "object"
       },
       "DriverPaymentRead": {
-        "description": "One bank transfer to the driver, with its trips by the week they are paid for.",
+        "description": "One bank transfer for the driver's jobs, with its trips by the week they are paid\nfor.",
         "properties": {
           "amount": {
             "title": "Amount",
@@ -13503,6 +13574,18 @@
               }
             ],
             "title": "Paid At"
+          },
+          "paid_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The fleet the money goes to; null when it goes to the driver",
+            "title": "Paid To"
           },
           "returned_at": {
             "anyOf": [
@@ -13535,6 +13618,7 @@
         },
         "required": [
           "id",
+          "paid_to",
           "status",
           "amount",
           "currency",
@@ -15431,6 +15515,62 @@
         "title": "FleetDriverRead",
         "type": "object"
       },
+      "FleetDriverWeekRead": {
+        "description": "What one driver's jobs for the fleet earned it in one pay week, and where it is.",
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "driver_profile_id": {
+            "format": "uuid",
+            "title": "Driver Profile Id",
+            "type": "string"
+          },
+          "full_name": {
+            "title": "Full Name",
+            "type": "string"
+          },
+          "not_sent": {
+            "title": "Not Sent",
+            "type": "string"
+          },
+          "seconds": {
+            "description": "Paid time in the campaign area",
+            "title": "Seconds",
+            "type": "integer"
+          },
+          "transfers": {
+            "items": {
+              "$ref": "#/components/schemas/FleetTransferRead"
+            },
+            "title": "Transfers",
+            "type": "array"
+          },
+          "week_start": {
+            "format": "date",
+            "title": "Week Start",
+            "type": "string"
+          },
+          "went_to_overpaid": {
+            "description": "Pay kept back against money the fleet was overpaid for this driver",
+            "title": "Went To Overpaid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "week_start",
+          "driver_profile_id",
+          "full_name",
+          "seconds",
+          "currency",
+          "transfers",
+          "not_sent",
+          "went_to_overpaid"
+        ],
+        "title": "FleetDriverWeekRead",
+        "type": "object"
+      },
       "FleetNameRead": {
         "description": "What a joining link shows before anyone applies.",
         "properties": {
@@ -15443,6 +15583,62 @@
           "name"
         ],
         "title": "FleetNameRead",
+        "type": "object"
+      },
+      "FleetOverpaidRead": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "driver_profile_id": {
+            "format": "uuid",
+            "title": "Driver Profile Id",
+            "type": "string"
+          },
+          "full_name": {
+            "title": "Full Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "driver_profile_id",
+          "full_name",
+          "amount",
+          "currency"
+        ],
+        "title": "FleetOverpaidRead",
+        "type": "object"
+      },
+      "FleetPayRead": {
+        "description": "The fleet's money, only from jobs its drivers accepted while in it (D235). It never\nsays why pay waits, and names no trip, campaign or member of staff.",
+        "properties": {
+          "overpaid": {
+            "description": "Comes off the fleet's later pay for the same driver",
+            "items": {
+              "$ref": "#/components/schemas/FleetOverpaidRead"
+            },
+            "title": "Overpaid",
+            "type": "array"
+          },
+          "weeks": {
+            "description": "Newest week first, then by driver",
+            "items": {
+              "$ref": "#/components/schemas/FleetDriverWeekRead"
+            },
+            "title": "Weeks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "weeks",
+          "overpaid"
+        ],
+        "title": "FleetPayRead",
         "type": "object"
       },
       "FleetRead": {
@@ -15483,6 +15679,11 @@
             "title": "Name",
             "type": "string"
           },
+          "payment_returned": {
+            "description": "The bank returned the last payment to the current account",
+            "title": "Payment Returned",
+            "type": "boolean"
+          },
           "status": {
             "$ref": "#/components/schemas/FleetStatus"
           }
@@ -15491,6 +15692,7 @@
           "name",
           "status",
           "bank_account",
+          "payment_returned",
           "agreement_accepted",
           "join_code",
           "drivers"
@@ -15521,6 +15723,48 @@
           "reason"
         ],
         "title": "FleetStatusChange",
+        "type": "object"
+      },
+      "FleetTransferRead": {
+        "description": "A week's part of one bank transfer to the fleet for one driver.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "paid_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid At"
+          },
+          "status": {
+            "enum": [
+              "being_sent",
+              "paid"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "transfer_amount": {
+            "description": "The whole transfer, more than `amount` when it also pays other weeks",
+            "title": "Transfer Amount",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "amount",
+          "transfer_amount",
+          "paid_at"
+        ],
+        "title": "FleetTransferRead",
         "type": "object"
       },
       "FraudDisputeCreate": {
@@ -18433,6 +18677,7 @@
           "complaint_resolved",
           "fleet_bank_account_changed",
           "fleet_bank_account_refused",
+          "fleet_ready",
           "driver_fleet_changed",
           "driver_bank_account_added"
         ],
@@ -18965,6 +19210,48 @@
         "title": "PasswordResetResponse",
         "type": "object"
       },
+      "PayRowCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)",
+                "type": "string"
+              }
+            ],
+            "description": "What Pay sends in one transfer, after money owed back",
+            "title": "Amount"
+          },
+          "bank_account_version_id": {
+            "format": "uuid",
+            "title": "Bank Account Version Id",
+            "type": "string"
+          },
+          "driver_profile_id": {
+            "format": "uuid",
+            "title": "Driver Profile Id",
+            "type": "string"
+          },
+          "payee_id": {
+            "format": "uuid",
+            "title": "Payee Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "driver_profile_id",
+          "payee_id",
+          "bank_account_version_id",
+          "amount"
+        ],
+        "title": "PayRowCreate",
+        "type": "object"
+      },
       "PayableDriverListRead": {
         "properties": {
           "items": {
@@ -18999,8 +19286,13 @@
       "PayableDriverRead": {
         "properties": {
           "amount": {
-            "description": "What Pay sends the driver in one transfer, after money owed back",
+            "description": "What Pay sends in one transfer, after money owed back",
             "title": "Amount",
+            "type": "string"
+          },
+          "bank_account_version_id": {
+            "format": "uuid",
+            "title": "Bank Account Version Id",
             "type": "string"
           },
           "currency": {
@@ -19016,6 +19308,18 @@
             "title": "Driver Profile Id",
             "type": "string"
           },
+          "fleet_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The fleet the money goes to; null when it goes to the driver",
+            "title": "Fleet Name"
+          },
           "kind": {
             "enum": [
               "to_pay",
@@ -19025,13 +19329,18 @@
             "type": "string"
           },
           "new_bank_account": {
-            "description": "Paying this row would be the first payment to the driver's current checked bank account, whatever the reason shows",
+            "description": "Paying this row would be the first payment to its checked bank account, whatever the reason shows",
             "title": "New Bank Account",
             "type": "boolean"
           },
           "oldest_at": {
             "format": "date-time",
             "title": "Oldest At",
+            "type": "string"
+          },
+          "payee_id": {
+            "format": "uuid",
+            "title": "Payee Id",
             "type": "string"
           },
           "reason": {
@@ -19077,8 +19386,11 @@
         },
         "required": [
           "driver_profile_id",
-          "driver_name",
+          "payee_id",
+          "bank_account_version_id",
           "amount",
+          "driver_name",
+          "fleet_name",
           "currency",
           "trip_count",
           "weeks",
@@ -19839,6 +20151,18 @@
             "description": "The bank's reason for a failed payment, when it gave one",
             "title": "Failure Reason"
           },
+          "fleet_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The fleet the money goes to; null when it goes to the driver",
+            "title": "Fleet Name"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -19905,6 +20229,7 @@
           "id",
           "driver_profile_id",
           "driver_name",
+          "fleet_name",
           "amount",
           "currency",
           "status",
@@ -19982,11 +20307,6 @@
             "title": "Currency",
             "type": "string"
           },
-          "driver_count": {
-            "description": "Drivers sent a transfer, one each",
-            "title": "Driver Count",
-            "type": "integer"
-          },
           "queued": {
             "title": "Queued",
             "type": "boolean"
@@ -19994,10 +20314,14 @@
           "total_amount": {
             "title": "Total Amount",
             "type": "string"
+          },
+          "transfer_count": {
+            "title": "Transfer Count",
+            "type": "integer"
           }
         },
         "required": [
-          "driver_count",
+          "transfer_count",
           "total_amount",
           "currency",
           "queued"
@@ -20013,39 +20337,25 @@
             "title": "Currency",
             "type": "string"
           },
-          "driver_profile_ids": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "maxItems": 200,
-            "minItems": 1,
-            "title": "Driver Profile Ids",
-            "type": "array"
-          },
-          "expected_total": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)",
-                "type": "string"
-              }
-            ],
-            "title": "Expected Total"
-          },
           "request_id": {
             "format": "uuid",
             "title": "Request Id",
             "type": "string"
+          },
+          "rows": {
+            "description": "The To pay rows the person confirmed, exactly as they read them",
+            "items": {
+              "$ref": "#/components/schemas/PayRowCreate"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Rows",
+            "type": "array"
           }
         },
         "required": [
           "request_id",
-          "driver_profile_ids",
-          "expected_total",
+          "rows",
           "currency"
         ],
         "title": "PayoutPay",
@@ -33015,7 +33325,7 @@
     },
     "/api/v1/admin/payout-batches/eligible": {
       "get": {
-        "description": "What each driver can be sent now, one transfer each: only the rows with pay a\nperson must send (`manual=true`, the `to_pay` count), or all (`manual=false`).",
+        "description": "What can be sent now, one row per transfer, so a driver with jobs under two payees\nhas two: only the rows with pay a person must send (`manual=true`, the `to_pay`\ncount), or all (`manual=false`).",
         "operationId": "admin_payable_drivers_api_v1_admin_payout_batches_eligible_get",
         "parameters": [
           {
@@ -42751,6 +43061,42 @@
           }
         ],
         "summary": "Replace your joining link",
+        "tags": [
+          "Fleet"
+        ]
+      }
+    },
+    "/api/v1/fleet/pay": {
+      "get": {
+        "operationId": "read_own_fleet_pay_api_v1_fleet_pay_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetPayRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Read your drivers' hours and pay",
         "tags": [
           "Fleet"
         ]

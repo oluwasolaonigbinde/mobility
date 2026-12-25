@@ -17,6 +17,8 @@ vi.mock("next/navigation", () => ({
 
 import Earnings from "./page";
 const HOURS = {
+  owed: [],
+  payees: [null],
   payments: [],
   area_days: [],
   week_area_seconds: 0,
@@ -37,7 +39,6 @@ it("shows days with one status and details reachable", async () => {
           lines: [{ text: "Paid 10 Oct", tone: "paid" }],
           tripIds: ["trip"],
           toCome: 0,
-          toDeduct: 0,
         },
       ],
     },
@@ -57,6 +58,8 @@ it("says why a day earned nothing and links all of a day's trips", async () => {
   mocks.earnings.mockResolvedValue({
     state: "ready",
     data: {
+      owed: [],
+      payees: [null],
       payments: [],
       full_week_seconds: 144_000,
       week_area_seconds: 154_800,
@@ -69,7 +72,6 @@ it("says why a day earned nothing and links all of a day's trips", async () => {
           lines: [{ text: "Paid 10 Oct", tone: "paid" }],
           tripIds: ["paid"],
           toCome: 0,
-          toDeduct: 0,
         },
       ],
       area_days: [
@@ -101,7 +103,6 @@ it("links a held day to support", async () => {
           lines: [{ text: "On hold – contact support", tone: "held" }],
           tripIds: [],
           toCome: 0,
-          toDeduct: 0,
         },
       ],
     },
@@ -131,7 +132,6 @@ it("shows this week, total and on-hold money from the server", async () => {
           lines: [{ text: "On hold – contact support", tone: "held" }],
           tripIds: [],
           toCome: 0,
-          toDeduct: 0,
         },
       ],
     },

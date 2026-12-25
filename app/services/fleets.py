@@ -262,6 +262,12 @@ async def decide_fleet_bank_account(
         fleet.refused_bank_version_id = None
         if fleet.status == FleetStatus.PENDING:
             fleet.status = FleetStatus.ACTIVE.value
+            await create_account_email(
+                session,
+                recipient_user_id=fleet.owner_user_id,
+                type_key=NotificationType.FLEET_READY,
+                event_id=newest.id,
+            )
         action = "confirmed"
     else:
         checked = await session.scalar(

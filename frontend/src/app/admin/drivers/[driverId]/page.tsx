@@ -16,6 +16,7 @@ import { RecordHeader } from "@/components/staff/record-header";
 import { Facts, Panel } from "@/components/staff/review-layout";
 import { RouteLine } from "@/components/staff/route-line";
 import { Empty, Unavailable } from "@/components/staff/states";
+import { ToFleet } from "@/components/staff/to-fleet";
 import { TransferTrips } from "@/components/staff/transfer-trips";
 import { Pagination } from "@/components/ui/pagination";
 import { ViewTabs } from "@/components/ui/tabs";
@@ -1265,6 +1266,7 @@ async function PaymentsTab({
                     <Chip tone={PAYMENT_WORDS[row.status].tone}>
                       {PAYMENT_WORDS[row.status].label}
                     </Chip>
+                    <ToFleet name={row.fleet_name} />
                     {/* The server gives the bank's reason only to those who may read it. */}
                     {row.failure_reason ? (
                       <span className="staff-sub">{row.failure_reason}</span>

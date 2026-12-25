@@ -68,6 +68,7 @@ from app.services.campaign_assignments import (
     list_assignment_recommendations,
     list_driver_assignments,
 )
+from app.services.drivers import job_fleet_name
 from app.services.fitting import jobs_fitting
 
 
@@ -246,6 +247,7 @@ async def driver_assignment_response(
         await assignment_response(session, assignment, include_events=include_events),
         from_attributes=True,
     )
+    read.paid_to = await job_fleet_name(session, assignment)
     if assignment.status != CampaignAssignmentStatus.ACCEPTED.value:
         return read
     fitting = (await jobs_fitting(session, [assignment.id])).get(assignment.id)

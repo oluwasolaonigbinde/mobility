@@ -12,8 +12,14 @@ from app.core.errors import AppError
 from app.models.driver import DriverProfile
 from app.models.fleet import Fleet, FleetStatus
 from app.models.notification import Notification
+from app.models.payee import PayeeBankAccountPayoutVerification, PayeeType
 from app.models.user import UserRole
 from app.services.fleets import create_fleet
+from app.services.payees import (
+    VerifiedBankAccountDetails,
+    add_own_bank_account_version,
+    create_payee,
+)
 
 PASSWORD = "long-secure-password"
 CRYPTO = EnvelopeCryptoProvider(keys={1: bytes(range(32))}, active_key_version=1)
@@ -84,6 +90,42 @@ def add_fleet(maker, name="Sunrise Cabs", *, status=FleetStatus.ACTIVE) -> Simpl
         return SimpleNamespace(
             id=fleet.id, name=name, code=fleet.join_code, owner=owner, email=email
         )
+
+    return run(maker, create)
+
+
+def add_fleet_account(maker, fleet, *, number="0123456789", checked=True) -> SimpleNamespace:
+    """The bank account the fleet's owner sends, by default checked; a later call
+    replaces it."""
+
+    async def create(session):
+        payee, version = await create_payee(
+            session,
+            payee_type=PayeeType.FLEET,
+            subject_id=fleet.id,
+            owner_user_id=fleet.owner.id,
+            actor_user_id=fleet.owner.id,
+            audit_action="fleet.payee.created",
+        )
+        account = await add_own_bank_account_version(
+            session,
+            payee_id=payee.id,
+            details=VerifiedBankAccountDetails(
+                account_name=fleet.name, account_number=number, bank_code="058"
+            ),
+            verification_reference=f"owner-{uuid4().hex}",
+            actor_user_id=fleet.owner.id,
+            crypto=CRYPTO,
+        )
+        if checked:
+            session.add(
+                PayeeBankAccountPayoutVerification(
+                    bank_account_version_id=account.id,
+                    verification_reference_sha256=uuid4().hex * 2,
+                    verified_by_user_id=fleet.owner.id,
+                )
+            )
+        return SimpleNamespace(payee=payee.id, version=version.id, account=account.id)
 
     return run(maker, create)
 

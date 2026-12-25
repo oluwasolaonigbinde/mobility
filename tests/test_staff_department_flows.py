@@ -19,6 +19,7 @@ from conftest import (
     create_test_user,
     fetch_user_by_email,
 )
+from payout_fixtures import sent_rows
 from sqlalchemy import select, update
 from test_campaign_assignments import PASSWORD
 from test_campaign_changes import _preview_and_confirm
@@ -969,8 +970,7 @@ def _pay(client, staff, driver, amount: str) -> dict:
     assert row["amount"] == amount, row
     body = {
         "request_id": str(uuid4()),
-        "driver_profile_ids": [str(driver.profile_id)],
-        "expected_total": amount,
+        "rows": sent_rows([row]),
         "currency": "NGN",
     }
     pay = "/api/v1/admin/payout-batches/pay"
@@ -978,7 +978,7 @@ def _pay(client, staff, driver, amount: str) -> dict:
     paid = client.post(pay, headers=staff["finance"], json=body)
     assert paid.status_code == 200, paid.text
     assert paid.json() == {
-        "driver_count": 1,
+        "transfer_count": 1,
         "total_amount": amount,
         "currency": "NGN",
         "queued": True,

@@ -1,6 +1,9 @@
 import type { components } from "@/lib/api/schema";
+import { formatDate, formatDuration, formatMoneyExact } from "@/lib/format";
 
 export type Fleet = components["schemas"]["FleetRead"];
+type FleetPay = components["schemas"]["FleetPayRead"];
+type DriverWeek = components["schemas"]["FleetDriverWeekRead"];
 type FleetDriver = components["schemas"]["FleetDriverRead"];
 
 /** A driver's standing as their fleet owner reads it: one word, never a reason (D235). */
@@ -35,3 +38,46 @@ export function bankAccountText({ status, bank_account: bank }: Fleet): string {
 
 export const FLEET_SUSPENDED_TEXT =
   "Your fleet is suspended. Your drivers can't take jobs or start trips. A trip already running can finish, and pay already earned is still sent.";
+
+export const PAYMENT_RETURNED_TEXT = "The bank returned a payment. Check your bank details.";
+
+/** Where a driver's week of pay is, each part with its amount. */
+function weekLines({ transfers, not_sent, went_to_overpaid, currency }: DriverWeek): string[] {
+  const money = (value: string) => formatMoneyExact(value, currency);
+  return [
+    ...transfers.map(({ status, amount, transfer_amount, paid_at }) => {
+      const words = status === "paid" ? `Paid ${formatDate(paid_at)}` : "Being sent";
+      // One transfer can pay several weeks: the bank statement shows the whole of it.
+      const whole =
+        Number(transfer_amount) === Number(amount)
+          ? ""
+          : `, part of a ${money(transfer_amount)} transfer`;
+      return `${money(amount)} · ${words}${whole}`;
+    }),
+    ...(Number(not_sent) > 0 ? [`${money(not_sent)} · Not sent yet`] : []),
+    ...(Number(went_to_overpaid) > 0
+      ? [`${money(went_to_overpaid)} · Not sent: it settled an earlier overpayment`]
+      : []),
+  ];
+}
+
+/** The fleet's money: each week, newest first, with every driver's hours and pay. */
+export function presentFleetPay({ weeks, overpaid }: FleetPay) {
+  const byWeek = Map.groupBy(weeks, (week) => week.week_start);
+  return {
+    weeks: [...byWeek].map(([start, drivers]) => ({
+      key: start,
+      title: `Week of ${formatDate(start)}`,
+      drivers: drivers.map((week) => ({
+        key: `${week.driver_profile_id}:${week.currency}`,
+        name: week.full_name,
+        hours: formatDuration(week.seconds),
+        lines: weekLines(week),
+      })),
+    })),
+    overpaid: overpaid.map((row) => ({
+      key: `${row.driver_profile_id}:${row.currency}`,
+      text: `We paid you ${formatMoneyExact(row.amount, row.currency)} too much for ${row.full_name}'s jobs. It comes off your next pay for ${row.full_name}.`,
+    })),
+  };
+}

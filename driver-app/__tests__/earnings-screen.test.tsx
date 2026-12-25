@@ -44,7 +44,7 @@ function answer(answers: Record<string, unknown>) {
   });
 }
 
-const HOURS = { payments: [], area_days: [], week_area_seconds: 0, full_week_seconds: 144_000 };
+const HOURS = { owed: [], payees: [null], payments: [], area_days: [], week_area_seconds: 0, full_week_seconds: 144_000 };
 
 type Part = components["schemas"]["DriverEarningsPartRead"];
 

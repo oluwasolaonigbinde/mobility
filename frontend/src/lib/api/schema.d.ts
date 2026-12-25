@@ -1830,8 +1830,9 @@ export interface paths {
         };
         /**
          * Admin Payable Drivers
-         * @description What each driver can be sent now, one transfer each: only the rows with pay a
-         *     person must send (`manual=true`, the `to_pay` count), or all (`manual=false`).
+         * @description What can be sent now, one row per transfer, so a driver with jobs under two payees
+         *     has two: only the rows with pay a person must send (`manual=true`, the `to_pay`
+         *     count), or all (`manual=false`).
          */
         get: operations["admin_payable_drivers_api_v1_admin_payout_batches_eligible_get"];
         put?: never;
@@ -4500,6 +4501,23 @@ export interface paths {
         put?: never;
         /** Replace your joining link */
         post: operations["replace_own_join_code_api_v1_fleet_join_code_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fleet/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read your drivers' hours and pay */
+        get: operations["read_own_fleet_pay_api_v1_fleet_pay_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -9098,6 +9116,11 @@ export interface components {
              * Format: date-time
              */
             offered_at: string;
+            /**
+             * Paid To
+             * @description The fleet paid for this job: an offer's is the fleet the driver is in now, a job's the one it was accepted in. Null when the driver is paid
+             */
+            paid_to?: string | null;
             /** Status */
             status: components["schemas"]["CampaignAssignmentStatus"] | "finished";
             /**
@@ -9217,6 +9240,13 @@ export interface components {
              * @description The time that earns the whole weekly amount
              */
             full_week_seconds: number;
+            /** Owed */
+            owed: components["schemas"]["DriverOwedRead"][];
+            /**
+             * Payees
+             * @description Everyone the driver's pay so far, and from new jobs, goes to; the driver, as null, comes last
+             */
+            payees: (string | null)[];
             /** Payments */
             payments: components["schemas"]["DriverPaymentRead"][];
             /** Totals */
@@ -9288,7 +9318,8 @@ export interface components {
         };
         /**
          * DriverEarningsPartRead
-         * @description The part of a day's money that is in one state.
+         * @description The part of a day's money that is in one state. The `fleet_` states are a fleet's
+         *     pay, where who owes or checks the bank details is the fleet and not the driver.
          */
         DriverEarningsPartRead: {
             /** Amount */
@@ -9299,7 +9330,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "paid" | "went_to_debt" | "being_sent" | "ready" | "being_checked" | "returned" | "on_hold";
+            status: "paid" | "went_to_debt" | "fleet_went_to_debt" | "being_sent" | "ready" | "being_checked" | "returned" | "fleet_returned" | "on_hold";
         };
         /** DriverEarningsSummary */
         DriverEarningsSummary: {
@@ -9618,6 +9649,21 @@ export interface components {
          */
         DriverOnboardingStatus: "pending" | "active" | "suspended" | "rejected";
         /**
+         * DriverOwedRead
+         * @description What one payee was overpaid. It comes off later pay to that payee only (D235).
+         */
+        DriverOwedRead: {
+            /** Amount */
+            amount: string;
+            /** Currency */
+            currency: string;
+            /**
+             * Paid To
+             * @description The fleet the money goes to; null when it goes to the driver
+             */
+            paid_to: string | null;
+        };
+        /**
          * DriverOwnAccountRead
          * @description A fleet driver's own account, while pay from their earlier jobs is still owed.
          */
@@ -9647,7 +9693,8 @@ export interface components {
         };
         /**
          * DriverPaymentRead
-         * @description One bank transfer to the driver, with its trips by the week they are paid for.
+         * @description One bank transfer for the driver's jobs, with its trips by the week they are paid
+         *     for.
          */
         DriverPaymentRead: {
             /** Amount */
@@ -9661,6 +9708,11 @@ export interface components {
             id: string;
             /** Paid At */
             paid_at: string | null;
+            /**
+             * Paid To
+             * @description The fleet the money goes to; null when it goes to the driver
+             */
+            paid_to: string | null;
             /** Returned At */
             returned_at: string | null;
             /**
@@ -10387,12 +10439,77 @@ export interface components {
             status: components["schemas"]["DriverOnboardingStatus"];
         };
         /**
+         * FleetDriverWeekRead
+         * @description What one driver's jobs for the fleet earned it in one pay week, and where it is.
+         */
+        FleetDriverWeekRead: {
+            /** Currency */
+            currency: string;
+            /**
+             * Driver Profile Id
+             * Format: uuid
+             */
+            driver_profile_id: string;
+            /** Full Name */
+            full_name: string;
+            /** Not Sent */
+            not_sent: string;
+            /**
+             * Seconds
+             * @description Paid time in the campaign area
+             */
+            seconds: number;
+            /** Transfers */
+            transfers: components["schemas"]["FleetTransferRead"][];
+            /**
+             * Week Start
+             * Format: date
+             */
+            week_start: string;
+            /**
+             * Went To Overpaid
+             * @description Pay kept back against money the fleet was overpaid for this driver
+             */
+            went_to_overpaid: string;
+        };
+        /**
          * FleetNameRead
          * @description What a joining link shows before anyone applies.
          */
         FleetNameRead: {
             /** Name */
             name: string;
+        };
+        /** FleetOverpaidRead */
+        FleetOverpaidRead: {
+            /** Amount */
+            amount: string;
+            /** Currency */
+            currency: string;
+            /**
+             * Driver Profile Id
+             * Format: uuid
+             */
+            driver_profile_id: string;
+            /** Full Name */
+            full_name: string;
+        };
+        /**
+         * FleetPayRead
+         * @description The fleet's money, only from jobs its drivers accepted while in it (D235). It never
+         *     says why pay waits, and names no trip, campaign or member of staff.
+         */
+        FleetPayRead: {
+            /**
+             * Overpaid
+             * @description Comes off the fleet's later pay for the same driver
+             */
+            overpaid: components["schemas"]["FleetOverpaidRead"][];
+            /**
+             * Weeks
+             * @description Newest week first, then by driver
+             */
+            weeks: components["schemas"]["FleetDriverWeekRead"][];
         };
         /** FleetRead */
         FleetRead: {
@@ -10409,6 +10526,11 @@ export interface components {
             join_code: string | null;
             /** Name */
             name: string;
+            /**
+             * Payment Returned
+             * @description The bank returned the last payment to the current account
+             */
+            payment_returned: boolean;
             status: components["schemas"]["FleetStatus"];
         };
         /**
@@ -10420,6 +10542,26 @@ export interface components {
         FleetStatusChange: {
             /** Reason */
             reason: string;
+        };
+        /**
+         * FleetTransferRead
+         * @description A week's part of one bank transfer to the fleet for one driver.
+         */
+        FleetTransferRead: {
+            /** Amount */
+            amount: string;
+            /** Paid At */
+            paid_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "being_sent" | "paid";
+            /**
+             * Transfer Amount
+             * @description The whole transfer, more than `amount` when it also pays other weeks
+             */
+            transfer_amount: string;
         };
         /** FraudDisputeCreate */
         FraudDisputeCreate: {
@@ -11542,7 +11684,7 @@ export interface components {
          * NotificationType
          * @enum {string}
          */
-        NotificationType: "driver_id_approved" | "driver_id_rejected" | "driver_car_approved" | "driver_car_rejected" | "assignment_offered" | "assignment_accepted" | "campaign_approved" | "campaign_rejected" | "creative_approved" | "creative_rejected" | "quotation_ready" | "report_ready" | "funding_confirmed" | "budget_alert" | "budget_urgent_alert" | "campaign_budget_paused" | "campaign_budget_resumed" | "campaign_cancelled" | "payout_released" | "password_reset_requested" | "advertiser_login_invite" | "company_registration" | "driver_onboarding_access_requested" | "driver_account_setup_requested" | "fraud_hold_raised" | "fraud_review_resolved" | "fraud_dispute_replied" | "assignment_inactive" | "driver_painting_earned" | "payout_automatic_alert" | "payout_automatic_paused" | "payout_automatic_resumed" | "complaint_received" | "complaint_replied" | "complaint_resolved" | "fleet_bank_account_changed" | "fleet_bank_account_refused" | "driver_fleet_changed" | "driver_bank_account_added";
+        NotificationType: "driver_id_approved" | "driver_id_rejected" | "driver_car_approved" | "driver_car_rejected" | "assignment_offered" | "assignment_accepted" | "campaign_approved" | "campaign_rejected" | "creative_approved" | "creative_rejected" | "quotation_ready" | "report_ready" | "funding_confirmed" | "budget_alert" | "budget_urgent_alert" | "campaign_budget_paused" | "campaign_budget_resumed" | "campaign_cancelled" | "payout_released" | "password_reset_requested" | "advertiser_login_invite" | "company_registration" | "driver_onboarding_access_requested" | "driver_account_setup_requested" | "fraud_hold_raised" | "fraud_review_resolved" | "fraud_dispute_replied" | "assignment_inactive" | "driver_painting_earned" | "payout_automatic_alert" | "payout_automatic_paused" | "payout_automatic_resumed" | "complaint_received" | "complaint_replied" | "complaint_resolved" | "fleet_bank_account_changed" | "fleet_bank_account_refused" | "fleet_ready" | "driver_fleet_changed" | "driver_bank_account_added";
         /** NotificationUnreadCountRead */
         NotificationUnreadCountRead: {
             /** Unread Count */
@@ -11705,6 +11847,29 @@ export interface components {
             /** Message */
             message: string;
         };
+        /** PayRowCreate */
+        PayRowCreate: {
+            /**
+             * Amount
+             * @description What Pay sends in one transfer, after money owed back
+             */
+            amount: number | string;
+            /**
+             * Bank Account Version Id
+             * Format: uuid
+             */
+            bank_account_version_id: string;
+            /**
+             * Driver Profile Id
+             * Format: uuid
+             */
+            driver_profile_id: string;
+            /**
+             * Payee Id
+             * Format: uuid
+             */
+            payee_id: string;
+        };
         /** PayableDriverListRead */
         PayableDriverListRead: {
             /** Items */
@@ -11720,9 +11885,14 @@ export interface components {
         PayableDriverRead: {
             /**
              * Amount
-             * @description What Pay sends the driver in one transfer, after money owed back
+             * @description What Pay sends in one transfer, after money owed back
              */
             amount: string;
+            /**
+             * Bank Account Version Id
+             * Format: uuid
+             */
+            bank_account_version_id: string;
             /** Currency */
             currency: string;
             /** Driver Name */
@@ -11733,13 +11903,18 @@ export interface components {
              */
             driver_profile_id: string;
             /**
+             * Fleet Name
+             * @description The fleet the money goes to; null when it goes to the driver
+             */
+            fleet_name: string | null;
+            /**
              * Kind
              * @enum {string}
              */
             kind: "to_pay" | "automatic";
             /**
              * New Bank Account
-             * @description Paying this row would be the first payment to the driver's current checked bank account, whatever the reason shows
+             * @description Paying this row would be the first payment to its checked bank account, whatever the reason shows
              */
             new_bank_account: boolean;
             /**
@@ -11747,6 +11922,11 @@ export interface components {
              * Format: date-time
              */
             oldest_at: string;
+            /**
+             * Payee Id
+             * Format: uuid
+             */
+            payee_id: string;
             /** Reason */
             reason: ("automatic_paused" | "bank_refused" | "new_bank_account" | "released_earlier" | "flagged" | "adjusted" | "not_weekly_pay" | "not_naira" | "weekly_amounts_differ" | "no_weekly_amount" | "over_weekly_limit") | null;
             /**
@@ -12083,6 +12263,11 @@ export interface components {
              */
             failure_reason: string | null;
             /**
+             * Fleet Name
+             * @description The fleet the money goes to; null when it goes to the driver
+             */
+            fleet_name: string | null;
+            /**
              * Id
              * Format: uuid
              */
@@ -12126,29 +12311,27 @@ export interface components {
         PayoutPaidRead: {
             /** Currency */
             currency: string;
-            /**
-             * Driver Count
-             * @description Drivers sent a transfer, one each
-             */
-            driver_count: number;
             /** Queued */
             queued: boolean;
             /** Total Amount */
             total_amount: string;
+            /** Transfer Count */
+            transfer_count: number;
         };
         /** PayoutPay */
         PayoutPay: {
             /** Currency */
             currency: string;
-            /** Driver Profile Ids */
-            driver_profile_ids: string[];
-            /** Expected Total */
-            expected_total: number | string;
             /**
              * Request Id
              * Format: uuid
              */
             request_id: string;
+            /**
+             * Rows
+             * @description The To pay rows the person confirmed, exactly as they read them
+             */
+            rows: components["schemas"]["PayRowCreate"][];
         };
         /** PayoutWeekProjection */
         PayoutWeekProjection: {
@@ -23630,6 +23813,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FleetRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_own_fleet_pay_api_v1_fleet_pay_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetPayRead"];
                 };
             };
             /** @description Request validation failed */

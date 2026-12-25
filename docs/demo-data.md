@@ -38,9 +38,14 @@ they do not establish live automatic-payment readiness. Notification cleanup
 is restricted to the exact demo graph's drivers and preserves curated notices.
 Existing credentials, immutable history and unrelated records remain intact.
 Every driver with a seeded job has synthetic approved person, bank and vehicle
-documents. Driver01 and driver02 receive verified synthetic transfers for
+documents, except the two drivers of the demo fleet, which is paid for them and
+holds the bank account. Driver01 and driver02 receive verified synthetic transfers for
 eligible finished-campaign days. Amina (driver01) also receives transfers for
 past eligible Aster Vale days outside the Finance walkthrough examples.
+
+The demo fleet is Sunrise Cabs, owned by Adaobi Ekwueme
+(`fleet@demo.mobility.local`). Fatima Adamu and Chukwudi Agu drive for it; their
+pay waits in Finance's To pay until a person makes the first payment.
 
 Golden report contributors and the Wuse workday driver use the canonical
 full-workday route and durations of the primary driver, each car shifted a few

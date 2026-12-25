@@ -298,6 +298,20 @@ describe("Jobs page (web page.test.tsx)", () => {
     expect(screen.queryByText("Offer")).toBeNull();
   });
 
+  it.each([[null], ["Sunrise Cabs"]])("says who is paid for a job only when it's a fleet: %s", async (paid_to) => {
+    mockJobs([
+      job({
+        status: "offered",
+        paid_to,
+        offer_terms: { currency: "NGN", payout: { formula_version: "payout_v5", weekly_amount_naira: "61500.00" } },
+      }),
+    ]);
+    await renderJobs();
+    await screen.findByText(/a week for 40 hours/);
+    expect(Boolean(screen.queryByText("Paid to Sunrise Cabs. Ask them for your share."))).toBe(Boolean(paid_to));
+    expect(screen.queryByText("Paid to you.")).toBeNull();
+  });
+
   it("does not display an unset weekly amount as zero", async () => {
     mockJobs([
       job({

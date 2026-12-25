@@ -18,6 +18,7 @@ import {
   overpaidNote,
   owedLines,
   PART_WORDS,
+  payeeNote,
   paymentStatus,
   type EarningsDay,
   type EarningsTotals,
@@ -58,7 +59,6 @@ export function presentEarningsPage(
       ],
       tripIds: [],
       toCome: 0,
-      toDeduct: 0,
     }));
   const days = [...data.days, ...unpaidDays].sort((a, b) => b.day.localeCompare(a.day));
   return {
@@ -72,14 +72,19 @@ export function presentEarningsPage(
       total: formatMoneyExact(total.total, total.currency),
       onHold: formatMoneyExact(total.on_hold, total.currency),
     })),
-    owed: owedLines(data.days),
+    owed: owedLines(data.owed),
+    payeeNote: payeeNote(data.payees),
     payments: data.payments.map((payment) => ({
       id: payment.id,
       amount: formatMoneyExact(payment.amount, payment.currency),
       status: paymentStatus(payment),
       paid: payment.status === "paid",
       trips: tripCount(payment.weeks),
-      weeks: presentTransferWeeks(payment.weeks, payment.currency, "driver"),
+      weeks: presentTransferWeeks(
+        payment.weeks,
+        payment.currency,
+        payment.paid_to ? "fleet" : "driver",
+      ),
     })),
     days: days.map((day) => ({
       key: `${day.day}:${day.currency}`,
@@ -146,10 +151,12 @@ function excludedTime(secondsByReason: Record<string, number>) {
 const PART_CHIPS: Record<keyof typeof PART_WORDS, ChipTone> = {
   paid: "green",
   went_to_debt: "default",
+  fleet_went_to_debt: "default",
   being_sent: "amber",
   ready: "green",
   being_checked: "amber",
   returned: "amber",
+  fleet_returned: "amber",
   on_hold: "amber",
 };
 
@@ -158,7 +165,7 @@ function deductionNote({ parts, amount, to_deduct, currency }: TripEarningsBreak
   if (!to_deduct || Number(to_deduct) === 0) return null;
   const money = (value: string | number) => formatMoneyExact(value, currency);
   const paid = parts.find((part) => part.status === "paid");
-  const settled = parts.filter((part) => ["paid", "went_to_debt"].includes(part.status));
+  const settled = parts.filter((part) => /^paid$|went_to_debt$/.test(part.status));
   const deducted = addMoney([...settled.map((part) => part.amount), `-${amount}`, `-${to_deduct}`]);
   return [
     ...(paid ? [`${money(paid.amount)} paid`] : []),

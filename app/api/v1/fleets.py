@@ -26,10 +26,12 @@ from app.schemas.fleets import (
     FleetBankAccountCreate,
     FleetBankAccountRefuse,
     FleetDriverRead,
+    FleetPayRead,
     FleetRead,
     FleetStatusChange,
 )
 from app.services.fleet_changes import restore_fleet, suspend_fleet
+from app.services.fleet_pay import fleet_pay
 from app.services.fleets import (
     decide_fleet_bank_account,
     fleet_banks,
@@ -38,16 +40,21 @@ from app.services.fleets import (
     replace_join_code,
     send_fleet_bank_account,
 )
+from app.services.payout_selection import accounts_that_refused
 
 router = APIRouter(prefix="/fleet", tags=["Fleet"])
 admin_router = APIRouter(prefix="/admin/fleets", tags=["Admin fleets"])
 
 
 async def _own_response(session: AsyncSession, fleet: Fleet) -> FleetRead:
+    bank = (await fleet_banks(session, [fleet]))[fleet.id]
     return FleetRead(
         name=fleet.name,
         status=FleetStatus(fleet.status),
-        bank_account=(await fleet_banks(session, [fleet]))[fleet.id].state,
+        bank_account=bank.state,
+        payment_returned=bool(
+            bank.version_id and await accounts_that_refused(session, [bank.version_id])
+        ),
         agreement_accepted=fleet.agreement_version is not None,
         join_code=fleet.join_code if fleet.status == FleetStatus.ACTIVE else None,
         drivers=[
@@ -66,6 +73,11 @@ async def _own_response(session: AsyncSession, fleet: Fleet) -> FleetRead:
 @router.get("", response_model=FleetRead, summary="Read your fleet")
 async def read_own_fleet(fleet: OwnFleetDependency, session: SessionDependency) -> FleetRead:
     return await _own_response(session, fleet)
+
+
+@router.get("/pay", response_model=FleetPayRead, summary="Read your drivers' hours and pay")
+async def read_own_fleet_pay(fleet: OwnFleetDependency, session: SessionDependency) -> FleetPayRead:
+    return FleetPayRead.model_validate(await fleet_pay(session, fleet.id))
 
 
 @router.post(

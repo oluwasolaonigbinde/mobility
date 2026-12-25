@@ -115,7 +115,7 @@ not by creating extra account types.
 | --- | --- | --- |
 | **Advertiser** | A person working for one advertiser company. Every company member has the same advertiser access. | Maintain the company profile, request quotations, accept terms, create campaigns, upload artwork, request changes, cancel, view billing and reports. |
 | **Driver** | Someone who drives their own car and is paid, or drives a fleet's car while the fleet is paid. | Apply, submit identity, payee and vehicle evidence, accept or decline offers, upload installation photos, track campaign trips, view earnings and holds, dispute holds. |
-| **Fleet owner** | A company whose cars are driven by its drivers, and which is paid for their jobs (D235). | Register, send bank details, accept the fleet agreement, share the joining link, see each driver's standing and car. |
+| **Fleet owner** | A company whose cars are driven by its drivers, and which is paid for their jobs (D235). | Register, send bank details, accept the fleet agreement, share the joining link, see each driver's standing, car, weekly hours and pay. |
 | **Administrator (operator)** | A Terrax Media staff member. | Create advertiser accounts, review applications and evidence, approve campaigns and artwork, assign vehicles, activate work, review fraud, run measurement, make and approve payouts, reconcile outcomes. |
 
 **Separation of duties within the administrator role:**

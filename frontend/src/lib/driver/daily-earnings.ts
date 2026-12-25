@@ -4,6 +4,7 @@ import { formatMoney, formatMoneyExact } from "@/lib/format";
 type Day = components["schemas"]["DriverEarningsDayRead"];
 type DayPart = components["schemas"]["DriverEarningsPartRead"];
 export type DriverPayment = components["schemas"]["DriverPaymentRead"];
+type Owed = components["schemas"]["DriverOwedRead"];
 export type EarningsTotals = components["schemas"]["DriverEarningsTotalsRead"];
 /** One line under a day's amount. */
 export type EarningsLine = { text: string; tone: "paid" | "held" | "plain" };
@@ -15,7 +16,6 @@ export type EarningsDay = {
   tripIds: string[];
   /** Pay on its way through the checks or to the next transfer. */
   toCome: number;
-  toDeduct: number;
 };
 export const watDay = (date: Date) =>
   new Intl.DateTimeFormat("en-CA", {
@@ -34,14 +34,17 @@ const onDay = (words: string, at: string | null) =>
     ? `${words} ${new Intl.DateTimeFormat("en-NG", { timeZone: "Africa/Lagos", day: "numeric", month: "short" }).format(new Date(at))}`
     : words;
 
-/** The words for each state of a driver's money, on every page. */
+/** The words for each state of a driver's money, on every page. The `fleet_` states are
+ * pay for the driver's jobs that goes to their fleet. */
 export const PART_WORDS: Record<DayPart["status"], string> = {
   paid: "Paid",
   went_to_debt: "Went to money you owed",
+  fleet_went_to_debt: "Went to money your fleet owed",
   being_sent: "Being sent",
   ready: "Ready",
   being_checked: "Being checked",
   returned: "Returned by the bank – check your bank details",
+  fleet_returned: "Returned by the bank – your fleet is checking its bank details",
   on_hold: "On hold – contact support",
 };
 export const NOTHING_TO_PAY = "Nothing to pay";
@@ -49,15 +52,30 @@ export const NOTHING_TO_PAY = "Nothing to pay";
 const PART_TONES: Partial<Record<DayPart["status"], EarningsLine["tone"]>> = {
   paid: "paid",
   returned: "held",
+  fleet_returned: "held",
   on_hold: "held",
 };
 
-export const paymentStatus = (payment: DriverPayment) =>
-  payment.status === "paid"
-    ? onDay(PART_WORDS.paid, payment.paid_at)
-    : payment.status === "returned"
-      ? onDay("Returned by the bank", payment.returned_at)
-      : PART_WORDS.being_sent;
+/** "Paid 28 Dec" to the driver, "Paid to Sunrise Cabs 28 Dec" to their fleet. */
+export function paymentStatus({ status, paid_to, paid_at, returned_at }: DriverPayment) {
+  if (status === "returned")
+    return onDay(
+      paid_to ? `Payment to ${paid_to} returned by the bank` : "Returned by the bank",
+      returned_at,
+    );
+  const words = status === "paid" ? PART_WORDS.paid : PART_WORDS.being_sent;
+  return onDay(paid_to ? `${words} to ${paid_to}` : words, paid_at);
+}
+
+/** Who the driver's pay goes to; nothing for a driver who has only ever been paid
+ * themselves. `payees`: fleets by name, then null for the driver. */
+export function payeeNote(payees: (string | null)[]): string | null {
+  const fleets = payees.filter((payee) => payee !== null);
+  if (!fleets.length) return null;
+  // By hand: the driver app's engine has no Intl.ListFormat.
+  const names = [fleets.slice(0, -1).join(", "), ...fleets.slice(-1)].filter(Boolean).join(" and ");
+  return `${payees.includes(null) ? "Some of your" : "Your"} pay goes to ${names}. Ask them for your share.`;
+}
 
 /** Where a day's or a trip's money stands: one state in words, several each with its amount. */
 export function moneyLines(parts: DayPart[], currency: string): EarningsLine[] {
@@ -93,34 +111,30 @@ export function presentEarningsDay(day: Day): EarningsDay {
         .filter((part) => part.status === "ready" || part.status === "being_checked")
         .map((part) => part.amount),
     ),
-    toDeduct: Number(day.to_deduct),
   };
 }
 
-/** One line per currency for what the days add up to; none where that is nothing. */
-function sumLines(
-  days: EarningsDay[],
-  figure: (day: EarningsDay) => number,
-  words: (money: string) => string,
-) {
+/** One line per currency for the pay still to come from these days; none where that is nothing. */
+function toComeLines(days: EarningsDay[]) {
   const totals = new Map<string, number>();
   for (const day of days)
-    totals.set(
-      day.currency,
-      addMoney([String(totals.get(day.currency) ?? 0), String(figure(day))]),
-    );
+    totals.set(day.currency, addMoney([String(totals.get(day.currency) ?? 0), String(day.toCome)]));
   return [...totals]
     .filter(([, total]) => total > 0)
-    .map(([currency, total]) => words(formatMoneyExact(total, currency)));
+    .map(
+      ([currency, total]) =>
+        `${formatMoneyExact(total, currency)} from earlier weeks, not paid yet`,
+    );
 }
 
-/** What the driver still owes back, on Home and Earnings. */
-export const owedLines = (days: EarningsDay[]) =>
-  sumLines(
-    days,
-    (day) => day.toDeduct,
-    (money) => `You still owe ${money} from corrected pay. It comes off your next pay.`,
-  );
+/** What was paid too much, on Home and Earnings. Only later pay to the same payee settles it. */
+export const owedLines = (owed: Owed[]) =>
+  owed.map(({ paid_to, amount, currency }) => {
+    const money = formatMoneyExact(amount, currency);
+    return paid_to
+      ? `${paid_to} was paid ${money} too much for your jobs. It comes off their next pay for your jobs.`
+      : `You still owe ${money} from corrected pay. It comes off the next pay sent to you.`;
+  });
 
 /** The Monday of a day's pay week ("2026-12-28"). */
 function mondayOf(day: string) {
@@ -135,7 +149,7 @@ export interface HomeEarnings {
   today: { currency: string; headline: string; lines: EarningsLine[] }[];
   /** Shown instead when nothing was earned today: pay still to come, or the latest transfer. */
   headlines: string[];
-  /** Under them: pay still to come, the latest transfer, money owed, then this week. */
+  /** Under them: pay still to come, the latest transfer, money owed, this week, then who is paid. */
   notes: string[];
 }
 
@@ -144,7 +158,15 @@ export function presentHomeEarnings(
     days,
     totals,
     payments,
-  }: { days: EarningsDay[]; totals: EarningsTotals[]; payments: DriverPayment[] },
+    owed,
+    payees,
+  }: {
+    days: EarningsDay[];
+    totals: EarningsTotals[];
+    payments: DriverPayment[];
+    owed: Owed[];
+    payees: (string | null)[];
+  },
   now: Date,
 ): HomeEarnings {
   const today = watDay(now);
@@ -154,17 +176,14 @@ export function presentHomeEarnings(
   const lastPayment = last
     ? `${formatMoney(last.amount, last.currency)} · ${
         last.paid_at && watDay(new Date(last.paid_at)) === yesterday
-          ? "Paid yesterday"
+          ? `${paymentStatus({ ...last, paid_at: null })} yesterday`
           : paymentStatus(last)
       }`
     : null;
   const earnedToday = days.filter((day) => day.day === today && Number(day.amount) !== 0);
   const monday = mondayOf(today);
-  const toCome = sumLines(
-    days.filter((day) => day.day < monday),
-    (day) => day.toCome,
-    (money) => `${money} from earlier weeks, not paid yet`,
-  );
+  const toCome = toComeLines(days.filter((day) => day.day < monday));
+  const payee = payeeNote(payees);
   const latest = [...toCome, ...(lastPayment ? [lastPayment] : [])];
   // With nothing earned today the first of these is the headline.
   const leading = earnedToday.length ? 0 : toCome.length || 1;
@@ -180,10 +199,11 @@ export function presentHomeEarnings(
         : latest.slice(0, leading),
     notes: [
       ...latest.slice(leading),
-      ...owedLines(days),
+      ...owedLines(owed),
       ...totals
         .filter((total) => Number(total.this_week) !== 0)
         .map((total) => `This week ${formatMoney(total.this_week, total.currency)}`),
+      ...(payee ? [payee] : []),
     ],
   };
 }

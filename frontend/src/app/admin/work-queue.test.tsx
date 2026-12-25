@@ -61,6 +61,7 @@ describe("work sources", () => {
         driver_profile_id: "d1",
         kind: "to_pay",
         driver_name: "Ada Obi",
+        fleet_name: null,
         oldest_at: date,
         amount: "8000.00",
         currency: "NGN",
@@ -82,6 +83,7 @@ describe("work sources", () => {
       {
         id: "l1",
         driver_name: "Ada",
+        fleet_name: "Sunrise Cabs",
         failed_at: date,
         trip_count: 3,
         amount: "500.00",
@@ -91,7 +93,7 @@ describe("work sources", () => {
     const result = await read("failed_payments");
     expect(queryFor("/payout-lines")).toMatchObject({ state: "failed" });
     expect(await result!.items[0]!.describe()).toEqual({
-      name: "Ada",
+      name: "Sunrise Cabs for Ada",
       reason: "Payment failed · 3 trips",
       href: "/admin/finance/payouts?tab=problems",
     });

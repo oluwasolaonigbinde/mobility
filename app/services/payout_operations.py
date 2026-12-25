@@ -24,6 +24,8 @@ from app.models.disbursement import (
     PayoutRecoveryOffset,
 )
 from app.models.driver import DriverProfile
+from app.models.fleet import Fleet
+from app.models.payee import Payee
 from app.models.payout import EarningsLedgerEntry, PayoutCalculation
 from app.models.trip import TripSession
 from app.models.user import User
@@ -160,7 +162,7 @@ def _by_trip(parts: Iterable[EntryPart]) -> TripParts:
 
 
 async def payable_driver_rows(session: AsyncSession, *, manual: bool = True) -> list[dict]:
-    """What each driver can be sent now, one row per driver and currency, oldest first:
+    """What can be sent now, one row per driver, payee and currency, oldest first:
     exactly the transfer Pay makes. `manual`: only the rows holding pay the automatic
     run leaves to a person (the `to_pay` count)."""
     from app.services.automatic_payouts import load_control
@@ -179,18 +181,21 @@ async def payable_driver_rows(session: AsyncSession, *, manual: bool = True) -> 
         ).tuples()
     }
     rows = {}
-    parts: dict[tuple[UUID, str], TripParts] = {}
+    parts: dict[tuple[UUID, UUID, str], TripParts] = {}
     for pay in pays:
         reasons = {"automatic_paused"} if paused else {item.reason for item in pay.entries}
         reason = next((code for code in TO_PAY_REASONS if code in reasons), None)
         if manual and reason is None:
             continue
-        scope = (pay.driver_profile_id, pay.currency)
+        scope = (pay.driver_profile_id, pay.payee_version.payee_id, pay.currency)
         parts[scope] = _by_trip(take_debts(pay.entries, pay.debts))
         rows[scope] = {
             "driver_profile_id": pay.driver_profile_id,
             "driver_name": names[pay.driver_profile_id],
-            "amount": sum((amount for _, amount, _ in parts[scope]), ZERO),
+            "payee_id": pay.payee_version.payee_id,
+            "fleet_name": pay.fleet_name,
+            "bank_account_version_id": pay.account_version.id,
+            "amount": pay.amount,
             "currency": pay.currency,
             "trip_count": len(parts[scope]),
             "oldest_at": min(item.entry.occurred_at for item in pay.entries),
@@ -202,7 +207,7 @@ async def payable_driver_rows(session: AsyncSession, *, manual: bool = True) -> 
     weeks = await pay_weeks(session, parts)
     return sorted(
         ({**row, "weeks": weeks[scope]} for scope, row in rows.items()),
-        key=lambda row: (row["oldest_at"], row["driver_name"], str(row["driver_profile_id"])),
+        key=lambda row: (row["oldest_at"], row["driver_name"], str(row["payee_id"])),
     )
 
 
@@ -249,6 +254,17 @@ def _sending_clause() -> ColumnElement[bool]:
             PayoutBatchLine.status == PayoutBatchLineStatus.RESERVED.value,
             PayoutBatchLine.reservation_active.is_(True),
         ),
+    )
+
+
+def paid_fleet_name() -> Any:
+    """The fleet a payment goes to (PayoutBatchLine rows), or null for the driver."""
+    return (
+        select(Fleet.name)
+        .join(Payee, Payee.subject_id == Fleet.id)
+        .where(Payee.id == PayoutBatchLine.payee_id)
+        .correlate(PayoutBatchLine)
+        .scalar_subquery()
     )
 
 
@@ -321,7 +337,7 @@ async def payout_line_rows(
     still_owed = await failed_payments_waiting(session)
     approver = aliased(User)
     query = (
-        select(PayoutBatchLine, PayoutBatch, User.full_name, approver.full_name)
+        select(PayoutBatchLine, PayoutBatch, User.full_name, paid_fleet_name(), approver.full_name)
         .join(PayoutBatch, PayoutBatch.id == PayoutBatchLine.batch_id)
         .join(DriverProfile, DriverProfile.id == PayoutBatchLine.driver_profile_id)
         .join(User, User.id == DriverProfile.user_id)
@@ -367,13 +383,14 @@ async def payout_line_rows(
     parts = await line_trip_parts(session, [row[0].id for row in rows])
     weeks = await pay_weeks(session, parts)
     items = []
-    for line, batch, driver_name, approver_name in rows:
+    for line, batch, driver_name, fleet_name, approver_name in rows:
         failed = line.status == PayoutBatchLineStatus.FAILED.value
         items.append(
             {
                 "id": line.id,
                 "driver_profile_id": line.driver_profile_id,
                 "driver_name": driver_name,
+                "fleet_name": fleet_name,
                 "amount": line.amount,
                 "currency": line.currency,
                 "status": _status_label(line.status),

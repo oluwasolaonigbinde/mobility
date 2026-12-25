@@ -350,6 +350,8 @@ const server = createServer(async (request, response) => {
       days: [],
       payments: [],
       totals: [],
+      owed: [],
+      payees: [],
       area_days: [],
       week_area_seconds: 0,
       full_week_seconds: 144000,

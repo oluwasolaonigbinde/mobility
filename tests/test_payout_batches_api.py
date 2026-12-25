@@ -10,6 +10,7 @@ from payout_fixtures import (
     in_session,
     lines,
     look_up_says,
+    pay_row,
     seed_debt,
     seed_released_pay,
     send_due,
@@ -31,21 +32,25 @@ def new_graph(db, tag):
     return build_graph(db, f"{tag}-{uuid4().hex[:8]}")
 
 
-def body(*graphs, total="100.00", currency="NGN") -> dict:
+def body(db, *drivers) -> dict:
+    """Pay these (graph, amount)s."""
+
+    async def rows(session):
+        return [await pay_row(session, graph, amount) for graph, amount in drivers]
+
     return {
         "request_id": str(uuid4()),
-        "driver_profile_ids": [str(graph.profile.id) for graph in graphs],
-        "expected_total": total,
-        "currency": currency,
+        "rows": [row.model_dump(mode="json") for row in in_session(db, rows)],
+        "currency": "NGN",
     }
 
 
-def answer(drivers, total) -> dict:
+def answer(transfers, total) -> dict:
     return {
-        "driver_count": drivers,
+        "transfer_count": transfers,
         "total_amount": total,
         "currency": "NGN",
-        "queued": drivers > 0,
+        "queued": transfers > 0,
     }
 
 
@@ -60,27 +65,34 @@ def test_pay_queues_in_one_step_and_fails_closed_without_a_provider(
     db_client, db_sessionmaker
 ) -> None:
     """REQ-346 round 3 A1: Pay reserves, approves and queues in one transaction; with
-    payments not connected, or another total, it refuses and saves nothing."""
+    payments not connected, or a row that is not as read, it refuses and saves nothing."""
     db, client = db_sessionmaker, db_client
     graph = new_graph(db, "api")
     in_session(db, lambda s: seed_released_pay(s, graph))
     headers = auth_headers(client, graph.admin.email)
 
+    request = body(db, (graph, "100.00"))
+    [row] = request["rows"]
+
     def refused(**changes):
-        response = client.post(PAY, headers=headers, json={**body(graph), **changes})
+        response = client.post(PAY, headers=headers, json={**request, **changes})
         return response.status_code, response.json()["error"]["code"]
 
     assert refused() == (503, "DISBURSEMENT_PROVIDER_UNAVAILABLE")
     adapter = FakeDisbursementAdapter()
     client.app.dependency_overrides[get_disbursement_adapter] = lambda: adapter
-    assert refused(expected_total="99.00") == (409, "PAYOUT_AMOUNT_CHANGED")
-    twice = [str(graph.profile.id)] * 2
-    assert refused(driver_profile_ids=twice) == (422, "PAYOUT_DRIVERS_INVALID")
-    unknown = [str(graph.profile.id), str(uuid4())]
-    assert refused(driver_profile_ids=unknown) == (409, "PAYOUT_AMOUNT_CHANGED")
+    assert refused(rows=[row, row]) == (422, "PAYOUT_ROWS_INVALID")
+    for field, value in (
+        ("amount", "99.00"),
+        ("driver_profile_id", str(uuid4())),
+        ("payee_id", str(uuid4())),
+        ("bank_account_version_id", str(uuid4())),
+    ):
+        assert refused(rows=[{**row, field: value}]) == (409, "PAYOUT_AMOUNT_CHANGED"), field
+    assert refused(rows=[row, {**row, "driver_profile_id": str(uuid4())}])[0] == 409
     assert fetch(db, PayoutBatch) == []
 
-    paid = client.post(PAY, headers=headers, json=body(graph))
+    paid = client.post(PAY, headers=headers, json=request)
     assert paid.status_code == 200 and paid.json() == answer(1, "100.00")
     assert adapter.calls == []
     [row] = client.get(LINES, headers=headers, params={"state": "sending"}).json()["items"]
@@ -90,13 +102,15 @@ def test_pay_queues_in_one_step_and_fails_closed_without_a_provider(
 
 
 def test_pay_is_staff_only(db_client, db_sessionmaker) -> None:
+    graph = new_graph(db_sessionmaker, "denied")
+    in_session(db_sessionmaker, lambda s: seed_released_pay(s, graph))
     driver = create_test_user(
         db_sessionmaker, email=f"driver-{uuid4().hex}@example.com", role=UserRole.DRIVER
     )
     denied = db_client.post(
         PAY,
         headers=auth_headers(db_client, driver.email),
-        json={**body(), "driver_profile_ids": [str(uuid4())]},
+        json=body(db_sessionmaker, (graph, "100.00")),
     )
     assert denied.status_code == 403
 
@@ -115,7 +129,7 @@ def test_a_repeat_after_the_money_arrived_gives_the_first_answer(
 
     in_session(db, seed)
     headers = auth_headers(client, graph.admin.email)
-    request = body(graph)
+    request = body(db, (graph, "100.00"))
     paid = client.post(PAY, headers=headers, json=request)
     assert paid.status_code == 200, paid.text
     send_due(db, get_settings(), fake)
@@ -132,9 +146,9 @@ def test_a_repeat_after_the_money_arrived_gives_the_first_answer(
     again = client.post(PAY, headers=headers, json=request)
     assert again.status_code == 200 and again.json() == paid.json()
     for changed in (
-        {**body(graph, other, total="105.00")},
-        {**body(other, total="5.00")},
-        {"expected_total": "99.00"},
+        body(db, (graph, "100.00"), (other, "5.00")),
+        body(db, (other, "5.00")),
+        body(db, (graph, "99.00")),
         {"currency": "USD"},
     ):
         refused = client.post(
@@ -177,8 +191,8 @@ def test_a_driver_who_owes_more_than_the_pay_is_chosen_but_sent_nothing(
     }
     before = len(lines(db))
     for request, expected in (
-        (body(paid_driver, owing), answer(1, "100.00")),
-        (body(alone, total="0.00"), answer(0, "0.00")),
+        (body(db, (paid_driver, "100.00"), (owing, "0.00")), answer(1, "100.00")),
+        (body(db, (alone, "0.00")), answer(0, "0.00")),
     ):
         for _ in range(2):
             paid = client.post(PAY, headers=headers, json=request)

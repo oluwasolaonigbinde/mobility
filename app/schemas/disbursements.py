@@ -88,12 +88,28 @@ class TransferWeekRead(BaseModel):
     trips: list[TransferTripRead]
 
 
-class PayableDriverRead(BaseModel):
+FleetName = Annotated[
+    str | None, Field(description="The fleet the money goes to; null when it goes to the driver")
+]
+
+
+class PayRow(BaseModel):
+    """One transfer: whose jobs, to whom, into which account and how much."""
+
     driver_profile_id: UUID
-    driver_name: str
+    payee_id: UUID
+    bank_account_version_id: UUID
     amount: Money = Field(
-        description="What Pay sends the driver in one transfer, after money owed back"
+        ge=0,
+        max_digits=14,
+        decimal_places=2,
+        description="What Pay sends in one transfer, after money owed back",
     )
+
+
+class PayableDriverRead(PayRow):
+    driver_name: str
+    fleet_name: FleetName
     currency: str
     trip_count: int
     weeks: list[TransferWeekRead]
@@ -101,8 +117,8 @@ class PayableDriverRead(BaseModel):
     reason: TO_PAY_REASON_CODES | None
     kind: Literal["to_pay", "automatic"]
     new_bank_account: bool = Field(
-        description="Paying this row would be the first payment to the driver's current "
-        "checked bank account, whatever the reason shows"
+        description="Paying this row would be the first payment to its checked bank "
+        "account, whatever the reason shows"
     )
     refused_account: bool = Field(
         description="The bank returned the last payment to the account this row pays"
@@ -116,21 +132,28 @@ class PayableDriverListRead(BaseModel):
     offset: int
 
 
-# The most drivers one Pay takes, one transfer each.
-PAY_DRIVER_LIMIT = 200
+# The most transfers one Pay makes.
+PAY_ROW_LIMIT = 200
+
+
+class PayRowCreate(PayRow):
+    model_config = ConfigDict(extra="forbid")
 
 
 class PayoutPay(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     request_id: UUID
-    driver_profile_ids: list[UUID] = Field(min_length=1, max_length=PAY_DRIVER_LIMIT)
-    expected_total: Decimal = Field(ge=0, max_digits=14, decimal_places=2)
+    rows: list[PayRowCreate] = Field(
+        min_length=1,
+        max_length=PAY_ROW_LIMIT,
+        description="The To pay rows the person confirmed, exactly as they read them",
+    )
     currency: str = Field(pattern=r"^[A-Z]{3}$")
 
 
 class PayoutPaidRead(BaseModel):
-    driver_count: int = Field(description="Drivers sent a transfer, one each")
+    transfer_count: int
     total_amount: Money
     currency: str
     queued: bool
@@ -140,6 +163,7 @@ class PayoutLineRowRead(BaseModel):
     id: UUID
     driver_profile_id: UUID
     driver_name: str
+    fleet_name: FleetName
     amount: Money
     currency: str
     status: Literal["paid", "sending", "failed"]

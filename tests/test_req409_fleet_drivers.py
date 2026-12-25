@@ -217,16 +217,43 @@ def test_a_fleet_that_is_not_active_stops_new_work_and_an_accepted_job_names_its
     assert refusal(maker, start_trip) not in {None, "FLEET_NOT_ACTIVE"}
 
 
-def test_a_job_accepted_alone_names_no_fleet(postgis_db_sessionmaker, settings):
-    graph = offered_job(postgis_db_sessionmaker, settings, "alone")
-    accept_assignment(
-        postgis_db_sessionmaker,
-        settings,
-        user_id=graph.driver.id,
-        assignment_id=graph.assignment.id,
-    )
-    [binding] = rows(postgis_db_sessionmaker, AssignmentRuleBinding)
+def test_a_job_says_who_is_paid_for_it(postgis_db_client, postgis_db_sessionmaker, settings):
+    """An offer names the driver's fleet of today; an accepted job keeps the one it was
+    accepted in, whatever happens to the driver later (D235)."""
+    maker = postgis_db_sessionmaker
+    first, second = add_fleet(maker), add_fleet(maker, "Moonlight Cars")
+    graph = offered_job(maker, settings, "alone")
+    driver = auth_headers(postgis_db_client, graph.driver.email, PASSWORD)
+
+    def paid_to():
+        listed = postgis_db_client.get("/api/v1/driver/campaign-assignments", headers=driver)
+        [job] = listed.json()["items"]
+        path = f"/api/v1/driver/campaign-assignments/{graph.assignment.id}"
+        assert postgis_db_client.get(path, headers=driver).json()["paid_to"] == job["paid_to"]
+        return job["paid_to"]
+
+    assert paid_to() is None
+    put_in_fleet(maker, graph.profile.id, first.id)
+    assert paid_to() == "Sunrise Cabs"
+    accept_assignment(maker, settings, user_id=graph.driver.id, assignment_id=graph.assignment.id)
+    put_in_fleet(maker, graph.profile.id, second.id)
+    assert paid_to() == "Sunrise Cabs"
+
+
+def test_a_job_accepted_alone_stays_the_drivers(
+    postgis_db_client, postgis_db_sessionmaker, settings
+):
+    maker = postgis_db_sessionmaker
+    graph = offered_job(maker, settings, "alone")
+    accept_assignment(maker, settings, user_id=graph.driver.id, assignment_id=graph.assignment.id)
+    [binding] = rows(maker, AssignmentRuleBinding)
     assert binding.fleet_id is None
+    put_in_fleet(maker, graph.profile.id, add_fleet(maker).id)
+    driver = auth_headers(postgis_db_client, graph.driver.email, PASSWORD)
+    [job] = postgis_db_client.get("/api/v1/driver/campaign-assignments", headers=driver).json()[
+        "items"
+    ]
+    assert job["paid_to"] is None
 
 
 @pytest.mark.parametrize("first", ["offer", "move"])

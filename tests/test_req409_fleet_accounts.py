@@ -48,6 +48,7 @@ from app.services.payees import (
 
 CHANGED = NotificationType.FLEET_BANK_ACCOUNT_CHANGED
 REFUSED = NotificationType.FLEET_BANK_ACCOUNT_REFUSED
+READY = NotificationType.FLEET_READY
 
 
 @pytest.fixture
@@ -107,6 +108,22 @@ def refuse(client, headers, fleet):
     )
 
 
+def sent_email(maker, settings, notice):
+    """The message this notice becomes."""
+    mail = CaptureEmail()
+    asyncio.run(
+        process_email_notification(
+            maker,
+            notification_id=notice.id,
+            settings=settings,
+            email_adapter=mail,
+            now=datetime.now(UTC),
+        )
+    )
+    [message] = mail.messages
+    return message
+
+
 def waiting(client, headers) -> int:
     badges = client.get("/api/v1/admin/badge-summary", headers=headers).json()
     return badges["source_counts"]["bank_checks"]
@@ -144,6 +161,7 @@ def test_a_fleet_registers_and_becomes_active_when_finance_confirms_its_account(
         "name": "Sunrise Cabs",
         "status": "pending",
         "bank_account": "not_sent",
+        "payment_returned": False,
         "agreement_accepted": False,
         "join_code": None,
         "drivers": [],
@@ -193,8 +211,15 @@ def test_a_fleet_registers_and_becomes_active_when_finance_confirms_its_account(
     assert confirm(web, operations, fleet).status_code == 403
     assert refuse(web, operations, fleet).status_code == 403
 
+    assert emails(db_sessionmaker, READY) == []
     confirmed = confirm(web, finance, fleet)
     assert confirmed.status_code == 200, confirmed.text
+    # The owner is told, once, that drivers can join.
+    [ready] = emails(db_sessionmaker, READY)
+    message = sent_email(db_sessionmaker, settings, ready)
+    assert message.recipient == email
+    assert "Your fleet is ready. Share your joining link with your drivers." in message.text_body
+    assert message.text_body.endswith("http://localhost:3221/fleet")
     assert (confirmed.json()["status"], confirmed.json()["bank_account"]) == ("active", "checked")
     assert waiting(web, finance) == 0 and listed(web, finance, bank_check=True) == []
     code = web.get("/api/v1/fleet", headers=owner).json()["join_code"]
@@ -205,6 +230,9 @@ def test_a_fleet_registers_and_becomes_active_when_finance_confirms_its_account(
     assert changed.status_code == 200, changed.text
     assert (changed.json()["status"], changed.json()["bank_account"]) == ("active", "waiting")
     assert len(emails(db_sessionmaker, CHANGED)) == 2 and waiting(web, finance) == 1
+    [fleet] = listed(web, finance, bank_check=True)
+    assert confirm(web, finance, fleet).status_code == 200
+    assert len(emails(db_sessionmaker, READY)) == 1
 
 
 def test_an_account_that_cannot_be_confirmed_waits_for_new_details(web, db_sessionmaker, settings):
@@ -219,17 +247,7 @@ def test_an_account_that_cannot_be_confirmed_waits_for_new_details(web, db_sessi
     assert refuse(web, finance, first).json()["bank_account"] == "refused"
     # The owner is told; the fleet leaves the queue until new details come.
     [notice] = emails(db_sessionmaker, REFUSED)
-    mail = CaptureEmail()
-    asyncio.run(
-        process_email_notification(
-            db_sessionmaker,
-            notification_id=notice.id,
-            settings=settings,
-            email_adapter=mail,
-            now=datetime.now(UTC),
-        )
-    )
-    [message] = mail.messages
+    message = sent_email(db_sessionmaker, settings, notice)
     assert message.recipient == fleet.email
     assert message.text_body.endswith("http://localhost:3221/fleet/bank-account")
     assert waiting(web, finance) == 0 and listed(web, finance, bank_check=True) == []
@@ -256,6 +274,7 @@ def test_a_suspended_fleet_stays_suspended_when_its_account_is_confirmed(web, db
     [item] = listed(web, finance, bank_check=True)
     confirmed = confirm(web, finance, item).json()
     assert (confirmed["status"], confirmed["bank_account"]) == ("suspended", "checked")
+    assert emails(db_sessionmaker, READY) == []
     assert code_of(web.get(f"/api/v1/auth/fleets/{fleet.code}")) == "FLEET_LINK_INVALID"
 
 
@@ -462,6 +481,7 @@ def test_who_may_use_the_fleet_pages(web, db_sessionmaker):
         create_test_user(db_sessionmaker, email=email, role=role)
         other = auth_headers(web, email, PASSWORD)
         assert web.get("/api/v1/fleet", headers=other).status_code == 403
+        assert web.get("/api/v1/fleet/pay", headers=other).status_code == 403
         assert web.get("/api/v1/admin/fleets", headers=other).status_code == 403
     for path in ("/admin/fleets", "/admin/drivers", "/driver/profile", "/driver/documents"):
         assert web.get(f"/api/v1{path}", headers=owner).status_code == 403

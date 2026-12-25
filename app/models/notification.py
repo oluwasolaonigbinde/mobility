@@ -61,6 +61,7 @@ class NotificationType(StrEnum):
     COMPLAINT_RESOLVED = "complaint_resolved"
     FLEET_BANK_ACCOUNT_CHANGED = "fleet_bank_account_changed"
     FLEET_BANK_ACCOUNT_REFUSED = "fleet_bank_account_refused"
+    FLEET_READY = "fleet_ready"
     DRIVER_FLEET_CHANGED = "driver_fleet_changed"
     DRIVER_BANK_ACCOUNT_ADDED = "driver_bank_account_added"
 

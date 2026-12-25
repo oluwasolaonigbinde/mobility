@@ -1,5 +1,6 @@
 """Read-only driver presentation of persisted work and settlement evidence."""
 
+from collections.abc import Collection
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -16,7 +17,8 @@ from app.models.disbursement import (
     PayoutLineEntry,
     PayoutSubmissionIntent,
 )
-from app.models.payout import EarningsLedgerEntry, PayoutCalculation
+from app.models.fleet import Fleet
+from app.models.payout import AssignmentRuleBinding, EarningsLedgerEntry, PayoutCalculation
 from app.models.trip import TripSession
 from app.models.trip_analytics import FraudFlag
 from app.schemas.payouts import (
@@ -31,7 +33,7 @@ from app.services.payout_balances import (
     trip_money_positions,
 )
 from app.services.payout_eligibility import FULL_WEEK_SECONDS, lagos_week_start
-from app.services.payout_operations import line_trip_parts, pay_weeks
+from app.services.payout_operations import line_trip_parts, paid_fleet_name, pay_weeks
 from app.services.payouts.breakdown import overpaid_deductions
 from app.services.payouts.common import lagos_day_for
 from app.services.payouts.ledger import counted_calculations, trip_positions, worked_days
@@ -55,6 +57,19 @@ async def _held_trips(session, entries) -> set[UUID]:
             )
         )
     )
+
+
+async def _fleets_by_trip(session, entries) -> dict[UUID, Fleet]:
+    """The fleet paid for each trip; a trip the driver is paid for is not in it (D235)."""
+    rows = await session.execute(
+        select(TripSession.id, Fleet)
+        .join(
+            AssignmentRuleBinding, AssignmentRuleBinding.assignment_id == TripSession.assignment_id
+        )
+        .join(Fleet, Fleet.id == AssignmentRuleBinding.fleet_id)
+        .where(TripSession.id.in_({entry.trip_session_id for entry in entries}))
+    )
+    return dict(rows.tuples().all())
 
 
 async def enrich_driver_ledger(session, entries, responses):
@@ -218,23 +233,25 @@ def _held(members, position: TripMoneyPosition, held_trips: set[UUID]) -> bool:
 PART_STATUSES = (
     "paid",
     "went_to_debt",
+    "fleet_went_to_debt",
     "being_sent",
     "ready",
     "being_checked",
     "returned",
+    "fleet_returned",
     "on_hold",
 )
 
 
 def group_earnings_days(
-    entries, responses, held_trips: set[UUID], positions
+    entries, responses, held_trips: set[UUID], positions, fleet_trips: Collection[UUID]
 ) -> tuple[list[dict], dict[str, Decimal]]:
     """Each work day's pay, and how much of it stands where.
 
     A day can hold money in several states, so each state carries its own amount. Only cash
     is paid; pay that went to money the driver owed says so. A held trip's money is being
     sent only when the bank may have it, and is never called returned. Headline held money
-    counts each trip's unpaid award once.
+    counts each trip's unpaid award once. `fleet_trips`: the trips a fleet is paid for.
     """
     trips: dict[tuple[UUID | None, str], list] = {}
     for entry, response in zip(entries, responses, strict=True):
@@ -279,6 +296,7 @@ def group_earnings_days(
             for allocation in response.work_days
             if allocation.amount
         }
+        whose = "fleet_" if trip_id in fleet_trips else ""
         for day, amount in amounts.items():
             group = groups.setdefault(
                 (day, currency),
@@ -299,9 +317,9 @@ def group_earnings_days(
             returned = returned_days.get(day, Decimal(0))
             for part, money in (
                 ("paid", cash_days[day]),
-                ("went_to_debt", debt_days[day]),
+                (f"{whose}went_to_debt", debt_days[day]),
                 ("being_sent", sent_days.get(day, Decimal(0))),
-                ("returned", returned),
+                (f"{whose}returned", returned),
                 (waiting, left_days.get(day, Decimal(0)) - returned),
             ):
                 group["parts"][part] += money
@@ -335,6 +353,7 @@ async def trip_earnings_parts(session, entries, responses) -> list[DriverEarning
         responses,
         await _held_trips(session, entries),
         await trip_money_positions(session, entries),
+        await _fleets_by_trip(session, entries),
     )
     found = [part for day in days for part in day["parts"]]
     return [
@@ -388,7 +407,8 @@ async def driver_earnings_days(session, *, user_id: UUID, settings, respond) -> 
     responses = await enrich_driver_ledger(session, entries, [respond(entry) for entry in entries])
     held_trips = await _held_trips(session, entries)
     positions = await trip_money_positions(session, entries)
-    days, held_amounts = group_earnings_days(entries, responses, held_trips, positions)
+    fleets = await _fleets_by_trip(session, entries)
+    days, held_amounts = group_earnings_days(entries, responses, held_trips, positions, fleets)
     summary = await driver_earnings_summary(
         session, user_id=user_id, currency=None, settings=settings
     )
@@ -409,6 +429,8 @@ async def driver_earnings_days(session, *, user_id: UUID, settings, respond) -> 
         "totals": earnings_totals(days, lifetime, today, held_amounts),
         "days": days,
         "payments": await _driver_payments(session, profile.id),
+        "owed": _owed_by_payee(positions, fleets),
+        "payees": await _payees(session, profile, entries, fleets),
         "area_days": area_days,
         "week_area_seconds": sum(
             row.seconds for row in area_days if lagos_week_start(row.day) == lagos_week_start(today)
@@ -417,20 +439,48 @@ async def driver_earnings_days(session, *, user_id: UUID, settings, respond) -> 
     }
 
 
+def _owed_by_payee(positions, fleets: dict[UUID, Fleet]) -> list[dict]:
+    """What each payee was overpaid: it only comes off that payee's later pay."""
+    owed: dict[tuple[UUID | None, str], dict] = {}
+    for (trip_id, currency), position in positions.items():
+        if position.debt <= 0:
+            continue
+        fleet = fleets.get(trip_id)
+        row = owed.setdefault(
+            (fleet.id if fleet else None, currency),
+            {"paid_to": fleet.name if fleet else None, "amount": Decimal(0), "currency": currency},
+        )
+        row["amount"] += position.debt
+    return sorted(owed.values(), key=_payee_order)
+
+
+def _payee_order(row: dict) -> tuple[bool, str]:
+    return row["paid_to"] is None, row["paid_to"] or ""
+
+
+async def _payees(session, profile, entries, fleets: dict[UUID, Fleet]) -> list[str | None]:
+    paid = {
+        fleets[entry.trip_session_id].name if entry.trip_session_id in fleets else None
+        for entry in entries
+    }
+    current = await session.get(Fleet, profile.fleet_id) if profile.fleet_id else None
+    return sorted(paid | {current.name if current else None}, key=lambda n: (n is None, n or ""))
+
+
 async def _driver_payments(session, driver_profile_id: UUID) -> list[dict]:
-    """The driver's transfers, newest first, with their trips: on their way, received or
-    returned by the bank."""
-    lines = list(
-        await session.scalars(
-            select(PayoutBatchLine)
+    """The transfers for the driver's jobs, newest first, with who they go to and their
+    trips: on their way, received or returned by the bank."""
+    rows = (
+        await session.execute(
+            select(PayoutBatchLine, paid_fleet_name())
             .where(
                 PayoutBatchLine.driver_profile_id == driver_profile_id,
                 PayoutBatchLine.status != PayoutBatchLineStatus.VOID.value,
             )
             .order_by(PayoutBatchLine.created_at.desc(), PayoutBatchLine.id)
         )
-    )
-    weeks = await pay_weeks(session, await line_trip_parts(session, [line.id for line in lines]))
+    ).all()
+    weeks = await pay_weeks(session, await line_trip_parts(session, [line.id for line, _ in rows]))
     states = {
         PayoutBatchLineStatus.SUCCEEDED.value: "paid",
         PayoutBatchLineStatus.FAILED.value: "returned",
@@ -438,6 +488,7 @@ async def _driver_payments(session, driver_profile_id: UUID) -> list[dict]:
     return [
         {
             "id": line.id,
+            "paid_to": paid_to,
             "status": (state := states.get(line.status, "being_sent")),
             "amount": line.amount,
             "currency": line.currency,
@@ -445,7 +496,7 @@ async def _driver_payments(session, driver_profile_id: UUID) -> list[dict]:
             "returned_at": line.last_provider_evidence_at if state == "returned" else None,
             "weeks": weeks[line.id],
         }
-        for line in lines
+        for line, paid_to in rows
     ]
 
 

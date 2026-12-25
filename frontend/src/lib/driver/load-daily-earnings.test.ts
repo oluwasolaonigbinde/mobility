@@ -15,6 +15,8 @@ const hours = {
   area_days: [{ day: "2026-10-10", seconds: 9000, trip_ids: [] }],
   week_area_seconds: 9000,
   full_week_seconds: 144_000,
+  owed: [],
+  payees: [null],
   payments: [],
 };
 
@@ -49,7 +51,6 @@ describe("daily earnings loading", () => {
             lines: [{ text: "Being sent", tone: "plain" }],
             tripIds: [],
             toCome: 0,
-            toDeduct: 0,
           },
         ],
       },

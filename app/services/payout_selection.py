@@ -1,4 +1,4 @@
-"""What can be sent to each driver now, and how much of each entry (D231).
+"""What can be sent for each driver now, to whom, and how much of each entry (D231, D235).
 
 One rule for the automatic run, Finance's To pay list and Finance's Pay: the pay of
 ended weeks, chosen by what each trip is still owed and never by an entry's status.
@@ -22,6 +22,7 @@ from app.models.disbursement import (
     PayoutLineEntry,
     PayoutRecoveryOffset,
 )
+from app.models.fleet import Fleet
 from app.models.fraud_dispute import FraudDispute, FraudDisputeStatus
 from app.models.payee import (
     Payee,
@@ -31,6 +32,7 @@ from app.models.payee import (
     PayeeVersion,
 )
 from app.models.payout import (
+    AssignmentRuleBinding,
     EarningsLedgerEntry,
     EarningsLedgerEntryStatus,
     EarningsLedgerEntryType,
@@ -44,13 +46,15 @@ from app.services.fraud_holds import fraud_hold_active_clause, lock_fraud_hold_s
 from app.services.payout_balances import (
     ZERO,
     driver_debts,
-    driver_owns_pay,
+    entries_with_payee,
+    job_payee,
     lock_driver_money_scope,
     trip_money_positions,
 )
 from app.services.payout_eligibility import lagos_week_start, lagos_week_utc_range, lagos_weeks
 from app.services.payouts.common import lagos_day_for, trip_can_still_earn
 from app.services.payouts.ledger import TripPosition, counted_calculations, trip_positions
+from app.services.unexpected_errors import report_unexpected
 
 AUTOMATIC_CURRENCY = "NGN"
 # The longest a driver's ended week waits for checks that are not finished.
@@ -107,16 +111,24 @@ class ReadyEntry:
 
 @dataclass(frozen=True)
 class DriverPay:
-    """Everything one driver can be sent now, before what the driver owes back."""
+    """Everything one payee can be sent now for one driver's jobs, before what is owed
+    back out of it."""
 
     driver_profile_id: UUID
     currency: str
+    # The fleet that is paid; None when it is the driver.
+    fleet_name: str | None
     payee_version: PayeeVersion
     account_version: PayeeBankAccountVersion
     new_bank_account: bool
     refused_account: bool
     entries: tuple[ReadyEntry, ...]
     debts: tuple[tuple[UUID, Decimal], ...]
+
+    @property
+    def amount(self) -> Decimal:
+        """What the transfer comes to, after debts."""
+        return sum((part.cash for part in take_debts(self.entries, self.debts)), ZERO)
 
 
 @dataclass(frozen=True)
@@ -165,9 +177,9 @@ def pay_awaits_release(released_by: datetime) -> ColumnElement[bool]:
 
 
 def _owed_trips(now: datetime, driver_ids: Collection[UUID] | None) -> Select[Any]:
-    """(driver, trip) of each trip of an ended week that is owed money to the driver
-    themselves, has no hold, and whose driver is ready and has no open dispute. A fleet's
-    pay is not sent yet."""
+    """(driver, trip, payee) of each trip of an ended week that is owed money, has no
+    hold, and whose driver is ready and has no open dispute. The payee is `job_payee`, or
+    None where the job has no recorded terms: that pay can't be sent."""
     entry = EarningsLedgerEntry
     scope = [entry.status != EarningsLedgerEntryStatus.VOIDED.value]
     if driver_ids is not None:
@@ -234,7 +246,6 @@ def _owed_trips(now: datetime, driver_ids: Collection[UUID] | None) -> Select[An
     week_end = lagos_week_utc_range(last_ended_week(now))[1]
     filters = [
         TripSession.ended_at <= week_end,
-        driver_owns_pay(TripSession.id),
         worth.c.amount
         + func.coalesce(received.c.amount, 0)
         - func.coalesce(cash.c.amount, 0)
@@ -260,8 +271,15 @@ def _owed_trips(now: datetime, driver_ids: Collection[UUID] | None) -> Select[An
             )
         )
     return (
-        select(worth.c.driver_profile_id, worth.c.trip_session_id)
+        select(
+            worth.c.driver_profile_id,
+            worth.c.trip_session_id,
+            case((AssignmentRuleBinding.id.is_not(None), job_payee())),
+        )
         .join(TripSession, TripSession.id == worth.c.trip_session_id)
+        .outerjoin(
+            AssignmentRuleBinding, AssignmentRuleBinding.assignment_id == TripSession.assignment_id
+        )
         .outerjoin(cash, cash.c.trip_session_id == worth.c.trip_session_id)
         .outerjoin(funded, funded.c.trip_session_id == worth.c.trip_session_id)
         .outerjoin(received, received.c.source_trip_id == worth.c.trip_session_id)
@@ -274,17 +292,17 @@ def _owed_trips(now: datetime, driver_ids: Collection[UUID] | None) -> Select[An
 
 
 async def _payout_accounts(
-    session: AsyncSession, drivers: set[tuple[UUID, UUID]]
+    session: AsyncSession, subjects: set[tuple[UUID, UUID]]
 ) -> dict[UUID, tuple[PayeeVersion, PayeeBankAccountVersion]]:
-    """Each (driver profile, driver user)'s current payee version and checked bank
-    account, by driver profile; none where the newest account is not checked."""
+    """The current payee version and checked bank account of each (driver profile, driver
+    user) or (fleet, owner user), by profile or fleet; none where the newest account is
+    not checked."""
     payees = {
-        payee_id: driver_profile_id
-        for payee_id, driver_profile_id in (
+        payee_id: subject_id
+        for payee_id, subject_id in (
             await session.execute(
                 select(Payee.id, Payee.subject_id).where(
-                    Payee.payee_type == "driver",
-                    tuple_(Payee.subject_id, Payee.tenant_id).in_(drivers),
+                    tuple_(Payee.subject_id, Payee.tenant_id).in_(subjects)
                 )
             )
         ).tuples()
@@ -558,7 +576,7 @@ async def _load_facts(
                 for day in _positive_days(calculation.amount_by_day)
             },
         ),
-        cash=await _cash_by_week(session, accounts.keys()),
+        cash=await _cash_by_week(session, {entry.driver_profile_id for entry in entries}),
     )
 
 
@@ -601,8 +619,8 @@ def _person_reason(
 
 
 def _within_week_limits(facts: _Facts, items: list[ReadyEntry]) -> list[ReadyEntry]:
-    """The driver's entries, with those over a weekly limit left to a person. Each
-    entry sent counts against the limits of the next."""
+    """One payee's entries, with those over a weekly limit left to a person. The limits
+    are the driver's: each entry sent counts against the next, to any payee."""
     result = []
     for item in items:
         if item.reason is not None:
@@ -649,40 +667,65 @@ async def ready_driver_pay(
     now: datetime,
     settings: Settings,
     driver_ids: Collection[UUID] | None = None,
+    leave_out: Collection[tuple[UUID, UUID]] = (),
 ) -> list[DriverPay]:
-    """What every driver, or these drivers, can be sent now, by driver and currency."""
+    """What can be sent now for every driver, or these drivers, by driver, payee and
+    currency. `leave_out`: the (driver, payee id)s already paid for the week, whose pay
+    then uses none of the driver's weekly limits."""
     trips_by_driver: dict[UUID, list[UUID]] = {}
-    for driver_id, trip_id in (await session.execute(_owed_trips(now, driver_ids))).tuples():
-        trips_by_driver.setdefault(driver_id, []).append(trip_id)
+    without_terms = []
+    for driver_id, trip_id, payee in (await session.execute(_owed_trips(now, driver_ids))).tuples():
+        if payee is None:
+            without_terms.append(str(trip_id))
+        else:
+            trips_by_driver.setdefault(driver_id, []).append(trip_id)
+    if without_terms:
+        report_unexpected(
+            RuntimeError(f"Pay is owed on trips whose job has no terms: {without_terms}")
+        )
     drivers = list(trips_by_driver)
     ready = []
     for start in range(0, len(drivers), DRIVERS_PER_READ):
         some = drivers[start : start + DRIVERS_PER_READ]
         ready += await _drivers_ready_pay(
-            session, {trip_id for driver in some for trip_id in trips_by_driver[driver]}, settings
+            session,
+            {trip_id for driver in some for trip_id in trips_by_driver[driver]},
+            settings,
+            leave_out,
         )
     return ready
 
 
 async def _drivers_ready_pay(
-    session: AsyncSession, trip_ids: set[UUID], settings: Settings
+    session: AsyncSession,
+    trip_ids: set[UUID],
+    settings: Settings,
+    leave_out: Collection[tuple[UUID, UUID]],
 ) -> list[DriverPay]:
     rows = (
         await session.execute(
-            select(EarningsLedgerEntry, TripSession)
-            .join(TripSession, TripSession.id == EarningsLedgerEntry.trip_session_id)
+            entries_with_payee()
+            .add_columns(TripSession)
             .where(EarningsLedgerEntry.trip_session_id.in_(trip_ids))
             .order_by(EarningsLedgerEntry.id)
             .execution_options(populate_existing=True)
         )
     ).tuples()
     trips = {}
+    payees = {}
     entries = []
-    for entry, trip in rows:
+    for entry, payee, trip in rows:
         trips[trip.id] = trip
+        payees[trip.id] = payee
         entries.append(entry)
+    fleets = {
+        fleet.id: fleet
+        for fleet in await session.scalars(select(Fleet).where(Fleet.id.in_(payees.values())))
+    }
     accounts = await _payout_accounts(
-        session, {(entry.driver_profile_id, entry.driver_user_id) for entry in entries}
+        session,
+        {(entry.driver_profile_id, entry.driver_user_id) for entry in entries}
+        | {(fleet.id, fleet.owner_user_id) for fleet in fleets.values()},
     )
     assessments = await load_current_assessments(session, trip_ids=trip_ids, settings=settings)
     money = await trip_money_positions(session, entries)
@@ -704,12 +747,14 @@ async def _drivers_ready_pay(
         return trips[entry.trip_session_id].ended_at, entry.trip_session_id, paid, entry.id
 
     left = {scope: position.batch_payable for scope, position in money.items()}
-    by_driver: dict[tuple[UUID, str], list[ReadyEntry]] = {}
+    by_payee: dict[tuple[UUID, UUID, str], list[ReadyEntry]] = {}
     for entry in sorted(entries, key=order):
-        account = accounts.get(entry.driver_profile_id)
         assert entry.trip_session_id is not None
+        payee = payees[entry.trip_session_id]
+        account = accounts.get(payee)
         if (
             account is None
+            or (entry.driver_profile_id, account[0].payee_id) in leave_out
             or not assessments[entry.trip_session_id].current
             or entry.id in reserved
             or entry.entry_type == EarningsLedgerEntryType.REVERSAL.value
@@ -726,7 +771,7 @@ async def _drivers_ready_pay(
         if amount <= 0:
             continue
         left[scope] -= amount
-        by_driver.setdefault((entry.driver_profile_id, entry.currency), []).append(
+        by_payee.setdefault((entry.driver_profile_id, payee, entry.currency), []).append(
             ReadyEntry(
                 entry,
                 trips[entry.trip_session_id],
@@ -734,37 +779,43 @@ async def _drivers_ready_pay(
                 _person_reason(facts, entry, account[1]),
             )
         )
-    debts = await driver_debts(session, set(by_driver))
+    debts = await driver_debts(session, {(driver, currency) for driver, _, currency in by_payee})
     refused_accounts = await accounts_that_refused(
-        session, [accounts[driver_id][1].id for driver_id, _ in by_driver]
+        session, {accounts[payee][1].id for _, payee, _ in by_payee}
     )
     return [
         DriverPay(
             driver_profile_id=driver_id,
             currency=currency,
-            payee_version=accounts[driver_id][0],
-            account_version=accounts[driver_id][1],
-            new_bank_account=accounts[driver_id][1].id not in facts.paid_accounts,
-            refused_account=accounts[driver_id][1].id in refused_accounts,
+            fleet_name=fleets[payee].name if payee in fleets else None,
+            payee_version=accounts[payee][0],
+            account_version=accounts[payee][1],
+            new_bank_account=accounts[payee][1].id not in facts.paid_accounts,
+            refused_account=accounts[payee][1].id in refused_accounts,
             entries=tuple(_within_week_limits(facts, items)),
-            debts=tuple(debts.get((driver_id, currency), ())),
+            debts=tuple(debts.get((driver_id, payee, currency), ())),
         )
-        for (driver_id, currency), items in by_driver.items()
+        for (driver_id, payee, currency), items in by_payee.items()
     ]
 
 
 async def lock_ready_driver_pay(
-    session: AsyncSession, driver_ids: Collection[UUID], *, now: datetime, settings: Settings
+    session: AsyncSession,
+    driver_ids: Collection[UUID],
+    *,
+    now: datetime,
+    settings: Settings,
+    leave_out: Collection[tuple[UUID, UUID]] = (),
 ) -> list[DriverPay]:
     """`ready_driver_pay` of these drivers with everything it rests on locked. Callers
     hold the drivers' fraud scopes. Trips are locked before money, so when a trip became
     payable while waiting, the locks are given back and the choice starts over."""
     while True:
         owed = (await session.execute(_owed_trips(now, driver_ids))).tuples().all()
-        trip_ids = {trip_id for _, trip_id in owed}
+        trip_ids = {trip_id for _, trip_id, _ in owed}
         savepoint = await session.begin_nested()
         await lock_fraud_hold_scopes(session, trip_ids)
-        for driver_id in sorted({driver_id for driver_id, _ in owed}, key=str):
+        for driver_id in sorted({driver_id for driver_id, _, _ in owed}, key=str):
             await lock_driver_money_scope(session, driver_profile_id=driver_id)
         await session.execute(
             select(EarningsLedgerEntry.id)
@@ -774,11 +825,13 @@ async def lock_ready_driver_pay(
         )
         await session.execute(
             select(Payee.id)
-            .where(Payee.payee_type == "driver", Payee.subject_id.in_(driver_ids))
+            .where(Payee.subject_id.in_({payee for _, _, payee in owed if payee}))
             .order_by(Payee.id)
             .with_for_update()
         )
-        ready = await ready_driver_pay(session, now=now, settings=settings, driver_ids=driver_ids)
+        ready = await ready_driver_pay(
+            session, now=now, settings=settings, driver_ids=driver_ids, leave_out=leave_out
+        )
         if {item.trip.id for pay in ready for item in pay.entries} <= trip_ids:
             await savepoint.commit()
             return ready

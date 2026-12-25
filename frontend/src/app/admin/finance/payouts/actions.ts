@@ -13,8 +13,9 @@ import { lagosLocalToApi } from "@/lib/campaigns/schema";
 import { formatMoney } from "@/lib/format";
 import { payWeekStart } from "@/lib/staff/format";
 import {
-  PAY_DRIVER_LIMIT,
-  TOO_MANY_DRIVERS,
+  PAY_ROW_LIMIT,
+  paymentWords,
+  TOO_MANY_PAYMENTS,
   type PayResult,
   type PayoutLine,
 } from "@/lib/staff/payouts";
@@ -35,7 +36,7 @@ const PAY_CHANGED = "PAYOUT_AMOUNT_CHANGED";
 
 const PAY_REFUSALS: Record<string, string> = {
   [PAY_CHANGED]: "This pay changed since you opened it. The list is up to date again.",
-  PAYOUT_DRIVERS_INVALID: STALE,
+  PAYOUT_ROWS_INVALID: STALE,
   PAYOUT_REQUEST_REUSED: STALE,
   ADMIN_CAPABILITY_REQUIRED: "Your login can't pay drivers.",
 };
@@ -80,7 +81,6 @@ function refresh() {
 }
 
 const uuid = z.string().uuid();
-const money = z.string().regex(/^\d+(\.\d+)?$/);
 const reason = z
   .string({ error: "Give a reason of at least 3 characters." })
   .trim()
@@ -91,36 +91,44 @@ const reason = z
 
 const paySchema = z.object({
   request_id: uuid,
-  driver_profile_ids: z
+  rows: z
     .string()
     .transform((value, ctx) => {
       try {
-        const ids: unknown = JSON.parse(value);
-        if (Array.isArray(ids)) return ids;
+        return JSON.parse(value) as unknown;
       } catch {
         // Reported below as a stale page.
       }
       ctx.addIssue({ code: "custom", message: STALE });
       return z.NEVER;
     })
-    .pipe(z.array(uuid).min(1)),
-  expected_total: money,
+    .pipe(
+      z
+        .array(
+          z.object({
+            driver_profile_id: uuid,
+            payee_id: uuid,
+            bank_account_version_id: uuid,
+            amount: z.string().regex(/^\d+(\.\d+)?$/),
+          }),
+        )
+        .min(1),
+    ),
   currency: z.literal("NGN"),
 });
 
-const driverWords = (count: number) => (count === 1 ? "1 driver" : `${count} drivers`);
-
 /**
- * One confirmed Pay: one transfer to each driver the person saw, at the total they saw.
+ * One confirmed Pay: one transfer for each row the person saw, exactly as they saw it.
  * The request id is the dialog's, so repeating the same click can never pay twice.
  */
 export async function payAction(form: FormData): Promise<ActionResult> {
   const parsed = paySchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: STALE };
   const body = parsed.data;
-  const chosen = body.driver_profile_ids.length;
-  if (new Set(body.driver_profile_ids).size !== chosen) return { error: STALE };
-  if (chosen > PAY_DRIVER_LIMIT) return { error: TOO_MANY_DRIVERS };
+  const chosen = body.rows.length;
+  const different = new Set(body.rows.map((row) => `${row.driver_profile_id}:${row.payee_id}`));
+  if (different.size !== chosen) return { error: STALE };
+  if (chosen > PAY_ROW_LIMIT) return { error: TOO_MANY_PAYMENTS };
   let result: PayResult | undefined;
   try {
     ({ data: result } = await createApiClient(await getSessionToken()).POST(
@@ -146,12 +154,11 @@ export async function payAction(form: FormData): Promise<ActionResult> {
   refresh();
   if (!result.queued)
     return { done: "Nothing needed sending: it all went against money owed back" };
-  // A chosen driver whose pay all went against money owed back gets no transfer.
-  const paid = result.driver_count;
-  const short = paid < chosen;
-  const who = short ? `${paid} of ${driverWords(chosen)}` : driverWords(paid);
+  // A row whose pay all went against money owed back makes no transfer.
+  const sent = result.transfer_count;
+  const short = sent < chosen;
   return {
-    done: `Paying ${who} · ${formatMoney(result.total_amount, result.currency)}${short ? ". The rest went against money owed back." : ""}`,
+    done: `Sending ${short ? `${sent} of ` : ""}${paymentWords(chosen)} · ${formatMoney(result.total_amount, result.currency)}${short ? ". The rest went against money owed back." : ""}`,
     link: { href: PAID, label: "See in Paid" },
   };
 }

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/errors";
-import { PAY_DRIVER_LIMIT } from "@/lib/staff/payouts";
+import { PAY_ROW_LIMIT } from "@/lib/staff/payouts";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), revalidate: vi.fn() }));
 vi.mock("@/lib/api/client", () => ({
@@ -24,6 +24,15 @@ const UNCONFIRMED = "We couldn't confirm the payment. Check Paid before trying a
 const ID = "4b8e2c55-8a8b-4c8f-9f15-1d2f1a4f7a10";
 const D1 = "0f8e2c55-8a8b-4c8f-9f15-1d2f1a4f7a11";
 const D2 = "1f8e2c55-8a8b-4c8f-9f15-1d2f1a4f7a12";
+const payRow = (over: Record<string, string> = {}) => ({
+  driver_profile_id: D1,
+  payee_id: D1,
+  bank_account_version_id: ID,
+  amount: "15000.00",
+  ...over,
+});
+/** One driver under two payees: two rows, two transfers. */
+const ROWS = [payRow(), payRow({ payee_id: D2 })];
 
 function form(values: Record<string, string>) {
   const data = new FormData();
@@ -36,8 +45,7 @@ const refused = (code: string, status = 409) =>
 const pay = (over: Record<string, string> = {}) =>
   form({
     request_id: ID,
-    driver_profile_ids: JSON.stringify([D1, D2]),
-    expected_total: "30000.00",
+    rows: JSON.stringify(ROWS),
     currency: "NGN",
     ...over,
   });
@@ -53,7 +61,7 @@ describe("payAction", () => {
   it("sends exactly what the person confirmed and says Paying, never Paid", async () => {
     mocks.post.mockResolvedValue({
       data: {
-        driver_count: 2,
+        transfer_count: 2,
         total_amount: "30000.00",
         currency: "NGN",
         queued: true,
@@ -63,12 +71,11 @@ describe("payAction", () => {
     expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/payout-batches/pay", {
       body: {
         request_id: ID,
-        driver_profile_ids: [D1, D2],
-        expected_total: "30000.00",
+        rows: ROWS,
         currency: "NGN",
       },
     });
-    expect(result.done).toBe("Paying 2 drivers · ₦30,000.00");
+    expect(result.done).toBe("Sending 2 payments · ₦30,000.00");
     expect(result.done).not.toMatch(/paid/i);
     expect(result.link).toEqual({
       href: "/admin/finance/payouts?tab=paid&status=sending",
@@ -78,19 +85,20 @@ describe("payAction", () => {
   });
 
   it.each([
-    [[D1], 1, "Paying 1 driver · ₦30,000.00"],
-    [[D1, D2], 1, "Paying 1 of 2 drivers · ₦30,000.00. The rest went against money owed back."],
-  ])("counts the drivers a transfer went to (%o: %i)", async (chosen, driver_count, words) => {
+    [1, "Sending 1 payment · ₦30,000.00"],
+    [2, "Sending 1 of 2 payments · ₦30,000.00. The rest went against money owed back."],
+  ])("counts the payments sent for %i chosen", async (chosen, words) => {
     mocks.post.mockResolvedValue({
-      data: { driver_count, total_amount: "30000.00", currency: "NGN", queued: true },
+      data: { transfer_count: 1, total_amount: "30000.00", currency: "NGN", queued: true },
     });
-    expect((await payAction(pay({ driver_profile_ids: JSON.stringify(chosen) }))).done).toBe(words);
+    const rows = JSON.stringify(ROWS.slice(0, chosen));
+    expect((await payAction(pay({ rows }))).done).toBe(words);
   });
 
   it("says nothing needed sending when money owed back covered it", async () => {
     mocks.post.mockResolvedValue({
       data: {
-        driver_count: 0,
+        transfer_count: 0,
         total_amount: "0.00",
         currency: "NGN",
         queued: false,
@@ -101,10 +109,11 @@ describe("payAction", () => {
 
   it.each([
     [{ request_id: "nope" }],
-    [{ driver_profile_ids: "not json" }],
-    [{ driver_profile_ids: "[]" }],
-    [{ driver_profile_ids: JSON.stringify([D1, D1]) }],
-    [{ expected_total: "abc" }],
+    [{ rows: "not json" }],
+    [{ rows: "[]" }],
+    [{ rows: JSON.stringify([payRow(), payRow()]) }],
+    [{ rows: JSON.stringify([payRow({ amount: "abc" })]) }],
+    [{ rows: JSON.stringify([payRow({ payee_id: "someone" })]) }],
     [{ currency: "USD" }],
   ])("calls a tampered dialog a stale page (%o)", async (over) => {
     expect(await payAction(pay(over))).toEqual({ error: STALE });
@@ -112,9 +121,11 @@ describe("payAction", () => {
   });
 
   it("refuses more than the server takes at once", async () => {
-    const ids = Array.from({ length: PAY_DRIVER_LIMIT + 1 }, () => crypto.randomUUID());
-    expect(await payAction(pay({ driver_profile_ids: JSON.stringify(ids) }))).toEqual({
-      error: "Pay 200 drivers or fewer at a time.",
+    const rows = Array.from({ length: PAY_ROW_LIMIT + 1 }, () =>
+      payRow({ driver_profile_id: crypto.randomUUID() }),
+    );
+    expect(await payAction(pay({ rows: JSON.stringify(rows) }))).toEqual({
+      error: "Pay 200 rows or fewer at a time.",
     });
     expect(mocks.post).not.toHaveBeenCalled();
   });
@@ -125,7 +136,7 @@ describe("payAction", () => {
       "This pay changed since you opened it. The list is up to date again.",
       true,
     ],
-    ["PAYOUT_DRIVERS_INVALID", STALE, false],
+    ["PAYOUT_ROWS_INVALID", STALE, false],
     ["PAYOUT_REQUEST_REUSED", STALE, false],
     ["ADMIN_CAPABILITY_REQUIRED", "Your login can't pay drivers.", false],
   ])("puts %s in plain words", async (code, error, refresh) => {

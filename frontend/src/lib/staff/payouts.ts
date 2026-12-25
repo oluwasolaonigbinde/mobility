@@ -21,9 +21,9 @@ export const TO_PAY_REASONS = [
 ] as const;
 export type ToPayReason = (typeof TO_PAY_REASONS)[number];
 
-/** One driver's pay that Pay would accept now (`GET /payout-batches/eligible`). */
+/** One transfer Pay would make now (`GET /payout-batches/eligible`). */
 export type PayRow = components["schemas"]["PayableDriverRead"];
-/** One payment to a driver (`GET /payout-lines`). */
+/** One payment for a driver's jobs (`GET /payout-lines`). */
 export type PayoutLine = components["schemas"]["PayoutLineRowRead"];
 /** What Pay answers. `queued` means accepted for sending, never paid. */
 export type PayResult = components["schemas"]["PayoutPaidRead"];
@@ -63,9 +63,21 @@ export function sumMoney(values: readonly string[]): string | undefined {
   return `${negative ? "-" : ""}${digits.slice(0, -places)}.${digits.slice(-places)}`;
 }
 
-/** The most drivers one Pay may send to (the server's own limit). */
-export const PAY_DRIVER_LIMIT = 200;
-export const TOO_MANY_DRIVERS = `Pay ${PAY_DRIVER_LIMIT} drivers or fewer at a time.`;
+/** The most payments one Pay may make (the server's own limit). */
+export const PAY_ROW_LIMIT = 200;
+export const TOO_MANY_PAYMENTS = `Pay ${PAY_ROW_LIMIT} rows or fewer at a time.`;
+
+export const paymentWords = (count: number) => (count === 1 ? "1 payment" : `${count} payments`);
+
+/** Who a payment is to: the driver, or their fleet for the driver's jobs. */
+export const paidTo = (row: { driver_name: string; fleet_name: string | null }) =>
+  row.fleet_name ? `${row.fleet_name} for ${row.driver_name}` : row.driver_name;
+
+/** Who has to look at the account a payment came back from. */
+export const askForBankDetails = (row: { fleet_name: string | null }) =>
+  row.fleet_name
+    ? "Ask the fleet to check its bank details"
+    : "Ask the driver to check their bank details";
 
 /** The rows chosen for one Pay, one transfer each: the total and everything the dialog says. */
 export function payPlan(rows: readonly PayRow[]) {
@@ -78,36 +90,40 @@ export function payPlan(rows: readonly PayRow[]) {
   const fresh = rows.filter((row) => row.new_bank_account && !row.refused_account).length;
   const refused = rows.filter((row) => row.refused_account).length;
   const nothing = rows.filter((row) => Number(row.amount) === 0).length;
-  const lines = rows.slice(0, 5).map((row) => `${row.driver_name} ${money(row.amount)}`);
+  const lines = rows.slice(0, 5).map((row) => `${paidTo(row)} ${money(row.amount)}`);
   if (count > 5) lines.push(`and ${count - 5} more`);
   return {
-    total,
     currency,
-    count,
-    driverIds: rows.map((row) => row.driver_profile_id),
+    // Exactly what the person read: the server refuses any row that has changed since.
+    rows: rows.map(({ driver_profile_id, payee_id, bank_account_version_id, amount }) => ({
+      driver_profile_id,
+      payee_id,
+      bank_account_version_id,
+      amount,
+    })),
     title:
       count === 1
-        ? `Pay ${rows[0]!.driver_name} ${money(total)}?`
-        : `Pay ${money(total)} to ${count} drivers?`,
+        ? `Pay ${money(total)} to ${paidTo(rows[0]!)}?`
+        : `Pay ${money(total)} in ${count} payments?`,
     lines: count === 1 ? [] : lines,
     owedBack: !nothing
       ? undefined
       : nothing === count
         ? "No payment will be sent: this pay goes against money owed back."
-        : `${nothing} of ${count} drivers get no payment: their pay goes against money owed back.`,
+        : `${nothing} of ${count} payments won't be sent: that pay goes against money owed back.`,
     // The reason a person approves it (D40b): one short warning, only when it applies; the
     // row already says "New bank account", so this does not explain it again.
     newAccount: !fresh
       ? undefined
       : count === 1
         ? "First payment to a new bank account."
-        : `First payment to a new bank account for ${fresh} of ${count} drivers.`,
+        : `First payment to a new bank account for ${fresh} of ${count} payments.`,
     refusedAccount: !refused
       ? undefined
       : count === 1
-        ? "The bank refused the last payment to this account. Ask the driver to check their bank details first."
-        : `For ${refused} of ${count} drivers, the bank refused the last payment to the same account. Ask them to check their bank details first.`,
-    summary: `${count} ${count === 1 ? "driver" : "drivers"} · ${money(total)}`,
+        ? `The bank refused the last payment to this account. ${askForBankDetails(rows[0]!)} first.`
+        : `For ${refused} of ${count} payments, the bank refused the last payment to the same account. Ask the driver or fleet to check the bank details first.`,
+    summary: `${paymentWords(count)} · ${money(total)}`,
   };
 }
 
@@ -150,6 +166,5 @@ export function switchSentence(status: {
     hour: "2-digit",
     minute: "2-digit",
   }).format(at);
-  const count = `${run.line_count} ${run.line_count === 1 ? "payment" : "payments"}`;
-  return `Automatic payouts are on. Last sent ${shortDay(run.created_at)}, ${time}: ${count}, ${formatMoney(run.total_amount)}.`;
+  return `Automatic payouts are on. Last sent ${shortDay(run.created_at)}, ${time}: ${paymentWords(run.line_count)}, ${formatMoney(run.total_amount)}.`;
 }
