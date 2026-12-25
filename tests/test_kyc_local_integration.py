@@ -736,6 +736,8 @@ def test_driver_app_apply_and_onboarding_round_trip(
             "step": "review",
             "changes_reason": None,
             "expires_at": None,
+            "fleet_name": None,
+            "can_leave_fleet": False,
         }
         listed = post(
             "/api/v1/auth/driver-onboarding/vehicles", {"application_access_token": token}

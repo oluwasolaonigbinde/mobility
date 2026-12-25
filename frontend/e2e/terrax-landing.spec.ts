@@ -53,7 +53,13 @@ test("every call to action resolves", async ({ page }) => {
     } else if (href.startsWith("mailto:")) {
       expect(href.startsWith(`mailto:${EMAIL}`)).toBe(true);
     } else {
-      expect(["/apply", "/login", "/register", "https://terraxmedia.com"]).toContain(href);
+      expect([
+        "/apply",
+        "/login",
+        "/register",
+        "/register/fleet",
+        "https://terraxmedia.com",
+      ]).toContain(href);
     }
   }
 });

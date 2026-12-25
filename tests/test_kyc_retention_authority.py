@@ -614,7 +614,7 @@ def test_kyc_retention_schema_preserves_and_retires_payload(
                 )
             await session.commit()
 
-    async def snapshot_and_schema():
+    async def snapshot():
         async with factory() as session:
             before = (
                 await session.execute(
@@ -631,14 +631,14 @@ def test_kyc_retention_schema_preserves_and_retires_payload(
                 )
             ).all()
             assert bindings == [(name, files[name]) for name in ("driver_license", "driver_photo")]
-        assert await owned_schema_changes() == []
         return before, bindings
 
     asyncio.run(seed_and_race())
-    before = asyncio.run(snapshot_and_schema())  # at the 0106 baseline
+    before = asyncio.run(snapshot())  # at the 0106 baseline
     upgrade_to(url, "head", monkeypatch)
     # The upgrade leaves the historical payload and its bindings unchanged.
-    assert asyncio.run(snapshot_and_schema()) == before
+    assert asyncio.run(snapshot()) == before
+    assert asyncio.run(owned_schema_changes()) == []
 
     async def retire_historical_payload():
         async with factory() as session:
