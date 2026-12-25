@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
 from app.core.districts import District
 from app.models.assignment_activity import (
@@ -203,6 +203,35 @@ class CampaignAssignmentRead(AssignmentLifecycleReadMixin, BaseModel):
     # Only on `attention=car_approval_expired` rows: when the car's approval
     # ended (the value the expiry predicate reads).
     car_approval_valid_until: datetime | None = None
+    ends_at: datetime | None = Field(
+        default=None,
+        description="When the job ends, never after its campaign. Null for an offer",
+    )
+    early_end: (
+        Literal["stopped", "booked_elsewhere", "different_weekly_pay", "not_enough_driver_pay"]
+        | None
+    ) = Field(
+        default=None,
+        description="Why the job ends before its campaign. Null when it doesn't, or when "
+        "nothing keeps it from carrying on any more",
+    )
+
+
+class DriverStopOption(BaseModel):
+    """The earlier date a driver can still choose after their campaign was extended."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    stops_at: datetime | None = Field(description="Null when that date passed: the job ends now")
+    until: datetime = Field(description="The last moment to choose it")
+
+
+class DriverJobStop(BaseModel):
+    """The date as the driver was shown it, so a changed one is refused."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    stops_at: AwareDatetime | None
 
 
 class DriverCampaignAssignmentRead(BaseModel):
@@ -240,6 +269,12 @@ class DriverCampaignAssignmentRead(BaseModel):
         description="The fleet paid for this job: an offer's is the fleet the driver is in "
         "now, a job's the one it was accepted in. Null when the driver is paid",
     )
+    ends_at: datetime | None = Field(
+        default=None,
+        description="When the job ends, never after its campaign. Null for an offer",
+    )
+    stopped: bool = Field(default=False, description="The driver chose the earlier date")
+    stop_option: DriverStopOption | None = None
 
 
 class AssignmentActivityFlagRead(BaseModel):

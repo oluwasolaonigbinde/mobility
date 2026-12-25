@@ -8,7 +8,6 @@ def test_advertiser_responses_do_not_expose_driver_pay():
     forbidden = {
         "requested_liability_amount",
         "available_liability_amount",
-        "reserved_liability_amount",
         "impact_preview",
         "max_driver_liability",
         "final_payout_total",

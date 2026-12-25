@@ -1,0 +1,82 @@
+import { useState } from "react";
+import { StyleSheet, View } from "react-native";
+import type { JobExtensionView } from "@web/lib/driver/assignments";
+import { Button } from "../../components/Button";
+import { ConfirmationDialog } from "../../components/ConfirmationDialog";
+import { AppText } from "../../components/Text";
+import { stopJob } from "../../jobs/jobs-data";
+import { useApiClients } from "../../runtime/hooks";
+import { colors, text } from "../../theme/tokens";
+
+/**
+ * The website's `components/driver/job-extension.tsx`, on Home and the job card: the
+ * job's later end, and the earlier date it can still stop on.
+ */
+export function JobExtension({
+  view,
+  onChanged,
+}: {
+  view: JobExtensionView | null;
+  /** The job, or the date it can stop on, may have changed: read it again. */
+  onChanged: () => void;
+}) {
+  const { api } = useApiClients();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | undefined>();
+  const [confirming, setConfirming] = useState(false);
+  if (!view) return null;
+  const { jobId, message, stop } = view;
+
+  async function confirm(stopsAt: string | null) {
+    setConfirming(false);
+    setError(undefined);
+    setPending(true);
+    const result = await stopJob(api, jobId, stopsAt);
+    setPending(false);
+    setError(result.error);
+    onChanged();
+  }
+
+  return (
+    <View style={styles.box}>
+      <AppText variant="small" style={styles.message}>
+        {message}
+      </AppText>
+      {stop ? (
+        <>
+          <Button
+            title={pending ? "Working…" : stop.label}
+            variant="ghost"
+            disabled={pending}
+            onPress={() => setConfirming(true)}
+            style={styles.stop}
+          />
+          <AppText style={styles.until}>{stop.until}</AppText>
+          <ConfirmationDialog
+            open={confirming}
+            onOpenChange={setConfirming}
+            title={`${stop.label}?`}
+            description={stop.confirm}
+            cancelLabel="Keep this job"
+            confirmLabel={stop.label}
+            onConfirm={() => void confirm(stop.stopsAt)}
+            pending={pending}
+          />
+        </>
+      ) : null}
+      {error ? (
+        <AppText role="alert" style={styles.error}>
+          {error}
+        </AppText>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  box: { marginTop: 16, borderWidth: 1, borderColor: colors.edge, borderRadius: 12, padding: 16 },
+  message: { lineHeight: 24 },
+  stop: { width: "100%", minHeight: 44, marginTop: 12 },
+  until: { ...text.xs, marginTop: 8, color: colors.muted },
+  error: { ...text.xs, marginTop: 8, color: colors.coral },
+});

@@ -96,15 +96,18 @@ def _lock_key(identifier: UUID) -> int:
 async def acquire_work_eligibility_lock(
     session: AsyncSession, *, driver_profile_id: UUID, vehicle_id: UUID | None = None
 ) -> None:
+    await acquire_work_eligibility_locks(
+        session, {driver_profile_id} if vehicle_id is None else {driver_profile_id, vehicle_id}
+    )
+
+
+async def acquire_work_eligibility_locks(session: AsyncSession, identifiers: set[UUID]) -> None:
     """Serialize every public-applicant eligibility producer before row locks.
 
     Campaign-scoped callers acquire campaign authority first, then this common
-    profile/vehicle advisory suffix before assignment or evidence row locks.
+    profile/vehicle advisory suffix before assignment or evidence row locks. Several
+    drivers and cars are taken in one sorted pass, so two callers never deadlock.
     """
-
-    identifiers = {driver_profile_id}
-    if vehicle_id is not None:
-        identifiers.add(vehicle_id)
     for identifier in sorted(identifiers, key=str):
         await session.execute(
             text("SELECT pg_advisory_xact_lock(:lock_id)"),

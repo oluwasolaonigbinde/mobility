@@ -44,9 +44,12 @@ from app.schemas.campaign_assignments import (
     DriverCampaignAssignmentListResponse,
     DriverCampaignAssignmentRead,
     DriverFittingRead,
+    DriverJobStop,
+    DriverStopOption,
 )
 from app.schemas.stored_files import FileDownloadRead
 from app.services.assignment_activity import list_assignment_activity_flags
+from app.services.assignment_extensions import early_end, job_end, stop_driver_job
 from app.services.audit import create_audit_event
 from app.services.campaign_assignments import (
     OfferExpiredError,
@@ -71,6 +74,7 @@ from app.services.campaign_assignments import (
 from app.services.design_changes import job_designs
 from app.services.drivers import job_fleet_name
 from app.services.fitting import jobs_fitting
+from app.services.payout_rule_serialization import database_clock
 
 
 async def assignment_readiness(
@@ -191,7 +195,7 @@ async def assignment_response(
     assignment: CampaignAssignment,
     *,
     include_events: bool = False,
-    include_activity_flags: bool = False,
+    for_staff: bool = False,
 ) -> CampaignAssignmentRead:
     campaign, driver_profile, vehicle, _assigned_by = await get_assignment_context(
         session,
@@ -199,7 +203,7 @@ async def assignment_response(
     )
     events = await list_assignment_events(session, assignment.id) if include_events else None
     activity_flags = None
-    if include_activity_flags:
+    if for_staff:
         activity_flags = [
             await activity_flag_response(session, flag)
             for flag in await list_assignment_activity_flags(
@@ -208,6 +212,7 @@ async def assignment_response(
             )
         ]
     designs = await job_designs(session, assignment.id)
+    end = await job_end(session, assignment, campaign)
     return CampaignAssignmentRead(
         id=assignment.id,
         campaign_id=assignment.campaign_id,
@@ -241,6 +246,8 @@ async def assignment_response(
         vehicle=vehicle_summary(vehicle),
         events=[event_response(event) for event in events] if events is not None else None,
         activity_flags=activity_flags,
+        ends_at=end.ends_at,
+        early_end=await early_end(session, assignment, campaign, end) if for_staff else None,
     )
 
 
@@ -256,6 +263,11 @@ async def driver_assignment_response(
         from_attributes=True,
     )
     read.paid_to = await job_fleet_name(session, assignment)
+    campaign = await session.get(Campaign, assignment.campaign_id)
+    end = await job_end(session, assignment, campaign)
+    read.stopped = end.stopped
+    if (option := end.stop_option(await database_clock(session))) is not None:
+        read.stop_option = DriverStopOption.model_validate(option)
     if assignment.status != CampaignAssignmentStatus.ACCEPTED.value:
         return read
     fitting = (await jobs_fitting(session, [assignment.id])).get(assignment.id)
@@ -336,9 +348,7 @@ async def admin_create_campaign_assignment(
         },
     )
     await session.commit()
-    return await assignment_response(
-        session, assignment, include_events=True, include_activity_flags=True
-    )
+    return await assignment_response(session, assignment, include_events=True, for_staff=True)
 
 
 @router.get(
@@ -390,7 +400,7 @@ async def admin_list_campaign_assignments(
             session,
             assignment,
             include_events=True,
-            include_activity_flags=True,
+            for_staff=True,
         )
         for assignment in assignments
     ]
@@ -481,9 +491,7 @@ async def admin_get_campaign_assignment(
     await expire_assignment_offer(session, assignment_id)
     await session.commit()
     assignment = await get_admin_assignment(session, assignment_id)
-    return await assignment_response(
-        session, assignment, include_events=True, include_activity_flags=True
-    )
+    return await assignment_response(session, assignment, include_events=True, for_staff=True)
 
 
 @router.post(
@@ -538,9 +546,7 @@ async def admin_cancel_campaign_assignment(
         },
     )
     await session.commit()
-    return await assignment_response(
-        session, assignment, include_events=True, include_activity_flags=True
-    )
+    return await assignment_response(session, assignment, include_events=True, for_staff=True)
 
 
 @router.get(
@@ -737,9 +743,28 @@ async def admin_activate_campaign_assignment(
         capability=Capability.ASSIGNMENTS_MANAGE,
     )
     await session.commit()
-    return await assignment_response(
-        session, assignment, include_events=True, include_activity_flags=True
+    return await assignment_response(session, assignment, include_events=True, for_staff=True)
+
+
+@router.post(
+    "/driver/campaign-assignments/{assignment_id}/stop",
+    response_model=DriverCampaignAssignmentRead,
+    summary="End an extended job on the driver's earlier date",
+)
+async def driver_stop_campaign_assignment(
+    assignment_id: UUID,
+    payload: DriverJobStop,
+    current_user: DriverUserDependency,
+    session: SessionDependency,
+) -> DriverCampaignAssignmentRead:
+    assignment = await stop_driver_job(
+        session,
+        user_id=current_user.id,
+        assignment_id=assignment_id,
+        stops_at=payload.stops_at,
     )
+    await session.commit()
+    return await driver_assignment_response(session, assignment, include_events=True)
 
 
 @router.post(

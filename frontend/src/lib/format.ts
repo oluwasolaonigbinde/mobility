@@ -49,6 +49,17 @@ export function formatDate(iso: string | null | undefined): string {
   return Number.isNaN(d.getTime()) ? "—" : dateFmt.format(d);
 }
 
+const longDayFmt = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Africa/Lagos",
+  day: "numeric",
+  month: "long",
+});
+
+/** "28 February" in Nigeria time, for a date a few weeks away. */
+export function formatLongDay(iso: string): string {
+  return longDayFmt.format(new Date(iso));
+}
+
 const dateTimeFmt = new Intl.DateTimeFormat("en-NG", {
   timeZone: "Africa/Lagos",
   hourCycle: "h23",

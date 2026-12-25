@@ -3827,6 +3827,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/driver/campaign-assignments/{assignment_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End an extended job on the driver's earlier date */
+        post: operations["driver_stop_campaign_assignment_api_v1_driver_campaign_assignments__assignment_id__stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/driver/complaints": {
         parameters: {
             query?: never;
@@ -7426,6 +7443,16 @@ export interface components {
              * Format: uuid
              */
             driver_profile_id: string;
+            /**
+             * Early End
+             * @description Why the job ends before its campaign. Null when it doesn't, or when nothing keeps it from carrying on any more
+             */
+            early_end?: ("stopped" | "booked_elsewhere" | "different_weekly_pay" | "not_enough_driver_pay") | null;
+            /**
+             * Ends At
+             * @description When the job ends, never after its campaign. Null for an offer
+             */
+            ends_at?: string | null;
             /** Events */
             events?: components["schemas"]["CampaignActivationEventRead"][] | null;
             /** Expired At */
@@ -7741,8 +7768,6 @@ export interface components {
             requested_by_user_id: string;
             /** Requested Liability Amount */
             requested_liability_amount: string;
-            /** Reserved Liability Amount */
-            reserved_liability_amount: string | null;
             /** Review Reason */
             review_reason: string | null;
             /** Reviewed At */
@@ -9375,6 +9400,11 @@ export interface components {
              * Format: uuid
              */
             driver_profile_id: string;
+            /**
+             * Ends At
+             * @description When the job ends, never after its campaign. Null for an offer
+             */
+            ends_at?: string | null;
             /** Events */
             events?: components["schemas"]["DriverCampaignActivationEventRead"][] | null;
             /** Expired At */
@@ -9407,6 +9437,13 @@ export interface components {
             paid_to?: string | null;
             /** Status */
             status: components["schemas"]["CampaignAssignmentStatus"] | "finished";
+            stop_option?: components["schemas"]["DriverStopOption"] | null;
+            /**
+             * Stopped
+             * @description The driver chose the earlier date
+             * @default false
+             */
+            stopped: boolean;
             /**
              * Updated At
              * Format: date-time
@@ -9820,6 +9857,14 @@ export interface components {
              */
             vehicle_id: string;
         };
+        /**
+         * DriverJobStop
+         * @description The date as the driver was shown it, so a changed one is refused.
+         */
+        DriverJobStop: {
+            /** Stops At */
+            stops_at: string | null;
+        };
         /** DriverKycSubmissionCreate */
         DriverKycSubmissionCreate: {
             /** Agreement Accepted */
@@ -10165,6 +10210,23 @@ export interface components {
         DriverPublicCommandResponse: {
             /** Message */
             message: string;
+        };
+        /**
+         * DriverStopOption
+         * @description The earlier date a driver can still choose after their campaign was extended.
+         */
+        DriverStopOption: {
+            /**
+             * Stops At
+             * @description Null when that date passed: the job ends now
+             */
+            stops_at: string | null;
+            /**
+             * Until
+             * Format: date-time
+             * @description The last moment to choose it
+             */
+            until: string;
         };
         /** DriverTripAnalyticsSummary */
         DriverTripAnalyticsSummary: {
@@ -12018,7 +12080,7 @@ export interface components {
          * NotificationType
          * @enum {string}
          */
-        NotificationType: "driver_id_approved" | "driver_id_rejected" | "driver_car_approved" | "driver_car_rejected" | "assignment_offered" | "assignment_accepted" | "design_changing" | "campaign_approved" | "campaign_rejected" | "creative_approved" | "creative_rejected" | "quotation_ready" | "report_ready" | "funding_confirmed" | "budget_alert" | "budget_urgent_alert" | "campaign_budget_paused" | "campaign_budget_resumed" | "campaign_cancelled" | "payout_released" | "password_reset_requested" | "advertiser_login_invite" | "company_registration" | "driver_onboarding_access_requested" | "driver_account_setup_requested" | "fraud_hold_raised" | "fraud_review_resolved" | "fraud_dispute_replied" | "assignment_inactive" | "driver_painting_earned" | "payout_automatic_alert" | "payout_automatic_paused" | "payout_automatic_resumed" | "complaint_received" | "complaint_replied" | "complaint_resolved" | "fleet_bank_account_changed" | "fleet_bank_account_refused" | "fleet_ready" | "fleet_suspended" | "fleet_restored" | "driver_fleet_changed" | "driver_bank_account_added";
+        NotificationType: "driver_id_approved" | "driver_id_rejected" | "driver_car_approved" | "driver_car_rejected" | "assignment_offered" | "assignment_accepted" | "design_changing" | "job_end_changed" | "job_stopped" | "jobs_not_carried_on" | "campaign_approved" | "campaign_rejected" | "creative_approved" | "creative_rejected" | "quotation_ready" | "report_ready" | "funding_confirmed" | "budget_alert" | "budget_urgent_alert" | "campaign_budget_paused" | "campaign_budget_resumed" | "campaign_cancelled" | "payout_released" | "password_reset_requested" | "advertiser_login_invite" | "company_registration" | "driver_onboarding_access_requested" | "driver_account_setup_requested" | "fraud_hold_raised" | "fraud_review_resolved" | "fraud_dispute_replied" | "assignment_inactive" | "driver_painting_earned" | "payout_automatic_alert" | "payout_automatic_paused" | "payout_automatic_resumed" | "complaint_received" | "complaint_replied" | "complaint_resolved" | "fleet_bank_account_changed" | "fleet_bank_account_refused" | "fleet_ready" | "fleet_suspended" | "fleet_restored" | "driver_fleet_changed" | "driver_bank_account_added";
         /** NotificationUnreadCountRead */
         NotificationUnreadCountRead: {
             /** Unread Count */
@@ -22879,6 +22941,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DriverInstallationEvidenceRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    driver_stop_campaign_assignment_api_v1_driver_campaign_assignments__assignment_id__stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DriverJobStop"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriverCampaignAssignmentRead"];
                 };
             };
             /** @description Request validation failed */

@@ -19,6 +19,7 @@ import { RouteLine, type Stop } from "@/components/staff/route-line";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { Pagination } from "@/components/ui/pagination";
 import { FilterChips, ViewTabs } from "@/components/ui/tabs";
+import { earlyEndLine } from "@/lib/assignments/job-end";
 import { fittingStatus, jobBlocker } from "@/lib/assignments/start-message";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
@@ -629,19 +630,24 @@ async function CarsTab({
         const quiet = job.activity_flags?.some(
           (flag) => flag.flag_type === "inactivity" && flag.status === "open",
         );
+        const early = earlyEndLine(job);
         // A running job on a paused campaign reads Campaign paused (D187), not Running.
         if (job.status === "active" && campaign.status === "paused")
           return (
             <>
               <Chip tone="gold">Campaign paused</Chip>
               {quiet ? <span className="staff-sub">Not driving 7+ days</span> : null}
+              {early ? <span className="staff-sub">{early}</span> : null}
             </>
           );
         return (
-          <span className="flex flex-wrap gap-1.5">
-            {chip(JOB, job.status)}
-            {quiet ? <Chip tone="red">Not driving 7+ days</Chip> : null}
-          </span>
+          <>
+            <span className="flex flex-wrap gap-1.5">
+              {chip(JOB, job.status)}
+              {quiet ? <Chip tone="red">Not driving 7+ days</Chip> : null}
+            </span>
+            {early ? <span className="staff-sub">{early}</span> : null}
+          </>
         );
       },
     },

@@ -240,6 +240,26 @@ it("shows a running job on a paused campaign as Campaign paused, keeping its sec
   expect(screen.queryByText("Not driving", { selector: ".staff-chip" })).toBeNull();
 });
 
+it("says when a job ends before its campaign, and that the driver chose it", async () => {
+  const campaign = {
+    id: "c1",
+    name: "Cedar Bay",
+    status: "active",
+    end_at: "2027-02-28T17:00:00Z",
+  };
+  lists.running = {
+    items: [
+      { ...base, campaign, ends_at: "2027-01-31T17:00:00Z", early_end: "stopped" },
+      { ...quiet, campaign, ends_at: campaign.end_at, early_end: null },
+    ],
+    total: 2,
+  };
+  await page({ status: "running" });
+  const [stopped, whole] = rows();
+  expect(cells(stopped!)[3]).toHaveTextContent("Ends Sun 31 Jan · Stopped by driver");
+  expect(cells(whole!)[3]).not.toHaveTextContent("Ends");
+});
+
 it("shows an offer as Offer sent, when it expires, and Withdraw offer as the next step", async () => {
   await page({ status: "offer_sent" });
   const [row] = rows();

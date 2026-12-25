@@ -221,6 +221,9 @@ AUDITED = {
     ("POST", "/api/v1/driver/campaign-assignments/{assignment_id}/deactivate"): (
         "driver.campaign_assignment.deactivated"
     ),
+    ("POST", "/api/v1/driver/campaign-assignments/{assignment_id}/stop"): (
+        "driver.campaign_assignment.stopped"
+    ),
     ("POST", "/api/v1/admin/operations/file-kyc-retention"): ("file_kyc.retention_*"),
     (
         "POST",

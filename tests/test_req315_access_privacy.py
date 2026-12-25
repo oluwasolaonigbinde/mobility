@@ -99,6 +99,11 @@ DRIVER_ASSIGNMENT_ROUTES = [
         "DriverCampaignAssignmentRead",
     ),
     (
+        "post",
+        "/api/v1/driver/campaign-assignments/{assignment_id}/stop",
+        "DriverCampaignAssignmentRead",
+    ),
+    (
         "get",
         "/api/v1/driver/campaign-assignments/{assignment_id}/installation-evidence",
         "DriverInstallationEvidenceList",

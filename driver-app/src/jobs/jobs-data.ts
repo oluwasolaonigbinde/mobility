@@ -112,6 +112,25 @@ export async function loadJobs(api: ApiClient, selectedAssignmentId?: string): P
   };
 }
 
+/** End an extended job on the earlier date the driver was shown (null: now). */
+export async function stopJob(
+  api: ApiClient,
+  assignmentId: string,
+  stopsAt: string | null,
+): Promise<{ error?: string }> {
+  if (!isUuidParam(assignmentId)) return { error: INVALID_ASSIGNMENT_MESSAGE };
+  try {
+    await api.POST("/api/v1/driver/campaign-assignments/{assignment_id}/stop", {
+      params: { path: { assignment_id: assignmentId } },
+      body: { stops_at: stopsAt },
+    });
+  } catch (error) {
+    if (error instanceof ApiError) return { error: publicErrorMessage(error, ASSIGNMENT_ACTION_MESSAGES) };
+    return { error: SERVER_UNREACHABLE_MESSAGE };
+  }
+  return {};
+}
+
 /**
  * Accept, decline or stop a job, as the website's `assignmentAction` does: the id is
  * checked first, API errors get the page's own wording, anything else is "Could not

@@ -3,10 +3,13 @@ import { StyleSheet, View } from "react-native";
 import { paidToText } from "@web/lib/apply/application-rules";
 import {
   assignmentStatusMeta as statusMeta,
+  canLeaveJob,
   groupAssignments,
   jobCardState,
   jobDatesLine,
+  jobExtension,
   jobPayLine,
+  OFFER_EXTENSION_NOTE,
   pastJobDates,
   type DriverAssignment,
 } from "@web/lib/driver/assignments";
@@ -28,6 +31,7 @@ import { colors, fonts, radius, text } from "../theme/tokens";
 import { AssignmentActions } from "./jobs/AssignmentActions";
 import { InstallationPhotos } from "./jobs/InstallationPhotos";
 import { JobVisual } from "./jobs/JobArtwork";
+import { JobExtension } from "./jobs/JobExtension";
 import { Screen } from "./Screen";
 import { useLoad, useReloadOnFocus } from "./use-load";
 
@@ -209,6 +213,12 @@ function JobCard({ a, view, reload }: { a: DriverAssignment; view: Ready; reload
         {a.status !== "offered" ? <StatusChip tone={meta.tone} label={meta.label} /> : null}
       </View>
       <JobTerms a={a} />
+      <JobExtension view={jobExtension(a)} onChanged={reload} />
+      {a.status === "offered" ? (
+        <AppText variant="small" style={styles.gap3}>
+          {OFFER_EXTENSION_NOTE}
+        </AppText>
+      ) : null}
       <JobVisual
         job={frozenJob(a.offer_terms)}
         assignmentId={["offered", "accepted", "active"].includes(a.status) ? a.id : undefined}
@@ -231,11 +241,11 @@ function JobCard({ a, view, reload }: { a: DriverAssignment; view: Ready; reload
           onPress={() => navigation.navigate("Portal", { screen: "Home" })}
         />
       ) : null}
-      {a.status === "active" ? (
+      {canLeaveJob(a) ? (
         <Disclosure summary="Job options" style={styles.options}>
           {actions}
         </Disclosure>
-      ) : a.status === "accepted" || a.status === "finished" ? null : (
+      ) : ["active", "accepted", "finished"].includes(a.status) ? null : (
         actions
       )}
     </Panel>
@@ -275,6 +285,7 @@ const styles = StyleSheet.create({
   center: { textAlign: "center" },
   gap1: { marginTop: 4 },
   gapHalf: { marginTop: 2 },
+  gap3: { marginTop: 12 },
   gap4: { marginTop: 16 },
   section: { gap: 12 },
   sectionTitle: { ...text.lg },

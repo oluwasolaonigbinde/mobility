@@ -373,6 +373,39 @@ describe("DriverAssignmentsPage history availability", () => {
     expect(screen.getByText("Started 2 Oct 2026 – Finished 3 Oct 2026.")).toBeInTheDocument();
   });
 
+  it("tells a driver their job was carried on, and what an offer says about extensions", async () => {
+    const job = (over: object) => ({
+      campaign_id: "campaign",
+      offered_at: "2027-01-01T09:00:00Z",
+      offer_terms: null,
+      campaign: { name: "Abuja launch", end_at: "2027-02-28T17:00:00Z" },
+      vehicle: { plate_number: "ABC-123" },
+      ...over,
+    });
+    mockJobs([
+      job({
+        id: "00000000-0000-4000-8000-000000000001",
+        status: "active",
+        ends_at: "2027-02-28T17:00:00Z",
+        stopped: false,
+        stop_option: { stops_at: "2027-01-31T17:00:00Z", until: "2027-01-15T08:00:00Z" },
+      }),
+      job({ id: "00000000-0000-4000-8000-000000000002", status: "offered" }),
+    ]);
+
+    render(await DriverAssignmentsPage({}));
+
+    expect(screen.getByText(/This campaign now runs to 28 February/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stop on 31 January" })).toBeInTheDocument();
+    // The agreed way to stop replaces leaving at once.
+    expect(screen.queryByText("Job options")).not.toBeInTheDocument();
+    expect(
+      screen.getAllByText(
+        "If the campaign is extended, your job continues. You can choose to stop on your original date.",
+      ),
+    ).toHaveLength(1);
+  });
+
   it("lists running jobs first, then accepted jobs by campaign start, undated last", async () => {
     const job = (id: string, status: string, start_at?: string) => ({
       id,

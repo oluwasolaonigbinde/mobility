@@ -38,10 +38,13 @@ from app.models.trip import TripSession
 from app.models.trip_analytics import FraudFlag
 from app.models.user import User, UserRole, UserStatus
 
+_JOB_NOTICE_TYPES = {NotificationType.JOB_STOPPED, NotificationType.JOBS_NOT_CARRIED_ON}
 _CAMPAIGN_NOTICE_TYPES = {
     NotificationType.ASSIGNMENT_OFFERED,
     NotificationType.ASSIGNMENT_ACCEPTED,
     NotificationType.DESIGN_CHANGING,
+    NotificationType.JOB_END_CHANGED,
+    *_JOB_NOTICE_TYPES,
     NotificationType.CAMPAIGN_APPROVED,
     NotificationType.CAMPAIGN_REJECTED,
     NotificationType.CREATIVE_APPROVED,
@@ -115,7 +118,8 @@ async def notification_campaign_context(
     if campaign is None:
         return None
     if user.role == UserRole.ADMIN:
-        return campaign.name, f"/admin/campaigns/{campaign.id}"
+        tab = "?tab=cars" if notice.type_key in _JOB_NOTICE_TYPES else ""
+        return campaign.name, f"/admin/campaigns/{campaign.id}{tab}"
     if user.role == UserRole.ADVERTISER:
         from app.services.campaigns import get_advertiser_campaign
 

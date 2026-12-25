@@ -166,6 +166,13 @@ def lagos_weeks(start: datetime, end: datetime) -> list[date]:
     return [week + timedelta(days=7 * index) for index in range((last - week).days // 7 + 1)]
 
 
+def weeks_added(old_end: datetime, new_end: datetime) -> int:
+    """How many pay weeks moving an end from ``old_end`` to ``new_end`` adds; an earlier
+    end adds none."""
+    old_end = _utc(old_end)
+    return len(lagos_weeks(old_end - timedelta(microseconds=1), max(old_end, _utc(new_end)))) - 1
+
+
 def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     phi1 = math.radians(lat1)
     phi2 = math.radians(lat2)

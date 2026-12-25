@@ -38,14 +38,11 @@ class CampaignChangeRequest(Base):
             name="ck_campaign_change_requests_status",
         ),
         CheckConstraint(
-            "requested_liability_amount >= 0 AND "
-            "(reserved_liability_amount IS NULL OR reserved_liability_amount >= 0)",
+            "requested_liability_amount >= 0",
             name="ck_campaign_change_requests_liability",
         ),
         CheckConstraint(
-            "(status = 'applied' AND applied_at IS NOT NULL "
-            "AND reserved_liability_amount IS NOT NULL) OR "
-            "(status <> 'applied' AND applied_at IS NULL)",
+            "(status = 'applied') = (applied_at IS NOT NULL)",
             name="ck_campaign_change_requests_applied_state",
         ),
         CheckConstraint(
@@ -91,7 +88,6 @@ class CampaignChangeRequest(Base):
     impact_preview: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False)
     requested_liability_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
-    reserved_liability_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     authorization_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("campaign_financial_authorizations.id", ondelete="RESTRICT")
     )

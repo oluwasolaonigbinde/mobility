@@ -322,6 +322,29 @@ it("shows a campaign past its end date as Ended and offers none of the refused a
   ).toBeNull();
 });
 
+it("says when a car's job ends before the campaign, and why it wasn't carried on", async () => {
+  setup({ caps: ["assignments.manage"] });
+  const normal = mocks.get.getMockImplementation()!;
+  const early = {
+    ...job,
+    status: "active",
+    ends_at: "2027-01-31T17:00:00Z",
+    early_end: "booked_elsewhere",
+    campaign: { id, end_at: "2027-02-28T17:00:00Z" },
+  };
+  mocks.get.mockImplementation(async (path: string, options: unknown) =>
+    path.endsWith("/campaign-assignments")
+      ? { data: { items: [early], total: 1 } }
+      : normal(path, options),
+  );
+  await page({ tab: "cars" });
+  expect(
+    within(screen.getAllByRole("row")[1]!).getByText(
+      "Ends Sun 31 Jan · Not carried on: booked elsewhere",
+    ),
+  ).toBeVisible();
+});
+
 it("leaves out the trips column when no car has a trip under review", async () => {
   setup({ caps: ["assignments.manage"] });
   const normal = mocks.get.getMockImplementation()!;

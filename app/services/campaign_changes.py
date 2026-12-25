@@ -10,31 +10,31 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.core.staff_access import Capability
-from app.models.billing import CampaignFinancialAuthorization
 from app.models.campaign import Campaign, CampaignStatus
-from app.models.campaign_assignment import CampaignAssignment, CampaignAssignmentStatus
 from app.models.campaign_change import (
     CampaignChangeRequest,
     CampaignChangeRevision,
     CampaignChangeStatus,
 )
 from app.models.organization import AdvertiserOrganization
-from app.models.payout import AssignmentRuleBinding
 from app.schemas.campaign_changes import (
     CampaignChangeCreate,
     CampaignChangePreviewCreate,
     CampaignChangePreviewRead,
 )
 from app.services.admin_authorization import require_active_admin
-from app.services.audit import create_audit_event
-from app.services.billing.authority import (
-    _authorization_usable_liability,
-    effective_financial_authorization,
-    reserved_campaign_liability_total,
+from app.services.assignment_extensions import (
+    CarriedJob,
+    carry_jobs_on,
+    jobs_to_carry_on,
+    lock_campaign_jobs,
+    tell_moved_jobs,
+    tell_operations_of_clashes,
 )
+from app.services.audit import create_audit_event
+from app.services.billing.authority import available_driver_pay
 from app.services.campaign_lifecycle import ensure_campaign_not_finished
 from app.services.campaigns import get_required_advertiser_context
-from app.services.payout_eligibility import lagos_weeks
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock, database_clock
 
 MONEY = Decimal("0.01")
@@ -97,48 +97,6 @@ def _classify(before: dict[str, object], changes: dict[str, object]) -> list[str
         elif Decimal(str(proposed)) < Decimal(str(current)):
             classifications.add("reduction")
     return sorted(classifications)
-
-
-async def _additional_window_liability(
-    session: AsyncSession,
-    *,
-    campaign: Campaign,
-    proposed_start_at: datetime | None,
-    proposed_end_at: datetime | None,
-    lock_bindings: bool,
-) -> Decimal:
-    if campaign.start_at is None or campaign.end_at is None:
-        return Decimal("0.00")
-    current_start = _aware(campaign.start_at)
-    current_end = _aware(campaign.end_at)
-    proposed_start = _aware(proposed_start_at) if proposed_start_at else current_start
-    proposed_end = _aware(proposed_end_at) if proposed_end_at else current_end
-    extra_weeks = len(lagos_weeks(proposed_start, proposed_end)) - len(
-        lagos_weeks(current_start, current_end)
-    )
-    if extra_weeks <= 0:
-        return Decimal("0.00")
-    binding_statement = (
-        select(AssignmentRuleBinding)
-        .join(
-            CampaignAssignment,
-            CampaignAssignment.id == AssignmentRuleBinding.assignment_id,
-        )
-        .where(
-            CampaignAssignment.campaign_id == campaign.id,
-            CampaignAssignment.status.in_(
-                {
-                    CampaignAssignmentStatus.ACCEPTED.value,
-                    CampaignAssignmentStatus.ACTIVE.value,
-                }
-            ),
-        )
-        .order_by(AssignmentRuleBinding.assignment_id)
-    )
-    if lock_bindings:
-        binding_statement = binding_statement.with_for_update()
-    bindings = await session.scalars(binding_statement)
-    return sum((binding.weekly_amount_naira for binding in bindings), Decimal("0.00")) * extra_weeks
 
 
 async def _locked_campaign(
@@ -206,7 +164,6 @@ async def _build_change_preview(
     *,
     campaign: Campaign,
     payload: CampaignChangePreviewCreate | CampaignChangeCreate,
-    lock_bindings: bool,
 ) -> CampaignChangePreviewRead:
     raw, reason = _proposal_values(payload)
     requested_changes = {field: _json_value(value) for field, value in raw.items()}
@@ -232,22 +189,15 @@ async def _build_change_preview(
     if budget is not None and daily_budget is not None and daily_budget > budget:
         raise _error("INVALID_CAMPAIGN_BUDGET", "Daily budget cannot exceed the total budget", 400)
     classifications = _classify(before, proposed)
-    requested_liability = await _additional_window_liability(
-        session,
-        campaign=campaign,
-        proposed_start_at=raw.get("start_at"),
-        proposed_end_at=raw.get("end_at"),
-        lock_bindings=lock_bindings,
-    )
-    available_liability = Decimal("0.00")
+    requested_liability = available_liability = Decimal("0.00")
+    if "end_at" in proposed:
+        jobs, _ = await jobs_to_carry_on(session, campaign_id=campaign.id, ends_at=end_at, now=now)
+        requested_liability = sum((job.held_amount for job in jobs), requested_liability)
     if requested_liability > 0:
-        authorization = await effective_financial_authorization(
+        _, available = await available_driver_pay(
             session, campaign_id=campaign.id, effective_at=now
         )
-        if authorization is not None:
-            usable = await _authorization_usable_liability(session, authorization, effective_at=now)
-            reserved = await reserved_campaign_liability_total(session, campaign_id=campaign.id)
-            available_liability = max(Decimal("0.00"), usable - reserved).quantize(MONEY)
+        available_liability = max(Decimal("0.00"), available).quantize(MONEY)
     needs_admin = bool({"reduction", "date_change"}.intersection(classifications))
     outcome = (
         "await_review"
@@ -289,7 +239,6 @@ async def preview_campaign_change(
         session,
         campaign=campaign,
         payload=payload,
-        lock_bindings=False,
     )
 
 
@@ -323,8 +272,8 @@ async def _apply_if_funded(  # noqa: C901
     """Apply the change if the funding covers it, else leave it waiting for
     funding. Before the affordability test the change is re-checked (REQ-346
     round 3 A5): the campaign is neither finished nor cancelled, its facts
-    still match the request, and the liability is worked out again from the
-    jobs as they are now."""
+    still match the request, and the jobs a later end carries on, with their
+    pay, are worked out again as they are now. Callers hold those jobs' locks."""
     now = await database_clock(session)
     ensure_campaign_not_finished(campaign, now=now, action="changed")
     if campaign.status == CampaignStatus.CANCELLED.value:
@@ -340,13 +289,15 @@ async def _apply_if_funded(  # noqa: C901
     proposed_start_at = datetime.fromisoformat(str(proposed_start)) if proposed_start else None
     proposed_end_at = datetime.fromisoformat(str(proposed_end)) if proposed_end else None
     _refuse_past_dates(start_at=proposed_start_at, end_at=proposed_end_at, now=now)
-    request.requested_liability_amount = await _additional_window_liability(
-        session,
-        campaign=campaign,
-        proposed_start_at=proposed_start_at,
-        proposed_end_at=proposed_end_at,
-        lock_bindings=True,
-    )
+    previous_end_at = campaign.end_at
+    jobs: list[CarriedJob] = []
+    clashes = 0
+    if proposed_end_at is not None:
+        jobs, clashes = await jobs_to_carry_on(
+            session, campaign_id=campaign.id, ends_at=proposed_end_at, now=now
+        )
+    requested = sum((job.held_amount for job in jobs), Decimal("0.00"))
+    request.requested_liability_amount = requested
     new_review = review_reason is not None and request.review_reason is None
     # A change waiting for funding keeps its first review; any Operations login
     # may apply it once funded (REQ-346 round 2, F7).
@@ -360,19 +311,12 @@ async def _apply_if_funded(  # noqa: C901
             "CAMPAIGN_CHANGE_DECISION_CONFLICT",
             "This campaign change already has a different admin decision",
         )
-    requested = Decimal(request.requested_liability_amount)
-    authorization: CampaignFinancialAuthorization | None = None
+    authorization = None
     if requested > 0:
-        authorization = await effective_financial_authorization(
+        authorization, available = await available_driver_pay(
             session, campaign_id=campaign.id, effective_at=now
         )
-        usable = (
-            await _authorization_usable_liability(session, authorization, effective_at=now)
-            if authorization is not None
-            else Decimal("0.00")
-        )
-        reserved = await reserved_campaign_liability_total(session, campaign_id=campaign.id)
-        if authorization is None or usable - reserved < requested:
+        if authorization is None or available < requested:
             request.status = CampaignChangeStatus.PENDING_FUNDING.value
             if new_review:
                 request.reviewed_by_user_id = actor_user_id
@@ -435,7 +379,6 @@ async def _apply_if_funded(  # noqa: C901
     session.add(revision)
     request.status = CampaignChangeStatus.APPLIED.value
     request.authorization_id = authorization.id if authorization is not None else None
-    request.reserved_liability_amount = requested
     request.applied_at = now
     if new_review:
         request.reviewed_by_user_id = actor_user_id
@@ -452,10 +395,29 @@ async def _apply_if_funded(  # noqa: C901
             "campaign_id": str(campaign.id),
             "classifications": request.classifications,
             "revision_id": str(revision.id),
-            "reserved_liability_amount": str(requested),
             **({"applied_by": applied_by} if applied_by else {}),
         },
     )
+    if proposed_end_at is not None and previous_end_at is not None:
+        await carry_jobs_on(
+            session,
+            jobs=jobs,
+            change=request,
+            ends_at=proposed_end_at,
+            authorization=authorization,
+            actor_user_id=actor_user_id,
+            now=now,
+        )
+        await tell_moved_jobs(
+            session,
+            change=request,
+            carried=jobs,
+            previous_end_at=previous_end_at,
+            ends_at=proposed_end_at,
+            now=now,
+        )
+    if clashes:
+        await tell_operations_of_clashes(session, change=request)
     return request
 
 
@@ -469,8 +431,8 @@ async def apply_waiting_changes(
     oldest first (REQ-346 round 3 A5, D183). A change that is no longer right
     is rejected with the fixed reason through its savepoint and the next is
     tried; the first that is still right and does not fit stops the loop. The
-    funding itself always saves. Callers hold the terms and campaign locks and
-    have rechecked funding.approve; the original reviewer stays recorded."""
+    funding itself always saves. Callers hold the terms, job and campaign locks
+    and have rechecked funding.approve; the original reviewer stays recorded."""
     waiting = list(
         await session.scalars(
             select(CampaignChangeRequest)
@@ -568,7 +530,6 @@ async def request_campaign_change(
         session,
         campaign=campaign,
         payload=payload,
-        lock_bindings=True,
     )
     if preview.source_sha256 != payload.source_sha256:
         raise _error(
@@ -645,6 +606,7 @@ async def decide_campaign_change(
     await require_active_admin(session, actor_user_id, capability=Capability.CAMPAIGNS_OPERATE)
     if campaign_id is None:
         raise _error("CAMPAIGN_CHANGE_NOT_FOUND", "Campaign change was not found", 404)
+    await lock_campaign_jobs(session, campaign_id)
     campaign = await _locked_campaign(session, campaign_id)
     request = await session.scalar(
         select(CampaignChangeRequest)

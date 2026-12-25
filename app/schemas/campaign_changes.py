@@ -107,7 +107,6 @@ class CampaignChangeRead(AdvertiserCampaignChangeRead):
     campaign_end_at: datetime | None = None
     impact_preview: dict[str, Any]
     requested_liability_amount: Decimal
-    reserved_liability_amount: Decimal | None
 
 
 class AdvertiserCampaignChangeList(BaseModel):

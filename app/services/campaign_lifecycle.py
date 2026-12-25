@@ -1,12 +1,18 @@
-"""Finished is a read projection of the campaign end, never stored state (D118)."""
+"""Finished is a read projection of the campaign's end and the job's own, never stored
+state (D118, D237)."""
 
 from datetime import UTC, datetime
+from typing import Any
+from uuid import UUID
 
-from sqlalchemy import case, func, select
+from sqlalchemy import ColumnElement, case, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
+from app.models.assignment_extension import AssignmentExtension
 from app.models.campaign import Campaign
 from app.models.campaign_assignment import CampaignAssignment
+from app.models.payout import AssignmentRuleBinding
 
 OPEN_CAMPAIGN_STATUSES = ("approved", "active", "paused")
 
@@ -49,6 +55,51 @@ def ensure_campaign_open_for_quotation(campaign, *, now):
         )
 
 
+def job_end_expression() -> Any:
+    """A job's own end (CampaignAssignment rows): the latest it was carried on to, or was
+    stopped at, else the end in its accepted offer. Null for an offer."""
+    carried_to = (
+        select(func.max(func.coalesce(AssignmentExtension.stops_at, AssignmentExtension.ends_at)))
+        .where(AssignmentExtension.assignment_id == CampaignAssignment.id)
+        .correlate(CampaignAssignment)
+        .scalar_subquery()
+    )
+    accepted = (
+        select(AssignmentRuleBinding.campaign_window_end_at)
+        .where(AssignmentRuleBinding.assignment_id == CampaignAssignment.id)
+        .correlate(CampaignAssignment)
+        .scalar_subquery()
+    )
+    return func.coalesce(carried_to, accepted)
+
+
+async def job_end_at(
+    session: AsyncSession, binding: AssignmentRuleBinding, *, as_of: datetime | None = None
+) -> datetime | None:
+    """`job_end_expression` for one job; `as_of`: the end that stood at that moment."""
+    rows = await session.scalars(
+        select(AssignmentExtension).where(
+            AssignmentExtension.assignment_id == binding.assignment_id
+        )
+    )
+    ends = [
+        row.stops_at
+        if row.stopped_at and row.stops_at and (as_of is None or row.stopped_at <= as_of)
+        else row.ends_at
+        for row in rows
+        if as_of is None or row.created_at <= as_of
+    ]
+    return max(ends, default=binding.campaign_window_end_at)
+
+
+async def job_has_ended(session: AsyncSession, assignment_id: UUID, *, now: datetime) -> bool:
+    """Whether the job's own end has passed, whatever its campaign does; an offer has none."""
+    own_end = await session.scalar(
+        select(job_end_expression()).where(CampaignAssignment.id == assignment_id)
+    )
+    return own_end is not None and own_end <= now
+
+
 def assignment_status_expression():
     ended = (
         select(Campaign.id)
@@ -57,13 +108,19 @@ def assignment_status_expression():
         .exists()
     )
     return case(
-        (CampaignAssignment.status.in_(("offered", "accepted", "active")) & ended, "finished"),
+        (
+            CampaignAssignment.status.in_(("offered", "accepted", "active"))
+            & or_(ended, job_end_expression() <= func.now()),
+            "finished",
+        ),
         else_=CampaignAssignment.status,
     )
 
 
-def assignment_window_open():
-    return (
+def assignment_window_open() -> ColumnElement[bool]:
+    """The job's campaign has neither ended nor been cancelled, and its own end has not
+    passed (CampaignAssignment rows)."""
+    campaign_open = (
         select(Campaign.id)
         .where(
             Campaign.id == CampaignAssignment.campaign_id,
@@ -73,3 +130,4 @@ def assignment_window_open():
         .correlate(CampaignAssignment)
         .exists()
     )
+    return campaign_open & func.coalesce(job_end_expression() > func.now(), True)

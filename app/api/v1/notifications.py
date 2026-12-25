@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -32,6 +33,7 @@ from app.services.organizations import (
     get_notification_preference,
     update_notification_preference,
 )
+from app.services.payout_eligibility import LAGOS_TZ
 
 router = APIRouter(tags=["Notifications"])
 
@@ -57,6 +59,29 @@ def driver_notification_response(notice: Notification) -> DriverNotificationRead
     )
 
 
+def _day(value: object) -> str | None:
+    try:
+        moment = datetime.fromisoformat(str(value)).astimezone(LAGOS_TZ)
+    except ValueError:
+        return None
+    return f"{moment.day} {moment:%B}"
+
+
+def _new_end(notice: Notification) -> str:
+    """A job's new end, and the earlier date the driver may choose when it was carried on."""
+    ends, stops, until = (
+        _day(notice.payload.get(key)) for key in ("ends_at", "stops_at", "stop_until")
+    )
+    if ends is None:
+        return "Open Jobs to see when your job ends."
+    if stops is None or until is None:
+        return f"Your job now ends on {ends}."
+    return (
+        f"This campaign now runs to {ends}, so your job does too, at the same weekly pay. "
+        f"You can stop on {stops} instead. To choose that, open Jobs by {until}."
+    )
+
+
 def notification_feed_response(
     notice: Notification, context: tuple[str, str] | None = None
 ) -> NotificationFeedItemRead:
@@ -73,6 +98,17 @@ def notification_feed_response(
         NotificationType.DESIGN_CHANGING.value: (
             "Your car is getting a new design",
             "We'll contact you to fit it. Keep driving with the design you have until then.",
+        ),
+        NotificationType.JOB_END_CHANGED.value: ("Your job's end date changed", _new_end(notice)),
+        NotificationType.JOB_STOPPED.value: (
+            "A driver chose to stop",
+            "The campaign was extended, but one driver's job ends on their earlier date. "
+            "Open the campaign's cars to see which, or to offer the job to another car.",
+        ),
+        NotificationType.JOBS_NOT_CARRIED_ON.value: (
+            "Some jobs keep their old end date",
+            "The campaign was extended, but not every job could carry on. "
+            "Open the campaign's cars to see which, and why.",
         ),
         NotificationType.CAMPAIGN_APPROVED.value: (
             "Campaign approved",

@@ -18,6 +18,7 @@ from test_payout_readiness import _freeze_window
 from app.models.campaign_assignment import CampaignAssignment
 from app.models.payout import CampaignPayoutRule, EarningsLedgerEntry, PayoutCalculation
 from app.services.billing import authority as billing_authority
+from app.services.payout_eligibility import LAGOS_TZ, lagos_week_start, lagos_week_utc_range
 from app.services.payouts.ledger import ensure_ledger_entry
 
 
@@ -340,8 +341,10 @@ def _freed_headroom_then_correction(db_sessionmaker, monkeypatch):
                 if column.key not in {"id", "assignment_id", "created_at", "updated_at"}
             }
             copied["weekly_amount_naira"] = weekly_amount
-            # One covered week, so the job asks for exactly its weekly amount.
-            copied["campaign_window_end_at"] = copied["campaign_window_start_at"]
+            # This week only, so the job asks for exactly its weekly amount.
+            this_week = lagos_week_start(datetime.now(LAGOS_TZ).date())
+            start_at, end_at = lagos_week_utc_range(this_week)
+            copied |= {"campaign_window_start_at": start_at, "campaign_window_end_at": end_at}
             session.add(AssignmentRuleBinding(assignment_id=assignment.id, **copied))
             await session.flush()
             reservation = await billing_authority.reserve_assignment_liability(

@@ -142,6 +142,36 @@ it("adds only the matching authoritative job's frozen areas", async () => {
   expect(screen.getByRole("button", { name: "Start trip" })).toBeTruthy();
 });
 
+it("says a running job was carried on, stops it on the earlier date and reads it again", async () => {
+  const extension = {
+    jobId: "00000000-0000-4000-8000-000000000001",
+    message: "This campaign now runs to 28 February, so your job does too.",
+    stop: {
+      label: "Stop on 31 January",
+      until: "You can choose this until Fri 15 Jan, 09:00.",
+      confirm: "Your job will end on 31 January. You can't undo this.",
+      stopsAt: "2027-01-31T17:00:00Z",
+    },
+  };
+  journey.mockResolvedValue({ ...ready, extension });
+  api.POST.mockResolvedValue({ data: {} });
+  await open();
+  expect(screen.getByText(/This campaign now runs to 28 February/)).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Stop on 31 January" }));
+  expect(screen.getByText("Your job will end on 31 January. You can't undo this.")).toBeTruthy();
+  expect(api.POST).not.toHaveBeenCalled();
+  journey.mockResolvedValue({
+    ...ready,
+extension: { ...extension, message: "You chose to stop, so your job ends on 31 January.", stop: null },
+  });
+  await fireEvent.press(screen.getAllByRole("button", { name: "Stop on 31 January" }).at(-1)!);
+  expect(await screen.findByText(/You chose to stop, so your job ends on 31 January/)).toBeTruthy();
+  expect(api.POST).toHaveBeenCalledWith("/api/v1/driver/campaign-assignments/{assignment_id}/stop", {
+    params: { path: { assignment_id: extension.jobId } },
+    body: { stops_at: "2027-01-31T17:00:00Z" },
+  });
+});
+
 it("welcomes a waiting driver with only confirmed completed steps", async () => {
   const waiting = (personPayee: string) => ({
     ...ready,

@@ -25,6 +25,7 @@ from app.services.campaign_assignments import (
     _offer_terms_complete,
     as_aware_utc,
 )
+from app.services.campaign_lifecycle import job_end_expression
 from app.services.design_changes import job_designs
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock, database_clock
 from app.services.stored_files import _issue_download
@@ -42,7 +43,7 @@ def _unavailable():
     )
 
 
-def _deadline(assignment, campaign, *, now):
+def _deadline(assignment, campaign, own_end: datetime | None, *, now):
     if assignment.status not in {"offered", "accepted", "active"} or campaign.status in {
         "cancelled",
         "rejected",
@@ -62,6 +63,8 @@ def _deadline(assignment, campaign, *, now):
         end = as_aware_utc(datetime.fromisoformat(terms["campaign_window_end_at"]))
     except (TypeError, ValueError):
         raise _unavailable() from None
+    # A job runs to its own end; an offer to the one it shows.
+    end = own_end or end
     if campaign.end_at is not None:
         end = min(end, as_aware_utc(campaign.end_at))
     if assignment.status == "offered":
@@ -192,7 +195,10 @@ async def issue_driver_job_artwork(
         DriverOnboardingStatus.REJECTED,
     }:
         raise _not_found()
-    end = _deadline(assignment, campaign, now=await database_clock(session))
+    own_end = await session.scalar(
+        select(job_end_expression()).where(CampaignAssignment.id == assignment.id)
+    )
+    end = _deadline(assignment, campaign, own_end, now=await database_clock(session))
     designs = await job_designs(session, assignment.id)
     wanted = creative_id or designs.on_car
     if not designs.allow(wanted):

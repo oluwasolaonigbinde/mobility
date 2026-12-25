@@ -18,6 +18,7 @@ import { useApiClients, useSession, useTrip } from "../runtime/hooks";
 import { colors, radius } from "../theme/tokens";
 import { APP_COPY } from "./app-copy";
 import { JobAreas } from "./JobAreas";
+import { JobExtension } from "./jobs/JobExtension";
 import { PhonePrompt } from "./PhonePrompt";
 import { Screen } from "./Screen";
 import { TripTracker } from "./TripTracker";
@@ -236,6 +237,7 @@ function HomeContent({
             job={work.visualAssignment?.id === assignment.id ? work.visualAssignment.job : frozenJob(null)}
           />
         ) : null}
+        <JobExtension view={work.extension} onChanged={reload} />
         {work.fleetNote ? <AppText style={styles.waiting}>{work.fleetNote}</AppText> : null}
         {work.currentJobError ? (
           <AppText role="alert" variant="muted" style={styles.jobError}>

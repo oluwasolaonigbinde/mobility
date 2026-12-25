@@ -147,6 +147,25 @@ it("adds only the matching authoritative job's frozen areas", async () => {
   expect(screen.getByText("Wuse II")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Start trip" })).toBeVisible();
 });
+it("says a running job was carried on, and offers the earlier date", async () => {
+  mocks.journey.mockResolvedValue({
+    ...ready,
+    extension: {
+      jobId: "job",
+      message: "This campaign now runs to 28 February, so your job does too.",
+      stop: {
+        label: "Stop on 31 January",
+        until: "You can choose this until Fri 15 Jan, 09:00.",
+        confirm: "Your job will end on 31 January. You can't undo this.",
+        stopsAt: "2027-01-31T17:00:00Z",
+      },
+    },
+  });
+  render(await Home());
+  expect(screen.getByText(/This campaign now runs to 28 February/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Stop on 31 January" })).toBeVisible();
+});
+
 it("welcomes a waiting driver with the Terrax van and only confirmed completed steps", async () => {
   mocks.journey.mockResolvedValue({
     ...ready,

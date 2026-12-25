@@ -68,14 +68,23 @@ PRICE = [
 class World:
     """An approved campaign on design A, its production started and one job accepted."""
 
-    def __init__(self, client, maker, settings, *, credit: bool = False, produced: bool = True):
+    def __init__(
+        self,
+        client,
+        maker,
+        settings,
+        *,
+        credit: bool = False,
+        produced: bool = True,
+        end_at: datetime | None = None,
+    ):
         self.client, self.maker, self.settings = client, maker, settings
         now = datetime.now(UTC)
         self.admin, self.campaign, driver, profile, vehicle = create_assignment_ready_graph(
             maker,
             campaign_status=CampaignStatus.DRAFT,
             start_at=now - timedelta(hours=1),
-            end_at=now + timedelta(days=30),
+            end_at=end_at or now + timedelta(days=30),
         )
         self.design_a = UUID(self.campaign.campaign_metadata["_test_creative_id"])
         self.owner_id = self.campaign.created_by_user_id

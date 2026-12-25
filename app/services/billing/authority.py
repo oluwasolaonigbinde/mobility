@@ -13,6 +13,7 @@ from starlette import status
 
 from app.core.errors import AppError
 from app.core.staff_access import Capability
+from app.models.assignment_extension import AssignmentExtension
 from app.models.billing import (
     CampaignFinancialAuthorization,
     CampaignLiabilityReservation,
@@ -105,6 +106,10 @@ async def _append_financial_authorization(  # noqa: C901
 ) -> CampaignFinancialAuthorization:
     await acquire_campaign_terms_lock(session, campaign_id)
     await require_active_admin(session, actor_user_id, capability=Capability.FUNDING_APPROVE)
+    from app.services.assignment_extensions import lock_campaign_jobs
+
+    # The funding may apply an extension, which carries these jobs on.
+    await lock_campaign_jobs(session, campaign_id)
     campaign = await _campaign(session, campaign_id, lock=True)
     terms = await _commercial_terms_for_campaign(session, campaign_id)
     if terms is None:
@@ -450,31 +455,39 @@ async def reserved_campaign_liability_total(
     *,
     campaign_id: UUID,
 ) -> Decimal:
-    from app.models.campaign_cancellation import CampaignCancellation
-    from app.models.campaign_change import CampaignChangeRequest
-
     cancelled = await session.scalar(
         select(CampaignCancellation.id).where(CampaignCancellation.campaign_id == campaign_id)
     )
     if cancelled is not None:
         return Decimal("0.00")
 
-    assignment_total = await _job_reservations_total(session, campaign_id=campaign_id)
-    change_total = await session.scalar(
-        select(func.coalesce(func.sum(CampaignChangeRequest.reserved_liability_amount), 0)).where(
-            CampaignChangeRequest.campaign_id == campaign_id,
-            CampaignChangeRequest.status == "applied",
-        )
+    return await _job_reservations_total(session, campaign_id=campaign_id)
+
+
+async def available_driver_pay(
+    session: AsyncSession, *, campaign_id: UUID, effective_at: datetime
+) -> tuple[CampaignFinancialAuthorization | None, Decimal]:
+    """The approval in force and the driver pay it still leaves after what the jobs hold;
+    below zero when they hold more than it covers."""
+    authorization = await effective_financial_authorization(
+        session, campaign_id=campaign_id, effective_at=effective_at
     )
-    return Decimal(assignment_total or 0) + Decimal(change_total or 0)
+    usable = (
+        await _authorization_usable_liability(session, authorization, effective_at=effective_at)
+        if authorization is not None
+        else Decimal("0.00")
+    )
+    held = await reserved_campaign_liability_total(session, campaign_id=campaign_id)
+    return authorization, usable - held
 
 
 async def _job_reservations_total(session: AsyncSession, *, campaign_id: UUID) -> Decimal:
-    """Each job's reservation. A live job counts in full. A cancelled job
+    """Each job's hold: its reservation and the weeks each extension added (an accepted
+    job may have only the second). A live job counts in full. A cancelled job
     counts in full while any of its trips is open or not yet settled; after
     that, as the sum over its trips of each trip's net earnings floored at
-    zero (voided entries excluded, corrections included), capped at the
-    reserved amount (REQ-346 round 3 A6, A13(6)). A trip is settled once its
+    zero (voided entries excluded, corrections included), capped at its
+    hold (REQ-346 round 3 A6, A13(6)). A trip is settled once its
     pay is posted to the ledger, or once it has a definitive zero-pay
     calculation; a positive calculation not yet posted, or an
     insufficient-data or blocked one, keeps the job in full. No row changes:
@@ -489,25 +502,30 @@ async def _job_reservations_total(session: AsyncSession, *, campaign_id: UUID) -
     from app.models.trip import TripSession, TripSessionStatus
     from app.services.payouts.common import signed_ledger_amount_expression
 
+    started = (
+        select(func.coalesce(func.sum(CampaignLiabilityReservation.reserved_amount), 0))
+        .where(
+            CampaignLiabilityReservation.assignment_id == CampaignAssignment.id,
+            CampaignLiabilityReservation.status == "reserved",
+        )
+        .correlate(CampaignAssignment)
+        .scalar_subquery()
+    )
+    carried_on = (
+        select(func.coalesce(func.sum(AssignmentExtension.held_amount), 0))
+        .where(AssignmentExtension.assignment_id == CampaignAssignment.id)
+        .correlate(CampaignAssignment)
+        .scalar_subquery()
+    )
+    held = started + carried_on
     reserved = (
         await session.execute(
-            select(
-                CampaignLiabilityReservation.assignment_id,
-                CampaignAssignment.status,
-                func.sum(CampaignLiabilityReservation.reserved_amount),
+            select(CampaignAssignment.id, CampaignAssignment.status, held).where(
+                CampaignAssignment.campaign_id == campaign_id, held > 0
             )
-            .join(
-                CampaignAssignment,
-                CampaignAssignment.id == CampaignLiabilityReservation.assignment_id,
-            )
-            .where(
-                CampaignLiabilityReservation.campaign_id == campaign_id,
-                CampaignLiabilityReservation.status == "reserved",
-            )
-            .group_by(CampaignLiabilityReservation.assignment_id, CampaignAssignment.status)
         )
     ).all()
-    total = Decimal(0)
+    total = Decimal("0.00")
     cancelled: dict[UUID, Decimal] = {}
     for assignment_id, assignment_status, amount in reserved:
         if assignment_status == CampaignAssignmentStatus.CANCELLED.value:
@@ -579,8 +597,11 @@ class AssignmentLiabilityCalculation:
 
 
 async def _assignment_liability_calculation(
-    session: AsyncSession, assignment: CampaignAssignment
+    session: AsyncSession,
+    assignment: CampaignAssignment,
+    existing: CampaignLiabilityReservation | None,
 ) -> AssignmentLiabilityCalculation:
+    """What starting the job holds; a request already made keeps its own amount."""
     if (
         await session.scalar(
             select(CampaignCancellation.id).where(
@@ -607,24 +628,20 @@ async def _assignment_liability_calculation(
             "A frozen weekly amount is required before reserving liability",
             status_code=status.HTTP_409_CONFLICT,
         )
-    covered_weeks = len(
-        lagos_weeks(binding.campaign_window_start_at, binding.campaign_window_end_at)
-    )
-    requested = binding.weekly_amount_naira * covered_weeks
     now = await database_clock(session)
-    authorization = await effective_financial_authorization(
+    if existing is not None:
+        covered_weeks, requested = existing.covered_weeks, Decimal(existing.requested_amount)
+    else:
+        # From the week the job starts to its accepted end: the weeks after that are
+        # held by its extensions.
+        window_end = _aware_utc(binding.campaign_window_end_at)
+        starts = max(_aware_utc(binding.campaign_window_start_at), now)
+        covered_weeks = len(lagos_weeks(starts, window_end)) if starts < window_end else 0
+        requested = binding.weekly_amount_naira * covered_weeks
+    authorization, available = await available_driver_pay(
         session, campaign_id=assignment.campaign_id, effective_at=now
     )
-    reserved_total = await reserved_campaign_liability_total(
-        session,
-        campaign_id=assignment.campaign_id,
-    )
-    usable = (
-        await _authorization_usable_liability(session, authorization, effective_at=now)
-        if authorization is not None
-        else Decimal("0.00")
-    )
-    can_reserve = authorization is not None and usable - reserved_total >= requested
+    can_reserve = authorization is not None and available >= requested
     return AssignmentLiabilityCalculation(
         binding, authorization, covered_weeks, requested, now, can_reserve
     )
@@ -649,9 +666,7 @@ async def assignment_liability_readiness(
         )
     )
     try:
-        calculation = await _assignment_liability_calculation(session, assignment)
-        if existing is not None and Decimal(existing.requested_amount) != calculation.requested:
-            return AssignmentLiabilityReadiness(False, existing.id, "Frozen liability changed")
+        calculation = await _assignment_liability_calculation(session, assignment, existing)
         if existing is not None and existing.status == "released":
             return AssignmentLiabilityReadiness(False, existing.id, "Liability was released")
         already_reserved = existing is not None and existing.status == "reserved"
@@ -727,10 +742,6 @@ async def reserve_assignment_liability(
         raise AppError("ASSIGNMENT_NOT_FOUND", "Assignment was not found", status_code=404)
     assert campaign_id == assignment.campaign_id
     await _campaign(session, assignment.campaign_id, lock=True)
-    calculation = await _assignment_liability_calculation(session, assignment)
-    binding, authorization = calculation.binding, calculation.authorization
-    authorization_id = authorization.id if authorization is not None else None
-    requested, now, can_reserve = calculation.requested, calculation.now, calculation.can_reserve
     assignment = await session.scalar(
         select(CampaignAssignment).where(CampaignAssignment.id == assignment_id).with_for_update()
     )
@@ -741,12 +752,10 @@ async def reserve_assignment_liability(
         .where(CampaignLiabilityReservation.assignment_id == assignment.id)
         .with_for_update()
     )
-    if existing is not None and Decimal(existing.requested_amount) != requested:
-        raise AppError(
-            "LIABILITY_RESERVATION_IMMUTABLE",
-            "The assignment liability request is already frozen",
-            status_code=status.HTTP_409_CONFLICT,
-        )
+    calculation = await _assignment_liability_calculation(session, assignment, existing)
+    binding, authorization = calculation.binding, calculation.authorization
+    authorization_id = authorization.id if authorization is not None else None
+    requested, now, can_reserve = calculation.requested, calculation.now, calculation.can_reserve
     if existing is None:
         existing = CampaignLiabilityReservation(
             campaign_id=assignment.campaign_id,

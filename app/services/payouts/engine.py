@@ -68,9 +68,9 @@ from app.services.payouts.ledger import (
 )
 from app.services.payouts.weekly import (
     binding_for_assignment,
-    frozen_campaign_window,
     governing_values,
     inputs_fingerprint,
+    paid_window,
     price_days,
 )
 from app.services.trip_analytics import (
@@ -102,7 +102,8 @@ async def classify_trip(
     trip: TripSession,
     binding: AssignmentRuleBinding,
 ) -> TripClassification:
-    """Classify and measure a trip exclusively from its frozen binding.
+    """Classify and measure a trip exclusively from its frozen binding, up to the end
+    its job had when the trip ended.
 
     Exclusions, the D39 stop rule and the main areas all come from the
     acceptance-time snapshot; mutable Settings, rules and zones never
@@ -114,7 +115,10 @@ async def classify_trip(
             "the frozen assignment binding must match its payout revision currency"
         )
     params = frozen_eligibility_params(binding)
-    window_start_at, window_end_at = frozen_campaign_window(binding)
+    assert trip.ended_at is not None
+    window_start_at, window_end_at = await paid_window(
+        session, binding, as_of=_aware_utc(trip.ended_at)
+    )
     economic_end, effective_window_end, cutoff = await payout_time_bounds(
         session, trip=trip, window_end_at=window_end_at
     )

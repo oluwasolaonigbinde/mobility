@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
@@ -26,13 +26,13 @@ from app.models.campaign_cancellation import (
     CampaignCancellationDisposition,
     CampaignCancellationSettlementRevision,
 )
-from app.models.campaign_change import CampaignChangeRequest, CampaignChangeStatus
 from app.schemas.campaign_cancellations import CampaignCancellationCreate
 from app.services.audit import create_audit_event
+from app.services.billing.authority import reserved_campaign_liability_total
 from app.services.billing.queries import _active_cash_allocations, _commercial_terms_for_campaign
 from app.services.billing.settlements import _refund_window
 from app.services.campaign_assignments import create_activation_event
-from app.services.campaign_lifecycle import ensure_campaign_not_finished
+from app.services.campaign_lifecycle import assignment_window_open, ensure_campaign_not_finished
 from app.services.campaigns import production_started
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock, database_clock
 
@@ -187,6 +187,8 @@ async def request_campaign_cancellation(
         else:
             disposition = CampaignCancellationDisposition.CASH_REFUND_NOT_DUE
 
+    # Read before anything is cancelled: what the campaign's jobs hold now.
+    released_liability = await reserved_campaign_liability_total(session, campaign_id=campaign_id)
     reservations = list(
         await session.scalars(
             select(CampaignLiabilityReservation)
@@ -197,20 +199,6 @@ async def request_campaign_cancellation(
             .order_by(CampaignLiabilityReservation.id)
             .with_for_update()
         )
-    )
-    assignment_liability = sum(
-        (Decimal(item.reserved_amount or 0) for item in reservations), Decimal("0.00")
-    )
-    change_liability = Decimal(
-        await session.scalar(
-            select(
-                func.coalesce(func.sum(CampaignChangeRequest.reserved_liability_amount), 0)
-            ).where(
-                CampaignChangeRequest.campaign_id == campaign_id,
-                CampaignChangeRequest.status == CampaignChangeStatus.APPLIED.value,
-            )
-        )
-        or 0
     )
     assignments = list(
         await session.scalars(
@@ -224,6 +212,8 @@ async def request_campaign_cancellation(
                         CampaignAssignmentStatus.ACTIVE.value,
                     }
                 ),
+                # A job past its own end is finished, not cancelled.
+                assignment_window_open(),
             )
             .order_by(CampaignAssignment.id)
             .with_for_update()
@@ -248,7 +238,7 @@ async def request_campaign_cancellation(
         disposition=disposition.value,
         refundable_amount=refundable_amount,
         currency=campaign.currency,
-        released_liability_amount=assignment_liability + change_liability,
+        released_liability_amount=released_liability,
         cancelled_assignment_count=len(assignments),
     )
     session.add(cancellation)
@@ -301,8 +291,7 @@ async def request_campaign_cancellation(
             _aware(eligibility_ends_at).isoformat() if eligibility_ends_at is not None else None
         ),
         "production_start_id": str(production.id) if production is not None else None,
-        "released_assignment_liability_amount": str(assignment_liability),
-        "released_change_liability_amount": str(change_liability),
+        "released_liability_amount": str(released_liability),
         "cancelled_assignment_ids": [str(item.id) for item in assignments],
         "reason": payload.reason,
     }
@@ -327,7 +316,7 @@ async def request_campaign_cancellation(
             "cutoff_at": _aware(now).isoformat(),
             "disposition": disposition.value,
             "refundable_amount": str(refundable_amount),
-            "released_liability_amount": str(assignment_liability + change_liability),
+            "released_liability_amount": str(released_liability),
             "settlement_revision_id": str(revision.id),
         },
     )

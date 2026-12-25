@@ -31,14 +31,14 @@ def test_campaign_change_revision_is_append_only(
                         "(id,campaign_id,organization_id,requested_by_user_id,"
                         "client_request_id,request_fingerprint,proposed_changes,"
                         "classifications,impact_preview,status,requested_liability_amount,"
-                        "reserved_liability_amount,applied_at) VALUES "
+                        "applied_at) VALUES "
                         "('58000000-0000-0000-0000-000000000001',"
                         "'58000000-0000-0000-0000-000000000002',"
                         "'58000000-0000-0000-0000-000000000003',"
                         "'58000000-0000-0000-0000-000000000004',"
                         "'58000000-0000-0000-0000-000000000005',repeat('a',64),"
                         '\'{"budget_amount":"1200.00"}\', \'["expansion"]\','
-                        "'{\"before\":{}}','applied',0,0,now())"
+                        "'{\"before\":{}}','applied',0,now())"
                     )
                 )
                 await connection.execute(

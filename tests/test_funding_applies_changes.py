@@ -284,27 +284,3 @@ def test_a_change_still_right_but_not_covered_blocks_a_cheaper_later_one(db_sess
         "pending_funding",
         "pending_funding",
     )
-
-
-def test_more_time_inside_the_last_week_holds_nothing_more(db_sessionmaker):
-    world = World(db_sessionmaker, "same-week")
-    world.add_job()
-    world.add_job()
-    monday = datetime(2030, 1, 6, 23, 0, tzinfo=UTC)  # Monday 7 January, 00:00 in Lagos
-
-    async def extra(proposed_end_at):
-        async with db_sessionmaker() as session:
-            campaign = await session.get(Campaign, world.campaign.id)
-            campaign.end_at = monday - timedelta(days=5)
-            return await campaign_changes._additional_window_liability(
-                session,
-                campaign=campaign,
-                proposed_start_at=None,
-                proposed_end_at=proposed_end_at,
-                lock_bindings=False,
-            )
-
-    assert asyncio.run(extra(monday - timedelta(days=1))) == 0
-    assert asyncio.run(extra(monday)) == 0
-    assert asyncio.run(extra(monday + timedelta(seconds=1))) == 2 * WEEKLY_AMOUNT
-    assert asyncio.run(extra(monday + timedelta(days=7, seconds=1))) == 4 * WEEKLY_AMOUNT

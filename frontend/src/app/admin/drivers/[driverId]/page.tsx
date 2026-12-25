@@ -98,8 +98,8 @@ const JOB: Record<string, { label: string; tone?: ChipTone }> = {
   declined: { label: "Declined" },
   expired: { label: "Expired" },
   cancelled: { label: "Cancelled" },
-  // The job reads work out "finished" from the campaign's end date, as the server's
-  // refusals do, so a job on an ended campaign offers nothing.
+  // The server works out "finished" from the job's and the campaign's end dates, as its
+  // refusals do, so an ended job offers nothing.
   finished: { label: "Ended" },
 };
 const FLAG: Record<string, { label: string; tone?: ChipTone }> = {

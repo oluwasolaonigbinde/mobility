@@ -137,6 +137,7 @@ _TRANSITION_TERMS = frozenset(
         "reverse",
         "rewrap",
         "start",
+        "stop",
         "submit",
         "suspend",
         "verify",

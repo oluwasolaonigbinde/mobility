@@ -65,9 +65,7 @@ def test_cross_campaign_activation_serializes_and_finished_job_cannot_revive(
     async def skip_acceptance_date_check(*_args, **_kwargs):
         return None
 
-    monkeypatch.setattr(
-        assignments, "ensure_vehicle_free_for_campaign_dates", skip_acceptance_date_check
-    )
+    monkeypatch.setattr(assignments, "ensure_vehicle_free", skip_acceptance_date_check)
     for index, campaign in enumerate(campaigns):
 
         async def set_budget(campaign=campaign):

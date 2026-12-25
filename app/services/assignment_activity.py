@@ -23,6 +23,7 @@ from app.models.campaign import Campaign
 from app.models.campaign_assignment import CampaignAssignment, CampaignAssignmentStatus
 from app.models.trip import TripSession, TripSessionStatus
 from app.models.trip_analytics import TripAnalytics, TripAnalyticsStatus
+from app.services.campaign_lifecycle import job_has_ended
 from app.services.notifications import create_activity_flag_notice
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock, database_clock
 
@@ -78,8 +79,11 @@ async def _locked_assignment(
     campaign = await session.scalar(
         select(Campaign).where(Campaign.id == assignment_ref.campaign_id).with_for_update()
     )
-    if campaign is None or (
-        campaign.end_at and _utc(campaign.end_at) <= _utc(await database_clock(session))
+    now = await database_clock(session)
+    if (
+        campaign is None
+        or (campaign.end_at and _utc(campaign.end_at) <= now)
+        or await job_has_ended(session, assignment_id, now=now)
     ):
         return None
     return await session.scalar(

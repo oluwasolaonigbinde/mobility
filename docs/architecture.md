@@ -458,8 +458,8 @@ feature is missing, add a row.
 
 - **Formula `payout_v5` (D230).** Staff enter one weekly amount, a future
   effective date and a reason on an append-only revision; with none set, no
-  offer, job or trip starts. The offer freezes the revision and acceptance
-  copies it to the binding; later revisions never change accepted work. Paid
+  offer, job or trip starts. The offer freezes the revision, acceptance copies
+  it to the binding. Paid
   time is a trip's eligible seconds inside the frozen target zones, by
   Africa/Lagos day; miles are recorded, not priced. Stops up to five minutes
   count; a longer stay is excluded whole. Forty hours (144,000 s) earn the
@@ -472,12 +472,14 @@ feature is missing, add a row.
   rows; the driver row is locked `FOR NO KEY UPDATE`. A trip waits while an earlier trip of the driver
   in one of its weeks can still earn (`trip_can_still_earn`); the sweep, in
   end order, finishes both. A trip unpriced 24 hours after it sealed raises
-  one `unpriced_trip` alert.
+  an `unpriced_trip` alert.
 - **One weekly amount at a time (REQ-425).** Offer, acceptance and start are
   refused while another job of the driver touching the same week has a
   different frozen amount.
-- **Money held for a job (RM12).** Weekly amount x the Monday weeks its
-  frozen window touches; an extension holds only the added weeks.
+- **Money held for a job (RM12, D237).** Weekly amount x the Monday weeks from
+  its start to its binding's end, plus each `assignment_extensions` row's
+  `held_amount`. A trip is priced by the job's end as it stood when the trip
+  ended (`paid_window`).
 - **Corrections (RM6).** `payout_v5` is the only calculation path. Changes go
   through append-only maker-checker orders, one per driver and Lagos week,
   across campaigns, with the pricing function and status gate of first
@@ -486,21 +488,19 @@ feature is missing, add a row.
   future; pay history decides, not the campaign's present status (D187).
 - **Release (Q22).** Clean trips release on schedule; flagged trips wait for
   review (seven-day SLA, D18). Only dismissal of a fraud flag removes a hold.
-  A flag still open seven days after detection is late
-  (`trip_review_late_clause`), the one rule for the Overview's late count and
-  the `fraud-flags?late=true` filter (D188).
+  A flag open seven days after detection is late (`trip_review_late_clause`,
+  D188).
   Paid rows are immutable; later corrections create currency-scoped debt
   (RM11).
 - **Overpayment recovery (D146).** Actual overpaid cash is recovered from
   later eligible earnings through append-only `payout_recovery_offsets`
-  before any new cash line. There are no fines and paid cash is never
-  rewritten.
+  before any new cash line. No fines.
 - **One transfer per driver a week (RM10, D183, D231).** A
   `payout_batch_lines` row is one provider transfer to one driver;
   `payout_line_entries` holds the ledger entries it pays and how much of each.
   The database checks that they add up to the line and that an entry has one
-  active payment. What a trip, campaign or week was paid is read from those
-  amounts, never the line's total. `payout_selection.py` alone
+  active payment. What was paid is read from those amounts, never the line's
+  total. `payout_selection.py` alone
   says what a driver can be sent now: ended Lagos weeks only (a trip
   belongs to the week it ends in), per trip the released worth less cash,
   offsets and active payments. The run, To pay, Pay
@@ -512,10 +512,10 @@ feature is missing, add a row.
   database. Hours, limits and holds are per driver; debts per payee.
 - **Before and after a send (D204, D205, D231).** A line never attempted whose
   trip is flagged, loses pay or has a stale fraud check, or whose account was
-  replaced, is voided with a stored reason; its entries are free and the next
-  run or Pay builds a new line. An attempted line is voided in two cases only:
-  the provider refused it (D184, below), or it is above what its trips are owed
-  and a lookup made 24 hours or more after its last send still finds nothing. A
+  replaced, is voided with a stored reason and the next run or Pay builds a new
+  line. An attempted line is voided in two cases only:
+  the provider refused it (D184), or it is above what its trips are owed and a
+  lookup 24 hours or more after its last send finds nothing. A
   failed line's pay is owed again and waits for a person; there is no retry chain. Only an applied
   reversal event moves a line from succeeded to failed.
 - **Locks for a line (D231).** Driver fraud lock, the line's trips in id order,
@@ -620,22 +620,25 @@ feature is missing, add a row.
   evidence read, bank check and review decision goes through
   `require_evidence_review_open`: open while a pending application is complete
   and once approved, closed when turned down. Renewals and drivers with no
-  application are not gated. The server names the applicant's step
-  (`current_application_step`); clients never work it out.
+  application are not gated. `current_application_step` names the applicant's
+  step.
+- **A job's end (D237)** is `job_end_expression()` / `job_end_at()`: its latest
+  extension or stop, else its binding's end. Every read of a job's end uses
+  them. `assignment_extensions.py` carries jobs on after `lock_campaign_jobs`:
+  terms, driver and car locks before the campaign row.
 - Staff cancel on an offered job withdraws the offer. Photo decisions are
   refused on closed campaigns and jobs.
 - The campaign conditions for an offer (status, not ended, full window, not
   paused by budget, complete current pay terms, a target area, usable artwork)
-  are SQL clauses in `app/services/offer_eligibility.py`, used by the offer
-  write and by every list and read that offers the choice (D187).
+  are SQL clauses in `offer_eligibility.py`, used by the offer write and
+  every list that offers the choice (D187).
   A paused campaign is its own job-start blocker (`CAMPAIGN_PAUSED`).
 - A car wears the design of its latest approved photos, else its offer's
   (`design_changes.car_design`). `job_designs` adds the one replacing it once
   printing has started; photos, their review and the driver's artwork allow
   only these two (D236).
 - Shared job clauses in `work_sources.py` (D188): `running_job_clause()` (an
-  Active job on a campaign that is Active, not paused and not past its end)
-  counts cars on jobs and cars that drove today;
+  Active job not past its end, on a campaign that is Active and not paused);
   `open_offer_clause()` (offered, unexpired, campaign neither ended nor
   cancelled) and `current_job_or_offer_clause()` back the assignment list
   scopes `running`, `open_offers` and `current`.
@@ -647,8 +650,7 @@ feature is missing, add a row.
   in SQL, kept equal by a parity test. It includes who is paid: an active
   fleet, or the driver's own checked account (D235). Every picker, list and read uses them;
   no screen decides readiness from a stored submission or car status.
-- The activity-floor sweep (Q20) runs in the worker; its value is configured,
-  not invented.
+- The activity-floor sweep (Q20) runs in the worker.
 
 ## 19. Disclosure and advertiser reports
 
