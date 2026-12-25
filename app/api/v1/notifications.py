@@ -95,6 +95,19 @@ def notification_feed_response(
             "Quotation ready",
             "A quotation is ready for your review in the campaign.",
         ),
+        NotificationType.DESIGN_PRICE_READY.value: (
+            "Price for your new design",
+            "The price for printing and fitting your new design is ready. Open the campaign to "
+            "accept it.",
+        ),
+        NotificationType.DESIGN_PRINTING.value: (
+            "Your new design is being printed",
+            "Printing has started. Cars keep showing the old design until each one is changed.",
+        ),
+        NotificationType.DESIGN_REQUEST_CLOSED.value: (
+            "Your new design request was closed",
+            "Terrax Media closed your request for a new design. Open the campaign to read why.",
+        ),
         NotificationType.FUNDING_CONFIRMED.value: (
             "Funding confirmed",
             "Campaign funding has been confirmed.",

@@ -358,7 +358,11 @@ async def record_quotation_revision(
         await create_advertiser_business_notifications(
             session,
             advertiser_organization_id=campaign.organization_id,
-            type_key=NotificationType.QUOTATION_READY,
+            type_key=(
+                NotificationType.DESIGN_PRICE_READY
+                if quote_request.design_change_id
+                else NotificationType.QUOTATION_READY
+            ),
             event_key=f"quotation:revision:v1:{revision.id}",
             payload={
                 "campaign_id": str(campaign.id),

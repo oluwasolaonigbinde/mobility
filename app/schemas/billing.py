@@ -426,8 +426,11 @@ class InvoiceListPage(BaseModel):
 
 
 class ReceiptCampaignRef(BaseModel):
+    """What a payment went towards: a campaign's own price, or one of its new designs."""
+
     id: UUID
     name: str
+    design_change_id: UUID | None = Field(description="The new design it paid for, if any")
 
 
 class ReceiptListRow(BaseModel):

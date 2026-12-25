@@ -1136,8 +1136,8 @@
             "anyOf": [
               {
                 "enum": [
-                  "not_credited",
-                  "money_held"
+                  "money_held",
+                  "not_credited"
                 ],
                 "type": "string"
               },
@@ -1145,7 +1145,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why the accepted price keeps the request open: Finance hasn't credited it to zero, or has and still holds money for it",
+            "description": "What keeps an accepted request open, in the order Finance clears it: money is held for it, then its price isn't credited to zero",
             "title": "Close Block"
           },
           "close_reason": {
@@ -1158,6 +1158,23 @@
               }
             ],
             "title": "Close Reason"
+          },
+          "closed_as": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sent_back",
+                  "withdrawn",
+                  "closed_by_terrax"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sent back by the review, withdrawn by the advertiser, or closed by Terrax",
+            "title": "Closed As"
           },
           "closed_at": {
             "anyOf": [
@@ -1324,6 +1341,7 @@
           "printing_started_at",
           "finished_at",
           "closed_at",
+          "closed_as",
           "close_reason",
           "quote_request_id",
           "commercial_terms_id",
@@ -11742,6 +11760,23 @@
             ],
             "title": "Close Reason"
           },
+          "closed_as": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sent_back",
+                  "withdrawn",
+                  "closed_by_terrax"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sent back by the review, withdrawn by the advertiser, or closed by Terrax",
+            "title": "Closed As"
+          },
           "closed_at": {
             "anyOf": [
               {
@@ -11835,6 +11870,7 @@
           "printing_started_at",
           "finished_at",
           "closed_at",
+          "closed_as",
           "close_reason"
         ],
         "title": "DesignChangeRead",
@@ -19273,6 +19309,9 @@
           "creative_approved",
           "creative_rejected",
           "quotation_ready",
+          "design_price_ready",
+          "design_printing",
+          "design_request_closed",
           "report_ready",
           "funding_confirmed",
           "budget_alert",
@@ -22140,7 +22179,21 @@
         "type": "object"
       },
       "ReceiptCampaignRef": {
+        "description": "What a payment went towards: a campaign's own price, or one of its new designs.",
         "properties": {
+          "design_change_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The new design it paid for, if any",
+            "title": "Design Change Id"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -22153,7 +22206,8 @@
         },
         "required": [
           "id",
-          "name"
+          "name",
+          "design_change_id"
         ],
         "title": "ReceiptCampaignRef",
         "type": "object"

@@ -131,7 +131,9 @@ def test_issue_from_queue_then_part_payment_shows_part_paid_and_figures_agree(
         "/api/v1/admin/receipts", headers=headers, params={"month": "this"}
     ).json()["items"]
     assert [item["amount"] for item in received] == ["40.00"]
-    assert received[0]["campaigns"] == [{"id": str(campaign.id), "name": campaign.name}]
+    assert received[0]["campaigns"] == [
+        {"id": str(campaign.id), "name": campaign.name, "design_change_id": None}
+    ]
     assert received[0]["method"] == "manual_transfer"
 
     figures = db_client.get("/api/v1/admin/finance-summary", headers=headers).json()["figures"]

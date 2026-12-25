@@ -18,7 +18,9 @@ DesignChangeStep = Literal[
     "closed",
 ]
 
-DesignCloseBlock = Literal["not_credited", "money_held"]
+DesignCloseBlock = Literal["money_held", "not_credited"]
+
+DesignClosedAs = Literal["sent_back", "withdrawn", "closed_by_terrax"]
 
 
 class DesignChangeCreate(BaseModel):
@@ -61,6 +63,9 @@ class DesignChangeRead(BaseModel):
     printing_started_at: datetime | None
     finished_at: datetime | None
     closed_at: datetime | None
+    closed_as: DesignClosedAs | None = Field(
+        description="Sent back by the review, withdrawn by the advertiser, or closed by Terrax"
+    )
     close_reason: str | None
 
 
@@ -75,8 +80,8 @@ class AdminDesignChangeRead(DesignChangeRead):
     quote_request_id: UUID | None = Field(description="What Finance prices, once approved")
     commercial_terms_id: UUID | None = Field(description="The accepted price, once accepted")
     close_block: DesignCloseBlock | None = Field(
-        description="Why the accepted price keeps the request open: Finance hasn't credited "
-        "it to zero, or has and still holds money for it"
+        description="What keeps an accepted request open, in the order Finance clears it: "
+        "money is held for it, then its price isn't credited to zero"
     )
     requested_by_user_id: UUID
     printing_started_by_user_id: UUID | None

@@ -25,6 +25,7 @@ from app.models.user import UserRole
 from app.services import design_changes
 from app.services.billing.budget import campaign_budget_check
 from app.services.billing.settlements import _refund_window
+from app.services.email_templates import render_email_template
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock
 
 
@@ -118,7 +119,9 @@ def test_a_design_sent_back_closes_its_request_with_the_reason(world) -> None:
     change = world.requested()
     world.ok(world.decide(change["creative_id"], "reject"))
     (closed,) = world.owner_view()["items"]
-    assert (closed["step"], closed["close_reason"]) == ("closed", "The logo is cut off")
+    assert (closed["step"], closed["closed_as"]) == ("closed", "sent_back")
+    assert closed["close_reason"] == "The logo is cut off"
+    assert _told(world, "design_request_closed") == []  # the review's own notice says it
     world.refused(world.act(change, "start-printing"), "DESIGN_CHANGE_CLOSED")
     again = world.approved()
     assert again["step"] == "to_price"
@@ -134,7 +137,13 @@ def test_a_request_can_be_dropped_until_its_price_is_accepted(world, step, by) -
     assert closed["close_reason"] == (
         "Withdrawn by the advertiser" if by == "advertiser" else "No longer needed"
     )
+    assert closed["closed_as"] == ("withdrawn" if by == "advertiser" else "closed_by_terrax")
     assert world.ok(drop(change)) == closed
+    assert _told(world, "design_request_closed") == (
+        []
+        if by == "advertiser"
+        else ["Terrax Media closed your request for a new design. Open the campaign to read why."]
+    )
     # It leaves every queue, and nothing of it can go on.
     assert world.badge("quotes", world.finance) == 0
     assert world.badge("artwork", world.compliance) == 0
@@ -269,6 +278,47 @@ def _notices(world, type_key: str) -> int:
     return world.run(read)
 
 
+def _told(world, type_key: str) -> list[str]:
+    """What the advertiser's notices of this type say, each opening the campaign and each
+    with its email."""
+    feed = world.ok(world.client.get(f"{API}/notifications", headers=world.owner))["items"]
+    told = [item for item in feed if item["type_key"] == type_key]
+    assert all(item["action_url"] == f"/advertiser/campaigns/{world.campaign.id}" for item in told)
+
+    async def emails(session):
+        rows = await session.scalars(
+            select(Notification).where(
+                Notification.type_key == type_key,
+                Notification.channel == "transactional_email",
+            )
+        )
+        return [
+            render_email_template(row.type_key, row.template_version, row.payload) for row in rows
+        ]
+
+    assert len(world.run(emails)) == len(told)
+    return [item["body"] for item in told]
+
+
+def test_the_advertiser_is_told_of_the_price_and_the_printing_once_each(world) -> None:
+    quotations = _notices(world, "quotation_ready")
+    change = world.priced()
+    assert _notices(world, "quotation_ready") == quotations
+    assert _told(world, "design_price_ready") == [
+        "The price for printing and fitting your new design is ready. Open the campaign to "
+        "accept it."
+    ]
+    world.ok(world.accept(change))
+    change = world.admin_view(change["id"])
+    world.transfer(change)
+    assert _told(world, "design_printing") == []
+    for _ in range(2):
+        world.ok(world.act(change, "start-printing"))
+    assert _told(world, "design_printing") == [
+        "Printing has started. Cars keep showing the old design until each one is changed."
+    ]
+
+
 def test_each_payment_reaches_only_the_invoice_it_was_made_for(world) -> None:
     """Bank first, then an online payment for the whole price: it is applied once, and
     what was too much is listed for Finance to return."""
@@ -280,6 +330,13 @@ def test_each_payment_reaches_only_the_invoice_it_was_made_for(world) -> None:
     assert world.invoice(world.campaign_terms)["paid_amount"] == "1000000.00"
     (excess,) = _unapplied(world)
     assert (excess["amount"], excess["partly_applied"]) == ("40.00", True)
+    received = world.ok(world.client.get(f"{API}/admin/receipts", headers=world.finance))["items"]
+    campaign = {"id": str(world.campaign.id), "name": world.campaign.name}
+    assert {row["amount"]: row["campaigns"] for row in received} == {
+        "1000000.00": [campaign | {"design_change_id": None}],
+        "40.00": [campaign | {"design_change_id": change["id"]}],
+        "107.50": [campaign | {"design_change_id": change["id"]}],
+    }
 
     # The same money sent by bank after the online payment is refused and not stored.
     receipts = world.count(PaymentReceipt)
@@ -311,10 +368,15 @@ def test_an_accepted_design_closes_only_when_nothing_is_owed_or_held(world) -> N
     change = world.admin_view(change["id"])
     assert close_block() == "not_credited"
     world.refused(world.act(change, "close"), "DESIGN_CHANGE_STILL_OWED")
-    world.transfer(change, "40.00")
-    # Finance can lower the price to what was received, never below it.
-    world.refused(world.correct(change, "credit_note", "100.00"), "INVOICE_CREDIT_BELOW_FUNDED")
-    world.ok(world.reverse_last_payment())
+    # Money held comes first, part paid or in full: the credit note is refused until it is back.
+    for amount in ("40.00", "107.50"):
+        world.transfer(change, amount)
+        assert close_block() == "money_held"
+        world.refused(world.act(change, "close"), "DESIGN_CHANGE_MONEY_HELD")
+        world.refused(world.correct(change, "credit_note", "100.00"), "INVOICE_CREDIT_BELOW_FUNDED")
+        world.ok(world.reverse_last_payment())
+        assert close_block() == "not_credited"
+        world.refused(world.act(change, "close"), "DESIGN_CHANGE_STILL_OWED")
     world.ok(world.correct(change, "credit_note", "100.00"))
     assert (world.admin_view(change["id"])["step"], close_block()) == ("awaiting_payment", None)
     world.refused(world.act(change, "start-printing"), "DESIGN_CHANGE_NOT_PAID")
@@ -328,6 +390,22 @@ def test_an_accepted_design_closes_only_when_nothing_is_owed_or_held(world) -> N
     # A design that can never be printed is never charged for again.
     world.refused(world.correct(change, "debit_note", "10.00"), "DESIGN_CHANGE_CLOSED")
     world.requested()
+
+
+@pytest.mark.parametrize("ending", ["cancelled", "finished"])
+def test_an_accepted_price_that_was_never_invoiced_closes_once_it_cannot_be(world, ending) -> None:
+    world.settings.invoice_issuer_external_input_reference = ""
+    change = world.accepted()
+    world.refused(world.act(change, "close"), "DESIGN_CHANGE_STILL_OWED")
+    if ending == "finished":
+        # Finance can still issue this invoice, so it is credited first.
+        world.set(Campaign, world.campaign.id, end_at=_now() - timedelta(minutes=1))
+        assert world.admin_view(change["id"])["close_block"] == "not_credited"
+        world.refused(world.act(change, "close"), "DESIGN_CHANGE_STILL_OWED")
+        return
+    world.cancel_campaign()
+    assert world.admin_view(change["id"])["close_block"] is None
+    assert world.ok(world.act(change, "close"))["step"] == "closed"
 
 
 def test_a_payment_taken_back_before_and_after_printing(world) -> None:
@@ -358,6 +436,7 @@ def test_a_design_is_payable_until_the_campaign_ends_and_after_it_is_printed(wor
     change = world.accepted()
     assert _wont_print(world) == [False, False]
     world.transfer(change, "107.50")
+    assert world.badge("designs_not_printed", world.finance) == 0
     world.ok(world.act(change, "start-printing"))
     world.set(Campaign, world.campaign.id, end_at=_now() - timedelta(minutes=1))
     assert _wont_print(world) == [False, False]
@@ -399,6 +478,10 @@ def test_a_campaign_that_ends_before_printing_keeps_the_design_money_as_it_is(
     )
     expected = [before["id"]] if step in {"part_paid", "paid"} else []
     assert ([row["id"] for row in held["items"]], held["total"]) == (expected, len(expected))
+    assert world.badge("designs_not_printed", world.finance) == len(expected)
+    if expected:
+        world.ok(world.reverse_last_payment())
+        assert world.badge("designs_not_printed", world.finance) == 0
 
 
 @pytest.mark.parametrize("with_design", [False, True])
@@ -760,6 +843,7 @@ def test_the_advertiser_never_learns_when_a_single_car_changes(world, monkeypatc
         "printing_started_at",
         "finished_at",
         "closed_at",
+        "closed_as",
         "close_reason",
     }
     # Staff see how many are left, and who did what.
