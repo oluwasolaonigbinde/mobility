@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { StatusChip } from "@/components/ui/status-chip";
 import { formatVatRate } from "@/lib/billing/invoice-document";
+import { carDays, guaranteeWords, quotedGuarantee } from "@/lib/campaigns/guarantee";
 import {
   acceptExpeditedWaiverAction,
   acceptQuoteAction,
@@ -17,6 +18,7 @@ import {
 
 type Commercial = components["schemas"]["AdvertiserCampaignCommercialRead"];
 type Quotation = Commercial["revisions"][number] | NonNullable<Commercial["terms"]>;
+type GuaranteeCount = components["schemas"]["CampaignGuaranteeRead"];
 
 const initialState: CommercialActionState = {};
 
@@ -87,7 +89,64 @@ function TermsValue({ value }: { value: unknown }) {
   );
 }
 
-function QuotationFacts({ quotation, accepted }: { quotation: Quotation; accepted: boolean }) {
+/** What the quotation promises and, once it is accepted, how much of that has run. */
+function GuaranteeFacts({
+  quotation,
+  accepted,
+  ended,
+  count,
+}: {
+  quotation: Quotation;
+  accepted: boolean;
+  ended: boolean;
+  count?: GuaranteeCount;
+}) {
+  const guarantee = quotedGuarantee(quotation);
+  if (!guarantee)
+    return (
+      <p className="mt-4 text-sm">This quotation does not promise a number of cars or days.</p>
+    );
+  return (
+    <div className="mt-4 grid gap-2 text-sm">
+      <p>
+        {ended ? "We guaranteed" : "We guarantee"} {guaranteeWords(guarantee)} (
+        {carDays(guarantee.cars * guarantee.days)}).
+        {ended ? "" : " If fewer run, your campaign runs longer at no extra cost."}
+      </p>
+      <p className="text-muted">A car-day is one car that drove for your campaign on one day.</p>
+      {count && count.days < guarantee.days ? (
+        <p>
+          You shortened the campaign, so the guarantee became {guaranteeWords(count)} (
+          {carDays(count.promised_car_days)}).
+        </p>
+      ) : null}
+      {count ? (
+        <p className="font-semibold">
+          {count.delivered_car_days} of {carDays(count.promised_car_days)}
+          {ended ? "." : " so far."}
+          {count.some_days_hidden ? " Some days hidden." : ""}
+        </p>
+      ) : accepted ? (
+        <p>We couldn&apos;t load how many have run. Refresh the page to try again.</p>
+      ) : null}
+    </div>
+  );
+}
+
+function QuotationFacts({
+  quotation,
+  accepted,
+  ended,
+  count,
+}: {
+  quotation: Quotation;
+  accepted: boolean;
+  ended: boolean;
+  count?: GuaranteeCount;
+}) {
+  const scope = Object.fromEntries(
+    Object.entries(quotation.production_scope).filter(([key]) => key !== "guarantee"),
+  );
   return (
     <div
       className="border-edge mt-4 rounded-lg border p-4"
@@ -150,6 +209,7 @@ function QuotationFacts({ quotation, accepted }: { quotation: Quotation; accepte
           </dd>
         </div>
       </dl>
+      <GuaranteeFacts quotation={quotation} accepted={accepted} ended={ended} count={count} />
       <div className="mt-4 grid gap-4 md:grid-cols-3">
         <div>
           <p className="micro text-muted">Payment arrangement</p>
@@ -158,7 +218,7 @@ function QuotationFacts({ quotation, accepted }: { quotation: Quotation; accepte
         <div>
           <p className="micro text-muted">What we&apos;ll produce</p>
           <div className="mt-1 break-words">
-            <TermsValue value={quotation.production_scope} />
+            <TermsValue value={scope} />
           </div>
         </div>
         <div>
@@ -190,15 +250,19 @@ export function CommercialPanel({
   campaignId,
   campaignStatus,
   commercial,
+  guarantee,
   error,
 }: {
   campaignId: string;
   /** The campaign's shown status; quotation steps are open while approved, active or paused. */
   campaignStatus: string;
   commercial: Commercial;
+  /** The accepted guarantee's car-days so far; missing when they couldn't be read. */
+  guarantee?: GuaranteeCount;
   error?: string;
 }) {
   const open = ["approved", "active", "paused"].includes(campaignStatus);
+  const ended = ["finished", "cancelled"].includes(campaignStatus);
   const latest = commercial.revisions.at(-1);
   const [requestState, requestAction, requesting] = useActionState(
     requestQuoteAction,
@@ -242,7 +306,7 @@ export function CommercialPanel({
         {open && !commercial.quote_request && !requestState.done ? (
           <form
             action={requestAction}
-            className="flex flex-col gap-3 sm:flex-row"
+            className="grid gap-3"
             onSubmit={(event) => {
               // Submitting by hand stops React emptying the notes when the request is refused.
               // `action` stays so the form still posts, never a GET, before the script loads.
@@ -255,19 +319,23 @@ export function CommercialPanel({
             <input
               name="notes"
               aria-label="Quotation notes"
-              placeholder="Vehicle count, timing or production notes"
-              className="border-edge bg-raised h-11 flex-1 rounded-lg border px-3.5 text-sm"
+              placeholder="Timing or production notes"
+              className="border-edge bg-raised h-11 w-full rounded-lg border px-3.5 text-sm"
             />
-            <Button type="submit" disabled={requesting}>
+            <label className="flex items-start gap-3 text-sm">
+              <input type="checkbox" name="guarantee" className="mt-1" />
+              <span>Guarantee the number of cars and days. This doubles the price.</span>
+            </label>
+            <Button type="submit" className="justify-self-start" disabled={requesting}>
               {requesting ? "Requesting…" : "Request custom quotation"}
             </Button>
           </form>
         ) : null}
         {acceptedTerms ? (
-          <QuotationFacts quotation={acceptedTerms} accepted />
+          <QuotationFacts quotation={acceptedTerms} accepted ended={ended} count={guarantee} />
         ) : latest ? (
           <>
-            <QuotationFacts quotation={latest} accepted={false} />
+            <QuotationFacts quotation={latest} accepted={false} ended={ended} />
             {open ? (
               <form action={acceptAction} className="border-edge mt-4 border-t pt-4">
                 <input type="hidden" name="campaign_id" value={campaignId} />

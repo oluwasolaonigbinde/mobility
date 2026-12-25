@@ -17,6 +17,7 @@ import type { ApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { invoiceBalance } from "@/lib/billing/invoice-balance";
 import { InvoiceDocument, watCalendarDate } from "@/lib/billing/invoice-document";
+import { quotedGuarantee } from "@/lib/campaigns/guarantee";
 import { vatRateToPercentage } from "@/lib/billing/vat-percentage";
 import type { StaffAccess } from "@/lib/staff/access";
 import { plural, shortDay } from "@/lib/staff/format";
@@ -33,6 +34,7 @@ import {
 } from "./actions";
 import { chargedFor, invoiceState, receiptState } from "../../../finance/payments/query";
 import { DesignMoney } from "./design-money";
+import { GuaranteeFields } from "./guarantee-fields";
 import {
   IssueInvoice,
   money,
@@ -675,7 +677,8 @@ function QuotationFacts({ commercial }: { commercial: Commercial }) {
   const quote = commercial.terms ?? commercial.revisions.at(-1);
   const note = commercial.quote_request?.request_details?.notes;
   const asked = typeof note === "string" && note.trim() ? note.trim() : undefined;
-  if (!quote && !asked)
+  const guarantee = commercial.quote_request?.request_details?.guarantee === true;
+  if (!quote && !asked && !guarantee)
     return (
       <Empty>
         {commercial.quote_request
@@ -693,6 +696,9 @@ function QuotationFacts({ commercial }: { commercial: Commercial }) {
                 value: <span className="whitespace-pre-line">{asked}</span>,
               },
             ]
+          : []),
+        ...(guarantee
+          ? [{ label: "Advertiser asked for", value: "Guaranteed cars and days, at double price" }]
           : []),
         ...(quote
           ? [
@@ -719,8 +725,9 @@ function QuotationDialog({
   const latest = commercial.revisions.at(-1);
   const request = commercial.quote_request;
   if (!request) return null;
+  // The server writes a guarantee's own line again when the quotation is sent.
   const lines: Record<string, unknown>[] = latest?.line_items.length
-    ? [...latest.line_items]
+    ? latest.line_items.filter((line) => line.code !== "GUARANTEE")
     : [{ code: "MEDIA", kind: "media", description: "", quantity: 1, unit_amount: "" }];
   if (!lines.some((line) => line.kind === "production"))
     lines.push({
@@ -731,6 +738,7 @@ function QuotationDialog({
       unit_amount: "",
     });
   const scope = latest?.production_scope ?? {};
+  const guarantee = quotedGuarantee(latest);
   return (
     <ActionDialog
       label={label}
@@ -822,15 +830,10 @@ function QuotationDialog({
           defaultValue={String(scope.campaign_end_date ?? watCalendarDate(campaign.end_at))}
         />
       </DialogField>
-      <DialogField label="Cars">
-        <input
-          name="vehicle_count"
-          type="number"
-          min={1}
-          required
-          defaultValue={scope.vehicle_count ? String(scope.vehicle_count) : undefined}
-        />
-      </DialogField>
+      <GuaranteeFields
+        asked={latest ? Boolean(guarantee) : request.request_details.guarantee === true}
+        guarantee={guarantee}
+      />
       <DialogField label="How the advertiser pays">
         <select
           name="payment_class"

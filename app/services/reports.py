@@ -1,12 +1,17 @@
 from collections import Counter, defaultdict
-from datetime import UTC, date, datetime, time, timedelta
+from collections.abc import Iterator
+from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.models.trip import TripSession
+from app.models.trip_analytics import TripAnalytics
 from app.schemas.reports import DailyMetricItem, DailyMetricsResponse
 from app.services.campaigns import get_advertiser_campaign
 from app.services.disclosure import (
@@ -19,6 +24,56 @@ ZERO_2 = Decimal("0.00")
 
 
 LAGOS = ZoneInfo("Africa/Lagos")
+
+
+@dataclass(frozen=True)
+class DrivenDay:
+    """One Nigeria day: the trips that ended on it, and those with verified driving."""
+
+    date: date
+    trips: list[TripSession]
+    driven: list[TripAnalytics]
+    closed: bool
+
+    @property
+    def cars(self) -> int:
+        return len({row.vehicle_id for row in self.driven})
+
+    @property
+    def status(self) -> Literal["released", "not_ready", "not_enough_cars"]:
+        if not self.closed:
+            return "not_ready"
+        return "not_enough_cars" if 0 < self.cars < 3 else "released"
+
+
+def driven_days(
+    cohort: ReportCohort, *, start_day: date, end_day: date, now, blocked_days=frozenset()
+) -> Iterator[DrivenDay]:
+    """Which cars drove on each Nigeria day, and whether that day's checks are done."""
+    from app.services.disclosure import after_day, aware, trip_final
+
+    ended: dict[date, list[TripSession]] = defaultdict(list)
+    driven: dict[date, list[TripAnalytics]] = defaultdict(list)
+    analytics = {row.trip_session_id: row for row in cohort.analytics}
+    for trip in cohort.trips:
+        if trip.ended_at is None:
+            continue
+        day = aware(trip.ended_at).astimezone(LAGOS).date()
+        ended[day].append(trip)
+        row = analytics.get(trip.id)
+        if row and row.status == "computed" and (row.distance_m > 0 or row.moving_seconds > 0):
+            driven[day].append(row)
+    day = start_day
+    while day <= end_day:
+        yield DrivenDay(
+            date=day,
+            trips=ended[day],
+            driven=driven[day],
+            closed=now >= after_day(datetime.combine(day, time.min, LAGOS))
+            and day not in blocked_days
+            and all(trip_final(trip, analytics.get(trip.id)) for trip in ended[day]),
+        )
+        day += timedelta(days=1)
 
 
 def campaign_daily_series(
@@ -38,56 +93,24 @@ def campaign_daily_series(
     trips checked covers every ended trip. With no passing trip it stays zero, so
     a day when only one or two cars drove and failed is not revealed (D227).
     """
-    from app.services.disclosure import after_day, trip_final
-
-    trips = {trip.id: trip for trip in cohort.trips if trip.ended_at is not None}
-    by_day = defaultdict(list)
-    source_days = defaultdict(list)
-    analytics = {row.trip_session_id: row for row in cohort.analytics}
-    for trip in trips.values():
-        ended = trip.ended_at
-        assert ended is not None  # The terminal-trip map excludes open trips.
-        if ended.tzinfo is None:
-            ended = ended.replace(tzinfo=UTC)
-        source_days[ended.astimezone(LAGOS).date()].append(trip)
     estimates = {r.trip_session_id: r for r in cohort.impressions if r.status == "estimated"}
-    for row in cohort.analytics:
-        trip = trips.get(row.trip_session_id)
-        if (
-            trip is not None
-            and row.status == "computed"
-            and (row.distance_m > 0 or row.moving_seconds > 0)
-        ):
-            ended = trip.ended_at
-            assert ended is not None
-            if ended.tzinfo is None:
-                ended = ended.replace(tzinfo=UTC)
-            by_day[ended.astimezone(LAGOS).date()].append(row)
     items = []
-    day = start_day
-    while day <= end_day:
-        rows = by_day[day]
-        cars = {row.vehicle_id for row in rows}
-        closed = (
-            now >= after_day(datetime.combine(day, time.min, LAGOS))
-            and day not in blocked_days
-            and all(trip_final(t, analytics.get(t.id)) for t in source_days[day])
-        )
-        status = (
-            "not_ready" if not closed else "not_enough_cars" if 0 < len(cars) < 3 else "released"
-        )
-        suppressed = status != "released"
+    for day in driven_days(
+        cohort, start_day=start_day, end_day=end_day, now=now, blocked_days=blocked_days
+    ):
+        rows = day.driven
+        suppressed = day.status != "released"
         estimate_rows = [
             estimates[r.trip_session_id] for r in rows if r.trip_session_id in estimates
         ]
         items.append(
             DailyMetricItem(
-                date=day,
-                vehicle_count=None if suppressed else len(cars),
+                date=day.date,
+                vehicle_count=None if suppressed else day.cars,
                 trips_checked=(
                     None
                     if suppressed
-                    else len(source_days[day]) + (confirmed_trips or {}).get(day, 0)
+                    else len(day.trips) + (confirmed_trips or {}).get(day.date, 0)
                     if rows
                     else 0
                 ),
@@ -99,10 +122,9 @@ def campaign_daily_series(
                     if suppressed or len(estimate_rows) != len(rows)
                     else sum((r.estimated_impressions for r in estimate_rows), ZERO_2)
                 ),
-                status=status,
+                status=day.status,
             )
         )
-        day += timedelta(days=1)
     return items
 
 

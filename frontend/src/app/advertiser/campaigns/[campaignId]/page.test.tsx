@@ -20,14 +20,17 @@ vi.mock("next/navigation", () => ({
   },
 }));
 vi.mock("./commercial-panel", () => ({
-  CommercialPanel: () => (
+  CommercialPanel: ({ guarantee }: { guarantee?: { delivered_car_days: number } }) => (
     <section>
       <h2>Quotation</h2>
+      {guarantee ? <p>{guarantee.delivered_car_days} delivered</p> : null}
     </section>
   ),
 }));
 vi.mock("./campaign-change-panel", () => ({
-  CampaignChangePanel: () => <button>Request campaign change</button>,
+  CampaignChangePanel: ({ guarantee }: { guarantee?: { days: number } }) => (
+    <button>Request campaign change{guarantee ? ` from ${guarantee.days} days` : ""}</button>
+  ),
 }));
 vi.mock("./status-actions", () => ({ StatusActions: () => <button>Submit for review</button> }));
 vi.mock("./creative-status-actions", () => ({
@@ -47,7 +50,14 @@ const campaign = {
 const input = { params: Promise.resolve({ campaignId: "one" }), searchParams: Promise.resolve({}) };
 function ready(path: string) {
   if (path.endsWith("/commercial"))
-    return { data: { invoices: [], terms: {}, budget_check: null, production_start: null } };
+    return {
+      data: {
+        invoices: [],
+        terms: { production_scope: {} },
+        budget_check: null,
+        production_start: null,
+      },
+    };
   if (
     ["/creatives", "/zones", "/review-history", "/change-requests", "/complaints"].some((suffix) =>
       path.endsWith(suffix),
@@ -292,7 +302,7 @@ it("uses an available invoice as the next step before launch", async () => {
     path.endsWith("/commercial")
       ? {
           data: {
-            terms: {},
+            terms: { production_scope: {} },
             invoices: ["design", "invoice"].map((id) => ({
               id,
               design_change_id: id === "design" ? "change" : null,
@@ -323,7 +333,7 @@ it("keeps Pay invoice next when a new design was sent back after production star
     path.endsWith("/commercial")
       ? {
           data: {
-            terms: {},
+            terms: { production_scope: {} },
             invoices: [
               {
                 id: "invoice",
@@ -454,3 +464,27 @@ it.each(["draft", "rejected"])(
     expect(document.body).not.toHaveTextContent("Private area failure");
   },
 );
+
+it("reads the guarantee only when the accepted quotation has one", async () => {
+  const path = "/api/v1/advertiser/campaigns/{campaign_id}/guarantee";
+  const { unmount } = render(await Page(input));
+  expect(mocks.get).not.toHaveBeenCalledWith(path, expect.anything());
+  unmount();
+  const terms = { production_scope: { guarantee: { cars: 3, days: 20 } } };
+  let count: unknown = { cars: 3, days: 5, delivered_car_days: 9 };
+  mocks.get.mockImplementation(async (asked: string) => {
+    if (asked.endsWith("/commercial")) return { data: { invoices: [], terms, budget_check: null } };
+    if (asked !== path) return ready(asked);
+    if (!count) throw new ApiError(503, { code: "DOWN", message: "Private failure" });
+    return { data: count };
+  });
+  const shown = render(await Page(input));
+  expect(screen.getByText("9 delivered")).toBeInTheDocument();
+  // New dates are weighed against what is still promised, not the first promise.
+  expect(screen.getByText("Request campaign change from 5 days")).toBeInTheDocument();
+  shown.unmount();
+  count = undefined;
+  render(await Page(input));
+  expect(screen.queryByText(/delivered/)).toBeNull();
+  expect(screen.getByText("Request campaign change from 20 days")).toBeInTheDocument();
+});

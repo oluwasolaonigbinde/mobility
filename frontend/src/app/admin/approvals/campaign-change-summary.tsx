@@ -13,7 +13,7 @@ function facts(value: unknown): Record<string, unknown> {
     : {};
 }
 
-/** The advertiser's reason, then only what would change. */
+/** The reason it was asked for, then only what would change. */
 export function CampaignChangeSummary({ change, currency }: { change: Change; currency: string }) {
   const before = facts(change.impact_preview.before);
   const after = facts(change.impact_preview.after);

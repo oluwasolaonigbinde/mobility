@@ -496,8 +496,14 @@ it("says changes are unavailable or none, and retries a change waiting for fundi
   cleanup();
   routes["/api/v1/admin/campaign-change-requests/pending"] = {
     items: [
-      { id: "ch1", campaign_id: id, status: "pending_funding", review_reason: "Top-up paid" },
-      { id: "ch2", campaign_id: "another", status: "pending_admin" },
+      {
+        id: "ch1",
+        campaign_id: id,
+        status: "pending_funding",
+        review_reason: "Top-up paid",
+        classifications: [],
+      },
+      { id: "ch2", campaign_id: "another", status: "pending_admin", classifications: [] },
     ],
     total: 2,
   };
@@ -517,7 +523,7 @@ it("says changes are unavailable or none, and retries a change waiting for fundi
 it("shows changes without decisions to staff who cannot operate campaigns", async () => {
   setup();
   routes["/api/v1/admin/campaign-change-requests/pending"] = {
-    items: [{ id: "ch1", campaign_id: id, status: "pending_admin" }],
+    items: [{ id: "ch1", campaign_id: id, status: "pending_admin", classifications: [] }],
     total: 1,
   };
   await page({ tab: "changes" });
@@ -556,4 +562,37 @@ it("lists the campaign's activity on its own tab", async () => {
   setup();
   await page({ tab: "activity" });
   expect(screen.getByRole("region", { name: "Activity" })).toBeVisible();
+});
+
+it("counts the guarantee only for a campaign that has one, and says when its free time waits", async () => {
+  const path = "/api/v1/admin/campaigns/{campaign_id}/guarantee";
+  setup(["campaigns.operate"], { status: "active" });
+  await page();
+  expect(screen.queryByRole("region", { name: "Guarantee" })).toBeNull();
+  expect(mocks.get).not.toHaveBeenCalledWith(path, expect.anything());
+  cleanup();
+
+  setup(
+    ["campaigns.operate"],
+    { status: "active" },
+    { terms: { production_scope: { guarantee: { cars: 3, days: 4 } } } },
+  );
+  routes[path] = {
+    cars: 3,
+    days: 4,
+    promised_car_days: 12,
+    delivered_car_days: 9,
+    counted_to: "2026-12-20",
+    days_being_checked: 0,
+    company_sees_less: false,
+  };
+  routes["/api/v1/admin/campaign-change-requests/pending"] = {
+    items: [{ id: "x", classifications: ["free_extension"] }],
+    total: 1,
+  };
+  await page();
+  const panel = screen.getByRole("region", { name: "Guarantee" });
+  expect(panel).toHaveTextContent("Short by3 car-days");
+  expect(panel).toHaveTextContent("waits for Finance to raise the driver pay limit");
+  expect(within(panel).queryByRole("button")).toBeNull();
 });

@@ -134,12 +134,13 @@ def _line_quantity(item: dict, index: int) -> tuple[int, Decimal] | None:
     return quantity, _money(item["unit_amount"], f"line_items[{index}].unit_amount")
 
 
-def _campaign_period(production_scope: dict) -> None:
-    """Validate the optional campaign dates an invoice shows as its duration."""
+def _campaign_period(production_scope: dict) -> int | None:
+    """Validate the optional campaign dates an invoice shows as its duration, and count
+    their days."""
     start = production_scope.get("campaign_start_date")
     end = production_scope.get("campaign_end_date")
     if start is None and end is None:
-        return
+        return None
     try:
         if not isinstance(start, str) or not isinstance(end, str):
             raise ValueError("dates must be strings")
@@ -160,6 +161,7 @@ def _campaign_period(production_scope: dict) -> None:
             "campaign_end_date must not be before campaign_start_date",
             status_code=status.HTTP_400_BAD_REQUEST,
         )
+    return (end_date - start_date).days + 1
 
 
 def _canonical_line_items(

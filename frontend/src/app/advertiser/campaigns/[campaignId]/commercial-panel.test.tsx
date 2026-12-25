@@ -52,7 +52,7 @@ function revision(overrides: Partial<Commercial["revisions"][number]> = {}) {
         amount: "100000.00",
       },
     ],
-    production_scope: { vehicle_count: 4, available_from: "2026-10-01" },
+    production_scope: { door_panels: 4, available_from: "2026-10-01" },
     production_cost_amount: "100000.00",
     payment_class: "standard_prepaid",
     payment_terms: { due: "before production", available_date: "2026-10-01" },
@@ -296,7 +296,7 @@ describe("CommercialPanel copy", () => {
           revisions: [
             revision({
               production_scope: {
-                vehicle_count: 4,
+                door_panels: 4,
                 wrap: { finish: "matte", sides: ["left", "right"] },
                 removal_included: false,
                 notes: null,
@@ -308,7 +308,7 @@ describe("CommercialPanel copy", () => {
       />,
     );
 
-    for (const text of ["Vehicle count", "4", "Wrap", "Finish", "matte", "left", "right"]) {
+    for (const text of ["Door panels", "4", "Wrap", "Finish", "matte", "left", "right"]) {
       expect(screen.getByText(text)).toBeInTheDocument();
     }
     expect(screen.getByText("Removal included")).toBeInTheDocument();
@@ -400,5 +400,95 @@ describe("CommercialPanel copy", () => {
       screen.getByText("We’ll email you if extra charges take you past your agreed price."),
     ).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/80 %|Not set up yet/);
+  });
+});
+
+describe("CommercialPanel guarantee", () => {
+  const guarantee = { cars: 10, days: 20 };
+  const guaranteed = (over = {}) => revision({ production_scope: { guarantee }, ...over });
+  const count = {
+    cars: 10,
+    days: 20,
+    promised_car_days: 200,
+    delivered_car_days: 180,
+    some_days_hidden: false,
+  };
+  const show = (props: Partial<Parameters<typeof CommercialPanel>[0]> = {}) =>
+    render(
+      <CommercialPanel
+        campaignId={CAMPAIGN_ID}
+        campaignStatus="active"
+        commercial={commercial({ terms: guaranteed() as unknown as Commercial["terms"] })}
+        {...props}
+      />,
+    );
+
+  it("asks for guaranteed cars and days with a tick that says what it costs", async () => {
+    vi.mocked(requestQuoteAction).mockClear();
+    vi.mocked(requestQuoteAction).mockResolvedValue({ error: "Try again." });
+    const user = userEvent.setup();
+    show({ commercial: commercial() });
+    const tick = screen.getByRole("checkbox", {
+      name: "Guarantee the number of cars and days. This doubles the price.",
+    });
+    expect(tick).not.toBeChecked();
+    await user.click(tick);
+    await user.click(screen.getByRole("button", { name: "Request custom quotation" }));
+    expect(vi.mocked(requestQuoteAction).mock.calls[0]?.[1].get("guarantee")).toBe("on");
+    await screen.findByRole("alert");
+    expect(tick).toBeChecked();
+  });
+
+  it("says when a quotation promises no cars or days", () => {
+    const quote_request = { id: "q1" } as Commercial["quote_request"];
+    show({ commercial: commercial({ quote_request, revisions: [revision()] }) });
+    expect(
+      screen.getByText("This quotation does not promise a number of cars or days."),
+    ).toBeVisible();
+    expect(document.body).not.toHaveTextContent(/guarantee/i);
+  });
+
+  it("says what a quotation guarantees before it is accepted, once and in words", () => {
+    show({ commercial: commercial({ revisions: [guaranteed()] }) });
+    expect(
+      screen.getByText(
+        "We guarantee 10 cars for 20 days (200 car-days). If fewer run, your campaign runs longer at no extra cost.",
+      ),
+    ).toBeVisible();
+    expect(document.body).not.toHaveTextContent(/so far|couldn't load/);
+    expect(screen.queryByText("Guarantee")).toBeNull();
+  });
+
+  it.each([
+    [false, "180 of 200 car-days so far."],
+    [true, "180 of 200 car-days so far. Some days hidden."],
+  ])("counts what has run once accepted, hidden days %s", (some_days_hidden, text) => {
+    show({ guarantee: { ...count, some_days_hidden } });
+    expect(screen.getByText(text)).toBeVisible();
+    expect(document.body).not.toHaveTextContent(/You shortened/);
+  });
+
+  it("says what a shortened campaign is still guaranteed", () => {
+    show({ guarantee: { ...count, days: 1, promised_car_days: 10, delivered_car_days: 3 } });
+    expect(
+      screen.getByText(
+        "You shortened the campaign, so the guarantee became 10 cars for 1 day (10 car-days).",
+      ),
+    ).toBeVisible();
+    expect(screen.getByText("3 of 10 car-days so far.")).toBeVisible();
+  });
+
+  it("promises nothing more once the campaign has ended", () => {
+    show({ campaignStatus: "finished", guarantee: count });
+    expect(screen.getByText("We guaranteed 10 cars for 20 days (200 car-days).")).toBeVisible();
+    expect(screen.getByText("180 of 200 car-days.")).toBeVisible();
+    expect(document.body).not.toHaveTextContent(/runs longer|so far/);
+  });
+
+  it("says when the count can't be read", () => {
+    show();
+    expect(
+      screen.getByText("We couldn't load how many have run. Refresh the page to try again."),
+    ).toBeVisible();
   });
 });

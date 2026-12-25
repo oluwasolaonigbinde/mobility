@@ -410,7 +410,7 @@ async def upsert_campaign(
         "budget_amount": Decimal("3500000.00"),
         "daily_budget_amount": Decimal("150000.00"),
         "currency": "NGN",
-        "campaign_metadata": demo_metadata(frontend_contract="slice_12_demo", planned_cars=8),
+        "campaign_metadata": demo_metadata(frontend_contract="slice_12_demo"),
     }
     if campaign is None:
         campaign = Campaign(
@@ -1066,7 +1066,6 @@ async def upsert_driver_story_campaigns(
             "currency": "NGN",
             "campaign_metadata": demo_metadata(
                 driver_story=True,
-                planned_cars=3 if spec["campaign_status"] == CampaignStatus.ACTIVE else 1,
             ),
         }
         if campaign is None:
@@ -1435,7 +1434,7 @@ async def upsert_palmpay_graph(  # noqa: C901
         "budget_amount": Decimal("2500000.00"),
         "daily_budget_amount": Decimal("125000.00"),
         "currency": "NGN",
-        "campaign_metadata": demo_metadata(showcase="palmpay_wuse", planned_cars=4),
+        "campaign_metadata": demo_metadata(showcase="palmpay_wuse"),
     }
     if campaign is None:
         campaign = Campaign(

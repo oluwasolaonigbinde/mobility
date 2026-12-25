@@ -140,6 +140,7 @@ ACTIVITY_ACTIONS: dict[str, dict[str, frozenset[str]]] = {
     "admin.campaign_change.pending_funding": {},
     "admin.campaign_change.rejected": {},
     "campaign.change.applied": {},
+    "admin.campaign.free_extension": {},
     "advertiser.campaign_design_change.requested": {},
     "advertiser.campaign_design_change.withdrawn": {},
     "admin.campaign_design_change.closed": {},

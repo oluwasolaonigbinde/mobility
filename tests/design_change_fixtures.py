@@ -77,6 +77,7 @@ class World:
         credit: bool = False,
         produced: bool = True,
         end_at: datetime | None = None,
+        quotation: dict | None = None,
     ):
         self.client, self.maker, self.settings = client, maker, settings
         now = datetime.now(UTC)
@@ -98,7 +99,7 @@ class World:
         self.ok(client.post(own, headers=self.owner))
         approve = f"{API}/admin/campaigns/{self.campaign.id}/approve"
         self.ok(client.post(approve, headers=self.operations))
-        self.run(self._fund(credit))
+        self.run(self._fund(credit, quotation or {}))
         if produced:
             self.start_production()
         self.job = self._job(driver, profile, vehicle)
@@ -119,7 +120,7 @@ class World:
             )
         )
 
-    def _fund(self, credit: bool):
+    def _fund(self, credit: bool, quotation: dict):
         """The campaign's own price, paid, or on company credit; and driver pay approved."""
 
         async def work(session):
@@ -143,6 +144,7 @@ class World:
                 if credit
                 else PaymentClass.STANDARD_PREPAID,
                 issued=True,
+                **quotation,
             )
             self.campaign_terms = terms.id
             if credit:
@@ -156,7 +158,7 @@ class World:
                     **limits,
                 )
                 return
-            await self._transfer(session, terms, "1000000.00")
+            await self._transfer(session, terms, str(terms.gross_amount))
             await record_prepaid_cash_authorization(
                 session, max_driver_liability="900000.00", reason="Driver pay", **limits
             )

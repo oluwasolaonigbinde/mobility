@@ -88,7 +88,6 @@ const issued: Invoice = {
 const terms = {
   payment_class: "standard_prepaid",
   production_scope: {
-    vehicle_count: 3,
     campaign_start_date: "2026-10-01",
     campaign_end_date: "2026-10-31",
   },

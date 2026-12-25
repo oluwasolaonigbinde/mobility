@@ -6,6 +6,7 @@ import { formatDate, formatMoney } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { StatusChip } from "@/components/ui/status-chip";
+import { guaranteeWords, type Guarantee } from "@/lib/campaigns/guarantee";
 import { advertiserStatus } from "@/lib/status/advertiser";
 import {
   confirmCampaignChangeAction,
@@ -42,12 +43,15 @@ export function CampaignChangePanel({
   clientRequestId,
   currency,
   requests,
+  guarantee,
   editable = true,
 }: {
   campaignId: string;
   clientRequestId: string;
   currency: string;
   requests: ChangeRequest[];
+  /** What the accepted quotation still guarantees. */
+  guarantee?: Guarantee;
   /** False outside approved/active/paused, where the server refuses new changes. */
   editable?: boolean;
 }) {
@@ -156,6 +160,13 @@ export function CampaignChangePanel({
               className="border-edge bg-raised mt-1 h-11 w-full rounded-lg border px-3.5"
             />
           </label>
+          {guarantee ? (
+            <p className="text-sm md:col-span-2">
+              We guarantee {guaranteeWords(guarantee)}. If your new dates leave fewer days than
+              that, we guarantee only those days, also if you make the campaign longer again. The
+              price stays the same.
+            </p>
+          ) : null}
           <label className="text-sm md:col-span-2">
             <span className="micro text-muted">Reason</span>
             <textarea
@@ -276,6 +287,9 @@ export function CampaignChangePanel({
                 </StatusChip>
                 <span className="micro text-faint">{formatDate(request.created_at)}</span>
               </div>
+              {request.classifications.includes("free_extension") ? (
+                <p className="mt-1 text-sm">Extra time, free</p>
+              ) : null}
               {request.review_reason ? (
                 <p className="mt-1 text-sm">Decision: {request.review_reason}</p>
               ) : null}

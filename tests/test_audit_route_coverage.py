@@ -138,6 +138,9 @@ AUDITED = {
         "POST",
         "/api/v1/admin/campaign-change-requests/{request_id}/reject",
     ): "admin.campaign_change.rejected",
+    ("POST", "/api/v1/admin/campaigns/{campaign_id}/free-extension"): (
+        "admin.campaign.free_extension|campaign.change.applied"
+    ),
     ("POST", "/api/v1/advertiser/campaigns/{campaign_id}/design-changes"): (
         "advertiser.campaign_design_change.requested"
     ),

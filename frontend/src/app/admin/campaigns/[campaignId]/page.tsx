@@ -34,6 +34,7 @@ import { requireStaff, type StaffAccess } from "@/lib/staff/access";
 import { readActivity } from "@/lib/staff/activity";
 import { companyLine, moneyFigure, plural, shortDay } from "@/lib/staff/format";
 import { campaignActions, type CampaignAction } from "@/lib/staff/record-actions";
+import { quotedGuarantee } from "@/lib/campaigns/guarantee";
 import { newestFirst, reportKind } from "@/lib/campaigns/reports";
 import { CampaignChangeSummary } from "../../approvals/campaign-change-summary";
 import { offerJobAction, startJobAction } from "../../assignments/actions";
@@ -52,6 +53,7 @@ import {
 import { ArtworkImage } from "../../compliance/auto-evidence";
 import { readPayoutRules } from "../pay-terms-read";
 import { DesignChangePanel } from "./design-change-panel";
+import { GuaranteePanel } from "./guarantee-panel";
 import { MoneyTab } from "./money/money-tab";
 import { backFallback } from "@/lib/staff/back-trail";
 import {
@@ -358,7 +360,13 @@ export default async function CampaignPage({
         </p>
       ) : null}
       {tab === "overview" ? (
-        <Overview api={api} campaign={campaign} commercial={commercial} company={company} />
+        <Overview
+          api={api}
+          campaign={campaign}
+          commercial={commercial}
+          company={company}
+          canOperate={access.can("campaigns.operate")}
+        />
       ) : tab === "cars" ? (
         <CarsTab
           api={api}
@@ -419,6 +427,9 @@ export default async function CampaignPage({
   );
 }
 
+const isFreeExtension = (change: { classifications: string[] }) =>
+  change.classifications.includes("free_extension");
+
 function campaignStops(campaign: Campaign): Stop[] | undefined {
   const order = ["pending_review", "approved", "active", "finished"];
   const at = campaign.status === "paused" ? 2 : order.indexOf(campaign.status);
@@ -436,8 +447,10 @@ async function Overview({
   campaign,
   commercial,
   company,
+  canOperate,
 }: {
   company: ReactNode;
+  canOperate: boolean;
   api: Api;
   campaign: Campaign;
   commercial: components["schemas"]["AdminCampaignCommercialRead"] | undefined;
@@ -445,11 +458,12 @@ async function Overview({
   const waitingChanges = (status: "pending_admin" | "pending_funding") =>
     api
       .GET("/api/v1/admin/campaign-change-requests/pending", {
-        params: { query: { campaign_id: campaign.id, status, limit: 1 } },
+        params: { query: { campaign_id: campaign.id, status, limit: 100 } },
       })
-      .then(({ data }) => data?.total)
+      .then(({ data }) => data)
       .catch(adminValueFailure);
-  const [onJobs, toDecide, toFund] = await Promise.all([
+  const guaranteed = Boolean(quotedGuarantee(commercial?.terms));
+  const [onJobs, deciding, funding, count] = await Promise.all([
     // Cars on running jobs: the same rule as the Overview's "of N cars on running jobs".
     api
       .GET("/api/v1/admin/campaign-assignments", {
@@ -459,7 +473,16 @@ async function Overview({
       .catch(adminValueFailure),
     waitingChanges("pending_admin"),
     waitingChanges("pending_funding"),
+    guaranteed
+      ? api
+          .GET("/api/v1/admin/campaigns/{campaign_id}/guarantee", {
+            params: { path: { campaign_id: campaign.id } },
+          })
+          .then(({ data }) => data)
+          .catch(adminValueFailure)
+      : undefined,
   ]);
+  const [toDecide, toFund] = [deciding?.total, funding?.total];
   const day = campaignDay(campaign.start_at, campaign.end_at, campaign.status);
   const items: { label: string; value: ReactNode }[] = [
     // The header leaves the company out when the campaign's name already starts with it.
@@ -529,6 +552,15 @@ async function Overview({
         <Panel title="Details">
           <Facts items={items} />
         </Panel>
+        {guaranteed ? (
+          <GuaranteePanel
+            campaign={campaign}
+            count={count}
+            waiting={Boolean(funding?.items.some(isFreeExtension))}
+            canGive={canOperate}
+            retryHref={`/admin/campaigns/${campaign.id}`}
+          />
+        ) : null}
       </div>
       <Panel title="Description">
         <p className="staff-note">{campaign.description || "—"}</p>
@@ -1074,7 +1106,7 @@ async function ChangesTab({
           return (
             <Panel
               key={change.id}
-              title="Change request"
+              title={isFreeExtension(change) ? "Free extra time" : "Change request"}
               action={funding ? <Chip tone="gold">Waiting for funding</Chip> : undefined}
             >
               <CampaignChangeSummary change={change} currency={campaign.currency} />

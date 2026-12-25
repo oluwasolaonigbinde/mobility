@@ -262,13 +262,21 @@ add a company and send an invite. Previously only staff could create an
 advertiser account.
 Built in `3a9c8775`.
 
-**Agreed, not built yet (client, 23 December 2026; D224):** a
-quotation promises no number
-of cars or days unless the advertiser chooses a guarantee, which doubles the
-whole price; if fewer cars run, the campaign runs longer for free
-([REQ-412](requests.md)). Jobs already carry on when a campaign is extended
-(D237). Booking without a staff quotation waits for the client's price
-list ([REQ-416](requests.md)).
+**Guaranteed cars and days (client, 23 December 2026; D224, D238, REQ-412):** a
+quotation promises no number of cars or days, and says so, unless the
+advertiser chooses a guarantee. The guarantee doubles the whole price before
+VAT and shows as its own line. Finance sets the cars, at least 3, and the days,
+no more than the quotation's own. The promise is a total: 10 cars for 20 days
+is 200 car-days, and a car counts once for each day it drove. If fewer run,
+Operations gives free extra time before the campaign ends. The advertiser sees
+the promise and how much has run. A day when only one or two cars drove, or
+that is still being checked, is left out of their number, and the page says
+some days are hidden. A shortfall left when the campaign has ended is settled
+by hand. Previously a quotation named a number of cars without saying whether
+it was a promise.
+
+**Agreed, not built yet (client, 23 December 2026; D224):** booking without a
+staff quotation waits for the client's price list ([REQ-416](requests.md)).
 
 **Current rule:** Every campaign gets its own quotation; there is no fixed
 package catalogue. Quote lines, terms and revisions are data, and each accepted
@@ -519,6 +527,17 @@ approved driver pay can't cover every job, the whole extension waits for
 funding. Operations sees which jobs end early and why; the advertiser is not
 told. Previously a job kept its first end date when its campaign was extended,
 and its car had to be offered a new job.
+
+**Free extra time and shorter campaigns under a guarantee (client, 23 December
+2026; D238, REQ-412):** while a guaranteed campaign is short of its car-days,
+Operations can give it a later last day, with a reason. Nothing is charged and
+its jobs carry on as in any extension. If approved driver pay can't cover them,
+it waits for Finance to raise the limit and then applies by itself. The
+advertiser sees "Extra time, free" once it is applied, never the reason or that
+it waited. An advertiser who shortens the campaign after accepting the
+quotation is guaranteed only the days of the shortest period they asked for, at
+the same price; making it longer again doesn't raise that. The change form says
+so.
 
 **Implementation checkpoint (REQ-215):** photo approval runs the full funded
 activation check automatically. Staff see a missing prerequisite and may retry
@@ -928,7 +947,8 @@ the offer they accepted, also when the campaign is extended and the job carries
 on. A trip is paid by the end its job had when the trip ended, so an extension or
 a stop never changes the pay of a trip already driven. A job that starts late
 holds pay from the week it starts, not from the campaign's first week (D237,
-REQ-397).
+REQ-397). A guarantee's price doesn't raise driver pay: free extra time is paid
+from the limit Finance approved (D238).
 
 **Still open:** the weekly amount ([REQ-415](requests.md)); until it is set, no
 offer, job or trip can start. What a driver earns with two different weekly

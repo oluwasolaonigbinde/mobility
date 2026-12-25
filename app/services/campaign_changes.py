@@ -1,6 +1,6 @@
 import hashlib
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time
 from decimal import Decimal
 from typing import cast
 from uuid import UUID
@@ -8,6 +8,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.staff_access import Capability
 from app.models.campaign import Campaign, CampaignStatus
@@ -18,9 +19,11 @@ from app.models.campaign_change import (
 )
 from app.models.organization import AdvertiserOrganization
 from app.schemas.campaign_changes import (
+    AdvertiserCampaignChangeRead,
     CampaignChangeCreate,
     CampaignChangePreviewCreate,
     CampaignChangePreviewRead,
+    FreeExtensionCreate,
 )
 from app.services.admin_authorization import require_active_admin
 from app.services.assignment_extensions import (
@@ -33,11 +36,15 @@ from app.services.assignment_extensions import (
 )
 from app.services.audit import create_audit_event
 from app.services.billing.authority import available_driver_pay
+from app.services.campaign_guarantees import guarantee_count
 from app.services.campaign_lifecycle import ensure_campaign_not_finished
 from app.services.campaigns import get_required_advertiser_context
+from app.services.payout_eligibility import LAGOS_TZ
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock, database_clock
 
 MONEY = Decimal("0.01")
+# How a change that gives free extra time is classified (D238).
+FREE_EXTENSION = "free_extension"
 
 
 def _aware(value: datetime) -> datetime:
@@ -164,6 +171,7 @@ async def _build_change_preview(
     *,
     campaign: Campaign,
     payload: CampaignChangePreviewCreate | CampaignChangeCreate,
+    free_extension: bool = False,
 ) -> CampaignChangePreviewRead:
     raw, reason = _proposal_values(payload)
     requested_changes = {field: _json_value(value) for field, value in raw.items()}
@@ -189,6 +197,8 @@ async def _build_change_preview(
     if budget is not None and daily_budget is not None and daily_budget > budget:
         raise _error("INVALID_CAMPAIGN_BUDGET", "Daily budget cannot exceed the total budget", 400)
     classifications = _classify(before, proposed)
+    if free_extension:
+        classifications = [FREE_EXTENSION]
     requested_liability = available_liability = Decimal("0.00")
     if "end_at" in proposed:
         jobs, _ = await jobs_to_carry_on(session, campaign_id=campaign.id, ends_at=end_at, now=now)
@@ -480,37 +490,28 @@ async def apply_waiting_changes(
     return applied, rejected
 
 
-async def request_campaign_change(
-    session: AsyncSession,
-    *,
-    actor_user_id: UUID,
-    campaign_id: UUID,
-    payload: CampaignChangeCreate,
-) -> CampaignChangeRequest:
-    organization, _ = await get_required_advertiser_context(
-        session, actor_user_id, require_write=True
-    )
-    await acquire_campaign_terms_lock(session, campaign_id)
-    # Take the organization FK lock before campaign rows, matching disclosure snapshots.
+async def _hold_campaign(
+    session: AsyncSession, campaign_id: UUID, *, organization_id: UUID | None = None
+) -> Campaign:
+    """The campaign's row, after its organization's, matching disclosure snapshots."""
+    owner = select(Campaign.organization_id).where(Campaign.id == campaign_id).scalar_subquery()
     await session.execute(
         select(AdvertiserOrganization.id)
-        .where(AdvertiserOrganization.id == organization.id)
+        .where(AdvertiserOrganization.id == (organization_id or owner))
         .with_for_update(read=True, key_share=True)
     )
-    campaign = await _locked_campaign(session, campaign_id, organization_id=organization.id)
-    if campaign.organization_id != organization.id:
-        raise _error("CAMPAIGN_NOT_FOUND", "Campaign was not found", 404)
-    raw, reason = _proposal_values(payload)
-    client_request_id = payload.client_request_id
-    fingerprint = _digest(
-        {
-            "requested_changes": {field: _json_value(value) for field, value in raw.items()},
-            "reason": reason,
-            "client_request_id": str(client_request_id),
-            "source_sha256": payload.source_sha256,
-            "preview_sha256": payload.preview_sha256,
-        }
-    )
+    return await _locked_campaign(session, campaign_id, organization_id=organization_id)
+
+
+async def _already_requested(
+    session: AsyncSession,
+    *,
+    campaign: Campaign,
+    actor_user_id: UUID,
+    client_request_id: UUID,
+    fingerprint: str,
+) -> CampaignChangeRequest | None:
+    """The change this person already asked for with this client request ID."""
     existing = await session.scalar(
         select(CampaignChangeRequest).where(
             CampaignChangeRequest.campaign_id == campaign.id,
@@ -518,39 +519,34 @@ async def request_campaign_change(
             CampaignChangeRequest.client_request_id == client_request_id,
         )
     )
-    if existing is not None:
-        if existing.request_fingerprint == fingerprint:
-            return existing
+    if existing is not None and existing.request_fingerprint != fingerprint:
         raise _error(
             "CAMPAIGN_CHANGE_RETRY_CONFLICT",
             "The client request ID was already used for different changes",
         )
-    ensure_campaign_not_finished(campaign, now=await database_clock(session), action="changed")
-    preview = await _build_change_preview(
-        session,
-        campaign=campaign,
-        payload=payload,
-    )
-    if preview.source_sha256 != payload.source_sha256:
-        raise _error(
-            "CAMPAIGN_CHANGE_STALE",
-            "Campaign facts changed after this change was previewed",
-        )
-    if preview.preview_sha256 != payload.preview_sha256:
-        raise _error(
-            "CAMPAIGN_CHANGE_PREVIEW_STALE",
-            "Funding or classification facts changed after this change was previewed",
-        )
-    proposed = {
-        field: value for field, value in preview.after.items() if value != preview.before[field]
-    }
+    return existing
+
+
+async def _save_request(
+    session: AsyncSession,
+    *,
+    campaign: Campaign,
+    actor_user_id: UUID,
+    client_request_id: UUID,
+    fingerprint: str,
+    preview: CampaignChangePreviewRead,
+    reason: str,
+    action: str,
+) -> CampaignChangeRequest:
     request = CampaignChangeRequest(
         campaign_id=campaign.id,
         organization_id=campaign.organization_id,
         requested_by_user_id=actor_user_id,
         client_request_id=client_request_id,
         request_fingerprint=fingerprint,
-        proposed_changes=proposed,
+        proposed_changes={
+            field: value for field, value in preview.after.items() if value != preview.before[field]
+        },
         classifications=preview.classifications,
         impact_preview={
             "before": preview.before,
@@ -570,7 +566,7 @@ async def request_campaign_change(
     await create_audit_event(
         session,
         actor_user_id=actor_user_id,
-        action="advertiser.campaign_change.requested",
+        action=action,
         entity_type="campaign_change_request",
         entity_id=str(request.id),
         metadata={
@@ -578,6 +574,66 @@ async def request_campaign_change(
             "classifications": preview.classifications,
             "preview_sha256": preview.preview_sha256,
         },
+    )
+    return request
+
+
+async def request_campaign_change(
+    session: AsyncSession,
+    *,
+    actor_user_id: UUID,
+    campaign_id: UUID,
+    payload: CampaignChangeCreate,
+) -> CampaignChangeRequest:
+    organization, _ = await get_required_advertiser_context(
+        session, actor_user_id, require_write=True
+    )
+    await acquire_campaign_terms_lock(session, campaign_id)
+    campaign = await _hold_campaign(session, campaign_id, organization_id=organization.id)
+    raw, reason = _proposal_values(payload)
+    fingerprint = _digest(
+        {
+            "requested_changes": {field: _json_value(value) for field, value in raw.items()},
+            "reason": reason,
+            "client_request_id": str(payload.client_request_id),
+            "source_sha256": payload.source_sha256,
+            "preview_sha256": payload.preview_sha256,
+        }
+    )
+    existing = await _already_requested(
+        session,
+        campaign=campaign,
+        actor_user_id=actor_user_id,
+        client_request_id=payload.client_request_id,
+        fingerprint=fingerprint,
+    )
+    if existing is not None:
+        return existing
+    ensure_campaign_not_finished(campaign, now=await database_clock(session), action="changed")
+    preview = await _build_change_preview(
+        session,
+        campaign=campaign,
+        payload=payload,
+    )
+    if preview.source_sha256 != payload.source_sha256:
+        raise _error(
+            "CAMPAIGN_CHANGE_STALE",
+            "Campaign facts changed after this change was previewed",
+        )
+    if preview.preview_sha256 != payload.preview_sha256:
+        raise _error(
+            "CAMPAIGN_CHANGE_PREVIEW_STALE",
+            "Funding or classification facts changed after this change was previewed",
+        )
+    request = await _save_request(
+        session,
+        campaign=campaign,
+        actor_user_id=actor_user_id,
+        client_request_id=payload.client_request_id,
+        fingerprint=fingerprint,
+        preview=preview,
+        reason=reason,
+        action="advertiser.campaign_change.requested",
     )
     if preview.outcome != "await_review":
         return await _apply_if_funded(
@@ -588,6 +644,65 @@ async def request_campaign_change(
             review_reason=None,
         )
     return request
+
+
+async def give_free_extension(
+    session: AsyncSession,
+    *,
+    actor_user_id: UUID,
+    campaign_id: UUID,
+    payload: FreeExtensionCreate,
+    settings: Settings,
+) -> CampaignChangeRequest:
+    """Make up a guarantee's shortfall with a later end, at no charge (D238). It is already
+    reviewed by the person giving it, so it applies now or once driver pay covers it."""
+    await acquire_campaign_terms_lock(session, campaign_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.CAMPAIGNS_OPERATE)
+    await lock_campaign_jobs(session, campaign_id)
+    campaign = await _hold_campaign(session, campaign_id)
+    fingerprint = _digest(payload.model_dump(mode="json"))
+    existing = await _already_requested(
+        session,
+        campaign=campaign,
+        actor_user_id=actor_user_id,
+        client_request_id=payload.client_request_id,
+        fingerprint=fingerprint,
+    )
+    if existing is not None:
+        return existing
+    now = await database_clock(session)
+    ensure_campaign_not_finished(campaign, now=now, action="changed")
+    count = await guarantee_count(session, campaign_id=campaign.id, settings=settings, now=now)
+    if count.delivered >= count.promise.car_days:
+        raise _error("GUARANTEE_NOT_SHORT", "This campaign has delivered its guaranteed car-days")
+    end_at = datetime.combine(payload.end_date, time(23, 59), LAGOS_TZ)
+    if campaign.end_at is None or end_at <= _aware(campaign.end_at):
+        raise _error(
+            "FREE_EXTENSION_NOT_LATER", "Free extra time must end after the campaign does now", 400
+        )
+    preview = await _build_change_preview(
+        session,
+        campaign=campaign,
+        payload=CampaignChangePreviewCreate(end_at=end_at, reason=payload.reason),
+        free_extension=True,
+    )
+    request = await _save_request(
+        session,
+        campaign=campaign,
+        actor_user_id=actor_user_id,
+        client_request_id=payload.client_request_id,
+        fingerprint=fingerprint,
+        preview=preview,
+        reason=payload.reason,
+        action="admin.campaign.free_extension",
+    )
+    return await _apply_if_funded(
+        session,
+        request=request,
+        campaign=campaign,
+        actor_user_id=actor_user_id,
+        review_reason=payload.reason,
+    )
 
 
 async def decide_campaign_change(
@@ -659,23 +774,32 @@ async def list_advertiser_campaign_changes(
     *,
     actor_user_id: UUID,
     campaign_id: UUID,
-) -> list[CampaignChangeRequest]:
+) -> list[AdvertiserCampaignChangeRead]:
+    """The advertiser's changes. Free extra time appears only once it is applied, without
+    the reason staff wrote for themselves."""
     organization, _ = await get_required_advertiser_context(session, actor_user_id)
     campaign_organization_id = await session.scalar(
         select(Campaign.organization_id).where(Campaign.id == campaign_id)
     )
     if campaign_organization_id != organization.id:
         raise _error("CAMPAIGN_NOT_FOUND", "Campaign was not found", 404)
-    return list(
-        await session.scalars(
-            select(CampaignChangeRequest)
-            .where(
-                CampaignChangeRequest.campaign_id == campaign_id,
-                CampaignChangeRequest.organization_id == organization.id,
-            )
-            .order_by(CampaignChangeRequest.created_at.desc(), CampaignChangeRequest.id.desc())
+    changes = await session.scalars(
+        select(CampaignChangeRequest)
+        .where(
+            CampaignChangeRequest.campaign_id == campaign_id,
+            CampaignChangeRequest.organization_id == organization.id,
         )
+        .order_by(CampaignChangeRequest.created_at.desc(), CampaignChangeRequest.id.desc())
     )
+    shown = []
+    for change in changes:
+        read = AdvertiserCampaignChangeRead.model_validate(change)
+        if FREE_EXTENSION in change.classifications:
+            if change.status != CampaignChangeStatus.APPLIED.value:
+                continue
+            read.review_reason = None
+        shown.append(read)
+    return shown
 
 
 async def resolve_campaign_change_snapshot(

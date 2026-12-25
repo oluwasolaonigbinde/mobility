@@ -52,6 +52,7 @@ export async function requestQuoteAction(
         request_details: {
           notes: String(formData.get("notes") ?? "").trim(),
         },
+        guarantee: formData.get("guarantee") === "on",
       },
     });
   } catch (error) {

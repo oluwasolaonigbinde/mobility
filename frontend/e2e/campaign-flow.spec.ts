@@ -169,7 +169,7 @@ async function fundCampaign(page: Page, campaignId: string) {
     line_items: [
       { code: "MEDIA", description: "Vehicle media", kind: "media", amount: "100000.00" },
     ],
-    production_scope: { vehicle_count: 1 },
+    production_scope: { wrap: "full" },
     payment_class: "approved_corporate_credit",
     tax_rate: "0.075",
   });

@@ -46,6 +46,8 @@ async def _accepted_terms(
     tax_rate="0",
     payment_class=PaymentClass.STANDARD_PREPAID,
     issued=False,
+    production_scope=None,
+    guarantee=None,
 ):
     """Accepted terms on the campaign, approved first (D220); ``issued=True``
     also issues its invoice so money can be recorded."""
@@ -64,12 +66,13 @@ async def _accepted_terms(
         quote_reference=reference,
         currency="NGN",
         line_items=[{"code": "MEDIA", "description": "Media", "kind": "media", "amount": amount}],
-        production_scope={"vehicle_count": 1},
+        production_scope=production_scope or {"wrap": "full"},
         payment_class=payment_class,
         payment_terms={"net_days": 30}
         if payment_class == PaymentClass.APPROVED_CORPORATE_CREDIT
         else {},
         tax_rate=tax_rate,
+        guarantee=guarantee,
     )
     terms = await accept_quotation_revision(
         session,

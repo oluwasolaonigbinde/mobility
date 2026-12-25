@@ -4119,11 +4119,6 @@
             "title": "Proposed Changes",
             "type": "object"
           },
-          "requested_by_user_id": {
-            "format": "uuid",
-            "title": "Requested By User Id",
-            "type": "string"
-          },
           "review_reason": {
             "anyOf": [
               {
@@ -4156,7 +4151,6 @@
           "id",
           "campaign_id",
           "organization_id",
-          "requested_by_user_id",
           "client_request_id",
           "proposed_changes",
           "classifications",
@@ -8043,7 +8037,6 @@
           "id",
           "campaign_id",
           "organization_id",
-          "requested_by_user_id",
           "client_request_id",
           "proposed_changes",
           "classifications",
@@ -8053,6 +8046,7 @@
           "review_reason",
           "applied_at",
           "created_at",
+          "requested_by_user_id",
           "reviewed_by_user_id",
           "impact_preview",
           "requested_liability_amount"
@@ -8309,6 +8303,42 @@
           }
         },
         "title": "CampaignEnquiryRead",
+        "type": "object"
+      },
+      "CampaignGuaranteeRead": {
+        "description": "What was promised and what the advertiser may be told was delivered. A car-day is one\ncar that drove for the campaign on one Nigeria day.",
+        "properties": {
+          "cars": {
+            "title": "Cars",
+            "type": "integer"
+          },
+          "days": {
+            "description": "The days promised, fewer once the advertiser asked for less",
+            "title": "Days",
+            "type": "integer"
+          },
+          "delivered_car_days": {
+            "title": "Delivered Car Days",
+            "type": "integer"
+          },
+          "promised_car_days": {
+            "title": "Promised Car Days",
+            "type": "integer"
+          },
+          "some_days_hidden": {
+            "description": "Some days are left out: still being checked, or only one or two cars drove",
+            "title": "Some Days Hidden",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cars",
+          "days",
+          "promised_car_days",
+          "delivered_car_days",
+          "some_days_hidden"
+        ],
+        "title": "CampaignGuaranteeRead",
         "type": "object"
       },
       "CampaignJobCountsRead": {
@@ -16715,6 +16745,35 @@
         "title": "FraudFlagType",
         "type": "string"
       },
+      "FreeExtensionCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "client_request_id": {
+            "format": "uuid",
+            "title": "Client Request Id",
+            "type": "string"
+          },
+          "end_date": {
+            "description": "The last Nigeria day the campaign runs",
+            "format": "date",
+            "title": "End Date",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "client_request_id",
+          "end_date"
+        ],
+        "title": "FreeExtensionCreate",
+        "type": "object"
+      },
       "HeatmapFeature": {
         "properties": {
           "geometry": {
@@ -21978,6 +22037,28 @@
         "title": "ProductionStartRead",
         "type": "object"
       },
+      "QuotationGuarantee": {
+        "additionalProperties": false,
+        "description": "The cars and days a quotation promises. The advertiser can never be shown a day when\nfewer than three cars drove, so no smaller number can be promised.",
+        "properties": {
+          "cars": {
+            "minimum": 3.0,
+            "title": "Cars",
+            "type": "integer"
+          },
+          "days": {
+            "minimum": 1.0,
+            "title": "Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cars",
+          "days"
+        ],
+        "title": "QuotationGuarantee",
+        "type": "object"
+      },
       "QuoteAccept": {
         "additionalProperties": false,
         "properties": {
@@ -22015,6 +22096,12 @@
       "QuoteRequestCreate": {
         "additionalProperties": false,
         "properties": {
+          "guarantee": {
+            "default": false,
+            "description": "Guarantee the number of cars and days, at double the price",
+            "title": "Guarantee",
+            "type": "boolean"
+          },
           "request_details": {
             "additionalProperties": true,
             "title": "Request Details",
@@ -22079,6 +22166,17 @@
           "currency": {
             "title": "Currency",
             "type": "string"
+          },
+          "guarantee": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuotationGuarantee"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Doubles the price before VAT with one line of its own"
           },
           "line_items": {
             "items": {
@@ -23242,6 +23340,60 @@
           "closed_at"
         ],
         "title": "StaffCampaignEnquiryRead",
+        "type": "object"
+      },
+      "StaffCampaignGuaranteeRead": {
+        "properties": {
+          "cars": {
+            "title": "Cars",
+            "type": "integer"
+          },
+          "company_sees_less": {
+            "description": "Days when only one or two cars drove are left out of the company's number",
+            "title": "Company Sees Less",
+            "type": "boolean"
+          },
+          "counted_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until a car has driven on an earlier day",
+            "title": "Counted To"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "days_being_checked": {
+            "description": "Days not counted yet",
+            "title": "Days Being Checked",
+            "type": "integer"
+          },
+          "delivered_car_days": {
+            "title": "Delivered Car Days",
+            "type": "integer"
+          },
+          "promised_car_days": {
+            "title": "Promised Car Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cars",
+          "days",
+          "promised_car_days",
+          "delivered_car_days",
+          "counted_to",
+          "days_being_checked",
+          "company_sees_less"
+        ],
+        "title": "StaffCampaignGuaranteeRead",
         "type": "object"
       },
       "StaffComplaintDetailRead": {
@@ -29072,6 +29224,107 @@
         "tags": [
           "Commercial billing"
         ]
+      }
+    },
+    "/api/v1/admin/campaigns/{campaign_id}/free-extension": {
+      "post": {
+        "description": "Make up a guarantee's missing car-days with a later end, at no charge. It applies at once, or waits until Finance raises the driver pay limit.",
+        "operationId": "admin_give_free_extension_api_v1_admin_campaigns__campaign_id__free_extension_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FreeExtensionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignChangeRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Give free extra time"
+      }
+    },
+    "/api/v1/admin/campaigns/{campaign_id}/guarantee": {
+      "get": {
+        "operationId": "admin_get_guarantee_api_v1_admin_campaigns__campaign_id__guarantee_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffCampaignGuaranteeRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Read a campaign's guaranteed and delivered car-days"
       }
     },
     "/api/v1/admin/campaigns/{campaign_id}/payout-revisions": {
@@ -38670,6 +38923,51 @@
         "tags": [
           "Commercial billing"
         ]
+      }
+    },
+    "/api/v1/advertiser/campaigns/{campaign_id}/guarantee": {
+      "get": {
+        "operationId": "advertiser_get_guarantee_api_v1_advertiser_campaigns__campaign_id__guarantee_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignGuaranteeRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Read the campaign's guaranteed car-days"
       }
     },
     "/api/v1/advertiser/campaigns/{campaign_id}/live-positions": {

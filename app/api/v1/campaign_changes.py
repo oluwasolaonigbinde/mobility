@@ -6,6 +6,7 @@ from fastapi import APIRouter, Query
 from app.api.v1.dependencies import (
     AdvertiserUserDependency,
     SessionDependency,
+    SettingsDependency,
     staff,
 )
 from app.core.staff_access import Capability
@@ -20,9 +21,11 @@ from app.schemas.campaign_changes import (
     CampaignChangePreviewCreate,
     CampaignChangePreviewRead,
     CampaignChangeRead,
+    FreeExtensionCreate,
 )
 from app.services.campaign_changes import (
     decide_campaign_change,
+    give_free_extension,
     list_advertiser_campaign_changes,
     preview_campaign_change,
     request_campaign_change,
@@ -72,11 +75,40 @@ async def advertiser_list_campaign_change_requests(
     campaign_id: UUID,
     user: AdvertiserUserDependency,
     session: SessionDependency,
-) -> CampaignChangeList:
-    items = await list_advertiser_campaign_changes(
-        session, actor_user_id=user.id, campaign_id=campaign_id
+) -> AdvertiserCampaignChangeList:
+    return AdvertiserCampaignChangeList(
+        items=await list_advertiser_campaign_changes(
+            session, actor_user_id=user.id, campaign_id=campaign_id
+        )
     )
-    return CampaignChangeList(items=[CampaignChangeRead.model_validate(item) for item in items])
+
+
+@router.post(
+    "/admin/campaigns/{campaign_id}/free-extension",
+    response_model=CampaignChangeRead,
+    status_code=201,
+    summary="Give free extra time",
+    description=(
+        "Make up a guarantee's missing car-days with a later end, at no charge. It applies at "
+        "once, or waits until Finance raises the driver pay limit."
+    ),
+)
+async def admin_give_free_extension(
+    campaign_id: UUID,
+    payload: FreeExtensionCreate,
+    user: Annotated[User, staff(Capability.CAMPAIGNS_OPERATE)],
+    session: SessionDependency,
+    settings: SettingsDependency,
+) -> CampaignChangeRead:
+    request = await give_free_extension(
+        session,
+        actor_user_id=user.id,
+        campaign_id=campaign_id,
+        payload=payload,
+        settings=settings,
+    )
+    await session.commit()
+    return CampaignChangeRead.model_validate(request)
 
 
 @router.get("/admin/campaign-change-requests/pending", response_model=CampaignChangeList)

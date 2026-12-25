@@ -207,7 +207,6 @@ test("quotation acceptance and invoice facts survive role changes and reloads", 
   // The quotation's own campaign dates, which the invoice repeats.
   await write.getByLabel("Starts").fill("2026-10-01");
   await write.getByLabel("Ends").fill("2026-10-31");
-  await write.getByLabel("Cars").fill("2");
   await write.getByLabel("Payment terms").fill("Payment before production");
   await write.getByRole("button", { name: "Send quotation" }).click();
   await expect(write).toBeHidden();
@@ -232,6 +231,9 @@ test("quotation acceptance and invoice facts survive role changes and reloads", 
   ).toBeVisible();
   await expect(quotation.getByText("₦7,500.00")).toBeVisible();
   await expect(quotation.getByText("₦107,500.00")).toBeVisible();
+  await expect(
+    quotation.getByText("This quotation does not promise a number of cars or days."),
+  ).toBeVisible();
   const quotationWidth = await page.evaluate(() => ({
     document: document.documentElement.scrollWidth,
     viewport: document.documentElement.clientWidth,

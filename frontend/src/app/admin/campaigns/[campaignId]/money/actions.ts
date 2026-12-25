@@ -81,10 +81,6 @@ const quotationSchema = z.object({
   tax_percentage: z.string().trim(),
   campaign_start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose the start date."),
   campaign_end_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose the end date."),
-  vehicle_count: z.coerce
-    .number({ error: "Enter the number of cars, from 1." })
-    .int("Enter the number of cars, from 1.")
-    .min(1, "Enter the number of cars, from 1."),
   payment_class: z.enum(["standard_prepaid", "approved_corporate_credit"], {
     error: "Choose how the advertiser pays.",
   }),
@@ -94,10 +90,16 @@ const QUOTATION_TYPED = [
   "quote_reference",
   "campaign_start_date",
   "campaign_end_date",
-  "vehicle_count",
   "payment_class",
   "payment_terms",
 ];
+
+const wholeFrom = (least: number, message: string) =>
+  z.coerce.number({ error: message }).int(message).min(least, message);
+const guaranteeSchema = z.object({
+  guarantee_cars: wholeFrom(3, "Enter the guaranteed cars, from 3."),
+  guarantee_days: wholeFrom(1, "Enter the guaranteed days, from 1."),
+});
 
 const lineSchema = z.object({
   code: z.string().min(1),
@@ -177,9 +179,16 @@ export async function quotationAction(form: FormData): Promise<ActionResult> {
   if (slip) return { error: slip };
   if (data.campaign_end_date < data.campaign_start_date)
     return { error: "The end date must be after the start date." };
+  const guarantee =
+    form.get("guarantee") === "on" ? guaranteeSchema.safeParse(Object.fromEntries(form)) : null;
+  if (guarantee && !guarantee.success)
+    return { error: formProblem(guarantee.error, ["guarantee_cars", "guarantee_days"]) };
   const scope = json(data.previous_production_scope);
   const terms = json(data.previous_payment_terms);
   if (!scope || !terms) return { error: STALE };
+  // No quotation names a number of cars but in its guarantee, which the server writes.
+  delete scope.vehicle_count;
+  delete scope.guarantee;
   return run(
     data.campaign_id,
     async () =>
@@ -193,13 +202,16 @@ export async function quotationAction(form: FormData): Promise<ActionResult> {
             line_items: lines,
             production_scope: {
               ...scope,
-              vehicle_count: data.vehicle_count,
               campaign_start_date: data.campaign_start_date,
               campaign_end_date: data.campaign_end_date,
             },
             payment_class: data.payment_class,
             payment_terms: { ...terms, notes: data.payment_terms },
             tax_rate: taxRate,
+            guarantee: guarantee && {
+              cars: guarantee.data.guarantee_cars,
+              days: guarantee.data.guarantee_days,
+            },
           },
         },
       ),

@@ -4,11 +4,11 @@ The design rules Cardvert is built to. Read the **Core** part before any
 change, **Where code lives** (section 12) when placing new code, and a
 **domain** section only when the change touches that domain.
 
-- Every rule here is meant to be true of the code today. A rule that is wrong
-  is a bug in this file: fix it in place in the same change.
+- Every rule here is true of the code today. A wrong rule is a bug: fix it in
+  place in the same change.
 - **Amendment rule (D186):** this file changes only when a design rule changes,
-  and the change edits that rule where it stands. There is no changelog and
-  no amendment entry; history is git and the decisions-log D-rows.
+  and the change edits that rule where it stands: no changelog, no amendment
+  entry.
 - Records written before 7 Dec 2026 cite sections ("§N") of the old file,
   [archive/architecture-v1.193.md](archive/architecture-v1.193.md): history,
   not a rule source.
@@ -27,7 +27,6 @@ product **Cardvert** (Q29/D18). Advertisers run geo-targeted campaigns on
 shared-ride cars; drivers carry the branding, track trips by GPS and are paid.
 Advertisers and fleets register themselves and drivers apply; staff check
 drivers and cars, approve what goes live, review fraud and move money.
-The backend works out routes, views, fraud flags and pay from GPS (PostGIS).
 
 - **Pilot shape (Q30/D18):** Abuja, 10 cars, 5 paying advertisers, 3 months.
   Design for that scale with a stated path to about 10× (500 cars,
@@ -37,14 +36,12 @@ The backend works out routes, views, fraud flags and pay from GPS (PostGIS).
   driver app (`driver-app/`, D177).
 - **Scope baseline:** the client proposal
   (`docs/Mobility_AdTech_MVP_Proposal_5_Month_Retargeting.docx`, D11) as
-  superseded by later client decisions. D115 removed retargeting and audience
-  export from the pilot. Post-pilot only: an iPhone app, push for the Android
-  app, edge-AI counting, multi-city scale-out.
+  superseded by later client decisions. Post-pilot only: an iPhone app,
+  push for the Android app, edge-AI counting, multi-city scale-out.
 
 ## 2. Conformance
 
-- Build to this file and the cited D-rows. Where the proposal's wording and a
-  D-row differ, the D-row wins (for example D12, D43/D111 on pay).
+- Build to this file and the cited D-rows. A D-row wins over the proposal.
 - An unanswered client value stays unset and fails closed; never invent one.
 - Build the smallest design that works under every still-open answer.
 - Contract-changing work moves all three API baselines together (section 6).
@@ -55,7 +52,7 @@ The backend works out routes, views, fraud flags and pay from GPS (PostGIS).
 When two principles seem to conflict, the lower number wins.
 
 1. **Modular monolith.** One FastAPI app, one arq worker (same image), one
-   Next.js app. Modularity lives in the service layer, not the network.
+   Next.js app.
 2. **Postgres is the only source of truth.** Redis is disposable (rate limits,
    queue transport, short-lived counters). Losing Redis never loses data;
    security-sensitive auth and registration entry points fail closed until it
@@ -421,6 +418,8 @@ feature is missing, add a row.
   "The campaign's terms" are the unmarked row, so a design payment never
   reaches funding, budget, driver pay, production or a refund. Printing needs
   cleared money for the whole invoice.
+- **A guarantee (D238)** is `production_scope.guarantee` on the campaign's own
+  terms. Only the server writes it and its `GUARANTEE` line, equal to the rest.
 - **Receipts.** One receipt is one immutable row with separate allocation
   rows; money is recorded only against an issued invoice (D139). Finance
   records one amount: the amount owing, or less when marked a part payment
@@ -624,6 +623,10 @@ feature is missing, add a row.
   extension or stop, else its binding's end. Every read of a job's end uses
   them. `assignment_extensions.py` carries jobs on after `lock_campaign_jobs`:
   terms, driver and car locks before the campaign row.
+- **Guaranteed car-days (D238)** are counted by `driven_days`, as daily figures
+  are: closed days for staff, released days for the advertiser. A
+  `free_extension` change applies like any extension; the advertiser sees it
+  once applied, never its reason.
 - Staff cancel on an offered job withdraws the offer. Photo decisions are
   refused on closed campaigns and jobs.
 - The campaign conditions for an offer (status, not ended, full window, not
@@ -652,9 +655,7 @@ feature is missing, add a row.
 
 ## 19. Disclosure and advertiser reports
 
-- **No retargeting (D115).** Sources, audience segments, exports and the
-  ad-platform adapter are removed. A future audience product needs a new
-  client decision.
+- **No retargeting (D115).** An audience product needs a new client decision.
 - **Governed outputs.** `DISCLOSURE_ROUTE_INVENTORY`,
   `require_governed_advertiser_output` and `record_disclosure`: every
   advertiser result, map and report read checks current company membership and

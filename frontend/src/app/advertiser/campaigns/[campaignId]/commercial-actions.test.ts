@@ -165,3 +165,19 @@ it.each([true, false])(
     expect(mocks.refresh).not.toHaveBeenCalled();
   },
 );
+
+it.each([
+  ["on", true],
+  [null, false],
+])("sends whether the advertiser wants a guarantee: %s", async (tick, guarantee) => {
+  vi.resetAllMocks();
+  mocks.post.mockResolvedValue({ data: {} });
+  const form = campaignForm();
+  form.set("notes", " Timing ");
+  if (tick) form.set("guarantee", tick);
+  await requestQuoteAction({}, form);
+  expect(mocks.post.mock.calls[0]?.[1].body).toEqual({
+    request_details: { notes: "Timing" },
+    guarantee,
+  });
+});

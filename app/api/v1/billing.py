@@ -395,7 +395,7 @@ async def advertiser_request_quote(
         campaign_id=campaign_id,
         actor_user_id=user.id,
         source=QuoteRequestSource.IN_PLATFORM,
-        request_details=payload.request_details,
+        request_details=payload.request_details | {"guarantee": payload.guarantee},
     )
     await session.commit()
     return AdvertiserQuoteRequestRead.model_validate(result)
@@ -417,7 +417,7 @@ async def admin_record_external_quote_request(
         campaign_id=campaign_id,
         actor_user_id=user.id,
         source=QuoteRequestSource.EXTERNAL_RECORDED,
-        request_details=payload.request_details,
+        request_details=payload.request_details | {"guarantee": payload.guarantee},
     )
     await session.commit()
     return QuoteRequestRead.model_validate(result)

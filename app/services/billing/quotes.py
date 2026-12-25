@@ -132,6 +132,54 @@ def _check_design_change_price(
         )
 
 
+# The one line the server adds for a guarantee; nobody else may write it.
+GUARANTEE_LINE_CODE = "GUARANTEE"
+
+
+def _refuse_guarantee(code: str, message: str) -> AppError:
+    return AppError(code, message, status_code=status.HTTP_400_BAD_REQUEST)
+
+
+def _guarantee_line(
+    guarantee: dict | None,
+    *,
+    lines: list[dict],
+    production_scope: dict,
+    period_days: int | None,
+    net_amount: Decimal,
+    design_change: bool,
+) -> list[dict]:
+    """A guarantee's own price line, as much as every other line together (D238)."""
+    if "guarantee" in production_scope or any(
+        line["code"].upper() == GUARANTEE_LINE_CODE for line in lines
+    ):
+        raise _refuse_guarantee(
+            "GUARANTEE_NOT_ALLOWED",
+            "A guarantee is given as cars and days only; its price line is added for you",
+        )
+    if guarantee is None:
+        return []
+    if design_change:
+        raise _refuse_guarantee(
+            "GUARANTEE_NOT_ALLOWED", "The price of a new design can't carry a guarantee"
+        )
+    cars, days = guarantee["cars"], guarantee["days"]
+    if period_days is None or days > period_days:
+        raise _refuse_guarantee(
+            "INVALID_GUARANTEE_DAYS",
+            "Guaranteed days can't be more than the days between the quotation's dates",
+        )
+    return [
+        {
+            "code": GUARANTEE_LINE_CODE,
+            "description": f"Guarantee: {cars} cars for {days} {'day' if days == 1 else 'days'}",
+            "kind": "other",
+            "amount": f"{net_amount:.2f}",
+            "metadata": {},
+        }
+    ]
+
+
 async def list_open_quote_requests(
     session: AsyncSession, *, limit: int, offset: int, oldest_first: bool = False
 ) -> tuple[list[dict], int]:
@@ -247,6 +295,7 @@ async def record_quotation_revision(
     payment_class: PaymentClass,
     payment_terms: dict,
     tax_rate: Decimal | str,
+    guarantee: dict | None = None,
 ) -> CommercialQuotationRevision:
     campaign_id = await session.scalar(
         select(CommercialQuoteRequest.campaign_id).where(
@@ -278,7 +327,7 @@ async def record_quotation_revision(
             "production_scope must be a non-empty structured object",
             status_code=status.HTTP_400_BAD_REQUEST,
         )
-    _campaign_period(production_scope)
+    period_days = _campaign_period(production_scope)
     if not isinstance(payment_terms, dict):
         raise AppError(
             "INVALID_PAYMENT_TERMS",
@@ -286,6 +335,15 @@ async def record_quotation_revision(
             status_code=status.HTTP_400_BAD_REQUEST,
         )
     canonical_lines, net_amount, production_cost = _canonical_line_items(line_items)
+    guarantee_line = _guarantee_line(
+        guarantee,
+        lines=canonical_lines,
+        production_scope=production_scope,
+        period_days=period_days,
+        net_amount=net_amount,
+        design_change=design_change_id is not None,
+    )
+    net_amount += sum(Decimal(line["amount"]) for line in guarantee_line)
     rate = _tax_rate(tax_rate)
     tax_amount = vat_half_up(net_amount, rate)
     if design_change_id is not None:
@@ -308,8 +366,9 @@ async def record_quotation_revision(
         revision_number=revision_number,
         quote_reference=reference,
         currency=normalized_currency,
-        line_items=canonical_lines,
-        production_scope=deepcopy(production_scope),
+        line_items=canonical_lines + guarantee_line,
+        production_scope=deepcopy(production_scope)
+        | ({"guarantee": guarantee} if guarantee else {}),
         production_cost_amount=production_cost,
         payment_class=payment_class,
         payment_terms=deepcopy(payment_terms),

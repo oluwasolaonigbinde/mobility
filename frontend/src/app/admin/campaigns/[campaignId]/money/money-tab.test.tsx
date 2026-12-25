@@ -67,7 +67,7 @@ const quote = {
   quote_reference: "TX-1",
   currency: "NGN",
   line_items: lines,
-  production_scope: { vehicle_count: 10, campaign_start_date: "2026-12-10" },
+  production_scope: { campaign_start_date: "2026-12-10" },
   payment_class: "standard_prepaid",
   payment_terms: { notes: "Pay first" },
   net_amount: "2325581.40",
@@ -211,6 +211,53 @@ describe("Money tab: the next step", () => {
     expect(dialog.getAllByLabelText("Service")[0]).toHaveValue("Car wrap campaign");
     expect(dialog.getByLabelText("What is made")).toHaveValue("Printing and fitting");
     expect(dialog.getByLabelText("Price before VAT (₦)")).toHaveValue("325581.40");
+  });
+
+  it("prefills the guarantee from the request and shows what the advertiser would pay", async () => {
+    const asked = { notes: "", guarantee: true };
+    await open({
+      commercialOver: { quote_request: { id: "qr-1", request_details: asked } },
+    });
+    expect(
+      section("Quotation").getByText("Guaranteed cars and days, at double price"),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Write quotation" }));
+    const dialog = within(screen.getByRole("dialog"));
+    const tick = dialog.getByRole("checkbox", {
+      name: "Guarantee cars and days (doubles the price)",
+    });
+    expect(tick).toBeChecked();
+    expect(dialog.getByText("Enter the prices to see the total with the guarantee.")).toBeVisible();
+    fireEvent.input(dialog.getByLabelText("Price each before VAT (₦)"), {
+      target: { value: "1000.10" },
+    });
+    // 1,000.10 doubled is 2,000.20, and 7.5% VAT on that is 150.02.
+    expect(dialog.getByText("Total with the guarantee and VAT: ₦2,150.22")).toBeVisible();
+    fireEvent.click(tick);
+    expect(dialog.queryByLabelText("Guaranteed cars")).toBeNull();
+    expect(dialog.queryByText(/Total with the guarantee/)).toBeNull();
+  });
+
+  it("revises a guaranteed quotation without its guarantee line, keeping the cars and days", async () => {
+    const extra = { code: "GUARANTEE", kind: "other", description: "Guarantee", quantity: 1 };
+    await open({
+      commercialOver: {
+        revisions: [
+          {
+            ...quote,
+            line_items: [...lines, { ...extra, unit_amount: "2325581.40" }],
+            production_scope: { guarantee: { cars: 10, days: 20 } },
+          },
+        ],
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Revise quotation" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getAllByLabelText("Service")).toHaveLength(1);
+    expect(dialog.queryByDisplayValue("Guarantee")).toBeNull();
+    expect(dialog.getByLabelText("Guaranteed cars")).toHaveValue(10);
+    expect(dialog.getByLabelText("Guaranteed days")).toHaveValue(20);
+    expect(dialog.getByText("Total with the guarantee and VAT: ₦5,000,000.01")).toBeVisible();
   });
 
   it("issues the invoice in one step, showing what it will say", async () => {

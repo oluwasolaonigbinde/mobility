@@ -33,6 +33,9 @@ const REFUSALS: Record<string, string> = {
   CAMPAIGN_CANCELLED: "This campaign was cancelled.",
   CAMPAIGN_FINISHED: "This campaign has ended.",
   INVALID_CAMPAIGN_WINDOW: "The new dates don't fit this campaign.",
+  GUARANTEE_NOT_SHORT: "The guaranteed car-days have all been delivered. No extra time is due.",
+  FREE_EXTENSION_NOT_LATER: "Choose a day after the campaign ends now.",
+  CAMPAIGN_CHANGE_RETRY_CONFLICT: STALE,
   COMPLAINT_NOT_WITH_OPERATIONS: "This request was already answered.",
   CAMPAIGN_NOT_RUNNING: "This campaign has ended, so the new design can't be printed.",
   DESIGN_NOT_APPROVED:
@@ -261,15 +264,16 @@ export async function keepRunningAction(form: FormData): Promise<ActionResult> {
   return { done: "Kept running" };
 }
 
+const changeReason = z
+  .string()
+  .trim()
+  .min(1, "Enter a reason.")
+  .max(1000, "Keep the reason under 1,000 characters.");
 const changeSchema = z.object({
   request_id: uuid,
   campaign_id: uuid,
   intent: z.enum(["approve", "reject"]),
-  reason: z
-    .string()
-    .trim()
-    .min(1, "Enter a reason.")
-    .max(1000, "Keep the reason under 1,000 characters."),
+  reason: changeReason,
 });
 
 /** Decide an advertiser's change request; an approval may wait for funding. */
@@ -299,5 +303,36 @@ export async function decideChangeAction(form: FormData): Promise<ActionResult> 
         : waiting
           ? "Change approved · waiting for funding"
           : "Change approved",
+  };
+}
+
+const freeExtensionSchema = z.object({
+  campaign_id: uuid,
+  client_request_id: uuid,
+  end_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose the new last day."),
+  reason: changeReason,
+});
+
+/** Make up a guarantee's shortfall with a later end, at no charge. */
+export async function giveFreeExtensionAction(form: FormData): Promise<ActionResult> {
+  const parsed = freeExtensionSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: formProblem(parsed.error, ["end_date", ...TYPED]) };
+  const { campaign_id, ...body } = parsed.data;
+  let waiting = false;
+  try {
+    const { data } = await createApiClient(await getSessionToken()).POST(
+      "/api/v1/admin/campaigns/{campaign_id}/free-extension",
+      { params: { path: { campaign_id } }, body },
+    );
+    waiting = data?.status === "pending_funding";
+  } catch (error) {
+    return { error: refusal(error) };
+  }
+  refresh(campaign_id);
+  revalidatePath("/admin/finance");
+  return {
+    done: waiting
+      ? "Extra time waits for Finance to raise the driver pay limit"
+      : "Extra time given",
   };
 }

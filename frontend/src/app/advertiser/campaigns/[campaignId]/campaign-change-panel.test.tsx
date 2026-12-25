@@ -142,6 +142,44 @@ describe("CampaignChangePanel", () => {
     expect(screen.getByText("Applied")).toBeInTheDocument();
   });
 
+  it("names free extra time for what it is", () => {
+    render(
+      <CampaignChangePanel
+        campaignId={CAMPAIGN_ID}
+        clientRequestId={FIRST_REQUEST_ID}
+        currency="NGN"
+        requests={[
+          {
+            classifications: ["date_change", "free_extension"],
+            created_at: "2026-09-14T12:00:00Z",
+            id: FIRST_REQUEST_ID,
+            review_reason: null,
+            status: "applied",
+          } as never,
+        ]}
+      />,
+    );
+    expect(screen.getByText("Extra time, free")).toBeVisible();
+    expect(document.body).not.toHaveTextContent(/Decision:|We guarantee/);
+  });
+
+  it("warns that a shorter campaign lowers its guarantee, where dates can change", () => {
+    const panel = (editable: boolean) => (
+      <CampaignChangePanel
+        campaignId={CAMPAIGN_ID}
+        clientRequestId={FIRST_REQUEST_ID}
+        currency="NGN"
+        requests={[]}
+        guarantee={{ cars: 10, days: 20 }}
+        editable={editable}
+      />
+    );
+    const { rerender } = render(panel(true));
+    expect(screen.getByText(/^We guarantee 10 cars for 20 days\. If your new dates/)).toBeVisible();
+    rerender(panel(false));
+    expect(screen.queryByText(/We guarantee/)).toBeNull();
+  });
+
   it.each([
     "Total budget",
     "Daily budget",
