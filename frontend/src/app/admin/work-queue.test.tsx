@@ -79,13 +79,20 @@ describe("work sources", () => {
 
   it("sends a failed payment to Problems", async () => {
     listing("/payout-lines", [
-      { id: "l1", driver_name: "Ada", failed_at: date, amount: "500.00", currency: "NGN" },
+      {
+        id: "l1",
+        driver_name: "Ada",
+        failed_at: date,
+        trip_count: 3,
+        amount: "500.00",
+        currency: "NGN",
+      },
     ]);
     const result = await read("failed_payments");
     expect(queryFor("/payout-lines")).toMatchObject({ state: "failed" });
     expect(await result!.items[0]!.describe()).toEqual({
       name: "Ada",
-      reason: "Payment failed",
+      reason: "Payment failed · 3 trips",
       href: "/admin/finance/payouts?tab=problems",
     });
   });

@@ -89,8 +89,8 @@ def test_driver_projection_is_sanitized_and_dispute_reply_is_exactly_idempotent(
     assert item["reason"] == {
         "code": "route_pattern_review",
         "version": "v1",
-        "title": "Route needs review",
-        "body": "A route pattern for this trip needs a staff review.",
+        "title": "Route",
+        "body": "This check is about the route of this trip.",
     }
     serialized = str(item)
     for secret in (

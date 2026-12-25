@@ -209,6 +209,13 @@ class FakeDisbursementAdapter:
             provider_transfer_reference=transfer_reference,
         )
 
+    @staticmethod
+    def _evidence_fingerprint(fact: dict[str, str], occurred_at: datetime) -> str:
+        """The same for one event whether a webhook or a poll told of it."""
+        keys = ("provider_transfer_reference", "provider_event_id", "outcome")
+        facts = [*(str(fact[key]) for key in keys), occurred_at.astimezone(UTC).isoformat()]
+        return hashlib.sha256(json.dumps(facts).encode()).hexdigest()
+
     def sign_webhook(self, payload: bytes) -> str:
         return hmac.new(self.webhook_secret, payload, hashlib.sha256).hexdigest()
 
@@ -229,8 +236,12 @@ class FakeDisbursementAdapter:
                 provider_event_id=str(data["provider_event_id"]),
                 outcome=outcome,
                 occurred_at=occurred_at,
-                evidence_fingerprint=hashlib.sha256(payload).hexdigest(),
+                evidence_fingerprint=self._evidence_fingerprint(data, occurred_at),
+                provider_reference=data.get("provider_reference"),
+                amount=data.get("amount"),
+                currency=data.get("currency"),
                 provider_event_type=str(data.get("provider_event_type") or "provider.result"),
+                failure_reason=data.get("failure_reason"),
             )
         except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
             raise ValueError("Provider webhook payload is invalid") from exc
@@ -242,22 +253,18 @@ class FakeDisbursementAdapter:
         provider_event_id: str,
         outcome: str,
         occurred_at: datetime,
+        provider_event_type: str = "provider.result",
     ) -> None:
-        payload = {
+        fact = {
             "provider_transfer_reference": provider_transfer_reference,
             "provider_event_id": provider_event_id,
             "outcome": outcome,
-            "occurred_at": occurred_at.astimezone(UTC).isoformat(),
         }
         self.poll_results[provider_transfer_reference] = VerifiedLineEvidence(
-            provider_transfer_reference=provider_transfer_reference,
-            provider_event_id=provider_event_id,
-            outcome=outcome,
+            **fact,
             occurred_at=occurred_at,
-            evidence_fingerprint=hashlib.sha256(
-                json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
-            ).hexdigest(),
-            provider_event_type="provider.result",
+            evidence_fingerprint=self._evidence_fingerprint(fact, occurred_at),
+            provider_event_type=provider_event_type,
         )
 
     async def poll_line(self, *, provider_transfer_reference: str) -> VerifiedLineEvidence:

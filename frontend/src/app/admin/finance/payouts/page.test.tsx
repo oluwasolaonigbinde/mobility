@@ -26,7 +26,6 @@ vi.mock("next/navigation", async (original) => ({
 vi.mock("../../alert-actions", () => ({ followUpAlertAction: vi.fn() }));
 vi.mock("./actions", () => ({
   payAction: vi.fn(),
-  retryAction: vi.fn(),
   checkNowAction: vi.fn(),
   moveUnsentAction: vi.fn(),
   switchAutomaticAction: vi.fn(),
@@ -36,7 +35,6 @@ vi.mock("./actions", () => ({
 }));
 
 import { resolveServerTree } from "@/test/server-tree";
-import { PAY_ENTRY_LIMIT } from "@/lib/staff/payouts";
 import { WORK_SOURCES } from "@/lib/staff/workspaces";
 import DriverPayoutsPage from "./page";
 
@@ -54,6 +52,26 @@ const status = {
   last_run: null,
   unsent_count: 0,
 };
+const trip = (id: string, day: string, amount: string) => ({
+  trip_session_id: id,
+  day,
+  campaign_name: "Marula Kitchens",
+  seconds: 9000,
+  amount,
+  went_to_debt: "0.00",
+});
+const weeks = [
+  {
+    week_start: "2026-11-23",
+    amount: "9000.00",
+    trips: [trip("t1", "2026-11-23", "5000.00"), trip("t2", "2026-11-24", "4000.00")],
+  },
+  {
+    week_start: "2026-11-16",
+    amount: "1000.00",
+    trips: [trip("t3", "2026-11-20", "1000.00")],
+  },
+];
 const line = (over: Record<string, unknown> = {}) => ({
   id: "l1",
   driver_profile_id: "d1",
@@ -61,17 +79,15 @@ const line = (over: Record<string, unknown> = {}) => ({
   amount: "10000.00",
   currency: "NGN",
   status: "paid",
-  campaign_name: "Marula Kitchens",
-  trip_day: "2026-11-28",
+  trip_count: 2,
+  weeks,
   automatic: false,
   by_name: "Hauwa Sani",
   sent_at: "2026-11-28T10:00:00Z",
   paid_at: "2026-11-28T11:00:00Z",
   failed_at: null,
   failure_reason: null,
-  retry_destination: null,
-  retry_amount: null,
-  retry_blocked_by: null,
+  still_owed: null,
   check_available: false,
   ...over,
 });
@@ -159,28 +175,28 @@ describe("To pay", () => {
     {
       driver_profile_id: "d1",
       driver_name: "Emeka Nwankwo",
-      ledger_entry_ids: ["e1", "e2"],
       amount: "10000.00",
-      payment_count: 2,
       currency: "NGN",
-      day_count: 2,
+      trip_count: 2,
+      weeks,
       oldest_at: "2026-11-23T08:00:00Z",
       reason: "new_bank_account",
       kind: "to_pay",
       new_bank_account: true,
+      refused_account: false,
     },
     {
       driver_profile_id: "d2",
       driver_name: "Ada Obi",
-      ledger_entry_ids: ["e3"],
       amount: "20000.00",
-      payment_count: 1,
       currency: "NGN",
-      day_count: 1,
+      trip_count: 1,
+      weeks,
       oldest_at: "2026-11-24T08:00:00Z",
       reason: null,
       kind: "automatic",
       new_bank_account: false,
+      refused_account: false,
     },
   ];
 
@@ -201,10 +217,9 @@ describe("To pay", () => {
       ...rows[0]!,
       driver_profile_id: "d3",
       driver_name: "Bola Ade",
-      ledger_entry_ids: ["e4"],
       amount: "5000.00",
-      payment_count: 1,
-      day_count: 1,
+      trip_count: 1,
+      weeks,
       reason: null,
       new_bank_account: false,
     };
@@ -220,8 +235,8 @@ describe("To pay", () => {
     const table = within(screen.getByRole("table"));
     expect(table.getByText("New bank account")).toBeVisible();
     expect(table.getByText("Automatic")).toBeVisible();
-    expect(table.getByText("2 trip days")).toBeVisible();
-    expect(table.getByRole("columnheader", { name: "Trip days" })).toBeInTheDocument();
+    expect(table.getByRole("columnheader", { name: "Trips" })).toBeInTheDocument();
+    expect(table.getAllByText("3 trips")).toHaveLength(3);
     fireEvent.click(table.getByRole("checkbox", { name: "Choose every driver on this page" }));
     const bar = within(screen.getByRole("region", { name: "Chosen pay" }));
     // The automatic row is never part of a choice.
@@ -231,8 +246,7 @@ describe("To pay", () => {
     expect(dialog.getByRole("heading", { name: "Pay ₦15,000.00 to 2 drivers?" })).toBeVisible();
     expect(dialog.getByText("Emeka Nwankwo ₦10,000.00")).toBeVisible();
     expect(dialog.queryByText(/Ada Obi/)).toBeNull();
-    // Emeka's two pay entries and Bola's one: said before the person confirms (REQ-356).
-    expect(dialog.getByText("Sent as 3 separate payments.")).toBeVisible();
+    expect(dialog.queryByText(/separate payments/)).toBeNull();
     expect(
       dialog.getByText("First payment to a new bank account for 1 of 2 drivers."),
     ).toBeVisible();
@@ -248,8 +262,6 @@ describe("To pay", () => {
       ...rows[0]!,
       driver_profile_id: id,
       driver_name: name,
-      ledger_entry_ids: [`${id}-e`],
-      payment_count: 1,
       reason: "automatic_paused",
       new_bank_account: first,
     });
@@ -281,36 +293,6 @@ describe("To pay", () => {
     expect(screen.getByRole("button", { name: "Pay Emeka Nwankwo" })).toBeVisible();
   });
 
-  it("refuses before confirming when the choice holds more payments than one Pay sends", async () => {
-    const many = (id: string, count: number) => ({
-      ...rows[0]!,
-      driver_profile_id: id,
-      driver_name: `Driver ${id}`,
-      ledger_entry_ids: Array.from({ length: count }, (_, index) => `${id}-${index}`),
-      reason: null,
-    });
-    replies["/payout-batches/eligible"] = () => ({
-      // Each driver row holds at most the limit; together they hold one more.
-      items: [many("a", PAY_ENTRY_LIMIT - 50), many("b", 51)],
-      total: 2,
-    });
-    await open();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Choose every driver on this page" }));
-    fireEvent.click(
-      within(screen.getByRole("region", { name: "Chosen pay" })).getByRole("button", {
-        name: "Pay",
-      }),
-    );
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "That's too many payments at once. Pay fewer drivers at a time.",
-    );
-    // One driver alone is within the limit.
-    fireEvent.click(screen.getByRole("button", { name: "Pay Driver a" }));
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByRole("dialog")).toBeVisible();
-  });
-
   it("chooses and unchooses drivers, and a successful Pay clears the choice", async () => {
     const { payAction } = await import("./actions");
     vi.mocked(payAction).mockResolvedValue({ done: "₦15,000.00 sent to 2 drivers" });
@@ -318,7 +300,6 @@ describe("To pay", () => {
       ...rows[0]!,
       driver_profile_id: "d3",
       driver_name: "Bola Ade",
-      ledger_entry_ids: ["e4"],
       amount: "5000.00",
       oldest_at: null,
       reason: null,
@@ -347,11 +328,7 @@ describe("To pay", () => {
     fireEvent.click(dialog.getByRole("button", { name: "Pay" }));
     await waitFor(() => expect(payAction).toHaveBeenCalledOnce());
     const form = vi.mocked(payAction).mock.calls[0]![0];
-    expect(form.get("chosen_drivers")).toBe("2");
-    expect(JSON.parse(String(form.get("ledger_entry_ids")))).toEqual([
-      ...rows[0]!.ledger_entry_ids,
-      "e4",
-    ]);
+    expect(JSON.parse(String(form.get("driver_profile_ids")))).toEqual(["d1", "d3"]);
     await waitFor(() => expect(screen.queryByRole("region", { name: "Chosen pay" })).toBeNull());
     expect(all).not.toBeChecked();
   });
@@ -374,6 +351,51 @@ describe("To pay", () => {
       }),
     ).toBeVisible();
     expect(screen.getByText("First payment to a new bank account.")).toBeVisible();
+  });
+
+  it("says when a Pay sends nothing, and adds nothing to an ordinary one", async () => {
+    const owing = { ...rows[0]!, amount: "0.00", reason: "owes_money", new_bank_account: false };
+    const plain = { ...owing, driver_profile_id: "d3", driver_name: "Bola Ade", amount: "5000.00" };
+    replies["/payout-batches/eligible"] = () => ({ items: [owing, plain], total: 2 });
+    await open();
+    const owedBack = /goes against money owed back/;
+    fireEvent.click(screen.getByRole("button", { name: "Pay Bola Ade" }));
+    expect(within(screen.getByRole("dialog")).queryByText(owedBack)).toBeNull();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pay Emeka Nwankwo" }));
+    expect(within(screen.getByRole("dialog")).getByText(owedBack)).toBeVisible();
+  });
+
+  it("asks for the bank details before paying an account the bank refused", async () => {
+    const refused = {
+      ...rows[0]!,
+      reason: "bank_refused",
+      new_bank_account: false,
+      refused_account: true,
+    };
+    replies["/payout-batches/eligible"] = () => ({ items: [refused], total: 1 });
+    await open();
+    expect(screen.getByText("The bank refused the last payment")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Pay Emeka Nwankwo" }));
+    expect(
+      within(screen.getByRole("dialog")).getByText(
+        "The bank refused the last payment to this account. Ask the driver to check their bank details first.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("says which trips' pay goes to money owed back", async () => {
+    const [week] = weeks;
+    const [first, second] = week!.trips;
+    const owing = {
+      ...rows[0]!,
+      weeks: [{ ...week!, trips: [{ ...first!, went_to_debt: "3000.00" }, second!] }],
+    };
+    replies["/payout-batches/eligible"] = () => ({ items: [owing], total: 1 });
+    await open();
+    fireEvent.click(screen.getByText("2 trips"));
+    expect(screen.getByText("₦3,000.00 went to money owed back")).toBeVisible();
+    expect(screen.getAllByText(/went to money/)).toHaveLength(1);
   });
 
   it("shows no choosing or Pay without both payout capabilities", async () => {
@@ -420,11 +442,16 @@ describe("Paid", () => {
     const table = within(screen.getByRole("table"));
     expect(table.getByText("Hauwa Sani")).toBeVisible();
     expect(table.getByText("Automatic")).toBeVisible();
-    expect(table.getAllByText("Marula Kitchens")).toHaveLength(2);
+    // One row per transfer, opened to its trips by week, each week with its own share.
+    const [emeka] = table.getAllByRole("row", { name: /Emeka Nwankwo/ });
+    fireEvent.click(within(emeka!).getByText("3 trips"));
+    expect(emeka).toHaveTextContent(
+      /Week of 23 Nov 2026₦9,000\.00.*23 Nov 2026Marula Kitchens · 2 h 30 min₦5,000\.00.*Week of 16 Nov 2026₦1,000\.00/,
+    );
     // Every row in the list is paid: the Show switch says so, no Status column repeats it.
     expect(table.getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
       "Driver",
-      "For",
+      "Trips",
       "Paid",
       "By",
       "Amount",
@@ -438,8 +465,6 @@ describe("Paid", () => {
       items: [
         line({
           status: "sending",
-          campaign_name: null,
-          trip_day: null,
           by_name: null,
           sent_at: null,
           paid_at: null,
@@ -450,7 +475,6 @@ describe("Paid", () => {
     await open({ tab: "paid", status: "sending" });
     const row = screen.getByRole("row", { name: /Emeka Nwankwo/ });
     expect(screen.getByRole("combobox", { name: "Show" })).toHaveValue("sending");
-    expect(row).toHaveTextContent("Trip pay");
     expect(row).toHaveTextContent("Not yet");
     expect(row).toHaveTextContent("—");
     document.body.innerHTML = "";
@@ -489,8 +513,7 @@ describe("Problems", () => {
                 id: "f1",
                 status: "failed",
                 failed_at: "2026-11-30T10:00:00Z",
-                retry_destination: "same",
-                retry_amount: "10000.00",
+                still_owed: "6000.00",
               }),
               line({
                 id: "f2",
@@ -518,6 +541,10 @@ describe("Problems", () => {
           amount: "5000.00",
           currency: "NGN",
           created_at: "2026-11-30T10:00:00Z",
+          trips: [
+            { trip_session_id: "t1", day: "2026-11-24", campaign_name: "Wuse Blitz" },
+            { trip_session_id: "t2", day: "2026-11-25", campaign_name: "Garki Run" },
+          ],
           detail: {},
         },
       ],
@@ -540,7 +567,19 @@ describe("Problems", () => {
     expect(headings).toEqual(["Failed payments 2", "Other problems 1"]);
     const failed = within(screen.getByRole("table", { name: "Failed payments" }));
     expect(failed.getAllByText("The bank returned it")).toHaveLength(2);
-    expect(failed.getAllByRole("button", { name: "Retry" })).toHaveLength(1);
+    expect(failed.getAllByText("3 trips")).toHaveLength(2);
+    // No Retry: what is still owed is paid from To pay, and only then is it offered.
+    expect(failed.queryByRole("button")).toBeNull();
+    expect(
+      failed.getByText(
+        "₦6,000.00 is still owed. Ask the driver to check their bank details, then pay it from To pay.",
+      ),
+    ).toBeVisible();
+    expect(failed.getAllByRole("link", { name: "Find in To pay" })).toHaveLength(1);
+    expect(failed.getByRole("link", { name: "Find in To pay" })).toHaveAttribute(
+      "href",
+      "/admin/finance/payouts?q=Emeka+Nwankwo",
+    );
     expect(failed.queryByText("Paid twice")).toBeNull();
     // Each list dates its rows by its own event; an alert may name a run, not a driver.
     expect(failed.getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
@@ -559,6 +598,9 @@ describe("Problems", () => {
       "Action",
     ]);
     expect(other.getByText("Paid twice")).toBeVisible();
+    fireEvent.click(other.getByText("2 trips"));
+    expect(other.getByText("Wuse Blitz · 24 Nov 2026")).toBeVisible();
+    expect(other.getByText("Garki Run · 25 Nov 2026")).toBeVisible();
     expect(other.getByRole("button", { name: "Mark followed up" })).toBeVisible();
     expect(reads("/payout-lines")).toEqual([{ state: "failed", limit: 25, offset: 0 }]);
     expect(reads("/automatic/alerts")).toEqual([
@@ -580,6 +622,7 @@ describe("Problems", () => {
           kind: "unpriced_trip",
           driver_name: "Tunde Bakare",
           created_at: "2026-11-30T10:00:00Z",
+          trips: [{ trip_session_id: "t1", day: "2026-11-28", campaign_name: "Wuse Blitz" }],
           detail: {},
         },
       ],
@@ -587,6 +630,7 @@ describe("Problems", () => {
     });
     await open({ tab: "problems" });
     expect(screen.getByText("Trip pay not worked out")).toBeVisible();
+    expect(screen.getByText("Wuse Blitz · 28 Nov 2026")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Mark followed up" })).toBeNull();
   });
 
@@ -602,31 +646,6 @@ describe("Problems", () => {
     expect(screen.getByRole("heading", { name: "Other problems 1" })).toBeVisible();
   });
 
-  it("says why Retry is not offered, in the server's own words for it", async () => {
-    replies["/payout-lines"] = () => ({
-      items: [
-        line({ id: "h", status: "failed", retry_blocked_by: "trip_held" }),
-        line({ id: "r", status: "failed", retry_blocked_by: "pay_rechecking" }),
-        line({
-          id: "n",
-          driver_profile_id: "d2",
-          status: "failed",
-          retry_blocked_by: "no_checked_account",
-        }),
-      ],
-      total: 3,
-    });
-    await open({ tab: "problems" });
-    const failed = within(screen.getByRole("table", { name: "Failed payments" }));
-    expect(failed.getByText("Trip is held")).toBeVisible();
-    expect(failed.getByText("Pay is being rechecked")).toBeVisible();
-    expect(failed.getByRole("link", { name: "No checked bank account" })).toHaveAttribute(
-      "href",
-      "/admin/drivers/d2",
-    );
-    expect(failed.queryByRole("button", { name: "Retry" })).toBeNull();
-  });
-
   it("offers Move to To pay only while automatic payouts are paused", async () => {
     replies["/automatic/status"] = () => ({ ...status, paused: false, unsent_count: 3 });
     await open({ tab: "problems" });
@@ -638,7 +657,7 @@ describe("Problems", () => {
   it("keeps Still sending as its own view, with Check now", async () => {
     await open({ tab: "problems", show: "sending" });
     const table = within(screen.getByRole("table", { name: "Still sending" }));
-    expect(table.getAllByRole("cell", { name: "Still sending" })).toHaveLength(2);
+    expect(table.getAllByRole("cell", { name: /^Still sending/ })).toHaveLength(2);
     expect(table.getAllByRole("button", { name: "Check now" })).toHaveLength(1);
     expect(reads("/payout-lines")).toEqual([{ state: "stuck", limit: 25, offset: 0 }]);
     expect(reads("/automatic/alerts")).toEqual([]);
@@ -661,7 +680,6 @@ describe("Problems", () => {
           status: "failed",
           failed_at: "2026-11-30T10:00:00Z",
           failure_reason: "Beneficiary account is dormant",
-          retry_destination: "same",
         }),
       ],
       total: 1,
@@ -675,6 +693,7 @@ describe("Problems", () => {
           amount: null,
           currency: null,
           created_at: "2026-11-30T10:00:00Z",
+          trips: [],
           detail: {
             error_code: "provider_refused",
             message: "Your balance is not enough to fulfil this request",
@@ -726,6 +745,7 @@ describe("Problems", () => {
           kind: "duplicate_payment",
           driver_name: "Tunde Bakare",
           created_at: "2026-11-30T10:00:00Z",
+          trips: [],
           detail: {},
         },
       ],
@@ -747,50 +767,6 @@ describe("Problems", () => {
     // The headings count every page, not the rows shown.
     expect(screen.getByRole("heading", { name: "Failed payments 60" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "Other problems 250" })).toBeVisible();
-  });
-
-  it("asks to send what Retry would send now, while the row shows what failed", async () => {
-    replies["/payout-lines"] = () => ({
-      items: [
-        line({
-          id: "f1",
-          status: "failed",
-          failed_at: "2026-11-30T10:00:00Z",
-          retry_destination: "same",
-          retry_amount: "6000.00",
-        }),
-      ],
-      total: 1,
-    });
-    await open({ tab: "problems" });
-    expect(
-      within(screen.getByRole("table", { name: "Failed payments" })).getByText("₦10,000.00"),
-    ).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    const dialog = within(screen.getByRole("dialog"));
-    expect(
-      dialog.getByRole("heading", { name: "Send ₦6,000.00 to Emeka Nwankwo again?" }),
-    ).toBeVisible();
-    expect(dialog.getByText("Same bank account.")).toBeVisible();
-  });
-
-  it("offers no Retry when the server names nothing to send", async () => {
-    replies["/payout-lines"] = () => ({
-      items: [
-        line({
-          id: "f1",
-          status: "failed",
-          failed_at: "2026-11-30T10:00:00Z",
-          retry_destination: "same",
-          retry_amount: null,
-        }),
-      ],
-      total: 1,
-    });
-    await open({ tab: "problems" });
-    const failed = within(screen.getByRole("table", { name: "Failed payments" }));
-    expect(failed.getByText("Emeka Nwankwo")).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
   });
 
   it("shows no actions to a login without them", async () => {

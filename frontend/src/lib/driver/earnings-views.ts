@@ -10,8 +10,18 @@ import { z } from "zod";
 import type { components } from "@/lib/api/schema";
 import { ApiError } from "@/lib/api/errors";
 import { formatDate, formatDuration, formatMoney, formatMoneyExact } from "@/lib/format";
-import { driverEarningsStatus } from "@/lib/status/driver";
-import { paidBeforeDeduction, type EarningsDay, type EarningsTotals } from "./daily-earnings";
+import { presentTransferWeeks, tripCount } from "@/lib/payouts/transfer-weeks";
+import {
+  addMoney,
+  moneyLines,
+  NOTHING_TO_PAY,
+  overpaidNote,
+  owedLines,
+  PART_WORDS,
+  paymentStatus,
+  type EarningsDay,
+  type EarningsTotals,
+} from "./daily-earnings";
 
 export type ChipTone = "green" | "amber" | "coral" | "default";
 export type TripEarningsBreakdown = components["schemas"]["DriverTripEarningsBreakdown"];
@@ -24,8 +34,9 @@ type CurrencySummary = components["schemas"]["DriverEarningsCurrencySummary"];
 // --- Earnings page -------------------------------------------------------------
 
 /**
- * The Earnings page: the week's hours, one totals row per currency, then each day with
- * its hours and trips. A day that earned nothing still shows, and says why.
+ * The Earnings page: the week's hours, one totals row per currency, the bank transfers
+ * with their trips, then each day with its hours and trips. A day that earned nothing
+ * still shows, and says why.
  */
 export function presentEarningsPage(
   data: Omit<EarningsDays, "days" | "totals"> & { days: EarningsDay[]; totals: EarningsTotals[] },
@@ -39,9 +50,15 @@ export function presentEarningsPage(
       day: day.day,
       currency: data.totals[0]?.currency ?? "NGN",
       amount: "0",
-      status: day.seconds > 0 ? `No extra pay after ${fullWeek} hours` : "No time counted",
-      paidAt: null,
+      lines: [
+        {
+          text: day.seconds > 0 ? `No extra pay after ${fullWeek} hours` : "No time counted",
+          tone: "plain",
+        },
+      ],
       tripIds: [],
+      toCome: 0,
+      toDeduct: 0,
     }));
   const days = [...data.days, ...unpaidDays].sort((a, b) => b.day.localeCompare(a.day));
   return {
@@ -55,16 +72,22 @@ export function presentEarningsPage(
       total: formatMoneyExact(total.total, total.currency),
       onHold: formatMoneyExact(total.on_hold, total.currency),
     })),
+    owed: owedLines(data.days),
+    payments: data.payments.map((payment) => ({
+      id: payment.id,
+      amount: formatMoneyExact(payment.amount, payment.currency),
+      status: paymentStatus(payment),
+      paid: payment.status === "paid",
+      trips: tripCount(payment.weeks),
+      weeks: presentTransferWeeks(payment.weeks, payment.currency, "driver"),
+    })),
     days: days.map((day) => ({
       key: `${day.day}:${day.currency}`,
       date: formatDate(day.day),
       /** Time in the campaign area; none on a day with only a deduction. */
       hours: area.get(day.day)?.seconds ? formatDuration(area.get(day.day)?.seconds) : null,
       amount: formatMoneyExact(day.amount, day.currency),
-      status: day.status,
-      paid: day.status.startsWith("Paid"),
-      /** A held day links to Help. */
-      onHold: day.status.startsWith("On hold"),
+      lines: day.lines,
       trips: [...new Set([...day.tripIds, ...(area.get(day.day)?.trip_ids ?? [])])].map(
         (id, index) => ({ id, label: `Trip ${index + 1}` }),
       ),
@@ -120,24 +143,43 @@ function excludedTime(secondsByReason: Record<string, number>) {
   return [...totals].map(([label, seconds]) => ({ label, duration: formatDuration(seconds) }));
 }
 
+const PART_CHIPS: Record<keyof typeof PART_WORDS, ChipTone> = {
+  paid: "green",
+  went_to_debt: "default",
+  being_sent: "amber",
+  ready: "green",
+  being_checked: "amber",
+  returned: "amber",
+  on_hold: "amber",
+};
+
+/** "₦10,000.00 paid · ₦60.00 to be deducted · ₦40.00 already deducted" */
+function deductionNote({ parts, amount, to_deduct, currency }: TripEarningsBreakdown) {
+  if (!to_deduct || Number(to_deduct) === 0) return null;
+  const money = (value: string | number) => formatMoneyExact(value, currency);
+  const paid = parts.find((part) => part.status === "paid");
+  const settled = parts.filter((part) => ["paid", "went_to_debt"].includes(part.status));
+  const deducted = addMoney([...settled.map((part) => part.amount), `-${amount}`, `-${to_deduct}`]);
+  return [
+    ...(paid ? [`${money(paid.amount)} paid`] : []),
+    overpaidNote(money(to_deduct)),
+    ...(deducted > 0 ? [`${money(deducted)} already deducted`] : []),
+  ].join(" · ");
+}
+
 /** The trip page's figures, in the order it shows them. Ledger descriptions never show. */
 export function presentTripEarnings(data: TripEarningsBreakdown) {
-  const alreadyDeducted = Math.max(
-    0,
-    Math.round(
-      (Number(data.cash_paid ?? 0) - Number(data.amount) - Number(data.to_deduct ?? 0)) * 100,
-    ) / 100,
-  );
-  const deductionNote =
-    data.to_deduct && Number(data.to_deduct) > 0
-      ? paidBeforeDeduction(data.cash_paid ?? "0.00", data.to_deduct, data.currency) +
-        (alreadyDeducted > 0
-          ? ` · ${formatMoneyExact(alreadyDeducted, data.currency)} already deducted`
-          : "")
-      : null;
+  // In one state the entries say it; in several each says its amount, as on Earnings.
+  const [part, ...more] = data.parts;
+  const state: { label: string; tone: ChipTone } | null = more.length
+    ? null
+    : part
+      ? { label: PART_WORDS[part.status], tone: PART_CHIPS[part.status] }
+      : { label: NOTHING_TO_PAY, tone: "default" };
   return {
     amount: formatMoneyExact(data.amount, data.currency),
-    deductionNote,
+    lines: more.length ? moneyLines(data.parts, data.currency) : [],
+    deductionNote: deductionNote(data),
     recomputed: data.superseded_by_recompute,
     days: (data.days ?? []).map((day) => ({
       key: day.lagos_day,
@@ -148,7 +190,6 @@ export function presentTripEarnings(data: TripEarningsBreakdown) {
     excluded: excludedTime(data.excluded_seconds_by_reason ?? {}),
     entries: data.entries.map((e) => {
       const deduction = e.entry_type === "reversal";
-      const status = own(driverEarningsStatus, e.status);
       return {
         id: e.id,
         label: deduction
@@ -158,11 +199,13 @@ export function presentTripEarnings(data: TripEarningsBreakdown) {
             : "Pay correction",
         date: formatDate(e.work_days?.[0]?.day ?? e.occurred_at),
         amount: `${deduction ? "−" : ""}${formatMoneyExact(e.amount, e.currency)}`,
-        // A correction is taken off pay; its ledger status is not a release.
+        // The rest is the trip's own state: an entry's ledger status only labels that.
         chip:
-          deduction && e.status !== "voided"
-            ? { label: "Deduction", tone: "amber" as ChipTone }
-            : { label: status?.label ?? "Unknown", tone: (status?.tone ?? "default") as ChipTone },
+          e.status === "voided"
+            ? { label: "Cancelled", tone: "coral" as ChipTone }
+            : deduction || e.status === "reversed"
+              ? { label: "Deduction", tone: (deduction ? "amber" : "default") as ChipTone }
+              : state,
       };
     }),
   };

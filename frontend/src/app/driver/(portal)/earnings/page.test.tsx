@@ -16,7 +16,12 @@ vi.mock("next/navigation", () => ({
 }));
 
 import Earnings from "./page";
-const HOURS = { area_days: [], week_area_seconds: 0, full_week_seconds: 144_000 };
+const HOURS = {
+  payments: [],
+  area_days: [],
+  week_area_seconds: 0,
+  full_week_seconds: 144_000,
+};
 beforeEach(() => vi.clearAllMocks());
 it("shows days with one status and details reachable", async () => {
   mocks.earnings.mockResolvedValue({
@@ -29,8 +34,10 @@ it("shows days with one status and details reachable", async () => {
           day: "2026-10-09",
           amount: "10000.00",
           currency: "NGN",
-          status: "Paid 10 Oct",
+          lines: [{ text: "Paid 10 Oct", tone: "paid" }],
           tripIds: ["trip"],
+          toCome: 0,
+          toDeduct: 0,
         },
       ],
     },
@@ -50,6 +57,7 @@ it("says why a day earned nothing and links all of a day's trips", async () => {
   mocks.earnings.mockResolvedValue({
     state: "ready",
     data: {
+      payments: [],
       full_week_seconds: 144_000,
       week_area_seconds: 154_800,
       totals: [],
@@ -58,8 +66,10 @@ it("says why a day earned nothing and links all of a day's trips", async () => {
           day: "2026-10-09",
           amount: "10000.00",
           currency: "NGN",
-          status: "Paid 10 Oct",
+          lines: [{ text: "Paid 10 Oct", tone: "paid" }],
           tripIds: ["paid"],
+          toCome: 0,
+          toDeduct: 0,
         },
       ],
       area_days: [
@@ -88,8 +98,10 @@ it("links a held day to support", async () => {
           day: "2026-10-09",
           amount: "100",
           currency: "NGN",
-          status: "On hold – contact support",
+          lines: [{ text: "On hold – contact support", tone: "held" }],
           tripIds: [],
+          toCome: 0,
+          toDeduct: 0,
         },
       ],
     },
@@ -116,8 +128,10 @@ it("shows this week, total and on-hold money from the server", async () => {
           day: "2026-10-09",
           amount: "100.00",
           currency: "NGN",
-          status: "On hold – contact support",
+          lines: [{ text: "On hold – contact support", tone: "held" }],
           tripIds: [],
+          toCome: 0,
+          toDeduct: 0,
         },
       ],
     },
@@ -131,6 +145,9 @@ it("shows successful empty history", async () => {
   mocks.earnings.mockResolvedValue({ state: "ready", data: { ...HOURS, totals: [], days: [] } });
   render(await Earnings());
   expect(screen.getByText("No earnings yet.")).toBeVisible();
+  expect(
+    screen.getByText("Paid every week, usually on Monday, for the week that ended on Sunday."),
+  ).toBeVisible();
 });
 it("hides partial totals on failure", async () => {
   mocks.earnings.mockResolvedValue({ state: "unavailable" });

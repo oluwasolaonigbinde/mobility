@@ -793,7 +793,7 @@ def seed_demo_graph(
         async with sessionmaker() as session:
             actor_exists = await session.get(User, CARDVERT_AUTOMATIC_PAYOUT_ACTOR_ID)
         if actor_exists is None:
-            from test_automatic_payouts import install_automatic
+            from payout_fixtures import install_automatic
 
             await asyncio.to_thread(install_automatic, sessionmaker)
         async with sessionmaker() as session:
@@ -1789,7 +1789,12 @@ def test_seed_business_ownership_and_applicant_financial_separation(
         PaymentReceipt,
     )
     from app.models.campaign_report import CampaignReport
-    from app.models.disbursement import PayoutAutomaticAlert, PayoutBatch, PayoutBatchLine
+    from app.models.disbursement import (
+        PayoutAutomaticAlert,
+        PayoutBatch,
+        PayoutBatchLine,
+        PayoutLineEntry,
+    )
     from app.models.driver_application import DriverApplication, DriverApplicationAccessToken
     from app.models.installation_evidence import (
         InstallationEvidencePhoto,
@@ -1805,6 +1810,7 @@ def test_seed_business_ownership_and_applicant_financial_separation(
         PayeeBankAccountVersion,
     )
     from app.models.stored_file import StoredFile
+    from app.services.payout_selection import last_ended_week, trip_pay_week
 
     monkeypatch.setenv("F7_SEED_MAX_TRIPS_PER_DAY", "1")
     graph = seed_demo_graph(postgis_db_sessionmaker, settings)
@@ -1958,12 +1964,9 @@ def test_seed_business_ownership_and_applicant_financial_separation(
                 )
             assert (
                 await session.scalar(
-                    select(func.count(PayoutBatchLine.id))
-                    .join(
-                        EarningsLedgerEntry,
-                        EarningsLedgerEntry.id == PayoutBatchLine.ledger_entry_id,
+                    select(func.count(PayoutBatchLine.id)).where(
+                        PayoutBatchLine.driver_profile_id.in_(applicant_ids)
                     )
-                    .where(EarningsLedgerEntry.driver_profile_id.in_(applicant_ids))
                 )
                 == 0
             )
@@ -2009,15 +2012,24 @@ def test_seed_business_ownership_and_applicant_financial_separation(
                 batch = await session.get(PayoutBatch, line.batch_id)
                 if batch.approval_mode != "manual":
                     continue
-                entry = await session.get(EarningsLedgerEntry, line.ledger_entry_id)
-                trip = await session.get(TripSession, entry.trip_session_id)
-                assert trip.ended_at <= entry.created_at <= batch.created_at <= line.created_at
-                for calculation in await session.scalars(
-                    select(PayoutCalculation).where(
-                        PayoutCalculation.trip_session_id == entry.trip_session_id
+                for entry in await session.scalars(
+                    select(EarningsLedgerEntry)
+                    .join(
+                        PayoutLineEntry,
+                        PayoutLineEntry.ledger_entry_id == EarningsLedgerEntry.id,
                     )
+                    .where(PayoutLineEntry.line_id == line.id)
                 ):
-                    assert calculation.created_at <= batch.created_at
+                    trip = await session.get(TripSession, entry.trip_session_id)
+                    assert trip.ended_at <= entry.created_at <= batch.created_at
+                    assert trip_pay_week(trip) <= last_ended_week(line.created_at)
+                    for calculation in await session.scalars(
+                        select(PayoutCalculation).where(
+                            PayoutCalculation.trip_session_id == entry.trip_session_id
+                        )
+                    ):
+                        assert calculation.created_at <= batch.created_at
+                assert batch.created_at <= line.created_at
                 if batch.approved_at:
                     assert batch.created_at <= batch.approved_at <= batch.submitted_at
                     assert line.created_at <= line.reconciled_at

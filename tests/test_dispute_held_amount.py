@@ -3,13 +3,13 @@ from the canonical trip money position (cash paid and recovery offsets
 included), never below zero; None while the trip earned nothing."""
 
 import asyncio
+from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import uuid4
 
+from payout_fixtures import receive_webhook, sent_payment
 from sqlalchemy import select
 from test_mny03a_earnings_release import build_graph
-from test_payout_reconciliation import _admins, _submitted_batch
-from test_r22_conservation_postgresql import NOW, _poll
 
 from app.adapters.disbursement import FakeDisbursementAdapter
 from app.models.fraud_dispute import FraudDispute
@@ -17,10 +17,11 @@ from app.models.payout import EarningsLedgerEntry
 from app.models.trip_analytics import FraudFlag
 from app.services.fraud_disputes import dispute_row_details
 
+NOW = datetime(2026, 8, 23, 11, 0, tzinfo=UTC)
+
 
 def test_held_amount_is_the_unpaid_position_and_never_negative(db_sessionmaker):
     graph = build_graph(db_sessionmaker, f"dispute-held-{uuid4().hex[:8]}")
-    checker, reconciler = _admins(db_sessionmaker, "dispute-held")
     adapter = FakeDisbursementAdapter()
 
     async def held(session, dispute):
@@ -62,28 +63,26 @@ def test_held_amount_is_the_unpaid_position_and_never_negative(db_sessionmaker):
             )
             assert existing == []
             assert await held(session, dispute) is None
-            # Set aside while the trip is paid; raised again afterwards.
+            # Both answered while the trip is paid; raised again afterwards.
             flag.status = "dismissed"
             flag.reviewed_by_user_id = graph.admin.id
             flag.reviewed_at = NOW
             flag.resolution_note = "Synthetic review"
+            dispute.status = "replied"
+            dispute.replied_by_user_id = graph.admin.id
+            dispute.replied_at = NOW
+            dispute.reply_text = "Synthetic reply"
             await session.flush()
 
-            _, lines, entries = await _submitted_batch(session, graph, checker, adapter)
+            _, line, entry = await sent_payment(session, graph, adapter)
             # Paid out in full: nothing left to hold.
-            await _poll(
-                session,
-                adapter=adapter,
-                line=lines[0],
-                reconciler_id=reconciler.id,
-                outcome="succeeded",
-                event=f"dispute-held-paid-{uuid4().hex}",
-                occurred_at=NOW,
-            )
+            await receive_webhook(session, adapter, line, "succeeded")
             await session.refresh(dispute)
             await session.refresh(flag)
             flag.status = "open"
             flag.reviewed_by_user_id = flag.reviewed_at = flag.resolution_note = None
+            dispute.status = "open"
+            dispute.replied_by_user_id = dispute.replied_at = dispute.reply_text = None
             await session.flush()
             assert await held(session, dispute) == Decimal("0.00")
             # A later deduction on the paid trip is a debt, never a negative hold.
@@ -122,7 +121,7 @@ def test_held_amount_is_the_unpaid_position_and_never_negative(db_sessionmaker):
             )
             await session.flush()
             assert await held(session, dispute) == Decimal("15.00")
-            assert entries[0].trip_session_id == graph.trip.id
+            assert entry.trip_session_id == graph.trip.id
             await session.rollback()
 
     asyncio.run(exercise())

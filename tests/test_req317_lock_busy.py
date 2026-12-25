@@ -12,8 +12,8 @@ from datetime import timedelta
 
 import pytest
 from arq import Retry
+from payout_fixtures import install_automatic
 from sqlalchemy import event, select, update
-from test_automatic_payouts import install_automatic
 from test_req252_lock_scopes import Holder
 from test_trip_processing import (
     add_pings,

@@ -1,6 +1,5 @@
 """Finance controls for automatic payout approval (D39(c), Batch C)."""
 
-from datetime import UTC, date, datetime
 from typing import Annotated, Literal, cast
 from uuid import UUID
 
@@ -18,18 +17,15 @@ from app.schemas.automatic_payouts import (
     AutomaticPayoutReason,
     AutomaticPayoutReleaseRead,
     AutomaticPayoutStatusRead,
-    AutomaticReconciliationRead,
 )
 from app.services.automatic_payouts import (
     automatic_payout_status,
-    automatic_reconciliation_day,
     list_automatic_payout_alerts,
     release_unsent_automatic_payments,
     resolve_automatic_payout_alert,
     set_automatic_payouts_paused,
 )
 from app.services.business_health import stale_trip_total
-from app.services.payouts.common import lagos_day_for
 
 router = APIRouter(prefix="/admin/payouts/automatic", tags=["Admin automatic payouts"])
 
@@ -147,21 +143,3 @@ async def admin_resolve_automatic_payout_alert(
         session, alert_status="all", limit=1, alert_id=alert.id
     )
     return AutomaticPayoutAlertRead.model_validate(listed["items"][0])
-
-
-@router.get("/reconciliation", response_model=AutomaticReconciliationRead)
-async def admin_automatic_payout_reconciliation(
-    _: Annotated[User, staff(Capability.STAFF_READ)],
-    session: SessionDependency,
-    day: date | None = None,
-    limit: int = Query(default=25, ge=1, le=100),
-    offset: int = Query(default=0, ge=0),
-) -> AutomaticReconciliationRead:
-    return AutomaticReconciliationRead.model_validate(
-        await automatic_reconciliation_day(
-            session,
-            day=day or lagos_day_for(datetime.now(UTC)),
-            limit=limit,
-            offset=offset,
-        )
-    )

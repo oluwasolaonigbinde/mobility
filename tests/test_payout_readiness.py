@@ -5,10 +5,10 @@ from uuid import uuid4
 
 import pytest
 from conftest import create_test_frozen_payout_binding
+from payout_fixtures import seed_released_pay
 from sqlalchemy import event, func, select
 from test_financial_authority import _funded_terms
 from test_mny03a_earnings_release import build_graph
-from test_payout_batches import _seed_authority
 
 from app.models.audit import AuditEvent
 from app.models.billing import CampaignLiabilityReservation
@@ -129,11 +129,11 @@ def test_unfunded_readiness_fails_closed_and_payable_rows_are_read_only(request,
             assert readiness.eligible is False
             assert "funding" in readiness.reason
             assert await session.scalar(select(func.count(CampaignLiabilityReservation.id))) == 0
-            entry = await _seed_authority(session, graph, amount="100.07")
+            await seed_released_pay(session, graph, amount="100.07")
             await session.commit()
             audits = await session.scalar(select(func.count(AuditEvent.id)))
-            rows = await payable_driver_rows(session, manual=None)
-            [row] = [row for row in rows if entry.id in row["ledger_entry_ids"]]
+            rows = await payable_driver_rows(session)
+            [row] = [row for row in rows if row["driver_profile_id"] == graph.profile.id]
             assert row["amount"] == Decimal("100.07")
             assert await session.scalar(select(func.count(AuditEvent.id))) == audits
             position = await campaign_money_position(session, campaign_id=graph.campaign.id)

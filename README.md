@@ -447,7 +447,7 @@ Compose starts the API, the arq worker, PostgreSQL/PostGIS, and Redis. The
 `worker` service (no published port) automates post-trip processing — analytics,
 fraud flags, impression estimate, and payout calculation for ended trips — via an
 enqueue on trip end plus a Postgres-derived sweep; see "Post-trip processing
-worker" in `docs/runbook.md`. Its payout stage uses the current `payout_v4`
-daily-rate model (D39/D43). Since S4, this worker is also responsible for
+worker" in `docs/runbook.md`. Its payout stage uses `payout_v5`,
+weekly pay for hours in the area (D230). Since S4, this worker is also responsible for
 partition premaking, coverage monitoring, and retention, so it is mandatory in
 production.

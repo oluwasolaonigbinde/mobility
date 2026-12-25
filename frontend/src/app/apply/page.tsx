@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PAY_DAY } from "@/lib/driver/weekly-pay";
 import { ApplicationJourney } from "./application-journey";
 
 export const metadata = { title: "Driver application", referrer: "no-referrer" as const };
@@ -19,7 +20,7 @@ export default async function DriverApplicationPage({
             </p>
             <p className="text-ink mt-3 max-w-xl">
               There is no waiting list. We accept you once your details, documents and car pass our
-              checks. You are paid only once a campaign is running on your car.
+              checks. You are paid only once a campaign is running on your car. {PAY_DAY}
             </p>
           </div>
           <Link href="/login" className="text-green text-sm underline">

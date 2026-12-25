@@ -29,7 +29,6 @@ from app.services.campaigns import (
     submit_creative_for_review,
     update_campaign_creative,
 )
-from app.services.disbursements import create_payout_batch_draft
 from app.services.driver_applications import (
     list_driver_applications,
     renew_driver_application_access,
@@ -254,48 +253,6 @@ def test_assignment_readiness_refuses_an_unknown_assignment(db_sessionmaker) -> 
     error = asyncio.run(exercise())
     assert error.code == "ASSIGNMENT_NOT_FOUND"
     assert error.status_code == 404
-
-
-def test_payout_draft_reference_cannot_be_reused_by_another_maker_or_currency(
-    db_sessionmaker,
-) -> None:
-    maker = create_test_user(db_sessionmaker, email="draft-maker@example.com")
-    other = create_test_user(db_sessionmaker, email="draft-other@example.com")
-    request_id = uuid4()
-
-    async def exercise():
-        async with db_sessionmaker() as session:
-            first = await create_payout_batch_draft(
-                session,
-                reason="Focused staff payout action",
-                currency="ngn",
-                actor_user_id=maker.id,
-                request_id=request_id,
-            )
-            await session.commit()
-            again = await create_payout_batch_draft(
-                session,
-                reason="Focused staff payout action",
-                currency="NGN",
-                actor_user_id=maker.id,
-                request_id=request_id,
-            )
-            codes = []
-            for actor, currency in ((other.id, "NGN"), (maker.id, "USD")):
-                with pytest.raises(AppError) as conflict:
-                    await create_payout_batch_draft(
-                        session,
-                        reason="Focused staff payout action",
-                        currency=currency,
-                        actor_user_id=actor,
-                        request_id=request_id,
-                    )
-                codes.append(conflict.value.code)
-            return first.id, again.id, codes
-
-    first_id, again_id, codes = asyncio.run(exercise())
-    assert first_id == again_id == request_id
-    assert codes == ["PAYOUT_DRAFT_RETRY_CONFLICT", "PAYOUT_DRAFT_RETRY_CONFLICT"]
 
 
 def _advertiser_campaign(db_sessionmaker, suffix):

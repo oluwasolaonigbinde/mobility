@@ -1,13 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  alertDetail,
-  alertLabel,
-  formatWat,
-  outcomeText,
-  reconciliationDay,
-  todayInWat,
-  type AutomaticAlert,
-} from "./automatic";
+import { alertDetail, alertLabel, type AutomaticAlert } from "./automatic";
 
 function alert(kind: string, detail: Record<string, unknown>): AutomaticAlert {
   return {
@@ -20,6 +12,7 @@ function alert(kind: string, detail: Record<string, unknown>): AutomaticAlert {
     currency: null,
     batch_id: null,
     line_id: null,
+    trips: [],
     detail,
     resolved_at: null,
     resolved_by_name: null,
@@ -28,27 +21,9 @@ function alert(kind: string, detail: Record<string, unknown>): AutomaticAlert {
 }
 
 describe("automatic payout copy helpers", () => {
-  it("uses Nigeria time for instants and days", () => {
-    // 23:30 UTC is already the next day at 00:30 WAT.
-    expect(todayInWat(new Date("2026-09-27T23:30:00Z"))).toBe("2026-09-28");
-    expect(formatWat("2026-09-27T23:30:00Z")).toMatch(/28 Sept? 2026/);
-    expect(formatWat(null)).toBe("—");
-    expect(formatWat("not a date")).toBe("—");
-  });
-
-  it("accepts only a real YYYY-MM-DD day and otherwise uses today in WAT", () => {
-    const now = new Date("2026-09-28T09:00:00Z");
-    expect(reconciliationDay("2026-09-20", now)).toBe("2026-09-20");
-    expect(reconciliationDay("2026-13-45", now)).toBe("2026-09-28");
-    expect(reconciliationDay("yesterday", now)).toBe("2026-09-28");
-    expect(reconciliationDay(undefined, now)).toBe("2026-09-28");
-  });
-
-  it("names alerts and outcomes in plain words", () => {
+  it("names alerts in plain words", () => {
     expect(alertLabel("duplicate_payment")).toBe("A possible duplicate payment");
     expect(alertLabel("new_kind")).toBe("Payment problem to review");
-    expect(outcomeText("succeeded")).toBe("Paid");
-    expect(outcomeText("some_state")).toBe("Payment result not known");
   });
 
   it("explains each alert's detail without codes", () => {
@@ -71,10 +46,11 @@ describe("automatic payout copy helpers", () => {
       "₦5,000.00 is already paid or being sent for that week. The weekly amount is ₦8,000.00.",
     );
     expect(weekly({})).toBeNull();
-    expect(
-      alertDetail(alert("unpriced_trip", { trip_started_at: "2026-12-20T23:30:00+00:00" })),
-    ).toBe(
-      "Trip of 21 Dec 2026, 00:30. Cardvert keeps trying, and the driver's later pay that week waits for it. If this stays, report it to technical support.",
+    expect(alertDetail(alert("unpriced_trip", { waiting_for: "pay" }))).toBe(
+      "Cardvert keeps trying. If this stays, report it to technical support.",
+    );
+    expect(alertDetail(alert("unpriced_trip", { waiting_for: "release" }))).toBe(
+      "The pay is worked out but not released yet. Cardvert keeps trying. If this stays, report it to technical support.",
     );
     // The page header says payouts aren't connected; the row does not repeat it.
     expect(alertDetail(alert("run_failed", { reason: "provider_unavailable" }))).toBeNull();

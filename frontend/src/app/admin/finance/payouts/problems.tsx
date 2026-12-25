@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { ActionDialog, DialogField } from "@/components/staff/action-dialog";
 import { DataTable } from "@/components/staff/data-table";
 import { Empty, Unavailable } from "@/components/staff/states";
+import { AlertTrips, TransferTrips } from "@/components/staff/transfer-trips";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
@@ -15,20 +16,13 @@ import { NONE } from "@/lib/staff/none";
 import { offsetOf } from "@/lib/staff/query";
 import { financeAlertWords, type PayoutLine } from "@/lib/staff/payouts";
 import { followUpAlertAction } from "../../alert-actions";
-import { checkNowAction, moveUnsentAction, retryAction } from "./actions";
+import { checkNowAction, moveUnsentAction } from "./actions";
 import { payoutsHref, type PayoutQuery } from "./query";
 
 const PAGE = 25;
 
 /** The bank's reason when it gave one. */
 const returnedWords = (line: PayoutLine) => line.failure_reason ?? "The bank returned it";
-
-/** Why Retry is not offered on a failed payment, from the server's own Retry checks. */
-const NO_RETRY_WORDS: Record<NonNullable<PayoutLine["retry_blocked_by"]>, string> = {
-  trip_held: "Trip is held",
-  pay_rechecking: "Pay is being rechecked",
-  no_checked_account: "No checked bank account",
-};
 
 interface ProblemRow {
   key: string;
@@ -66,7 +60,7 @@ export async function Problems({
     | Promise<{ paused: boolean; unsent_count: number } | undefined>
     | { paused: boolean; unsent_count: number }
     | undefined;
-  can: { retry: boolean; check: boolean; followUp: boolean };
+  can: { check: boolean; followUp: boolean };
 }) {
   const sending = query.show === "sending";
   const offsets = {
@@ -119,49 +113,42 @@ export async function Problems({
   const switchState = await automatic;
   const unsentCount = countFigure(switchState?.unsent_count) ?? 0;
 
-  // When Retry is not offered the row says why, in the server's own order of checks.
-  const noRetry = (line: PayoutLine) => {
-    const blocked = line.retry_blocked_by;
-    if (!blocked) return undefined;
-    return blocked === "no_checked_account" ? (
-      <Link href={`/admin/drivers/${line.driver_profile_id}`} className="staff-link">
-        {NO_RETRY_WORDS[blocked]}
-      </Link>
-    ) : (
-      <span className="text-muted">{NO_RETRY_WORDS[blocked]}</span>
-    );
-  };
+  const withTrips = (line: PayoutLine, what: ReactNode) => (
+    <span className="grid gap-1">
+      <span>{what}</span>
+      <TransferTrips weeks={line.weeks} currency={line.currency} />
+    </span>
+  );
+  // The bank sent the money back: what is still owed is ordinary pay, sent again from To pay.
   const failedRow = (line: PayoutLine): ProblemRow => ({
     key: `failed:${line.id}`,
     at: line.failed_at,
     who: driver(line),
-    what: returnedWords(line),
+    what: withTrips(
+      line,
+      <>
+        {returnedWords(line)}
+        {line.still_owed ? (
+          <span className="staff-sub">
+            {formatMoney(line.still_owed, line.currency)} is still owed. Ask the driver to check
+            their bank details, then pay it from To pay.
+          </span>
+        ) : null}
+      </>,
+    ),
     amount: line.amount,
     currency: line.currency,
-    action:
-      // The server names what Retry would send now; with no amount it refuses, so no button.
-      can.retry && line.retry_destination && Number(line.retry_amount) > 0 ? (
-        <ActionDialog
-          label="Retry"
-          variant="secondary"
-          className="staff-btn staff-btn-secondary staff-btn-small"
-          title={`Send ${formatMoney(line.retry_amount!, line.currency)} to ${line.driver_name} again?`}
-          description={
-            line.retry_destination === "same" ? "Same bank account." : "New bank account."
-          }
-          confirmLabel="Retry"
-          action={retryAction}
-          hidden={{ line_id: line.id }}
-        />
-      ) : (
-        noRetry(line)
-      ),
+    action: line.still_owed ? (
+      <Link href={payoutsHref({ q: line.driver_name })} className="staff-link">
+        Find in To pay
+      </Link>
+    ) : undefined,
   });
   const sendingRow = (line: PayoutLine): ProblemRow => ({
     key: `stuck:${line.id}`,
     at: line.sent_at,
     who: driver(line),
-    what: "Still sending",
+    what: withTrips(line, "Still sending"),
     amount: line.amount,
     currency: line.currency,
     action:
@@ -186,13 +173,12 @@ export async function Problems({
       who:
         alert.driver_name ??
         (alert.kind === "submission_blocked" ? "Driver payments" : "Automatic payouts"),
-      what: detail ? (
+      what: (
         <span className="grid">
-          <span>{financeAlertWords(alert.kind)}</span>
-          <span className="staff-sub">{detail}</span>
+          <span>{financeAlertWords(alert)}</span>
+          <AlertTrips trips={alert.trips} />
+          {detail ? <span className="staff-sub">{detail}</span> : null}
         </span>
-      ) : (
-        financeAlertWords(alert.kind)
       ),
       amount: alert.amount,
       currency: alert.currency,

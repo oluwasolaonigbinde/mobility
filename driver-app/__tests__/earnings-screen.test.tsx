@@ -44,11 +44,29 @@ function answer(answers: Record<string, unknown>) {
   });
 }
 
-const HOURS = { area_days: [], week_area_seconds: 0, full_week_seconds: 144_000 };
+const HOURS = { payments: [], area_days: [], week_area_seconds: 0, full_week_seconds: 144_000 };
 
-function rawDay(overrides: Partial<components["schemas"]["DriverEarningsDayRead"]>) {
-  return { day: "2026-10-09", amount: "100.00", currency: "NGN", status: "paid", paid_at: null, trip_ids: [], ...overrides };
+type Part = components["schemas"]["DriverEarningsPartRead"];
+
+function rawDay({
+  amount = "100.00",
+  status = "paid",
+  paid_at = null,
+  trip_ids = [],
+}: Partial<Part> & { trip_ids?: string[] }): components["schemas"]["DriverEarningsDayRead"] {
+  return { day: "2026-10-09", amount, currency: "NGN", parts: [{ status, amount, paid_at }], to_deduct: "0.00", trip_ids };
 }
+
+const PAID: Part = { status: "paid", amount: "10000.00", paid_at: "2026-10-26T01:00:00Z" };
+const PAY = {
+  id: "00000000-0000-4000-8000-0000000000e4",
+  currency: "NGN",
+  description: "Trip payout",
+  entry_type: "trip_payout",
+  status: "available",
+  amount: "750.00",
+  occurred_at: "2026-10-26T10:00:00Z",
+};
 
 function breakdown(overrides: Partial<Breakdown> = {}): Breakdown {
   return {
@@ -59,6 +77,7 @@ function breakdown(overrides: Partial<Breakdown> = {}): Breakdown {
     eligible_seconds: 2700,
     excluded_seconds_by_reason: {},
     entries: [],
+    parts: [{ status: "ready", amount: "750.00", paid_at: null }],
     superseded_by_recompute: false,
     ...overrides,
   };
@@ -289,7 +308,7 @@ describe("Trip earnings (web trips/[tripId]/page.test.tsx)", () => {
         [BREAKDOWN]: breakdown({
           amount: "9900.00",
           to_deduct: "100.00",
-          cash_paid: "10000.00",
+          parts: [PAID],
           days: [{ lagos_day: "2026-10-24", seconds: 14400, distance_m: 119575, amount: "10000.00" }],
           entries: [
             {
@@ -321,13 +340,35 @@ describe("Trip earnings (web trips/[tripId]/page.test.tsx)", () => {
 
   it("explains partial recovery using the existing amounts", async () => {
     answer({
-      [BREAKDOWN]: breakdown({ amount: "9700.00", cash_paid: "10000.00", to_deduct: "208.92" }),
+      [BREAKDOWN]: breakdown({ amount: "9700.00", parts: [PAID], to_deduct: "208.92" }),
       [HOLDS]: { items: [] },
     });
     await openTrip();
     expect(screen.getByText(/₦91.08 already deducted/)).toBeTruthy();
     expect(screen.queryByText("Pay for this trip")).toBeNull();
     expect(screen.getByText("No time counted on this trip.")).toBeTruthy();
+  });
+
+  it.each([
+    [[{ status: "went_to_debt", amount: "750.00", paid_at: null }], ["Went to money you owed"]],
+    [
+      [{ status: "returned", amount: "750.00", paid_at: null }],
+      ["Returned by the bank – check your bank details"],
+    ],
+    [[], ["Nothing to pay"]],
+    [
+      [PAID, { status: "went_to_debt", amount: "400.00", paid_at: null }],
+      ["₦10,000.00 · Paid 26 Oct", "₦400.00 · Went to money you owed"],
+    ],
+  ] as [Part[], string[]][])("says where the pay stands: %j", async (parts, shown) => {
+    answer({
+      [BREAKDOWN]: breakdown({ parts, entries: [PAY] as Breakdown["entries"] }),
+      [HOLDS]: { items: [] },
+    });
+    await openTrip();
+    for (const text of shown) expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.queryByText("Ready")).toBeNull();
+    expect(screen.queryByText("Paid")).toBeNull();
   });
 
   it("shows no deduction note once nothing is left to deduct", async () => {

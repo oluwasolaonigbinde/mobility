@@ -13,7 +13,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
-REVISION = "0133_driver_paintings"
+REVISION = "0134_one_transfer_a_week"
 
 RESTRICTED_FOREIGN_KEYS = {
     "campaign_payout_rule_revisions_campaign_id_fkey",
@@ -350,6 +350,8 @@ def test_schema_immutable_money_authority_and_ledger_transitions(monkeypatch) ->
             ("pending", "available"),
             ("available", "paid"),
             ("available", "reversed"),
+            # Money that went out and no longer covers the trip is owed again (D231).
+            ("paid", "available"),
         }
         for old_status in statuses:
             for new_status in statuses:

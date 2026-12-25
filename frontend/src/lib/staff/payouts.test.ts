@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  PAY_ENTRY_LIMIT,
   TO_PAY_REASONS,
   financeAlertWords,
   payPlan,
@@ -13,15 +12,15 @@ import {
 const row = (over: Partial<PayRow> = {}): PayRow => ({
   driver_profile_id: "d1",
   driver_name: "Emeka Nwankwo",
-  ledger_entry_ids: ["e1"],
   amount: "10000.00",
-  payment_count: 1,
   currency: "NGN",
-  day_count: 1,
+  trip_count: 1,
+  weeks: [],
   oldest_at: "2026-11-23T08:00:00Z",
   reason: "automatic_paused",
   kind: "to_pay",
   new_bank_account: false,
+  refused_account: false,
   ...over,
 });
 
@@ -31,6 +30,9 @@ describe("To pay reasons", () => {
     expect(new Set(words).size).toBe(TO_PAY_REASONS.length);
     expect(words).not.toContain("Needs a person");
     expect(payReason({ kind: "to_pay", reason: "new_bank_account" })).toBe("New bank account");
+    expect(payReason({ kind: "to_pay", reason: "bank_refused" })).toBe(
+      "The bank refused the last payment",
+    );
     expect(
       ["over_weekly_limit", "weekly_amounts_differ", "no_weekly_amount"].map((reason) =>
         payReason({ kind: "to_pay", reason }),
@@ -58,46 +60,27 @@ describe("sumMoney", () => {
 describe("payPlan", () => {
   it("names one driver and their total, with no list", () => {
     // Only To pay rows are ever paid; automatic rows are read-only.
-    const plan = payPlan([row({ ledger_entry_ids: ["e1", "e2"], amount: "10500.00" })]);
+    const plan = payPlan([row({ amount: "10500.00" })]);
     expect(plan.count).toBe(1);
     expect(plan.total).toBe("10500.00");
     expect(plan.title).toBe("Pay Emeka Nwankwo ₦10,500.00?");
     expect(plan.lines).toEqual([]);
-    expect(plan.entryIds).toEqual(["e1", "e2"]);
+    expect(plan.driverIds).toEqual(["d1"]);
+    expect(plan.owedBack).toBeUndefined();
     expect(plan.newAccount).toBeUndefined();
     expect(plan.summary).toBe("1 driver · ₦10,500.00");
-    expect(plan.tooMany).toBe(false);
   });
 
-  it("states the payments only when it isn't one for each driver", () => {
-    const two = (over: Partial<PayRow>[]) =>
-      payPlan(over.map((item, index) => row({ driver_profile_id: `d${index}`, ...item }))).payments;
-    expect(two([{}, {}])).toBeUndefined();
-    expect(two([{ payment_count: 43 }, { payment_count: 43 }])).toBe(
-      "Sent as 86 separate payments.",
-    );
-    // Money owed back took one driver's pay: fewer payments than drivers.
-    expect(two([{ payment_count: 1 }, { payment_count: 0, amount: "0.00" }])).toBe(
-      "Sent as 1 payment.",
-    );
-    // Two payments for two drivers, but not one each.
-    expect(two([{ payment_count: 2 }, { payment_count: 0, amount: "0.00" }])).toBe(
-      "Sent as 2 separate payments.",
-    );
-    expect(two([{ payment_count: 0, amount: "0.00" }])).toBe(
+  it("says who gets no payment because their pay goes against money owed back", () => {
+    const none = { amount: "0.00" };
+    const other = { driver_profile_id: "d2" };
+    expect(payPlan([row(), row(other)]).owedBack).toBeUndefined();
+    expect(payPlan([row(none)]).owedBack).toBe(
       "No payment will be sent: this pay goes against money owed back.",
     );
-  });
-
-  it("counts entries, not drivers, against the limit of one Pay", () => {
-    const ids = (count: number) => Array.from({ length: count }, (_, index) => `e${index}`);
-    expect(payPlan([row({ ledger_entry_ids: ids(PAY_ENTRY_LIMIT) })]).tooMany).toBe(false);
-    expect(
-      payPlan([
-        row({ ledger_entry_ids: ids(PAY_ENTRY_LIMIT) }),
-        row({ driver_profile_id: "d2", ledger_entry_ids: ["x"] }),
-      ]).tooMany,
-    ).toBe(true);
+    expect(payPlan([row(), row({ ...other, ...none })]).owedBack).toBe(
+      "1 of 2 drivers get no payment: their pay goes against money owed back.",
+    );
   });
 
   it("lists up to five drivers, then how many more", () => {
@@ -146,6 +129,27 @@ describe("payPlan", () => {
   });
 });
 
+describe("payPlan for an account the bank refused", () => {
+  it("asks for the bank details first, and says nothing once the account changed", () => {
+    const refused = (id: string) => row({ driver_profile_id: id, refused_account: true });
+    expect(payPlan([row()]).refusedAccount).toBeUndefined();
+    // The pay was refused once, but it now goes to another account.
+    expect(payPlan([row({ reason: "bank_refused" })]).refusedAccount).toBeUndefined();
+    expect(payPlan([refused("a")]).refusedAccount).toBe(
+      "The bank refused the last payment to this account. Ask the driver to check their bank details first.",
+    );
+    // One warning: this account is not worth trying as a new one.
+    expect(payPlan([row({ refused_account: true, new_bank_account: true })])).toMatchObject({
+      newAccount: undefined,
+      refusedAccount: expect.stringContaining("The bank refused"),
+    });
+    const others = ["c", "d", "e"].map((id) => row({ driver_profile_id: id }));
+    expect(payPlan([refused("a"), refused("b"), ...others]).refusedAccount).toBe(
+      "For 2 of 5 drivers, the bank refused the last payment to the same account. Ask them to check their bank details first.",
+    );
+  });
+});
+
 describe("financeAlertWords", () => {
   it("never shows provider words", () => {
     for (const kind of [
@@ -157,11 +161,14 @@ describe("financeAlertWords", () => {
       "business_health",
       "other",
     ]) {
-      expect(financeAlertWords(kind)).not.toMatch(/paystack|batch|intent|\brun\b/i);
+      expect(financeAlertWords({ kind, detail: {} })).not.toMatch(/paystack|batch|intent|\brun\b/i);
     }
-    expect(financeAlertWords("duplicate_payment")).toBe("Paid twice");
-    expect(financeAlertWords("unpriced_trip")).toBe("Trip pay not worked out");
-    expect(financeAlertWords("other")).toBe("Payment problem");
+    expect(financeAlertWords({ kind: "duplicate_payment", detail: {} })).toBe("Paid twice");
+    const waiting = (waiting_for: string) =>
+      financeAlertWords({ kind: "unpriced_trip", detail: { waiting_for } });
+    expect(waiting("pay")).toBe("Trip pay not worked out");
+    expect(waiting("release")).toBe("Trip pay not released");
+    expect(financeAlertWords({ kind: "other", detail: {} })).toBe("Payment problem");
   });
 });
 

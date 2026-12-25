@@ -19,6 +19,7 @@ from app.models.payout import (
     PayoutCorrectionOrderStatus,
 )
 from app.schemas.campaigns import ensure_timezone_aware
+from app.schemas.disbursements import TransferWeekRead
 
 
 class DecimalStringMixin(BaseModel):
@@ -27,16 +28,12 @@ class DecimalStringMixin(BaseModel):
         "gross_payout",
         "final_payout",
         "amount",
-        "cash_paid",
         "to_deduct",
         "pending_amount",
         "available_amount",
         "paid_amount",
         "voided_amount",
         "lifetime_earned_amount",
-        "released_available_amount",
-        "cash_paid_amount",
-        "batch_payable_amount",
         "final_payout_total",
         "gross_payout_total",
         "weekly_amount_naira",
@@ -170,14 +167,13 @@ class DriverEarningsLedgerEntryRead(_EarningsLedgerEntryFields):
 
     work_days: list[EarningsWorkDayRead] = Field(default_factory=list)
     paid_at: datetime | None = None
-    paying_tonight: bool = False
-    payment_on_hold: bool = False
+    being_sent: bool = False
+    payment_returned: bool = False
 
 
 class DriverMoneyMixin(BaseModel):
     @field_serializer(
         "amount",
-        "cash_paid",
         "to_deduct",
         "today",
         "this_week",
@@ -189,15 +185,23 @@ class DriverMoneyMixin(BaseModel):
         return str(value.quantize(Decimal("0.01")))
 
 
+class DriverEarningsPartRead(DriverMoneyMixin):
+    """The part of a day's money that is in one state."""
+
+    status: Literal[
+        "paid", "went_to_debt", "being_sent", "ready", "being_checked", "returned", "on_hold"
+    ]
+    amount: Decimal
+    paid_at: datetime | None
+
+
 class DriverEarningsDayRead(DriverMoneyMixin):
     day: date
     currency: str
     amount: Decimal
-    status: Literal["on_hold", "paid", "paying_tonight", "being_checked", "payment_pending"]
-    paid_at: datetime | None
+    parts: list[DriverEarningsPartRead]
     trip_ids: list[UUID]
-    cash_paid: Decimal = Decimal("0.00")
-    to_deduct: Decimal = Decimal("0.00")
+    to_deduct: Decimal
 
 
 class DriverEarningsTotalsRead(DriverMoneyMixin):
@@ -206,6 +210,18 @@ class DriverEarningsTotalsRead(DriverMoneyMixin):
     this_week: Decimal
     total: Decimal
     on_hold: Decimal
+
+
+class DriverPaymentRead(DriverMoneyMixin):
+    """One bank transfer to the driver, with its trips by the week they are paid for."""
+
+    id: UUID
+    status: Literal["being_sent", "paid", "returned"]
+    amount: Decimal
+    currency: str
+    paid_at: datetime | None
+    returned_at: datetime | None
+    weeks: list[TransferWeekRead]
 
 
 class DriverAreaDayRead(BaseModel):
@@ -223,6 +239,7 @@ class DriverEarningsDaysRead(BaseModel):
 
     totals: list[DriverEarningsTotalsRead]
     days: list[DriverEarningsDayRead]
+    payments: list[DriverPaymentRead]
     area_days: list[DriverAreaDayRead]
     week_area_seconds: int = Field(description="Time in the area this Monday-to-Sunday week")
     full_week_seconds: int = Field(description="The time that earns the whole weekly amount")
@@ -279,9 +296,6 @@ class DriverEarningsCurrencySummary(DecimalStringMixin):
     paid_amount: Decimal
     voided_amount: Decimal
     lifetime_earned_amount: Decimal
-    released_available_amount: Decimal
-    cash_paid_amount: Decimal
-    batch_payable_amount: Decimal
     ledger_entry_count: int
 
 
@@ -383,5 +397,7 @@ class DriverTripEarningsBreakdown(DecimalStringMixin):
     superseded_by_recompute: bool
     entries: list[DriverEarningsLedgerEntryRead]
     days: list[DriverTripDay] | None = None
-    cash_paid: Decimal = Decimal("0.00")
+    parts: list[DriverEarningsPartRead] = Field(
+        description="Where the trip's money stands, as its days on Earnings show it"
+    )
     to_deduct: Decimal = Decimal("0.00")

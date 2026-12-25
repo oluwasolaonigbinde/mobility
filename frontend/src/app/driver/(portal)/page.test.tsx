@@ -49,7 +49,10 @@ const ready = {
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.setItem("cardvert-phone-intro:driver", "seen");
-  mocks.earnings.mockResolvedValue({ state: "ready", data: { totals: [], days: [] } });
+  mocks.earnings.mockResolvedValue({
+    state: "ready",
+    data: { totals: [], days: [], payments: [] },
+  });
   mocks.journey.mockResolvedValue(ready);
   mocks.visual.mockResolvedValue({
     data: {
@@ -246,90 +249,50 @@ it("fails closed for unavailable photo authority", async () => {
   expect(screen.getByRole("link", { name: "Check photo status" })).toBeVisible();
   expect(mocks.tracker).not.toHaveBeenCalled();
 });
-it("shows compact pay without payment-operation copy or zero checks", async () => {
+const PAY_DAY = "Paid every week, usually on Monday, for the week that ended on Sunday.";
+const payment = (over: Record<string, unknown>) => ({
+  id: "p1",
+  status: "paid",
+  amount: "50000.00",
+  currency: "NGN",
+  paid_at: null,
+  returned_at: null,
+  weeks: [],
+  ...over,
+});
+it("shows the last payment and when money comes, without payment-operation copy", async () => {
   mocks.earnings.mockResolvedValue({
     state: "ready",
-    data: {
-      totals: [],
-      days: [
-        {
-          day: "2026-09-08",
-          amount: "10000.00",
-          currency: "NGN",
-          status: "Paid 9 Sept",
-          paidAt: "2026-09-09T01:00:00Z",
-          tripIds: [],
-        },
-      ],
-    },
+    data: { totals: [], days: [], payments: [payment({ paid_at: "2026-09-09T01:00:00Z" })] },
   });
   render(await Home());
-  expect(screen.getByText(/Paid 9 Sept/)).toBeVisible();
+  expect(screen.getByText("₦50,000.00 · Paid 9 Sept")).toBeVisible();
+  expect(screen.getByText(PAY_DAY)).toBeVisible();
   expect(
-    screen.queryByText(/Ready to be paid|Still being checked|first payment|Paying tonight/i),
+    screen.queryByText(/Ready to be paid|Still being checked|first payment|Payment pending/i),
   ).not.toBeInTheDocument();
 });
-it("leads with the last actual payment when today's amount is zero", async () => {
-  vi.useFakeTimers();
-  vi.setSystemTime(new Date("2026-10-10T12:00:00Z"));
-  try {
-    mocks.earnings.mockResolvedValue({
-      state: "ready",
-      data: {
-        totals: [],
-        days: [
-          {
-            day: "2026-10-10",
-            amount: "0.00",
-            currency: "NGN",
-            status: "Being checked",
-            tripIds: [],
-          },
-          {
-            day: "2026-10-08",
-            amount: "10000.00",
-            currency: "NGN",
-            status: "Paid 9 Oct",
-            paidAt: "2026-10-09T01:00:00Z",
-            tripIds: [],
-          },
-        ],
-      },
-    });
-    render(await Home());
-    expect(screen.getByText("₦10,000.00 · Paid yesterday")).toBeVisible();
-    expect(screen.queryByText(/Today ₦|Being checked/)).not.toBeInTheDocument();
-  } finally {
-    vi.useRealTimers();
-  }
-});
-it("orders payments by payment time rather than work day", async () => {
+it("leads with the last payment when today's amount is zero", async () => {
   mocks.earnings.mockResolvedValue({
     state: "ready",
     data: {
       totals: [],
       days: [
         {
-          day: "2026-09-08",
-          amount: "7000.00",
+          day: watDay(new Date()),
+          amount: "0.00",
           currency: "NGN",
-          status: "Paid 9 Sept",
-          paidAt: "2026-09-09T01:00:00Z",
+          lines: [],
           tripIds: [],
-        },
-        {
-          day: "2026-09-06",
-          amount: "10000.00",
-          currency: "NGN",
-          status: "Paid 10 Sept",
-          paidAt: "2026-09-10T01:00:00Z",
-          tripIds: [],
+          toCome: 0,
+          toDeduct: 0,
         },
       ],
+      payments: [payment({ status: "being_sent" })],
     },
   });
   render(await Home());
-  expect(screen.getByText("₦10,000.00 · Paid 10 Sept")).toBeVisible();
+  expect(screen.getByText("₦50,000.00 · Being sent")).toBeVisible();
   expect(screen.queryByText(/Today ₦/)).not.toBeInTheDocument();
 });
 it("shows an honest empty money state without a zero Today headline", async () => {
@@ -337,16 +300,25 @@ it("shows an honest empty money state without a zero Today headline", async () =
   expect(screen.getByText("No earnings yet")).toBeVisible();
   expect(screen.queryByText(/Today ₦/)).not.toBeInTheDocument();
 });
-it.each(["Being checked", "On hold – contact support", "Paying tonight"])(
-  "shows a nonzero today's payment status: %s",
+it.each(["Being checked", "On hold – contact support", "Being sent"])(
+  "shows where today's money stands: %s",
   async (status) => {
     mocks.earnings.mockResolvedValue({
       state: "ready",
       data: {
         totals: [],
         days: [
-          { day: watDay(new Date()), amount: "7143.00", currency: "NGN", status, tripIds: [] },
+          {
+            day: watDay(new Date()),
+            amount: "7143.00",
+            currency: "NGN",
+            lines: [{ text: status, tone: "plain" }],
+            tripIds: [],
+            toCome: 0,
+            toDeduct: 0,
+          },
         ],
+        payments: [],
       },
     });
     render(await Home());
@@ -354,6 +326,29 @@ it.each(["Being checked", "On hold – contact support", "Paying tonight"])(
     expect(screen.getByText(status)).toBeVisible();
   },
 );
+it("keeps the last payment under today's earnings", async () => {
+  mocks.earnings.mockResolvedValue({
+    state: "ready",
+    data: {
+      totals: [],
+      days: [
+        {
+          day: watDay(new Date()),
+          amount: "7143.00",
+          currency: "NGN",
+          lines: [],
+          tripIds: [],
+          toCome: 0,
+          toDeduct: 0,
+        },
+      ],
+      payments: [payment({ paid_at: "2026-09-09T01:00:00Z" })],
+    },
+  });
+  render(await Home());
+  expect(screen.getByText("Today ₦7,143.00")).toBeVisible();
+  expect(screen.getByText("₦50,000.00 · Paid 9 Sept")).toBeVisible();
+});
 it("adds this week's earnings under today's", async () => {
   mocks.earnings.mockResolvedValue({
     state: "ready",
@@ -372,15 +367,47 @@ it("adds this week's earnings under today's", async () => {
           day: watDay(new Date()),
           amount: "7143.00",
           currency: "NGN",
-          status: "Being checked",
+          lines: [{ text: "Being checked", tone: "plain" }],
           tripIds: [],
+          toCome: 0,
+          toDeduct: 0,
         },
       ],
+      payments: [],
     },
   });
   render(await Home());
   expect(screen.getByText("Today ₦7,143.00")).toBeVisible();
   expect(screen.getByText("This week ₦21,429.00")).toBeVisible();
+});
+it("leads with pay from earlier weeks, then the last payment and money owed", async () => {
+  mocks.earnings.mockResolvedValue({
+    state: "ready",
+    data: {
+      totals: [],
+      days: [
+        {
+          day: "2026-09-01",
+          amount: "38100.00",
+          currency: "NGN",
+          lines: [],
+          tripIds: [],
+          toCome: 38100,
+          toDeduct: 12200,
+        },
+      ],
+      payments: [payment({ status: "returned", returned_at: "2026-09-09T01:00:00Z" })],
+    },
+  });
+  render(await Home());
+  const lines = [
+    "₦38,100.00 from earlier weeks, not paid yet",
+    "₦50,000.00 · Returned by the bank 9 Sept",
+    "You still owe ₦12,200.00 from corrected pay. It comes off your next pay.",
+  ].map((text) => screen.getByText(text));
+  expect(lines[0]).toHaveClass("text-2xl");
+  expect(lines[0]!.nextElementSibling).toBe(lines[1]);
+  expect(lines[1]!.nextElementSibling).toBe(lines[2]);
 });
 it("withholds money when complete history is unavailable", async () => {
   mocks.earnings.mockResolvedValue({ state: "unavailable" });

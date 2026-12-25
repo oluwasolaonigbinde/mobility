@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from conftest import auth_headers, create_test_user
+from payout_fixtures import seed_released_pay
 from paystack_fixtures import (
     SYNTHETIC_TEST_KEY,
     RecordingTransport,
@@ -23,7 +24,6 @@ from starlette.requests import Request
 from test_billing_api import _fixture
 from test_invoices import _issuer
 from test_mny03a_earnings_release import build_graph
-from test_payout_batches import _seed_authority
 
 from app.adapters.disbursement import DisbursementInstruction
 from app.adapters.disbursement.paystack import (
@@ -395,7 +395,7 @@ def _submitted_paystack_line(db_client, db_sessionmaker, suffix: str):
 
     async def seed():
         async with db_sessionmaker() as session:
-            entry = await _seed_authority(session, graph)
+            entry = await seed_released_pay(session, graph)
             await session.commit()
             return entry.id
 
@@ -425,7 +425,7 @@ def _submitted_paystack_line(db_client, db_sessionmaker, suffix: str):
         headers=maker_headers,
         json={
             "request_id": str(uuid4()),
-            "ledger_entry_ids": [str(entry_id)],
+            "driver_profile_ids": [str(graph.profile.id)],
             "expected_total": "100.00",
             "currency": "NGN",
         },

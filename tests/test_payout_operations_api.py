@@ -1,211 +1,184 @@
-import asyncio
-from decimal import Decimal
-from uuid import UUID, uuid4
+"""What Finance reads of drivers' payments over the API, and one failed payment from
+the failure until it is paid again."""
 
+from decimal import Decimal
+from uuid import uuid4
+
+import pytest
 from conftest import auth_headers
-from sqlalchemy import func, select
+from payout_fixtures import (
+    add_adjustment,
+    fetch,
+    in_session,
+    install_automatic,
+    lines,
+    provider_says,
+    seed_released_pay,
+    sent_payment,
+)
 from test_mny03a_earnings_release import build_graph
-from test_payout_batches import _seed_authority
 
 from app.adapters.disbursement import FakeDisbursementAdapter
 from app.api.v1.disbursements import get_disbursement_adapter
 from app.models.audit import AuditEvent
-from app.models.disbursement import PayoutBatch, PayoutBatchLine
+from app.models.disbursement import PayoutAutomaticAlert, PayoutBatch, PayoutBatchLine
+from app.services.automatic_payouts import scan_automatic_payout_alerts
 
-
-def test_fully_offset_selection_pays_nothing_and_leaves_no_batch(
-    postgis_db_client,
-    postgis_db_sessionmaker,
-):
-    """A13(4): a selection that recovery fully absorbs is still payable; Pay
-    records the recovery and answers queued false, and a replay agrees."""
-    from test_payout_recoveries import seed_debt
-
-    from app.models.disbursement import PayoutRecoveryOffset
-    from app.models.payout import EarningsLedgerEntry
-
-    client, db = postgis_db_client, postgis_db_sessionmaker
-    graph = build_graph(db, f"offset-api-{uuid4().hex[:8]}")
-
-    async def seed():
-        async with db() as session:
-            funding, _ = await seed_debt(session, graph, payable="40.00")
-            await session.commit()
-            return str(funding.id)
-
-    entry_id = asyncio.run(seed())
-    headers = auth_headers(client, graph.admin.email)
-    listed = client.get("/api/v1/admin/payout-batches/eligible?manual=false", headers=headers)
-    assert listed.status_code == 200, listed.text
-    [row] = [item for item in listed.json()["items"] if entry_id in item["ledger_entry_ids"]]
-    assert row["amount"] == "0.00"
-    assert row["payment_count"] == 0  # Settled against the debt: no payment is sent.
-    client.app.dependency_overrides[get_disbursement_adapter] = lambda: FakeDisbursementAdapter()
-    request_id = str(uuid4())
-    body = {
-        "request_id": request_id,
-        "ledger_entry_ids": [entry_id],
-        "expected_total": "0.00",
-        "currency": "NGN",
-    }
-    for _ in range(2):
-        settled = client.post("/api/v1/admin/payout-batches/pay", headers=headers, json=body)
-        assert settled.status_code == 200, settled.text
-        assert settled.json() == {
-            "line_count": 0,
-            "driver_count": 0,
-            "total_amount": "0.00",
-            "currency": "NGN",
-            "queued": False,
-        }
-
-    async def check():
-        async with db() as session:
-            assert await session.get(PayoutBatch, UUID(request_id)) is None
-            assert await session.scalar(select(func.count(PayoutRecoveryOffset.id))) == 1
-            credit = await session.get(EarningsLedgerEntry, UUID(entry_id))
-            assert credit.status == "paid"
-            assert (
-                await session.scalar(select(func.count(PayoutBatchLine.id))) == 1
-            )  # Original cash only.
-
-    asyncio.run(check())
+BATCHES = "/api/v1/admin/payout-batches"
 
 
 def test_payout_reads_are_exact_bounded_and_read_only(postgis_db_client, postgis_db_sessionmaker):
-    client, sessions = postgis_db_client, postgis_db_sessionmaker
-    graph = build_graph(sessions, f"operations-api-{uuid4().hex[:8]}")
+    client, db = postgis_db_client, postgis_db_sessionmaker
+    graphs = [build_graph(db, f"reads-{uuid4().hex[:8]}") for _ in range(2)]
 
-    async def seed():
-        async with sessions() as session:
-            first = await _seed_authority(session, graph, amount="100.07")
-            second = await _seed_authority(session, graph, amount="25.03")
-            await session.commit()
-            return str(first.id), str(second.id)
+    async def seed(session):
+        await seed_released_pay(session, graphs[0], amount="100.07")
+        await seed_released_pay(session, graphs[0], amount="25.03")
+        await seed_released_pay(session, graphs[1], amount="7.00")
 
-    async def counts():
-        async with sessions() as session:
-            return tuple(
-                [
-                    await session.scalar(select(func.count(model.id)))
-                    for model in (AuditEvent, PayoutBatch, PayoutBatchLine)
-                ]
-            )
+    in_session(db, seed)
+    headers = auth_headers(client, graphs[0].admin.email)
 
-    ids = asyncio.run(seed())
-    headers = auth_headers(client, graph.admin.email)
-    before = asyncio.run(counts())
-    eligible = client.get("/api/v1/admin/payout-batches/eligible?manual=false", headers=headers)
+    def counts():
+        return [len(fetch(db, model)) for model in (AuditEvent, PayoutBatch, PayoutBatchLine)]
+
+    before = counts()
+    eligible = client.get(f"{BATCHES}/eligible?manual=false", headers=headers)
     assert eligible.status_code == 200
-    rows = eligible.json()["items"]
-    assert eligible.json()["total"] == len(rows)
-    assert sum(len(row["ledger_entry_ids"]) for row in rows) == 2
-    assert {entry for row in rows for entry in row["ledger_entry_ids"]} == set(ids)
-    assert {row["driver_name"] for row in rows} == {graph.driver.full_name}
-    assert sum(Decimal(row["amount"]) for row in rows) == Decimal("125.10")
-    assert all(isinstance(row["amount"], str) for row in rows)
+    page = eligible.json()
+    assert page["total"] == len(page["items"]) == 2
+    [row] = [
+        item for item in page["items"] if item["driver_profile_id"] == str(graphs[0].profile.id)
+    ]
+    assert (row["driver_name"], row["amount"]) == (graphs[0].driver.full_name, "125.10")
+    [week] = row["weeks"]
+    [trip] = week["trips"]
+    assert (week["week_start"], week["amount"], row["trip_count"]) == ("2026-08-17", "125.10", 1)
+    assert (trip["trip_session_id"], trip["day"], trip["amount"], trip["campaign_name"]) == (
+        str(graphs[0].trip.id),
+        "2026-08-21",
+        "125.10",
+        graphs[0].campaign.name,
+    )
     assert "account_number" not in eligible.text and "0123456789" not in eligible.text
-    assert asyncio.run(counts()) == before
+    assert counts() == before
     for path in ("/payout-batches/eligible?limit=101", "/payout-lines?state=paid&offset=-1"):
         assert client.get(f"/api/v1/admin{path}", headers=headers).status_code == 422
-    assert client.get("/api/v1/admin/payout-lines", headers=headers).status_code == 422
+    assert client.get("/api/v1/admin/payout-lines?state=void", headers=headers).status_code == 422
 
     client.app.dependency_overrides[get_disbursement_adapter] = lambda: FakeDisbursementAdapter()
     paid = client.post(
-        "/api/v1/admin/payout-batches/pay",
+        f"{BATCHES}/pay",
         headers=headers,
         json={
             "request_id": str(uuid4()),
-            "ledger_entry_ids": list(ids),
-            "expected_total": "125.10",
+            "driver_profile_ids": [str(graph.profile.id) for graph in graphs],
+            "expected_total": "132.10",
             "currency": "NGN",
         },
     )
     assert paid.status_code == 200, paid.text
-    assert paid.json()["line_count"] == 2 and paid.json()["queued"] is True
+    assert client.get(f"{BATCHES}/eligible?manual=false", headers=headers).json()["total"] == 0
     sending = client.get("/api/v1/admin/payout-lines?state=sending&limit=1", headers=headers).json()
     assert sending["total"] == 2 and len(sending["items"]) == 1
     assert sending["items"][0]["automatic"] is False
     assert sending["items"][0]["sent_at"] is not None
-    badges = client.get("/api/v1/admin/badge-summary", headers=headers)
-    assert badges.status_code == 200
-    assert badges.json()["source_counts"]["failed_payments"] == 0
-    position = client.get(
-        f"/api/v1/admin/payout-batches/campaigns/{graph.campaign.id}/position", headers=headers
-    )
+    mine = client.get(
+        f"/api/v1/admin/payout-lines?state=sending&driver_profile_id={graphs[0].profile.id}",
+        headers=headers,
+    ).json()["items"]
+    assert [(line["amount"], line["trip_count"], line["weeks"]) for line in mine] == [
+        ("125.10", 1, row["weeks"])
+    ]
+    position = client.get(f"{BATCHES}/campaigns/{graphs[0].campaign.id}/position", headers=headers)
     assert position.status_code == 200
-    assert position.json()["items"][0]["reserved"] == "125.10"
-    assert position.json()["items"][0]["cash_paid"] == "0.00"
-    assert position.json()["items"][0]["provider_verified_paid"] == "0.00"
+    [item] = position.json()["items"]
+    assert (item["reserved"], item["cash_paid"]) == ("125.10", "0.00")
     assert position.json()["external_blockers"]
 
-    driver_headers = auth_headers(client, graph.driver.email)
+    driver_headers = auth_headers(client, graphs[0].driver.email)
     for path in (
         "/payout-batches/eligible",
         "/payout-lines?state=sending",
-        f"/payout-batches/campaigns/{graph.campaign.id}/position",
+        f"/payout-batches/campaigns/{graphs[0].campaign.id}/position",
     ):
         assert client.get(f"/api/v1/admin{path}", headers=driver_headers).status_code == 403
 
 
-def _entry_ids(rows) -> set:
-    return {entry for row in rows for entry in row["ledger_entry_ids"]}
+@pytest.mark.parametrize("taken", ["0.00", "30.00", "100.00"])
+def test_a_failed_payment_counts_everywhere_until_nothing_of_it_is_owed(
+    db_client, db_sessionmaker, taken
+) -> None:
+    """REQ-346 round 3 A3: the badge, the Overview and the list agree. Its pay is in To
+    pay again, less any correction since; paying it, or a correction that takes all of
+    it, ends the failure and closes its alert."""
+    db, client = db_sessionmaker, db_client
+    install_automatic(db)
+    graph = build_graph(db, f"failed-{uuid4().hex[:8]}")
+    fake = FakeDisbursementAdapter()
+    client.app.dependency_overrides[get_disbursement_adapter] = lambda: fake
+    _, line, _ = in_session(db, lambda s: sent_payment(s, graph, fake))
+    provider_says(db, fake, line.id, "failed")
 
-
-def test_reserved_entry_is_not_payable_again(db_sessionmaker):
-    from app.services.disbursements import create_payout_batch_draft, reserve_payout_batch
-    from app.services.payout_operations import payable_driver_rows
-
-    graph = build_graph(db_sessionmaker, f"reserved-reason-{uuid4().hex[:8]}")
-
-    async def exercise():
-        async with db_sessionmaker() as session:
-            entry = await _seed_authority(session, graph)
-            assert entry.id in _entry_ids(await payable_driver_rows(session, manual=None))
-            batch = await create_payout_batch_draft(
-                session, currency="NGN", actor_user_id=graph.admin.id, reason="Reserve verified pay"
+    async def alert(session):
+        # The scan raises this for an automatic run's failed payment.
+        session.add(
+            PayoutAutomaticAlert(
+                kind="failed_payment",
+                dedupe_key=uuid4().hex,
+                detail={},
+                line_id=line.id,
+                batch_id=line.batch_id,
+                driver_profile_id=graph.profile.id,
             )
-            _, lines = await reserve_payout_batch(
-                session,
-                batch_id=batch.id,
-                ledger_entry_ids=(entry.id,),
-                actor_user_id=graph.admin.id,
-                reason="Reserve verified pay",
-            )
-            assert len(lines) == 1 and lines[0].reservation_active
-            assert entry.id not in _entry_ids(await payable_driver_rows(session, manual=None))
+        )
 
-    asyncio.run(exercise())
+    in_session(db, alert)
+    headers = auth_headers(client, graph.admin.email)
 
+    def read(path, **params):
+        response = client.get(f"/api/v1/admin{path}", headers=headers, params=params)
+        assert response.status_code == 200, response.text
+        return response.json()
 
-def test_recovery_shows_the_net_amount_pay_will_send(db_sessionmaker):
-    from test_payout_recoveries import seed_debt
+    def counts():
+        [source] = [
+            row for row in read("/overview-summary")["sources"] if row["id"] == "failed_payments"
+        ]
+        return (
+            read("/badge-summary")["source_counts"]["failed_payments"],
+            source["count"],
+            read("/payout-lines", state="failed")["total"],
+        )
 
-    from app.services.disbursements import create_payout_batch_draft, reserve_payout_batch
-    from app.services.payout_operations import payable_driver_rows
+    assert counts() == (1, 1, 1)
+    # The failed payment's own alert is never a second Problems row.
+    assert read("/payouts/automatic/alerts")["items"] == []
 
-    graph = build_graph(db_sessionmaker, f"recovery-display-{uuid4().hex[:8]}")
-
-    async def exercise():
-        async with db_sessionmaker() as session:
-            entry, _ = await seed_debt(session, graph, payable="100.07", deduction="25.03")
-            [row] = [
-                row
-                for row in await payable_driver_rows(session, manual=None)
-                if entry.id in row["ledger_entry_ids"]
-            ]
-            assert row["amount"] == Decimal("75.04")
-            batch = await create_payout_batch_draft(
-                session, currency="NGN", actor_user_id=graph.admin.id, reason="Reserve net payout"
-            )
-            _, lines = await reserve_payout_batch(
-                session,
-                batch_id=batch.id,
-                ledger_entry_ids=(entry.id,),
-                actor_user_id=graph.admin.id,
-                reason="Reserve net payout",
-            )
-            assert len(lines) == 1 and lines[0].amount == row["amount"]
-            assert entry.id not in _entry_ids(await payable_driver_rows(session, manual=None))
-
-    asyncio.run(exercise())
+    if Decimal(taken):
+        add_adjustment(db, graph, taken, entry_type="reversal")
+    left = f"{Decimal('100.00') - Decimal(taken):.2f}"
+    if taken != "100.00":
+        [failed] = read("/payout-lines", state="failed")["items"]
+        assert (failed["amount"], failed["still_owed"]) == ("100.00", left)
+        [row] = read("/payout-batches/eligible", manual="true")["items"]
+        assert row["amount"] == left
+        assert counts() == (1, 1, 1)
+        sent = client.post(
+            f"{BATCHES}/pay",
+            headers=headers,
+            json={
+                "request_id": str(uuid4()),
+                "driver_profile_ids": [str(graph.profile.id)],
+                "expected_total": left,
+                "currency": "NGN",
+            },
+        )
+        assert sent.status_code == 200, sent.text
+        assert [row.amount for row in lines(db)] == [Decimal("100.00"), Decimal(left)]
+        [sending] = read("/payout-lines", state="sending")["items"]
+        assert (sending["amount"], sending["still_owed"]) == (left, None)
+    assert counts() == (0, 0, 0)
+    in_session(db, scan_automatic_payout_alerts)
+    [closed] = fetch(db, PayoutAutomaticAlert)
+    assert closed.resolved_at is not None

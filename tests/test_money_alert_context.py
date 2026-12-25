@@ -5,14 +5,14 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 from conftest import auth_headers
+from payout_fixtures import earlier_pay, seed_released_pay, sent_payment
 from sqlalchemy import select
 from test_mny03a_earnings_release import build_graph
-from test_payout_batches import _seed_authority
 
+from app.adapters.disbursement import FakeDisbursementAdapter
 from app.models.disbursement import PayoutAutomaticAlert
 from app.models.user import User
 from app.services.automatic_payouts import list_automatic_payout_alerts
-from app.services.disbursements import create_payout_batch_draft, reserve_payout_batch
 
 
 def test_sparse_blocked_alerts_identify_actual_payment_without_changing_records(
@@ -28,29 +28,19 @@ def test_sparse_blocked_alerts_identify_actual_payment_without_changing_records(
                 driver = await session.get(User, graph.driver.id)
                 driver.full_name = f"Context driver {index + 1}"
                 graph.driver.full_name = driver.full_name
-                entry = await _seed_authority(session, graph, amount=f"{125 + index}.07")
-                batch = await create_payout_batch_draft(
-                    session, currency="NGN", actor_user_id=graph.admin.id, reason="Context test"
-                )
-                _, lines = await reserve_payout_batch(
-                    session,
-                    batch_id=batch.id,
-                    ledger_entry_ids=(entry.id,),
-                    actor_user_id=graph.admin.id,
-                    reason="Context test",
+                batch, line, entry = await sent_payment(
+                    session, graph, FakeDisbursementAdapter(), amount=f"{125 + index}.07"
                 )
                 alert = PayoutAutomaticAlert(
                     kind="submission_blocked",
                     dedupe_key=uuid4().hex,
                     detail={},
-                    line_id=lines[0].id,
+                    line_id=line.id,
                     created_at=datetime(2026, 11, 2, tzinfo=UTC) + timedelta(minutes=index),
                 )
                 session.add(alert)
                 await session.flush()
-                expected.append(
-                    (alert.id, graph.driver.full_name, entry.amount, batch.id, lines[0].id)
-                )
+                expected.append((alert.id, graph.driver.full_name, entry.amount, batch.id, line.id))
             # Recorded context takes precedence, including an explicit zero amount.
             recorded = PayoutAutomaticAlert(
                 kind="submission_blocked",
@@ -168,7 +158,10 @@ def test_finance_demo_payments_show_one_paid_and_one_failed_without_alerts(
 
     async def exercise():
         async with db_sessionmaker() as session:
-            entries = [await _seed_authority(session, graph, amount="100.07") for _ in range(3)]
+            latest = await seed_released_pay(session, graph, amount="100.07")
+            entries = [await earlier_pay(session, graph, latest, days=days) for days in (14, 7)] + [
+                latest
+            ]
             for _ in range(2):
                 await rich.ensure_portal_payouts(
                     session, graph=graph, staff=[graph.admin] * 5, settings=settings
@@ -177,14 +170,11 @@ def test_finance_demo_payments_show_one_paid_and_one_failed_without_alerts(
                 failed = await payout_line_rows(session, state="failed")
                 assert paid["total"] == failed["total"] == 1
                 assert failed["items"][0]["amount"] == Decimal("100.07")
-                # Each fixture call added a newer checked account, so Retry
-                # would send to the new one.
-                assert failed["items"][0]["retry_destination"] == "new"
                 assert (await payout_line_rows(session, state="sending"))["total"] == 0
                 alerts = await list_automatic_payout_alerts(session, alert_status="open")
                 assert alerts["total"] == 0
             for entry in entries:
                 await session.refresh(entry)
-            assert sorted(entry.status for entry in entries) == ["available", "available", "paid"]
+            assert [entry.status for entry in entries] == ["paid", "available", "available"]
 
     asyncio.run(exercise())

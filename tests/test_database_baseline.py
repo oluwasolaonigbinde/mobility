@@ -402,14 +402,14 @@ def test_automatic_payout_bootstrap_identity_and_guards(monkeypatch):
 
 ADMIN = "93000000-0000-0000-0000-00000000000a"
 MANUAL_BATCH = (
-    "INSERT INTO payout_batches (id, status, currency, total_amount, created_by_user_id)"
-    " VALUES ('93000000-0000-0000-0000-000000000001', 'draft', 'NGN', 0, '" + ADMIN + "')"
+    "INSERT INTO payout_batches (id, status, currency, total_amount, created_by_user_id,"
+    " instruction_set_fingerprint) VALUES ('93000000-0000-0000-0000-000000000001', 'reserved',"
+    " 'NGN', 0, '" + ADMIN + "', '" + "b" * 64 + "')"
 )
 RUN = (
-    "INSERT INTO payout_automatic_runs (id, period_key, currency,"
-    " total_amount, batch_count, line_count, exclusions, settings_fingerprint) VALUES"
-    " ('93000000-0000-0000-0000-000000000002', '2026-09-28', 'NGN', {total},"
-    " 1, 1, '{{}}', '" + "a" * 64 + "')"
+    "INSERT INTO payout_automatic_runs (id, lagos_week_start, currency, total_amount,"
+    " line_count) VALUES"
+    " ('93000000-0000-0000-0000-000000000002', '2026-09-28', 'NGN', {total}, 1)"
 )
 AUTOMATIC_BATCH = (
     "INSERT INTO payout_batches (id, status, currency, total_amount, created_by_user_id,"

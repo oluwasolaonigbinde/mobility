@@ -5,6 +5,7 @@ import { getSessionToken } from "@/lib/auth/session";
 import { STAFF_TOPIC } from "@/lib/complaints/labels";
 import { fittingStatus, jobBlocker } from "@/lib/assignments/start-message";
 import { alertDetail, alertLabel } from "@/lib/payouts/automatic";
+import { plural } from "@/lib/staff/format";
 import { financeAlertWords, payReason } from "@/lib/staff/payouts";
 
 export type QueueTask = {
@@ -207,7 +208,7 @@ export const sources: Source[] = [
         api.GET("/api/v1/admin/payout-batches/eligible", {
           params: { query: { manual: true, limit, offset } },
         }),
-        (r) => `${r.driver_profile_id}:${r.kind}`,
+        (r) => `${r.driver_profile_id}:${r.currency}`,
       ),
     (r) =>
       task(
@@ -232,7 +233,7 @@ export const sources: Source[] = [
         r.failed_at,
         "Returned",
         r.driver_name,
-        "Payment failed",
+        `Payment failed · ${plural(r.trip_count, "trip", "trips")}`,
         `${PAYOUTS}?tab=problems`,
         { value: r.amount, currency: r.currency },
       ),
@@ -271,7 +272,7 @@ export const sources: Source[] = [
           r.created_at,
           "Raised",
           r.driver_name ?? "Automatic payouts",
-          financeAlertWords(r.kind),
+          financeAlertWords(r),
           `${PAYOUTS}?tab=problems#other-problems`,
           { value: r.amount, currency: r.currency },
         );

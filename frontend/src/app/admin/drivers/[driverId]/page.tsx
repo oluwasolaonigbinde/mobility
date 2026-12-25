@@ -11,6 +11,7 @@ import { RecordHeader } from "@/components/staff/record-header";
 import { Facts, Panel } from "@/components/staff/review-layout";
 import { RouteLine } from "@/components/staff/route-line";
 import { Empty, Unavailable } from "@/components/staff/states";
+import { TransferTrips } from "@/components/staff/transfer-trips";
 import { Pagination } from "@/components/ui/pagination";
 import { ViewTabs } from "@/components/ui/tabs";
 import { adminValueFailure } from "@/lib/api/admin-read";
@@ -24,7 +25,6 @@ import { readActivity } from "@/lib/staff/activity";
 import { documentKinds, documentLabel, reasonWords } from "@/lib/staff/documents";
 import { moneyFigure, shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
-import { todayInWat } from "@/lib/payouts/automatic";
 import { oneOf } from "@/lib/staff/query";
 import {
   DRIVER_STAGE_TONES,
@@ -223,7 +223,7 @@ export default async function DriverPage({
   });
 
   const name = driver.full_name;
-  const today = todayInWat();
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date());
   const reviewHref =
     personPending && access.can("identity.decide")
       ? `/admin/compliance/drivers/${driverId}`
@@ -490,7 +490,7 @@ export default async function DriverPage({
         <PaymentsTab
           api={api}
           driverId={driverId}
-          status={oneOf(["sending", "failed"] as const, query.status)}
+          status={oneOf(["paid", "sending", "failed"] as const, query.status)}
           offset={offset}
         />
       ) : (
@@ -1159,11 +1159,22 @@ function DeductDialog({ trip, entry }: { trip: Trip; entry: LedgerEntry }) {
   );
 }
 
-const PAYMENT_STATES = {
-  // Each empty list names the state chosen: "No payments yet" would deny pay still owed.
-  paid: { label: "Paid", date: "Paid", empty: "Nothing paid yet." },
-  sending: { label: "Sending", date: "Sent", empty: "Nothing being sent." },
-  failed: { label: "Failed", date: "Failed", empty: "No failed payments." },
+/** Each payment's state in words, with the day it is about. */
+const PAYMENT_WORDS: Record<
+  PayoutLine["status"],
+  { label: string; tone?: ChipTone; day: "paid_at" | "sent_at" | "failed_at" }
+> = {
+  paid: { label: "Paid", tone: "green", day: "paid_at" },
+  sending: { label: "Sending", tone: "gold", day: "sent_at" },
+  failed: { label: "Returned by the bank", tone: "red", day: "failed_at" },
+};
+
+/** The filter: what it asks the server for, and an empty list that names the state chosen. */
+const PAYMENT_FILTERS = {
+  all: { label: "All", state: undefined, empty: "No payments yet." },
+  paid: { label: "Paid", state: "paid", empty: "Nothing paid yet." },
+  sending: { label: "Sending", state: "sending", empty: "Nothing being sent." },
+  failed: { label: "Failed", state: "returned", empty: "No failed payments." },
 } as const;
 
 /** What the driver was paid, what is on its way and what failed: readable by every staff login. */
@@ -1175,11 +1186,10 @@ async function PaymentsTab({
 }: {
   api: Api;
   driverId: string;
-  status: "sending" | "failed" | undefined;
+  status: "paid" | "sending" | "failed" | undefined;
   offset: number;
 }) {
-  const state = status ?? "paid";
-  const words = PAYMENT_STATES[state];
+  const { state, empty } = PAYMENT_FILTERS[status ?? "all"];
   const root = `/admin/drivers/${driverId}?tab=payments${status ? `&status=${status}` : ""}`;
   const page = await api
     .GET("/api/v1/admin/payout-lines", {
@@ -1195,15 +1205,13 @@ async function PaymentsTab({
         autoApply
         filters={[
           {
-            // A switch between three lists, each one state: there is no mixed list to show.
             name: "status",
             label: "Show",
             value: status ?? "",
-            options: [
-              { value: "", label: "Paid" },
-              { value: "sending", label: "Sending" },
-              { value: "failed", label: "Failed" },
-            ],
+            options: Object.entries(PAYMENT_FILTERS).map(([value, { label }]) => ({
+              value: value === "all" ? "" : value,
+              label,
+            })),
           },
         ]}
       />
@@ -1215,34 +1223,34 @@ async function PaymentsTab({
             caption="Payments"
             rows={page.items}
             rowKey={(row) => row.id}
-            empty={<Empty>{words.empty}</Empty>}
+            empty={<Empty>{empty}</Empty>}
             columns={[
               {
-                key: "for",
-                header: "For",
+                key: "trips",
+                header: "Trips",
+                cell: (row) => <TransferTrips weeks={row.weeks} currency={row.currency} />,
+              },
+              {
+                key: "state",
+                header: "State",
                 cell: (row) => (
-                  <span className="grid">
-                    <span>{row.campaign_name ?? "Trip pay"}</span>
-                    {row.trip_day ? (
-                      <span className="staff-sub staff-num">
-                        {shortDay(`${row.trip_day}T12:00:00+01:00`)}
-                      </span>
+                  <>
+                    <Chip tone={PAYMENT_WORDS[row.status].tone}>
+                      {PAYMENT_WORDS[row.status].label}
+                    </Chip>
+                    {/* The server gives the bank's reason only to those who may read it. */}
+                    {row.failure_reason ? (
+                      <span className="staff-sub">{row.failure_reason}</span>
                     ) : null}
-                  </span>
+                  </>
                 ),
               },
               {
                 key: "date",
-                header: words.date,
+                header: "Date",
                 cell: (row) => (
                   <span className="staff-num">
-                    {shortDay(
-                      state === "paid"
-                        ? row.paid_at
-                        : state === "failed"
-                          ? row.failed_at
-                          : row.sent_at,
-                    ) ?? (state === "sending" ? "Not yet" : "—")}
+                    {shortDay(row[PAYMENT_WORDS[row.status].day]) ?? "—"}
                   </span>
                 ),
               },

@@ -15,6 +15,7 @@ import {
   PARITY_EARNINGS_TRIPS,
   PARITY_EARNINGS_UNAVAILABLE_TEXT,
   PARITY_HOLDS,
+  PARITY_PAYMENT_TEXT,
   PARITY_PROFILE,
   PARITY_PROFILE_COUNTS_UNAVAILABLE_TEXT,
   PARITY_PROFILE_QUERY,
@@ -120,19 +121,21 @@ describe("Earnings page parity", () => {
     const { container } = render(await DriverEarningsPage());
 
     expectInOrder(pageText(container), PARITY_EARNINGS_TEXT);
+    expectInOrder(pageText(container), PARITY_PAYMENT_TEXT);
     for (const trip of PARITY_EARNINGS_TRIPS) {
       expect(screen.getByRole("link", { name: trip.label, hidden: true })).toHaveAttribute(
         "href",
         `/driver/earnings/trips/${trip.tripId}`,
       );
     }
-    expect(screen.getAllByRole("link", { name: "Help" })).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: "Help" })).toHaveLength(2);
   });
 
   it("shows the empty and unavailable states as the app does", async () => {
     answer({
       [DAYS]: {
         days: [],
+        payments: [],
         totals: [],
         area_days: [],
         week_area_seconds: 0,

@@ -116,7 +116,8 @@ def notification_feed_response(
         ),
         NotificationType.PAYOUT_RELEASED.value: (
             "Pay ready",
-            "Pay for this trip is ready.",
+            "Pay for this trip is ready. Paid every week, usually on Monday, "
+            "for the week that ended on Sunday.",
         ),
         NotificationType.FRAUD_HOLD_RAISED.value: (
             "Trip pay on hold",
@@ -142,11 +143,11 @@ def notification_feed_response(
         NotificationType.PAYOUT_AUTOMATIC_ALERT.value: (
             "Automatic payout needs attention",
             "Cardvert found a problem with automatic driver payouts. "
-            "Open Automatic payouts to follow it up.",
+            "Open Driver payouts to follow it up.",
         ),
         NotificationType.PAYOUT_AUTOMATIC_PAUSED.value: (
             "Automatic payouts paused",
-            "Terrax Media paused automatic driver payouts. Open Automatic payouts to see why.",
+            "Terrax Media paused automatic driver payouts. Open Driver payouts to see why.",
         ),
         NotificationType.PAYOUT_AUTOMATIC_RESUMED.value: (
             "Automatic payouts resumed",

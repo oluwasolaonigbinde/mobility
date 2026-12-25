@@ -112,6 +112,6 @@ def test_seed_pay_and_ledger_match_reviewed_fixture(
     assert (
         _digest(calculations) == "aa996d8bdc7f8a4ce8a560ede8cd045edcfa00e48177c828ef0f11e3df68b7bd"
     )
-    assert _digest(ledger) == "3934843f4ae58daac78c14d278563526a7a711425637f6ee53fe0e3bc834d0f6"
+    assert _digest(ledger) == "c1cf6245731dd8be63fff517d154c0827f18a576f308f0a6a5ac5e30eb9353f1"
     assert sum(Decimal(row[7]) for row in ledger) == Decimal("386977.50")
-    assert Counter(row[6] for row in ledger) == {"available": 162, "paid": 121, "pending": 5}
+    assert Counter(row[6] for row in ledger) == {"available": 174, "paid": 109, "pending": 5}

@@ -6,13 +6,14 @@ import { ActionDialog } from "@/components/staff/action-dialog";
 import { Chip } from "@/components/staff/chips";
 import { DataTable, type Column } from "@/components/staff/data-table";
 import { Empty } from "@/components/staff/states";
+import { TransferTrips } from "@/components/staff/transfer-trips";
 import { formatMoney } from "@/lib/format";
 import { shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
-import { TOO_MANY_PAYMENTS, payPlan, payReason, type PayRow } from "@/lib/staff/payouts";
+import { payPlan, payReason, type PayRow } from "@/lib/staff/payouts";
 import { payAction } from "./actions";
 
-const keyOf = (row: PayRow) => `${row.driver_profile_id}:${row.kind}`;
+const keyOf = (row: PayRow) => `${row.driver_profile_id}:${row.currency}`;
 const isPayable = (row: PayRow) => row.kind === "to_pay";
 
 /**
@@ -31,8 +32,7 @@ export function ToPayTable({
 }) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [paying, setPaying] = useState<{ rows: PayRow[]; requestId: string }>();
-  // Automatic rows only show what tonight's run sends: they share the driver's recovery
-  // debt with the To pay row, so they are never chosen or paid here.
+  // Automatic rows only show what the next run sends: they are never chosen or paid here.
   const payable = rows.filter(isPayable);
   // Rows that left the list (paid, or no longer payable) drop out of the choice.
   const chosen = payable.filter((row) => selected.has(keyOf(row)));
@@ -44,12 +44,7 @@ export function ToPayTable({
       else next.add(key);
       return next;
     });
-  const [refused, setRefused] = useState<string>();
-  const pay = (list: PayRow[]) => {
-    if (payPlan(list).tooMany) return setRefused(TOO_MANY_PAYMENTS);
-    setRefused(undefined);
-    setPaying({ rows: list, requestId: crypto.randomUUID() });
-  };
+  const pay = (list: PayRow[]) => setPaying({ rows: list, requestId: crypto.randomUUID() });
   const plan = paying ? payPlan(paying.rows) : undefined;
   const bar = chosen.length ? payPlan(chosen) : undefined;
 
@@ -96,14 +91,9 @@ export function ToPayTable({
       ),
     },
     {
-      // Trip days in the row, not a waiting time: said in the cell too, for phone rows.
-      key: "days",
-      header: "Trip days",
-      cell: (row) => (
-        <span className="staff-num">
-          {row.day_count} {row.day_count === 1 ? "trip day" : "trip days"}
-        </span>
-      ),
+      key: "trips",
+      header: "Trips",
+      cell: (row) => <TransferTrips weeks={row.weeks} currency={row.currency} />,
     },
     {
       key: "since",
@@ -158,11 +148,6 @@ export function ToPayTable({
 
   return (
     <>
-      {refused ? (
-        <p role="alert" className="staff-inline-error">
-          {refused}
-        </p>
-      ) : null}
       <DataTable
         caption="Pay waiting for a person"
         rows={rows}
@@ -178,10 +163,7 @@ export function ToPayTable({
             <button
               type="button"
               className="staff-btn staff-btn-secondary"
-              onClick={() => {
-                setSelected(new Set());
-                setRefused(undefined);
-              }}
+              onClick={() => setSelected(new Set())}
             >
               Clear
             </button>
@@ -210,13 +192,12 @@ export function ToPayTable({
           }}
           hidden={{
             request_id: paying.requestId,
-            ledger_entry_ids: JSON.stringify(plan.entryIds),
+            driver_profile_ids: JSON.stringify(plan.driverIds),
             expected_total: plan.total,
             currency: plan.currency,
-            chosen_drivers: String(plan.count),
           }}
           description={
-            plan.lines.length || plan.payments || plan.newAccount ? (
+            plan.lines.length || plan.owedBack || plan.newAccount || plan.refusedAccount ? (
               <>
                 {plan.lines.length ? (
                   <ul className="staff-pay-lines">
@@ -225,8 +206,9 @@ export function ToPayTable({
                     ))}
                   </ul>
                 ) : null}
-                {plan.payments ? <p>{plan.payments}</p> : null}
+                {plan.owedBack ? <p>{plan.owedBack}</p> : null}
                 {plan.newAccount ? <p>{plan.newAccount}</p> : null}
+                {plan.refusedAccount ? <p>{plan.refusedAccount}</p> : null}
               </>
             ) : undefined
           }

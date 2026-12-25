@@ -74,7 +74,7 @@ test("earnings tab shows totals and a trip-traceable ledger", async ({ page }) =
     .click();
   await page.waitForURL("**/driver/earnings");
   await expect(page.getByRole("heading", { name: "Earnings", exact: true })).toBeVisible();
-  await expect(page.getByText(/^Paid /).first()).toBeVisible();
+  await expect(page.getByText(/^Paid \d/).first()).toBeVisible();
   await page.locator("summary").first().click();
   // Ledger rows are links into the per-trip earnings breakdown.
   await expect(page.locator('a[href*="/driver/earnings/trips/"]').first()).toBeVisible();

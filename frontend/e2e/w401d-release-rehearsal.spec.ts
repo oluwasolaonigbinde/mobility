@@ -38,7 +38,7 @@ test("W4-01D history, hold, dispute, outcome and fail-safe PWA rehearsal", async
   await expect(page.getByText("₦1,250.00", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("1 h 15 min in the campaign area · 12.5 miles")).toBeVisible();
   await expect(page.getByText("No time counted on this trip.")).toHaveCount(0);
-  await expect(page.getByText("Route pattern needs review")).toBeVisible();
+  await expect(page.getByText("Route", { exact: true })).toBeVisible();
 
   const message = "My signal dropped near the bridge; please review this trip.";
   await page.getByLabel("Dispute message").fill(message);

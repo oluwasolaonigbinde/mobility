@@ -1,6 +1,7 @@
 import { useNavigation, type NavigationProp } from "@react-navigation/native";
 import { StyleSheet, View } from "react-native";
 import { presentEarningsPage } from "@web/lib/driver/earnings-views";
+import { PAY_DAY } from "@web/lib/driver/weekly-pay";
 import { Disclosure } from "../components/Disclosure";
 import { Icon } from "../components/Icon";
 import { Notice } from "../components/Notice";
@@ -23,9 +24,10 @@ const UNAVAILABLE = {
 
 /**
  * The website's driver Earnings page (`driver/(portal)/earnings/page.tsx`): the
- * week's hours, the server's this-week, total and on-hold figures, then each day with
- * its hours, its status, a Help link on a held day, and its trips. Every figure and status comes from the
- * website's own loader and `presentEarningsPage`.
+ * week's hours, the server's this-week, total and on-hold figures, the payments with
+ * their trips, then each day with its hours, its money by state, a Help link on held
+ * money, and its trips. Every figure and status comes from the website's own loader and
+ * `presentEarningsPage`.
  */
 export function EarningsScreen() {
   const { api } = useApiClients();
@@ -67,13 +69,16 @@ function EarningsContent({ page }: { page: ReturnType<typeof presentEarningsPage
     return (
       <Panel style={styles.empty}>
         <AppText variant="small">No earnings yet.</AppText>
+        <AppText variant="muted" style={styles.gap}>
+          {PAY_DAY}
+        </AppText>
       </Panel>
     );
   return (
     <>
       <Panel>
         <AppText style={styles.weekHours}>{page.weekHours}</AppText>
-        <AppText variant="muted" style={styles.hoursNote}>
+        <AppText variant="muted" style={styles.gap}>
           Time in the campaign area, from trips already checked.
         </AppText>
       </Panel>
@@ -91,7 +96,66 @@ function EarningsContent({ page }: { page: ReturnType<typeof presentEarningsPage
           ))}
         </Panel>
       ))}
+      {page.owed.map((line) => (
+        <Panel key={line}>
+          <AppText>{line}</AppText>
+        </Panel>
+      ))}
       <Panel style={styles.list}>
+        <View style={styles.listHead}>
+          <AppText variant="h3">Payments</AppText>
+          <AppText variant="muted" style={styles.gap}>
+            {PAY_DAY}
+          </AppText>
+          {page.payments.length ? null : (
+            <AppText variant="small" style={styles.noPayments}>
+              No payments yet.
+            </AppText>
+          )}
+        </View>
+        <View role="list">
+          {page.payments.map((payment, index) => (
+            <View key={payment.id} role="listitem" style={[styles.day, index > 0 ? styles.divider : null]}>
+              <View style={styles.row}>
+                <AppText style={[styles.date, payment.paid ? styles.paid : null]}>{payment.status}</AppText>
+                <AppText style={styles.mono}>{payment.amount}</AppText>
+              </View>
+              <Disclosure summary={payment.trips} style={styles.trips}>
+                <View style={styles.weeks}>
+                  {payment.weeks.map((week) => (
+                    <View key={week.key} style={styles.tripList}>
+                      <View style={styles.row}>
+                        <AppText variant="small" style={styles.weekTitle}>
+                          {week.title}
+                        </AppText>
+                        <AppText style={styles.mono}>{week.amount}</AppText>
+                      </View>
+                      {week.trips.map((trip) => (
+                        <View key={trip.key} style={styles.paymentTrip}>
+                          <View style={styles.tripText}>
+                            <TextLink
+                              title={trip.date}
+                              onPress={() => navigation.navigate("TripEarnings", { tripId: trip.tripId })}
+                              textStyle={styles.tripLink}
+                            />
+                            <AppText variant="muted">{trip.detail}</AppText>
+                            {trip.wentToDebt ? <AppText variant="muted">{trip.wentToDebt}</AppText> : null}
+                          </View>
+                          <AppText style={styles.mono}>{trip.amount}</AppText>
+                        </View>
+                      ))}
+                    </View>
+                  ))}
+                </View>
+              </Disclosure>
+            </View>
+          ))}
+        </View>
+      </Panel>
+      <Panel style={styles.list}>
+        <View style={styles.listHead}>
+          <AppText variant="h3">Each day</AppText>
+        </View>
         <View role="list">
           {page.days.map((day, index) => (
             <View key={day.key} role="listitem" style={[styles.day, index > 0 ? styles.divider : null]}>
@@ -104,10 +168,12 @@ function EarningsContent({ page }: { page: ReturnType<typeof presentEarningsPage
                   {day.hours}
                 </AppText>
               ) : null}
-              <View style={[styles.row, styles.statusRow]}>
-                <AppText style={[styles.status, day.paid ? styles.paid : null]}>{day.status}</AppText>
-                {day.onHold ? <TextLink title="Help" onPress={() => openLink("/driver/help")} /> : null}
-              </View>
+              {day.lines.map((line) => (
+                <View key={line.text} style={[styles.row, styles.statusRow]}>
+                  <AppText style={[styles.status, line.tone === "paid" ? styles.paid : null]}>{line.text}</AppText>
+                  {line.tone === "held" ? <TextLink title="Help" onPress={() => openLink("/driver/help")} /> : null}
+                </View>
+              ))}
               {day.trips.length ? (
                 <Disclosure summary="Trips" style={styles.trips}>
                   <View role="list" style={styles.tripList}>
@@ -135,11 +201,13 @@ const styles = StyleSheet.create({
   heading: { flexDirection: "row", alignItems: "center", gap: 12 },
   empty: { padding: 20 },
   weekHours: { fontFamily: fonts.sansSemibold, color: colors.ink },
-  hoursNote: { marginTop: 4 },
+  gap: { marginTop: 4 },
   totals: { padding: 20, flexDirection: "row", gap: 12 },
   total: { flex: 1, gap: 2 },
   mono: { ...text.base, fontFamily: "monospace", color: colors.ink },
   list: { padding: 0, overflow: "hidden" },
+  listHead: { paddingHorizontal: 20, paddingTop: 20 },
+  noPayments: { marginTop: 12, marginBottom: 20 },
   day: { paddingHorizontal: 20, paddingVertical: 16 },
   divider: { borderTopWidth: 1, borderTopColor: colors.edge },
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
@@ -148,6 +216,10 @@ const styles = StyleSheet.create({
   status: { ...text.sm, flexShrink: 1, fontFamily: fonts.sans, color: colors.muted },
   paid: { color: colors.green },
   trips: { marginTop: 8 },
+  weeks: { gap: 12 },
+  weekTitle: { flexShrink: 1, fontFamily: fonts.sansSemibold },
   tripList: { gap: 8 },
+  paymentTrip: { flexDirection: "row", justifyContent: "space-between", gap: 12 },
+  tripText: { flex: 1, minWidth: 0 },
   tripLink: { ...text.sm, fontFamily: fonts.sans },
 });

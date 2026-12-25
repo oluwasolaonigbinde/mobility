@@ -27,7 +27,6 @@ from app.models.driver_application import DriverApplicationAccessToken
 from app.models.notification import Notification, NotificationType
 from app.models.payee import Payee
 from app.models.user import UserRole
-from app.services.disbursements import _frozen_payee_authority
 from app.services.driver_applications import (
     application_from_access_token,
     synthetic_driver_application_access_token,
@@ -38,6 +37,7 @@ from app.services.payees import (
     add_applicant_bank_account_version,
     verify_bank_account_version_for_payout,
 )
+from app.services.payout_selection import _payout_accounts
 
 
 def _approval_payload(submission_id, request_id=None) -> dict[str, object]:
@@ -370,14 +370,15 @@ def test_applicant_capture_is_not_payout_authority(db_client, db_sessionmaker, s
         password=PASSWORD,
     )
 
-    async def exercise() -> tuple[str, bool, str]:
+    driver = {(application.driver_profile_id, application.user_id)}
+
+    async def exercise() -> None:
         async with db_sessionmaker() as session:
             payee = await session.scalar(
                 select(Payee).where(Payee.subject_id == application.driver_profile_id)
             )
             assert payee is not None
-            with pytest.raises(AppError) as exc_info:
-                await _frozen_payee_authority(session, None, payee)  # type: ignore[arg-type]
+            assert await _payout_accounts(session, driver) == {}
             from app.models.payee import PayeeBankAccountVersion
 
             first_version = await session.scalar(select(PayeeBankAccountVersion))
@@ -404,11 +405,8 @@ def test_applicant_capture_is_not_payout_authority(db_client, db_sessionmaker, s
                     actor_user_id=admin.id,
                 )
             assert verification_conflict.value.code == "BANK_ACCOUNT_PAYOUT_VERIFICATION_CONFLICT"
-            _, permitted = await _frozen_payee_authority(
-                session,
-                None,
-                payee,  # type: ignore[arg-type]
-            )
+            _, permitted = (await _payout_accounts(session, driver))[payee.subject_id]
+            assert permitted.id == first_version.id
             second_version = await add_applicant_bank_account_version(
                 session,
                 payee_id=payee.id,
@@ -421,16 +419,10 @@ def test_applicant_capture_is_not_payout_authority(db_client, db_sessionmaker, s
                 actor_user_id=application.user_id,
                 crypto=EnvelopeCryptoProvider(keys={1: bytes(range(32))}, active_key_version=1),
             )
-            with pytest.raises(AppError) as stale:
-                await _frozen_payee_authority(session, None, payee)  # type: ignore[arg-type]
             assert second_version.id != first_version.id
-            return exc_info.value.code, permitted.id == first_version.id, stale.value.code
+            assert await _payout_accounts(session, driver) == {}
 
-    assert asyncio.run(exercise()) == (
-        "PAYOUT_BANK_ACCOUNT_UNVERIFIED",
-        True,
-        "PAYOUT_BANK_ACCOUNT_UNVERIFIED",
-    )
+    asyncio.run(exercise())
 
 
 def test_historical_decision_retry_resolves_original_submission(

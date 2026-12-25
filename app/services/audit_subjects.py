@@ -31,7 +31,6 @@ ACTOR_ONLY_TYPES = frozenset(
         "invoice_correction",
         "invoice_issuer_profile",
         "payout_automatic_control",
-        "payout_automatic_run",
         "payment_receipt",
         "production_start",
         "receipt_allocation",
@@ -150,13 +149,13 @@ SUBJECT_QUERIES.update(
         ),
         "payout_batch_line": (
             "payout_batch_lines",
-            "SELECT e.driver_user_id FROM payout_batch_lines s JOIN earnings_ledger_entries e "
-            "ON e.id=s.ledger_entry_id WHERE s.id=:entity_id",
+            "SELECT d.user_id FROM payout_batch_lines s JOIN driver_profiles d "
+            "ON d.id=s.driver_profile_id WHERE s.id=:entity_id",
         ),
         "payout_batch": (
             "payout_batches",
-            "SELECT e.driver_user_id FROM payout_batch_lines s JOIN earnings_ledger_entries e "
-            "ON e.id=s.ledger_entry_id WHERE s.batch_id=:entity_id",
+            "SELECT d.user_id FROM payout_batch_lines s JOIN driver_profiles d "
+            "ON d.id=s.driver_profile_id WHERE s.batch_id=:entity_id",
         ),
         "payout_automatic_alert": (
             "payout_automatic_alerts",
@@ -164,15 +163,15 @@ SUBJECT_QUERIES.update(
             "ON d.id=a.driver_profile_id WHERE a.id=:entity_id UNION "
             "SELECT e.driver_user_id FROM payout_automatic_alerts a JOIN earnings_ledger_entries e "
             "ON e.id=a.ledger_entry_id WHERE a.id=:entity_id UNION "
-            "SELECT e.driver_user_id FROM payout_automatic_alerts a JOIN payout_batch_lines s "
-            "ON s.id=a.line_id JOIN earnings_ledger_entries e ON e.id=s.ledger_entry_id "
+            "SELECT d.user_id FROM payout_automatic_alerts a JOIN payout_batch_lines s "
+            "ON s.id=a.line_id JOIN driver_profiles d ON d.id=s.driver_profile_id "
             "WHERE a.id=:entity_id",
         ),
         "payout_submission_intent": (
             "payout_submission_intents",
-            "SELECT e.driver_user_id FROM payout_submission_intents i JOIN payout_batch_lines s "
-            "ON s.id=i.payout_batch_line_id JOIN earnings_ledger_entries e "
-            "ON e.id=s.ledger_entry_id WHERE i.id=:entity_id",
+            "SELECT d.user_id FROM payout_submission_intents i JOIN payout_batch_lines s "
+            "ON s.id=i.payout_batch_line_id JOIN driver_profiles d "
+            "ON d.id=s.driver_profile_id WHERE i.id=:entity_id",
         ),
         "measurement_run": (
             "measurement_runs",

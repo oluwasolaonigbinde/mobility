@@ -63,7 +63,7 @@ from app.services.payout_corrections import (
 )
 from app.services.payouts.breakdown import driver_trip_earnings_breakdown
 from app.services.payouts.engine import calculate_trip_payout
-from app.services.payouts.ledger import ledger_for_calculation, worked_days
+from app.services.payouts.ledger import ledger_for_calculation
 from app.services.payouts.read import (
     driver_earnings_summary,
     list_driver_ledger_entries,
@@ -446,9 +446,6 @@ async def driver_get_earnings_summary(
                 paid_amount=total.paid_amount,
                 voided_amount=total.voided_amount,
                 lifetime_earned_amount=total.lifetime_earned_amount,
-                released_available_amount=total.released_available_amount,
-                cash_paid_amount=total.cash_paid_amount,
-                batch_payable_amount=total.batch_payable_amount,
                 ledger_entry_count=total.ledger_entry_count,
             )
             for total in summary.totals_by_currency
@@ -486,7 +483,6 @@ async def driver_get_earnings_days(
 async def driver_list_earnings_ledger(
     current_user: DriverUserDependency,
     session: SessionDependency,
-    settings: SettingsDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
     status: EarningsLedgerEntryStatus | None = None,
@@ -506,7 +502,7 @@ async def driver_list_earnings_ledger(
 
     return EarningsLedgerEntryListResponse(
         items=await enrich_driver_ledger(
-            session, entries, [driver_ledger_entry_response(entry) for entry in entries], settings
+            session, entries, [driver_ledger_entry_response(entry) for entry in entries]
         ),
         total=total,
         limit=limit,
@@ -745,16 +741,16 @@ async def driver_get_trip_earnings_breakdown(
         user_id=current_user.id,
         trip_id=trip_id,
     )
-    from app.services.driver_earnings_presentation import work_day_reads
+    from app.services.driver_earnings_presentation import (
+        enrich_driver_ledger,
+        trip_earnings_parts,
+    )
 
-    entries = []
-    days = await worked_days(session, breakdown.entries)
-    for entry in breakdown.entries:
-        response = driver_ledger_entry_response(entry)
-        # A correction is dated by the work day it corrects, not when it was recorded.
-        if entry.entry_type != EarningsLedgerEntryType.TRIP_PAYOUT.value:
-            response.work_days = work_day_reads(days[entry.id])
-        entries.append(response)
+    entries = await enrich_driver_ledger(
+        session,
+        breakdown.entries,
+        [driver_ledger_entry_response(entry) for entry in breakdown.entries],
+    )
     return DriverTripEarningsBreakdown(
         trip_session_id=breakdown.trip_session_id,
         formula_version=breakdown.formula_version,
@@ -764,7 +760,7 @@ async def driver_get_trip_earnings_breakdown(
         excluded_seconds_by_reason=breakdown.excluded_seconds_by_reason,
         superseded_by_recompute=breakdown.superseded_by_recompute,
         entries=entries,
-        cash_paid=breakdown.cash_paid,
+        parts=await trip_earnings_parts(session, breakdown.entries, entries),
         to_deduct=breakdown.to_deduct,
         days=(
             [

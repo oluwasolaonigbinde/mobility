@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
 import { Empty, Unavailable } from "@/components/staff/states";
+import { TransferTrips } from "@/components/staff/transfer-trips";
 import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
@@ -103,19 +104,9 @@ export async function Paid({ query }: { query: PayoutQuery }) {
                 ),
               },
               {
-                key: "for",
-                header: "For",
-                cell: (row) => (
-                  <span className="grid">
-                    <span>{row.campaign_name ?? "Trip pay"}</span>
-                    {row.trip_day ? (
-                      <span className="staff-sub staff-num">
-                        <span className="sm:hidden">Trip day </span>
-                        {shortDay(`${row.trip_day}T12:00:00+01:00`)}
-                      </span>
-                    ) : null}
-                  </span>
-                ),
+                key: "trips",
+                header: "Trips",
+                cell: (row) => <TransferTrips weeks={row.weeks} currency={row.currency} />,
               },
               {
                 key: "date",
@@ -125,7 +116,7 @@ export async function Paid({ query }: { query: PayoutQuery }) {
                   if (!day) return sending ? <span className="max-sm:hidden">Not yet</span> : NONE;
                   return (
                     <span className="staff-num">
-                      {/* A payment being sent carries the day its batch was approved. */}
+                      {/* A payment being sent carries the day it was approved. */}
                       <span className="sm:hidden">{sending ? "Approved " : "Paid "}</span>
                       {day}
                     </span>

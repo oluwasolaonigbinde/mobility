@@ -348,6 +348,7 @@ const server = createServer(async (request, response) => {
   if (request.method === "GET" && url.pathname === "/api/v1/driver/earnings/days") {
     return send(response, 200, {
       days: [],
+      payments: [],
       totals: [],
       area_days: [],
       week_area_seconds: 0,

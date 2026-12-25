@@ -32,58 +32,41 @@ class DisputeMutationResult:
     changed: bool
 
 
+# What a trip check is about, true before and after it: its status alone says how it stands.
+_LOCATION = (
+    "location_data_incomplete",
+    "Missing location",
+    "Some location information was missing on this trip.",
+)
+_ROUTE = ("route_pattern_review", "Route", "This check is about the route of this trip.")
 PUBLIC_REASONS = {
-    "insufficient_pings": (
-        "location_data_incomplete",
-        "Location data needs review",
-        "Some location information for this trip could not be verified.",
-    ),
-    "impossible_speed": (
-        "route_pattern_review",
-        "Route needs review",
-        "A route pattern for this trip needs a staff review.",
-    ),
+    "insufficient_pings": _LOCATION,
+    "impossible_speed": _ROUTE,
     "poor_accuracy": (
         "location_accuracy_review",
-        "Location accuracy needs review",
-        "The location accuracy for this trip needs a staff review.",
+        "Location accuracy",
+        "This check is about how exact the location was on this trip.",
     ),
     "stationary_trip": (
         "movement_review",
-        "Trip movement needs review",
-        "The recorded movement for this trip needs a staff review.",
+        "Car movement",
+        "This check is about how the car moved on this trip.",
     ),
-    "excessive_ping_gap": (
-        "location_data_incomplete",
-        "Location data needs review",
-        "Some location information for this trip could not be verified.",
-    ),
+    "excessive_ping_gap": _LOCATION,
     "future_timestamp": (
         "location_time_review",
-        "Location timing needs review",
-        "The timing of location information for this trip needs a staff review.",
+        "Location times",
+        "This check is about the times recorded on this trip.",
     ),
-    "route_looping": (
-        "route_pattern_review",
-        "Route needs review",
-        "A route pattern for this trip needs a staff review.",
-    ),
-    "route_replay": (
-        "route_pattern_review",
-        "Route needs review",
-        "A route pattern for this trip needs a staff review.",
-    ),
+    "route_looping": _ROUTE,
+    "route_replay": _ROUTE,
     "exclusion_zone_presence": (
         "route_area_review",
-        "Trip area needs review",
-        "The recorded trip area needs a staff review.",
+        "Trip area",
+        "This check is about where this trip was driven.",
     ),
 }
-GENERIC_PUBLIC_REASON = (
-    "trip_review",
-    "Trip needs review",
-    "This trip needs a staff review before its earnings can be released.",
-)
+GENERIC_PUBLIC_REASON = ("trip_review", "Trip details", "This check is about this trip.")
 PUBLIC_STATUS = {
     "open": "assessment_pending",
     "confirmed": "issue_confirmed",

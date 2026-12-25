@@ -496,32 +496,44 @@ feature is missing, add a row.
   later eligible earnings through append-only `payout_recovery_offsets`
   before any new cash line. There are no fines and paid cash is never
   rewritten.
-- **Payment runs (RM10, D183).** Encrypted, versioned payee accounts feed
-  whole-entry reservations with frozen instructions and stable idempotency.
-  Finance pays in one step (`POST /admin/payout-batches/pay`, confirmed total
-  checked under the reservation locks). Each provider line reconciles on its
-  own; only a successful line marks its ledger row paid. A provider-verified
-  failed line may be retried once per failure to the current checked account.
-  Each pay entry with cash left after recovery is its own line and bank
-  transfer, so the eligible rows report `payment_count` and the Pay/Retry
-  answer reports `driver_count` beside `line_count` (REQ-356).
-  The last check before a send covers that payment's money rules only; a
-  line with no send attempt whose trip is held (any flag, for an automatic
-  run) is cancelled back to To pay at send time (D204), and so is one whose
-  account version is no longer the payee's newest, read under the payee lock
-  after the ledger lock (D205).
+- **One transfer per driver a week (RM10, D183, D231).** A
+  `payout_batch_lines` row is one provider transfer to one driver;
+  `payout_line_entries` holds the ledger entries it pays and how much of each.
+  The database checks that they add up to the line and that an entry has one
+  active payment. Everything that asks what a trip, campaign or week was paid
+  reads those amounts, never the line's total. `payout_selection.py` is the one
+  answer to what a driver can be sent now: ended Lagos weeks only (a trip
+  belongs to the week it ends in), per trip the released worth less cash,
+  offsets and active payments. The run, To pay, Pay
+  (`POST /admin/payout-batches/pay`, a confirmed total and up to 200 drivers)
+  and the check just before a send all use it. An entry's status only
+  labels that position.
+- **Before and after a send (D204, D205, D231).** A line never attempted whose
+  trip is flagged, loses pay or has a stale fraud check, or whose account was
+  replaced, is voided with a stored reason; its entries are free and the next
+  run or Pay builds a new line. An attempted line is voided in two cases only:
+  the provider refused it (D184, below), or it is above what its trips are owed
+  and a lookup made 24 hours or more after its last send still finds nothing. A
+  failed line's pay is owed again and waits for a person; there is no retry chain. Only an applied
+  reversal event moves a line from succeeded to failed.
+- **Locks for a line (D231).** Driver fraud lock, the line's trips in id order,
+  then batch, line and intent, then driver money and entries. A path reads
+  the trips a line holds, locks them, reads again and starts over if one was
+  added. No trip lock follows a batch lock.
 - **Refused and unconfirmed payments (D184).** A refusal is not resent; it ends
   after the provider confirms no transfer exists. An hourly job checks
   payments still sending. Failure reasons are stored. Paystack `abandoned`,
   `blocked` and `rejected` count as failed; `otp` and `pending` do not (D203).
-- **Automatic payouts (D39(c), D40, D111).** A disabled system actor prepares
-  and approves runs on a fixed daily cadence under a Pause control. A run
+- **Automatic payouts (D39(c), D40, D231).** A disabled system actor sends each
+  driver one line per ended week, under a Pause control; a unique index on
+  driver and week enforces it, so sweeps can repeat. A driver waits
+  while a trip of an ended week is open or unchecked, for 24 hours at most. A run
   stops if its preparer or approver loses Finance before it is sent. It takes
   only entries `app/services/automatic_payouts.py` proves safe; anything else
   stays in To pay for a person:
   - **Clean earnings only:** an uncorrected `payout_v5` trip payout in naira,
     with no fraud hold, no review flag, no open dispute and a current fraud
-    assessment, never one released unsent by an earlier automatic run.
+    assessment, never pay the bank refused or Finance cancelled.
   - **First payment to an account is manual:** the payee account must be
     verified and must already have received a successful payment made by a
     person (`new_bank_destination`).

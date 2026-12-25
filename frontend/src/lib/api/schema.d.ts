@@ -1721,11 +1721,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Admin Eligible Payment Entries
-         * @description To pay (`manual=true`, the `to_pay` count) or everything Pay would
-         *     accept now (`manual=false`), one row per driver.
+         * Admin Payable Drivers
+         * @description What each driver can be sent now, one transfer each: only the rows with pay a
+         *     person must send (`manual=true`, the `to_pay` count), or all (`manual=false`).
          */
-        get: operations["admin_eligible_payment_entries_api_v1_admin_payout_batches_eligible_get"];
+        get: operations["admin_payable_drivers_api_v1_admin_payout_batches_eligible_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1745,23 +1745,6 @@ export interface paths {
         put?: never;
         /** Admin Poll Payout Line */
         post: operations["admin_poll_payout_line_api_v1_admin_payout_batches_lines__line_id__poll_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/payout-batches/lines/{line_id}/retry": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Admin Retry Failed Payout Line */
-        post: operations["admin_retry_failed_payout_line_api_v1_admin_payout_batches_lines__line_id__retry_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1794,8 +1777,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Admin Pay Driver Entries */
-        post: operations["admin_pay_driver_entries_api_v1_admin_payout_batches_pay_post"];
+        /** Admin Pay Drivers */
+        post: operations["admin_pay_drivers_api_v1_admin_payout_batches_pay_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1828,7 +1811,9 @@ export interface paths {
         };
         /**
          * Admin Payout Lines
-         * @description Payments to drivers by state: Paid, Problems and the driver page.
+         * @description Payments to drivers by state, or all but cancelled ones: Paid, Problems and the
+         *     driver page. `returned` is every payment the bank sent back; `failed` only those still
+         *     owed.
          */
         get: operations["admin_payout_lines_api_v1_admin_payout_lines_get"];
         put?: never;
@@ -1884,23 +1869,6 @@ export interface paths {
         put?: never;
         /** Admin Pause Automatic Payouts */
         post: operations["admin_pause_automatic_payouts_api_v1_admin_payouts_automatic_pause_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/payouts/automatic/reconciliation": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Admin Automatic Payout Reconciliation */
-        get: operations["admin_automatic_payout_reconciliation_api_v1_admin_payouts_automatic_reconciliation_get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6167,6 +6135,21 @@ export interface components {
             /** Phone */
             phone: string;
         };
+        /** AlertTripRead */
+        AlertTripRead: {
+            /** Campaign Name */
+            campaign_name: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * Trip Session Id
+             * Format: uuid
+             */
+            trip_session_id: string;
+        };
         /** AnalyticsRecomputeRequest */
         AnalyticsRecomputeRequest: {
             /** Metadata */
@@ -6512,39 +6495,6 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        /** AutomaticAlertCountRead */
-        AutomaticAlertCountRead: {
-            /** Count */
-            count: number;
-            kind: components["schemas"]["PayoutAutomaticAlertKind"];
-        };
-        /** AutomaticEvidenceRead */
-        AutomaticEvidenceRead: {
-            /** Applied */
-            applied: boolean;
-            /** Count */
-            count: number;
-            /** Outcome */
-            outcome: string;
-        };
-        /** AutomaticManualReasonRead */
-        AutomaticManualReasonRead: {
-            /** Amount */
-            amount: string;
-            /** Count */
-            count: number;
-            /** Reason */
-            reason: string;
-        };
-        /** AutomaticOutcomeRead */
-        AutomaticOutcomeRead: {
-            /** Amount */
-            amount: string;
-            /** Count */
-            count: number;
-            /** Outcome */
-            outcome: string;
-        };
         /** AutomaticPayoutAlertListRead */
         AutomaticPayoutAlertListRead: {
             /** Items */
@@ -6595,6 +6545,11 @@ export interface components {
             resolved_at: string | null;
             /** Resolved By Name */
             resolved_by_name: string | null;
+            /**
+             * Trips
+             * @description The trips the alert is about, when known
+             */
+            trips: components["schemas"]["AlertTripRead"][];
         };
         /** AutomaticPayoutAlertResolve */
         AutomaticPayoutAlertResolve: {
@@ -6615,8 +6570,6 @@ export interface components {
         };
         /** AutomaticPayoutRunRead */
         AutomaticPayoutRunRead: {
-            /** Batch Count */
-            batch_count: number;
             /**
              * Created At
              * Format: date-time
@@ -6627,10 +6580,13 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Lagos Week Start
+             * Format: date
+             */
+            lagos_week_start: string;
             /** Line Count */
             line_count: number;
-            /** Period Key */
-            period_key: string;
             /** Total Amount */
             total_amount: string;
         };
@@ -6638,11 +6594,6 @@ export interface components {
         AutomaticPayoutStatusRead: {
             /** Currency */
             currency: string;
-            /**
-             * Frequency
-             * @constant
-             */
-            frequency: "daily";
             /** Identity Ready */
             identity_ready: boolean;
             last_run: components["schemas"]["AutomaticPayoutRunRead"] | null;
@@ -6662,59 +6613,6 @@ export interface components {
             runnable: boolean;
             /** Unsent Count */
             unsent_count: number;
-        };
-        /** AutomaticReconciliationLineRead */
-        AutomaticReconciliationLineRead: {
-            /** Amount */
-            amount: string;
-            /**
-             * Batch Id
-             * Format: uuid
-             */
-            batch_id: string;
-            /** Currency */
-            currency: string;
-            /** Driver Name */
-            driver_name: string;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Last Provider Evidence At */
-            last_provider_evidence_at: string | null;
-            /** Outcome */
-            outcome: string;
-            /** Provider Transfer Reference */
-            provider_transfer_reference: string | null;
-        };
-        /** AutomaticReconciliationRead */
-        AutomaticReconciliationRead: {
-            /** Alerts Raised */
-            alerts_raised: components["schemas"]["AutomaticAlertCountRead"][];
-            /** Awaiting Provider Count */
-            awaiting_provider_count: number;
-            /**
-             * Day
-             * Format: date
-             */
-            day: string;
-            /** Kept For Manual Review */
-            kept_for_manual_review: components["schemas"]["AutomaticManualReasonRead"][];
-            /** Limit */
-            limit: number;
-            /** Lines */
-            lines: components["schemas"]["AutomaticReconciliationLineRead"][];
-            /** Offset */
-            offset: number;
-            /** Outcomes */
-            outcomes: components["schemas"]["AutomaticOutcomeRead"][];
-            /** Provider Evidence */
-            provider_evidence: components["schemas"]["AutomaticEvidenceRead"][];
-            /** Runs */
-            runs: components["schemas"]["AutomaticPayoutRunRead"][];
-            /** Total */
-            total: number;
         };
         /** BadgeSource */
         BadgeSource: {
@@ -7398,7 +7296,7 @@ export interface components {
         CampaignDriverMoneyRead: {
             /**
              * Cash Paid
-             * @description Actual verified successful payout-line amounts.
+             * @description Verified successful transfers, this campaign's part.
              */
             cash_paid: string;
             /** Currency */
@@ -7414,23 +7312,16 @@ export interface components {
             earned_net: string;
             /**
              * In Flight
-             * @description Unresolved provider exposure across scoped payout-line chains, including replacements of paid credits.
+             * @description Handed to the provider and not yet confirmed.
              */
             in_flight: string;
             /** Not Released */
             not_released: string;
             /**
-             * Provider Verified Paid
-             * @description Total amount of verified successful payout lines, including duplicate transfers in a replacement chain.
-             */
-            provider_verified_paid: string;
-            /**
              * Reserved
              * @description Active reserved payout instructions, independent of ledger payment status.
              */
             reserved: string;
-            /** Terminal Failed */
-            terminal_failed: string;
             /** Unbatched Available */
             unbatched_available: string;
             /**
@@ -8990,10 +8881,6 @@ export interface components {
         DriverEarningsCurrencySummary: {
             /** Available Amount */
             available_amount: string | null;
-            /** Batch Payable Amount */
-            batch_payable_amount: string | null;
-            /** Cash Paid Amount */
-            cash_paid_amount: string | null;
             /** Currency */
             currency: string;
             /** Ledger Entry Count */
@@ -9004,8 +8891,6 @@ export interface components {
             paid_amount: string | null;
             /** Pending Amount */
             pending_amount: string | null;
-            /** Released Available Amount */
-            released_available_amount: string | null;
             /** Voided Amount */
             voided_amount: string | null;
         };
@@ -9013,8 +8898,6 @@ export interface components {
         DriverEarningsDayRead: {
             /** Amount */
             amount: string;
-            /** Cash Paid */
-            cash_paid?: string;
             /** Currency */
             currency: string;
             /**
@@ -9022,15 +8905,10 @@ export interface components {
              * Format: date
              */
             day: string;
-            /** Paid At */
-            paid_at: string | null;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "on_hold" | "paid" | "paying_tonight" | "being_checked" | "payment_pending";
+            /** Parts */
+            parts: components["schemas"]["DriverEarningsPartRead"][];
             /** To Deduct */
-            to_deduct?: string;
+            to_deduct: string;
             /** Trip Ids */
             trip_ids: string[];
         };
@@ -9049,6 +8927,8 @@ export interface components {
              * @description The time that earns the whole weekly amount
              */
             full_week_seconds: number;
+            /** Payments */
+            payments: components["schemas"]["DriverPaymentRead"][];
             /** Totals */
             totals: components["schemas"]["DriverEarningsTotalsRead"][];
             /**
@@ -9064,6 +8944,11 @@ export interface components {
         DriverEarningsLedgerEntryRead: {
             /** Amount */
             amount: string | null;
+            /**
+             * Being Sent
+             * @default false
+             */
+            being_sent: boolean;
             /**
              * Campaign Id
              * Format: uuid
@@ -9097,15 +8982,10 @@ export interface components {
             /** Paid At */
             paid_at?: string | null;
             /**
-             * Paying Tonight
+             * Payment Returned
              * @default false
              */
-            paying_tonight: boolean;
-            /**
-             * Payment On Hold
-             * @default false
-             */
-            payment_on_hold: boolean;
+            payment_returned: boolean;
             /** Payout Calculation Id */
             payout_calculation_id: string | null;
             status: components["schemas"]["EarningsLedgerEntryStatus"];
@@ -9115,6 +8995,21 @@ export interface components {
             vehicle_id: string | null;
             /** Work Days */
             work_days?: components["schemas"]["EarningsWorkDayRead"][];
+        };
+        /**
+         * DriverEarningsPartRead
+         * @description The part of a day's money that is in one state.
+         */
+        DriverEarningsPartRead: {
+            /** Amount */
+            amount: string;
+            /** Paid At */
+            paid_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "paid" | "went_to_debt" | "being_sent" | "ready" | "being_checked" | "returned" | "on_hold";
         };
         /** DriverEarningsSummary */
         DriverEarningsSummary: {
@@ -9371,12 +9266,8 @@ export interface components {
             earned_net: string;
             /** In Flight */
             in_flight: string;
-            /** Released Available */
-            released_available: string;
             /** Reserved */
             reserved: string;
-            /** Terminal Failed */
-            terminal_failed: string;
         };
         /** DriverNotificationRead */
         DriverNotificationRead: {
@@ -9425,6 +9316,32 @@ export interface components {
             done_on: string;
             /** Milestone */
             milestone: number;
+        };
+        /**
+         * DriverPaymentRead
+         * @description One bank transfer to the driver, with its trips by the week they are paid for.
+         */
+        DriverPaymentRead: {
+            /** Amount */
+            amount: string;
+            /** Currency */
+            currency: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Paid At */
+            paid_at: string | null;
+            /** Returned At */
+            returned_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "being_sent" | "paid" | "returned";
+            /** Weeks */
+            weeks: components["schemas"]["TransferWeekRead"][];
         };
         /** DriverPhoneChallengeRead */
         DriverPhoneChallengeRead: {
@@ -9618,8 +9535,6 @@ export interface components {
         DriverTripEarningsBreakdown: {
             /** Amount */
             amount: string | null;
-            /** Cash Paid */
-            cash_paid?: string | null;
             /** Currency */
             currency: string;
             /** Days */
@@ -9634,6 +9549,11 @@ export interface components {
             } | null;
             /** Formula Version */
             formula_version: string;
+            /**
+             * Parts
+             * @description Where the trip's money stands, as its days on Earnings show it
+             */
+            parts: components["schemas"]["DriverEarningsPartRead"][];
             /** Superseded By Recompute */
             superseded_by_recompute: boolean;
             /** To Deduct */
@@ -11366,13 +11286,11 @@ export interface components {
         PayableDriverRead: {
             /**
              * Amount
-             * @description Net amount Pay sends for these entries
+             * @description What Pay sends the driver in one transfer, after money owed back
              */
             amount: string;
             /** Currency */
             currency: string;
-            /** Day Count */
-            day_count: number;
             /** Driver Name */
             driver_name: string;
             /**
@@ -11385,8 +11303,6 @@ export interface components {
              * @enum {string}
              */
             kind: "to_pay" | "automatic";
-            /** Ledger Entry Ids */
-            ledger_entry_ids: string[];
             /**
              * New Bank Account
              * @description Paying this row would be the first payment to the driver's current checked bank account, whatever the reason shows
@@ -11397,13 +11313,17 @@ export interface components {
              * Format: date-time
              */
             oldest_at: string;
-            /**
-             * Payment Count
-             * @description Payments Pay sends for these entries: one for each entry with cash left after money owed back
-             */
-            payment_count: number;
             /** Reason */
-            reason: ("automatic_paused" | "new_bank_account" | "released_earlier" | "flagged" | "open_dispute" | "adjusted" | "not_weekly_pay" | "not_naira" | "weekly_amounts_differ" | "no_weekly_amount" | "over_weekly_limit") | null;
+            reason: ("automatic_paused" | "bank_refused" | "new_bank_account" | "released_earlier" | "flagged" | "adjusted" | "not_weekly_pay" | "not_naira" | "weekly_amounts_differ" | "no_weekly_amount" | "over_weekly_limit") | null;
+            /**
+             * Refused Account
+             * @description The bank returned the last payment to the account this row pays
+             */
+            refused_account: boolean;
+            /** Trip Count */
+            trip_count: number;
+            /** Weeks */
+            weeks: components["schemas"]["TransferWeekRead"][];
         };
         /** PayeeRead */
         PayeeRead: {
@@ -11710,8 +11630,6 @@ export interface components {
             automatic: boolean;
             /** By Name */
             by_name: string | null;
-            /** Campaign Name */
-            campaign_name: string;
             /** Check Available */
             check_available: boolean;
             /** Currency */
@@ -11737,18 +11655,6 @@ export interface components {
             id: string;
             /** Paid At */
             paid_at: string | null;
-            /**
-             * Retry Amount
-             * @description What Retry would send now (the trip's unpaid pay, capped at this payment); null when Retry is not available
-             */
-            retry_amount: string | null;
-            /**
-             * Retry Blocked By
-             * @description Why Retry is not offered on a payment waiting for it, from Retry's own checks, the first that applies: a fraud hold on the trip, the trip's pay check not current, no checked bank account; null when Retry is offered or the payment is not waiting
-             */
-            retry_blocked_by: ("trip_held" | "pay_rechecking" | "no_checked_account") | null;
-            /** Retry Destination */
-            retry_destination: ("same" | "new") | null;
             /** Sent At */
             sent_at: string | null;
             /**
@@ -11757,10 +11663,14 @@ export interface components {
              */
             status: "paid" | "sending" | "failed";
             /**
-             * Trip Day
-             * Format: date
+             * Still Owed
+             * @description How much of a failed payment is still owed and in no later payment
              */
-            trip_day: string;
+            still_owed: string | null;
+            /** Trip Count */
+            trip_count: number;
+            /** Weeks */
+            weeks: components["schemas"]["TransferWeekRead"][];
         };
         /** PayoutNegativeAdjustment */
         PayoutNegativeAdjustment: {
@@ -11784,11 +11694,9 @@ export interface components {
             currency: string;
             /**
              * Driver Count
-             * @description Distinct drivers the payments go to
+             * @description Drivers sent a transfer, one each
              */
             driver_count: number;
-            /** Line Count */
-            line_count: number;
             /** Queued */
             queued: boolean;
             /** Total Amount */
@@ -11798,10 +11706,10 @@ export interface components {
         PayoutPay: {
             /** Currency */
             currency: string;
+            /** Driver Profile Ids */
+            driver_profile_ids: string[];
             /** Expected Total */
             expected_total: number | string;
-            /** Ledger Entry Ids */
-            ledger_entry_ids: string[];
             /**
              * Request Id
              * Format: uuid
@@ -12893,6 +12801,54 @@ export interface components {
             current_password: string;
             /** Password */
             password: string;
+        };
+        /** TransferTripRead */
+        TransferTripRead: {
+            /**
+             * Amount
+             * @description The trip's part of the transfer
+             */
+            amount: string;
+            /** Campaign Name */
+            campaign_name: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * Seconds
+             * @description Paid time in the campaign area
+             */
+            seconds: number;
+            /**
+             * Trip Session Id
+             * Format: uuid
+             */
+            trip_session_id: string;
+            /**
+             * Went To Debt
+             * @description The trip's pay that went to money the driver owed instead
+             */
+            went_to_debt: string;
+        };
+        /**
+         * TransferWeekRead
+         * @description The trips of one transfer that belong to one pay week: the week they ended in.
+         */
+        TransferWeekRead: {
+            /**
+             * Amount
+             * @description The week's part of the transfer
+             */
+            amount: string;
+            /** Trips */
+            trips: components["schemas"]["TransferTripRead"][];
+            /**
+             * Week Start
+             * Format: date
+             */
+            week_start: string;
         };
         /** TripAnalyticsRead */
         TripAnalyticsRead: {
@@ -17325,7 +17281,7 @@ export interface operations {
             };
         };
     };
-    admin_eligible_payment_entries_api_v1_admin_payout_batches_eligible_get: {
+    admin_payable_drivers_api_v1_admin_payout_batches_eligible_get: {
         parameters: {
             query?: {
                 manual?: boolean;
@@ -17390,37 +17346,6 @@ export interface operations {
             };
         };
     };
-    admin_retry_failed_payout_line_api_v1_admin_payout_batches_lines__line_id__retry_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                line_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PayoutPaidRead"];
-                };
-            };
-            /** @description Request validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
     admin_get_driver_money_balance_api_v1_admin_payout_batches_money_balances__driver_profile_id__get: {
         parameters: {
             query: {
@@ -17454,7 +17379,7 @@ export interface operations {
             };
         };
     };
-    admin_pay_driver_entries_api_v1_admin_payout_batches_pay_post: {
+    admin_pay_drivers_api_v1_admin_payout_batches_pay_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -17527,8 +17452,8 @@ export interface operations {
     };
     admin_payout_lines_api_v1_admin_payout_lines_get: {
         parameters: {
-            query: {
-                state: "paid" | "sending" | "failed" | "stuck";
+            query?: {
+                state?: ("paid" | "sending" | "returned" | "failed" | "stuck") | null;
                 month?: ("this" | "last") | null;
                 driver_profile_id?: string | null;
                 q?: string;
@@ -17651,39 +17576,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AutomaticPayoutStatusRead"];
-                };
-            };
-            /** @description Request validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    admin_automatic_payout_reconciliation_api_v1_admin_payouts_automatic_reconciliation_get: {
-        parameters: {
-            query?: {
-                day?: string | null;
-                limit?: number;
-                offset?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AutomaticReconciliationRead"];
                 };
             };
             /** @description Request validation failed */

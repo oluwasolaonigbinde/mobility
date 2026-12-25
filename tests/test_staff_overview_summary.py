@@ -16,16 +16,20 @@ from conftest import (
     create_test_user,
     create_test_vehicle,
 )
+from payout_fixtures import pay_ready, seed_debt
 from sqlalchemy import event, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from test_mny03a_earnings_release import build_graph
-from test_payout_recoveries import seed_debt
 from test_trip_analytics import add_pings
 
 from app.models.billing import PaymentReceipt, ReceiptLifecycleEvent
 from app.models.campaign import Campaign, CampaignStatus
 from app.models.campaign_assignment import CampaignAssignment, CampaignAssignmentStatus
-from app.models.disbursement import PayoutBatchLine, PayoutLineReconciliationEvent
+from app.models.disbursement import (
+    PayoutBatchLine,
+    PayoutLineEntry,
+    PayoutLineReconciliationEvent,
+)
 from app.models.driver import DriverOnboardingStatus
 from app.models.driver_application import DriverApplication
 from app.models.payout import EarningsLedgerEntry
@@ -34,7 +38,6 @@ from app.models.user import UserRole, UserStatus
 from app.models.vehicle import VehicleStatus
 from app.services import payout_balances, staff_overview
 from app.services.admin_worklist_reads import applicants
-from app.services.payout_balances import allocate_payout_recovery, lock_driver_money_scope
 from app.services.staff_overview import lagos_month_utc_range, overview_summary
 
 PASSWORD = "long-secure-password"
@@ -314,12 +317,10 @@ def test_paid_to_drivers_counts_the_month_the_line_success_was_applied(db_sessio
 
     async def exercise() -> None:
         async with db_sessionmaker() as session:
-            funding, december_credit = await seed_debt(session, graph, deduction="0")
-            _, november_credit = await seed_debt(
-                session, graph, funding=funding, cash="2500.00", deduction="0"
-            )
+            _, december_credit = await seed_debt(session, graph, deduction="0")
+            _, november_credit = await seed_debt(session, graph, cash="2500.00", deduction="0")
             _, second_december_credit = await seed_debt(
-                session, graph, funding=funding, cash="1500.00", deduction="0"
+                session, graph, cash="1500.00", deduction="0"
             )
             minute = timedelta(minutes=1)
             for credit, event_created_at, applied_at in (
@@ -331,7 +332,9 @@ def test_paid_to_drivers_counts_the_month_the_line_success_was_applied(db_sessio
                 (november_credit, LAGOS_DECEMBER_START, LAGOS_DECEMBER_START - minute),
             ):
                 line = await session.scalar(
-                    select(PayoutBatchLine).where(PayoutBatchLine.ledger_entry_id == credit.id)
+                    select(PayoutBatchLine)
+                    .join(PayoutLineEntry, PayoutLineEntry.line_id == PayoutBatchLine.id)
+                    .where(PayoutLineEntry.ledger_entry_id == credit.id)
                 )
                 line.reconciled_at = applied_at
                 session.add(
@@ -378,17 +381,7 @@ def test_owed_to_drivers_reads_bounded_groups_of_whole_trips(db_sessionmaker, mo
     async def exercise() -> None:
         async with db_sessionmaker() as session:
             funding, source = await seed_debt(session, graph, payable="40.00")
-            await lock_driver_money_scope(
-                session, driver_profile_id=graph.profile.id, currency="NGN"
-            )
-            await allocate_payout_recovery(
-                session,
-                entry=funding,
-                payable=Decimal("40.00"),
-                request_id=uuid4(),
-                actor_user_id=graph.admin.id,
-            )
-            await session.flush()
+            await pay_ready(session, graph)  # The debt takes all of it.
 
             entries = (
                 await session.scalars(

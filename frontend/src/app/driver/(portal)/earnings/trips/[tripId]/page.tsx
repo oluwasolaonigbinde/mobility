@@ -9,7 +9,7 @@ import { DriverDataUnavailable } from "@/components/driver/data-unavailable";
 import { FreshDriverAuthority } from "@/components/driver/fresh-authority";
 import { presentFraudHold, presentTripEarnings } from "@/lib/driver/earnings-views";
 import { loadTripEarnings } from "@/lib/driver/trip-earnings-loader";
-import { FULL_WEEK_NOTE } from "@/lib/driver/weekly-pay";
+import { FULL_WEEK_NOTE, PAY_DAY } from "@/lib/driver/weekly-pay";
 import { DisputeForm } from "./dispute-form";
 
 export const metadata: Metadata = { title: "Trip earnings" };
@@ -65,6 +65,14 @@ export default async function DriverTripEarningsPage({
         <Panel className="p-5">
           <p className="micro text-faint">This trip earned</p>
           <p className="font-display text-green mt-1 text-3xl font-semibold">{trip.amount}</p>
+          {trip.lines.map((line) => (
+            <p
+              key={line.text}
+              className={`mt-2 text-sm ${line.tone === "paid" ? "text-green" : "text-muted"}`}
+            >
+              {line.text}
+            </p>
+          ))}
           {trip.deductionNote ? (
             <p className="micro text-amber mt-2">{trip.deductionNote}</p>
           ) : null}
@@ -165,6 +173,7 @@ export default async function DriverTripEarningsPage({
           <Panel className="overflow-hidden">
             <div className="border-edge border-b px-5 py-3.5">
               <h2 className="micro text-muted">Pay for this trip</h2>
+              <p className="text-muted mt-1 text-sm">{PAY_DAY}</p>
             </div>
             <ul className="divide-edge/60 divide-y">
               {trip.entries.map((e) => (
@@ -173,9 +182,9 @@ export default async function DriverTripEarningsPage({
                     <p className="truncate text-sm">{e.label}</p>
                     <p className="micro text-faint mt-0.5">{e.date}</p>
                   </div>
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex max-w-2/3 shrink-0 flex-wrap items-center justify-end gap-2">
                     <span className="font-mono text-sm">{e.amount}</span>
-                    <StatusChip tone={e.chip.tone}>{e.chip.label}</StatusChip>
+                    {e.chip ? <StatusChip tone={e.chip.tone}>{e.chip.label}</StatusChip> : null}
                   </div>
                 </li>
               ))}

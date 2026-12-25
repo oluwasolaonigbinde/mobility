@@ -98,8 +98,8 @@ function hold(current) {
     public_status: current.resolved ? "review_cleared" : "under_review",
     reason: {
       code: "route_pattern_review",
-      title: "Route pattern needs review",
-      body: "We are checking an unusual route pattern before releasing these earnings.",
+      title: "Route",
+      body: "This check is about the route of this trip.",
       version: "v1",
     },
     detected_at: "2026-08-26T10:00:00Z",
@@ -149,8 +149,8 @@ function ledgerEntry(id, tripId, entryType, status, amount, description) {
     created_at: "2026-08-26T18:00:00Z",
     work_days: [{ day: entryType === "adjustment" ? "2026-08-25" : "2026-08-26", amount }],
     paid_at: status === "paid" ? "2026-08-26T12:00:00Z" : null,
-    paying_tonight: false,
-    payment_on_hold: false,
+    being_sent: false,
+    payment_returned: false,
   };
 }
 
@@ -217,13 +217,9 @@ const server = createServer(async (request, response) => {
       totals_by_currency: [
         {
           currency: "NGN",
-          batch_payable_amount: "4000.00",
           pending_amount: current.resolved ? "0.00" : "1250.00",
-          released_available_amount: current.resolved ? "4250.00" : "3000.00",
           available_amount: current.resolved ? "4250.00" : "3000.00",
-          cash_paid_amount: "2000.00",
           paid_amount: "2000.00",
-          carry_forward_debt_amount: "250.00",
           voided_amount: "100.00",
           lifetime_earned_amount: "7250.00",
           ledger_entry_count: 5,
@@ -306,6 +302,13 @@ const server = createServer(async (request, response) => {
           "1250.00",
           "Held trip payout",
         ),
+      ],
+      parts: [
+        {
+          status: current.resolved ? "ready" : "on_hold",
+          amount: "1250.00",
+          paid_at: null,
+        },
       ],
       superseded_by_recompute: false,
     });

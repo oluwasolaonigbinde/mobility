@@ -192,6 +192,7 @@ export const PATHWAYS: readonly [Pathway, Pathway] = [
       "Earn a weekly amount for 40 hours in the campaign area",
       "Access advertising opportunities suited to your vehicle",
       "Fewer hours pay a share; more hours pay nothing extra",
+      "Paid every week, usually on Monday, for the week that ended on Sunday",
     ],
     cta: { label: CTA.driver, href: ROUTES.driverApplication },
   },

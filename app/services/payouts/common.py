@@ -176,9 +176,6 @@ class DriverCurrencyEarnings:
     paid_amount: Decimal
     voided_amount: Decimal
     lifetime_earned_amount: Decimal
-    released_available_amount: Decimal
-    cash_paid_amount: Decimal
-    batch_payable_amount: Decimal
     ledger_entry_count: int
 
 

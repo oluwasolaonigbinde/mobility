@@ -1,7 +1,10 @@
 """Shared signed-evidence and weekly-pay test setup."""
 
 import asyncio
+import hashlib
 import json
+import secrets
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
@@ -21,12 +24,31 @@ from conftest import (
     fetch_payout_calculations,
 )
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.ext.asyncio import async_sessionmaker
 from test_trip_processing import FUTURE, PASSWORD, PAST, add_pings, build_graph, run_pipeline
 
+from app.adapters.crypto import EnvelopeCryptoProvider
+from app.adapters.disbursement import FakeDisbursementAdapter
+from app.core import clock
+from app.core.config import get_settings
+from app.core.security import hash_password
 from app.models.campaign import Campaign, CampaignStatus, CreativeStatus
 from app.models.campaign_assignment import CampaignAssignment, CampaignAssignmentStatus
 from app.models.campaign_zone import CampaignZone, CampaignZoneType
+from app.models.disbursement import (
+    CARDVERT_AUTOMATIC_PAYOUT_ACTOR_EMAIL,
+    CARDVERT_AUTOMATIC_PAYOUT_ACTOR_ID,
+    CARDVERT_AUTOMATIC_PAYOUT_ACTOR_NAME,
+    PayoutAutomaticControl,
+    PayoutBatch,
+    PayoutBatchLine,
+    PayoutLineEntry,
+    PayoutSubmissionIntent,
+)
 from app.models.driver import DriverOnboardingStatus, DriverProfile
+from app.models.fraud_dispute import FraudDispute
+from app.models.impression import ImpressionEstimate
+from app.models.payee import Payee
 from app.models.payout import (
     AssignmentRuleBinding,
     CampaignPayoutRule,
@@ -34,11 +56,14 @@ from app.models.payout import (
     EarningsLedgerEntry,
     PayoutCalculation,
 )
+from app.models.route_replay import RouteReplaySignature, RouteReplayStatus
 from app.models.trip import TripSession, TripSessionStatus
-from app.models.user import UserRole
+from app.models.trip_analytics import FraudFlag, TripAnalytics
+from app.models.user import User, UserRole
 from app.models.vehicle import VehicleStatus
 from app.schemas.campaign_assignments import CampaignAssignmentTransition
 from app.seeds.demo_authority import DEMO_WEEKLY_AMOUNT_NAIRA
+from app.services.automatic_payouts import run_automatic_payouts, set_automatic_payouts_paused
 from app.services.campaign_assignments import (
     accept_driver_assignment,
     build_offer_terms,
@@ -47,6 +72,27 @@ from app.services.campaign_assignments import (
     resolved_eligibility_snapshot,
 )
 from app.services.campaign_zones import geometry_expression
+from app.services.disbursements import (
+    find_due_payout_submission_intent_ids,
+    ingest_payout_provider_webhook,
+    pay_drivers,
+    process_payout_provider_event,
+    process_payout_submission_intent,
+    queue_driver_payments,
+)
+from app.services.fraud_assessments import (
+    assess_trip_fraud,
+    load_current_detection_flags,
+    load_current_successful_assessment,
+    route_replay_assessment_facts,
+)
+from app.services.payees import (
+    VerifiedBankAccountDetails,
+    add_verified_bank_account_version,
+    create_pilot_payee,
+)
+from app.services.payout_adjustments import record_negative_adjustment
+from app.services.payout_balances import TripMoneyPosition, trip_money_positions
 from app.services.payout_eligibility import (
     D39_STOP_OVERLAY,
     PAYOUT_V5,
@@ -55,13 +101,27 @@ from app.services.payout_eligibility import (
 from app.services.payout_rule_serialization import (
     database_clock,
 )
+from app.services.payout_selection import (
+    DriverPay,
+    ReadyEntry,
+    _payout_accounts,
+    ready_driver_pay,
+    take_debts,
+)
+from app.services.payouts.common import lagos_day_for
 from app.services.payouts.engine import calculate_trip_payout
 from app.services.payouts.read import driver_earnings_summary
+from app.services.route_replay import route_replay_config_fingerprint
+from app.services.trip_analytics import analytics_output_fingerprint
 from app.services.trip_evidence import sign_manifest_receipt
 from app.services.trip_processing import find_unprocessed_trips
 
 TRIP_START = datetime(2026, 7, 20, 8, 0, tzinfo=UTC)
 TRIP_END = TRIP_START + timedelta(minutes=30)
+WEEK = TRIP_START.date()  # A Monday: it starts the pay week.
+# 02:00 in Lagos on the Monday after that week, when its pay is due.
+PAY_DAY = datetime(2026, 7, 27, 1, 0, tzinfo=UTC)
+SUNDAY_NIGHT = datetime(2026, 7, 26, 22, 45, tzinfo=UTC)  # 23:45 in Lagos
 PAST_EFFECTIVE = datetime(2026, 1, 1, tzinfo=UTC)
 BASE_LAT = 6.45
 BASE_LON = 3.40
@@ -536,8 +596,8 @@ def add_trip(db, settings, graph, *, started_at, minutes=30, assignment=None, ve
     )
 
 
-def drive(db, settings, trip, *, minutes=30, key=None):
-    points = moving_points(trip.started_at, minutes=minutes)
+def drive(db, settings, trip, *, minutes=30, key=None, lon=BASE_LON):
+    points = moving_points(trip.started_at, minutes=minutes, lon=lon)
     add_pings(db, trip_id=trip.id, points=points, idempotency_key=key or f"drive-{trip.id}")
     result = run_pipeline(db, trip.id, settings)
     assert result.overall == "completed"
@@ -664,3 +724,687 @@ def sweep(db, settings) -> None:
 
     for trip_id in asyncio.run(due()):
         run_pipeline(db, trip_id, settings)
+
+
+# --- paying ---------------------------------------------------------------------
+
+
+def in_session(db, work, *, now=None):
+    """Run `await work(session)`, commit and return its result, on a clock set to `now`."""
+
+    async def go():
+        async with db() as session:
+            result = await work(session)
+            await session.commit()
+            return result
+
+    if now is None:
+        return asyncio.run(go())
+    with clock.use_clock(lambda: now):
+        return asyncio.run(go())
+
+
+def fetch(db, model, *where):
+    async def read(session):
+        return list(await session.scalars(select(model).where(*where)))
+
+    return in_session(db, read)
+
+
+def execute(db, statement) -> None:
+    in_session(db, lambda session: session.execute(statement))
+
+
+def entry_for(db, trip_id) -> EarningsLedgerEntry:
+    """The trip's own pay, not its corrections."""
+    [entry] = fetch(
+        db,
+        EarningsLedgerEntry,
+        EarningsLedgerEntry.trip_session_id == trip_id,
+        EarningsLedgerEntry.entry_type == "trip_payout",
+    )
+    return entry
+
+
+def install_automatic(db, *, actor_status: str = "disabled") -> None:
+    async def create(session):
+        password_hash = hash_password(secrets.token_urlsafe(48))
+        session.add(
+            User(
+                id=CARDVERT_AUTOMATIC_PAYOUT_ACTOR_ID,
+                email=CARDVERT_AUTOMATIC_PAYOUT_ACTOR_EMAIL,
+                password_hash=password_hash,
+                full_name=CARDVERT_AUTOMATIC_PAYOUT_ACTOR_NAME,
+                role="admin",
+                status=actor_status,
+            )
+        )
+        await session.flush()
+        session.add(
+            PayoutAutomaticControl(
+                id=1,
+                paused=False,
+                actor_password_fingerprint=hashlib.sha256(password_hash.encode()).hexdigest(),
+            )
+        )
+
+    in_session(db, create)
+
+
+def pause(db, graph, *, paused=True, reason="Bank holiday check") -> None:
+    in_session(
+        db,
+        lambda session: set_automatic_payouts_paused(
+            session, paused=paused, reason=reason, actor_user_id=graph.admin.id
+        ),
+    )
+
+
+async def add_bank_account(session, graph, *, account_number="0123456789") -> None:
+    """A checked bank account for the driver; a later call replaces it."""
+    payee, _ = await create_pilot_payee(
+        session, driver_profile_id=graph.profile.id, actor_user_id=graph.admin.id
+    )
+    await add_verified_bank_account_version(
+        session,
+        payee_id=payee.id,
+        details=VerifiedBankAccountDetails(
+            account_name="Ada Batch", account_number=account_number, bank_code="058"
+        ),
+        verification_reference=f"synthetic-provider-evidence-{uuid4().hex}",
+        actor_user_id=graph.admin.id,
+        crypto=EnvelopeCryptoProvider(keys={1: b"e" * 32}, active_key_version=1),
+    )
+
+
+def add_payee(db, graph, **account) -> None:
+    in_session(db, lambda session: add_bank_account(session, graph, **account))
+
+
+def release_all(db) -> None:
+    execute(
+        db,
+        update(EarningsLedgerEntry)
+        .where(EarningsLedgerEntry.status == "pending")
+        .values(status="available"),
+    )
+
+
+def clean_graph(db, settings, tag, *, payee=True, **terms):
+    """A driver with one driven, priced and released trip and a checked bank account."""
+    graph = build_payout_graph(db, settings, tag, **terms)
+    # Its own road: two drivers on one route at one time are flagged as a replay.
+    drive(db, settings, graph.trip, lon=BASE_LON + 0.001 * len(fetch(db, TripSession)))
+    release_all(db)
+    if payee:
+        add_payee(db, graph)
+    return graph
+
+
+def _copy(row, **changes):
+    values = {
+        attribute.key: getattr(row, attribute.key)
+        for attribute in row.__mapper__.column_attrs
+        if attribute.key not in {"id", "created_at", "updated_at"}
+    }
+    return type(row)(id=uuid4(), **{**values, **changes})
+
+
+async def _of_trip(session, model, trip_id):
+    return await session.scalar(select(model).where(model.trip_session_id == trip_id))
+
+
+async def copy_check(session, checked, trip) -> TripAnalytics:
+    """The checked trip's analytics and passed fraud check, for this trip."""
+    analytics = _copy(
+        await _of_trip(session, TripAnalytics, checked.id),
+        trip_session_id=trip.id,
+        started_at=trip.started_at,
+        ended_at=trip.ended_at,
+        computed_at=trip.ended_at,
+    )
+    session.add(analytics)
+    await session.flush()
+    signature = _copy(
+        await _of_trip(session, RouteReplaySignature, checked.id),
+        trip_session_id=trip.id,
+        trip_analytics_id=analytics.id,
+        computed_at=trip.ended_at,
+        source_analytics_fingerprint=analytics_output_fingerprint(analytics),
+    )
+    session.add(signature)
+    await session.flush()
+    await assess_trip_fraud(
+        session,
+        analytics=analytics,
+        flags=[],
+        settings=get_settings(),
+        now=trip.ended_at,
+        upstream_facts={"route_replay": route_replay_assessment_facts(signature)},
+    )
+    return analytics
+
+
+def copy_trips(db, graph, starts, *, amount="1000.00") -> list:
+    """The graph's priced and released trip again at each of these times, with this pay."""
+    day_values = {"distance_m_by_day": 10000, "amount_by_day": amount}
+
+    async def create(session):
+        source = await session.get(TripSession, graph.trip.id)
+        views = await _of_trip(session, ImpressionEstimate, source.id)
+        calculation = await _of_trip(session, PayoutCalculation, source.id)
+        entry = await session.scalar(
+            select(EarningsLedgerEntry).where(
+                EarningsLedgerEntry.payout_calculation_id == calculation.id
+            )
+        )
+        trips = []
+        for start in starts:
+            end = start + (source.ended_at - source.started_at)
+            trip = _copy(source, started_at=start, ended_at=end, sealed_at=end)
+            session.add(trip)
+            await session.flush()
+            analytics = await copy_check(session, source, trip)
+            scope = {"trip_session_id": trip.id, "trip_analytics_id": analytics.id}
+            estimate = _copy(views, **scope)
+            session.add(estimate)
+            await session.flush()
+            day = lagos_day_for(start).isoformat()
+            priced = _copy(
+                calculation,
+                **scope,
+                **{key: {day: value} for key, value in day_values.items()},
+                impression_estimate_id=estimate.id,
+                gross_payout=Decimal(amount),
+                final_payout=Decimal(amount),
+                payout_metadata={**calculation.payout_metadata, "seconds_by_day": {day: 1800}},
+            )
+            session.add(priced)
+            await session.flush()
+            session.add(
+                _copy(
+                    entry,
+                    trip_session_id=trip.id,
+                    payout_calculation_id=priced.id,
+                    amount=Decimal(amount),
+                    occurred_at=end,
+                    status="available",
+                )
+            )
+            trips.append(trip)
+        return trips
+
+    return in_session(db, create)
+
+
+def add_adjustment(
+    db, graph, amount, *, trip=None, entry_type="adjustment", status="available"
+) -> EarningsLedgerEntry:
+    """More pay for the trip, or less with `entry_type="reversal"`, already released."""
+    trip = trip or graph.trip
+
+    async def create(session):
+        entry = EarningsLedgerEntry(
+            driver_profile_id=graph.profile.id,
+            driver_user_id=graph.driver.id,
+            campaign_id=trip.campaign_id,
+            trip_session_id=trip.id,
+            vehicle_id=trip.vehicle_id,
+            entry_type=entry_type,
+            status=status,
+            amount=Decimal(amount),
+            currency="NGN",
+            occurred_at=trip.ended_at,
+            ledger_metadata={
+                "amount_by_day": {lagos_day_for(trip.started_at).isoformat(): str(amount)}
+            },
+        )
+        session.add(entry)
+        await session.flush()
+        return entry
+
+    return in_session(db, create)
+
+
+def deduct(db, graph, amount, *, trip=None) -> EarningsLedgerEntry:
+    """Finance's deduction from the trip's pay."""
+    trip = trip or graph.trip
+    credits = fetch(
+        db,
+        EarningsLedgerEntry,
+        EarningsLedgerEntry.trip_session_id == trip.id,
+        EarningsLedgerEntry.entry_type != "reversal",
+    )
+    source = min(credits, key=lambda entry: entry.entry_type != "trip_payout")
+    return in_session(
+        db,
+        lambda session: record_negative_adjustment(
+            session,
+            source_entry_id=source.id,
+            request_id=uuid4(),
+            amount=Decimal(amount),
+            currency="NGN",
+            reason="Checked deduction",
+            actor_user_id=graph.admin.id,
+        ),
+    )
+
+
+def add_dispute(db, graph, flag) -> FraudDispute:
+    async def create(session):
+        dispute = FraudDispute(
+            fraud_flag_id=flag.id,
+            driver_profile_id=graph.profile.id,
+            submitted_by_user_id=graph.driver.id,
+            message="Synthetic dispute.",
+        )
+        session.add(dispute)
+        await session.flush()
+        return dispute
+
+    return in_session(db, create)
+
+
+async def raise_flag(session, trip) -> FraudFlag:
+    """An open flag, on a session that may already hold the trip."""
+    analytics_id = await session.scalar(
+        select(TripAnalytics.id).where(TripAnalytics.trip_session_id == trip.id)
+    )
+    flag = FraudFlag(
+        trip_session_id=trip.id,
+        trip_analytics_id=analytics_id,
+        assignment_id=trip.assignment_id,
+        campaign_id=trip.campaign_id,
+        driver_profile_id=trip.driver_profile_id,
+        vehicle_id=trip.vehicle_id,
+        flag_type="impossible_speed",
+        severity="low",
+        status="open",
+        description="Synthetic review evidence.",
+        evidence={"test": True},
+        detected_at=TRIP_START,
+    )
+    session.add(flag)
+    await session.flush()
+    return flag
+
+
+def add_flag(db, graph, *, trip=None, flag_status="dismissed") -> FraudFlag:
+    flag = in_session(db, lambda session: raise_flag(session, trip or graph.trip))
+    if flag_status != "open":
+        review_flag(db, graph, flag, flag_status)
+    return flag
+
+
+def review_flag(db, graph, flag, flag_status="dismissed") -> None:
+    execute(
+        db,
+        update(FraudFlag)
+        .where(FraudFlag.id == flag.id)
+        .values(
+            status=flag_status,
+            reviewed_by_user_id=graph.admin.id,
+            reviewed_at=TRIP_START + timedelta(hours=2),
+            resolution_note="Synthetic review.",
+        ),
+    )
+
+
+def run_week(db, settings, *, adapter=None, now=PAY_DAY) -> dict:
+    """The automatic run."""
+    return asyncio.run(
+        run_automatic_payouts(
+            db, settings=settings, adapter=adapter or FakeDisbursementAdapter(), now=now
+        )
+    )
+
+
+async def ready_total(session, driver_ids, *, settings, now) -> Decimal:
+    """What Finance's To pay list shows for these drivers."""
+    ready = await ready_driver_pay(session, now=now, settings=settings, driver_ids=driver_ids)
+    return sum(
+        (part.cash for pay in ready for part in take_debts(pay.entries, pay.debts)), Decimal("0.00")
+    )
+
+
+async def pay_ready(
+    session, *graphs, request_id=None, expected=None, currency="NGN", adapter=None
+) -> dict:
+    """Finance's Pay for these drivers, by the first graph's admin: all they can be sent."""
+    driver_ids = tuple(graph.profile.id for graph in graphs)
+    if expected is None:
+        expected = await ready_total(session, driver_ids, settings=get_settings(), now=clock.now())
+    return await pay_drivers(
+        session,
+        request_id=request_id or uuid4(),
+        driver_profile_ids=driver_ids,
+        expected_total=Decimal(expected),
+        currency=currency,
+        actor_user_id=graphs[0].admin.id,
+        adapter=adapter or FakeDisbursementAdapter(),
+    )
+
+
+def pay(db, *graphs, now=PAY_DAY, **request) -> dict:
+    return in_session(db, lambda session: pay_ready(session, *graphs, **request), now=now)
+
+
+def send_due(db, settings, fake) -> list[str]:
+    """One pass of the sending sweep; the outcome of each payment that was due."""
+
+    async def go():
+        async with db() as session:
+            due = await find_due_payout_submission_intent_ids(session, settings=settings)
+        return [
+            await process_payout_submission_intent(
+                db, intent_id=intent_id, adapter=fake, settings=settings
+            )
+            for intent_id in due
+        ]
+
+    return asyncio.run(go())
+
+
+def expire_claims(db) -> None:
+    """The worker that claimed a payment to send died: its claim has run out."""
+    execute(
+        db,
+        update(PayoutSubmissionIntent)
+        .where(PayoutSubmissionIntent.state == "claimed")
+        .values(claim_expires_at=datetime.now(UTC) - timedelta(seconds=1)),
+    )
+
+
+def webhook(fake, line, outcome, *, at=PAY_DAY, event_id=None, reason=None) -> dict:
+    """A signed webhook about the payment: "succeeded", "failed" or "reversed"."""
+    payload = json.dumps(
+        {
+            "provider_transfer_reference": line.provider_transfer_reference,
+            "provider_event_id": event_id or f"evt-{uuid4().hex}",
+            "outcome": "succeeded" if outcome == "succeeded" else "failed",
+            "occurred_at": at.isoformat(),
+            "provider_event_type": f"transfer.{outcome}",
+            "provider_reference": f"ref-{line.id}",
+            "amount": f"{line.amount:.2f}",
+            "currency": line.currency,
+            "failure_reason": reason,
+        }
+    ).encode()
+    return {"payload": payload, "signature": fake.sign_webhook(payload), "adapter": fake}
+
+
+def look_up_says(fake, line, outcome, *, event_id=None, at=PAY_DAY, reason=None) -> None:
+    """What the provider answers when asked about the payment."""
+    reference = line.provider_transfer_reference
+    fake.set_poll_result(
+        provider_transfer_reference=reference,
+        provider_event_id=event_id or f"evt-{uuid4().hex}",
+        outcome=outcome,
+        occurred_at=at,
+    )
+    fake.poll_results[reference] = replace(fake.poll_results[reference], failure_reason=reason)
+
+
+async def receive_webhook(session, *args, **kwargs):
+    """The webhook, stored and applied: the attempt that processed it."""
+    event, _ = await ingest_payout_provider_webhook(session, **webhook(*args, **kwargs))
+    return await process_payout_provider_event(session, event_id=event.id)
+
+
+def provider_says(db, fake, line_id, outcome, **kwargs):
+    async def go(session):
+        line = await session.get(PayoutBatchLine, line_id)
+        return await receive_webhook(session, fake, line, outcome, **kwargs)
+
+    return in_session(db, go)
+
+
+def lines(db, *where) -> list[SimpleNamespace]:
+    """The payments, oldest first, with what each holds: `paid` is {trip id: amount}."""
+
+    async def read(session):
+        result = []
+        for line in await session.scalars(
+            select(PayoutBatchLine).where(*where).order_by(PayoutBatchLine.created_at)
+        ):
+            paid: dict = {}
+            for trip_id, amount in (
+                await session.execute(
+                    select(EarningsLedgerEntry.trip_session_id, PayoutLineEntry.amount)
+                    .join(
+                        PayoutLineEntry, PayoutLineEntry.ledger_entry_id == EarningsLedgerEntry.id
+                    )
+                    .where(PayoutLineEntry.line_id == line.id)
+                )
+            ).tuples():
+                paid[trip_id] = paid.get(trip_id, Decimal("0")) + amount
+            result.append(
+                SimpleNamespace(
+                    id=line.id,
+                    status=line.status,
+                    amount=line.amount,
+                    void_reason=line.void_reason,
+                    driver=line.driver_profile_id,
+                    week=line.lagos_week_start,
+                    batch_id=line.batch_id,
+                    paid=paid,
+                )
+            )
+        return result
+
+    return in_session(db, read)
+
+
+def intent_of(db, line_id) -> PayoutSubmissionIntent:
+    [intent] = fetch(
+        db, PayoutSubmissionIntent, PayoutSubmissionIntent.payout_batch_line_id == line_id
+    )
+    return intent
+
+
+# --- pay without a priced trip: a graph of test_mny03a_earnings_release --------------------
+
+
+async def seed_released_pay(session, graph, *, amount="100.00") -> EarningsLedgerEntry:
+    """Released pay on the graph's trip, whose fraud check is current, to a driver with a
+    checked bank account."""
+    settings = get_settings()
+    current = await load_current_successful_assessment(
+        session, trip_id=graph.trip.id, settings=settings
+    )
+    if not current.current:
+        analytics = await session.get(TripAnalytics, graph.analytics.id)
+        signature = await session.scalar(
+            select(RouteReplaySignature).where(
+                RouteReplaySignature.trip_session_id == graph.trip.id
+            )
+        )
+        if signature is None:
+            signature = RouteReplaySignature(
+                trip_session_id=graph.trip.id,
+                trip_analytics_id=analytics.id,
+                status=RouteReplayStatus.COMPUTED.value,
+                detector_version=settings.route_replay_detector_version,
+                detector_config_fingerprint=route_replay_config_fingerprint(settings),
+                source_analytics_fingerprint=analytics_output_fingerprint(analytics),
+                payload_fingerprint="a" * 64,
+                normalized_fingerprint="b" * 64,
+                point_count=3,
+                error_code=None,
+                computed_at=graph.analytics.computed_at,
+            )
+            session.add(signature)
+            await session.flush()
+        await assess_trip_fraud(
+            session,
+            analytics=analytics,
+            flags=await load_current_detection_flags(session, analytics=analytics),
+            settings=settings,
+            now=graph.analytics.computed_at,
+            upstream_facts={"route_replay": route_replay_assessment_facts(signature)},
+        )
+    if await session.scalar(select(Payee.id).where(Payee.subject_id == graph.profile.id)) is None:
+        await add_bank_account(session, graph)
+    entry = EarningsLedgerEntry(
+        driver_profile_id=graph.profile.id,
+        driver_user_id=graph.driver.id,
+        campaign_id=graph.campaign.id,
+        trip_session_id=graph.trip.id,
+        vehicle_id=graph.vehicle.id,
+        entry_type="adjustment",
+        status="available",
+        amount=Decimal(amount),
+        currency="NGN",
+        occurred_at=graph.trip.ended_at,
+        ledger_metadata={},
+    )
+    session.add(entry)
+    await session.flush()
+    return entry
+
+
+async def earlier_pay(session, graph, entry, *, days, **values) -> EarningsLedgerEntry:
+    """The entry again, on a trip of the driver this many days earlier."""
+    trip = _copy(
+        await session.get(TripSession, graph.trip.id),
+        started_at=graph.trip.started_at - timedelta(days=days),
+        ended_at=graph.trip.ended_at - timedelta(days=days),
+    )
+    session.add(trip)
+    await session.flush()
+    earlier = _copy(entry, trip_session_id=trip.id, occurred_at=trip.ended_at, **values)
+    session.add(earlier)
+    await session.flush()
+    return earlier
+
+
+async def seed_debt(
+    session, graph, *, payable="10000.00", cash="10000.00", deduction="100.00"
+) -> tuple[EarningsLedgerEntry, EarningsLedgerEntry]:
+    """Released pay, and an earlier trip of the driver that was paid ₦10,000 (`cash`
+    arrived) and then lost `deduction`. Returns the pay and the earlier trip's pay."""
+    funding = await seed_released_pay(session, graph, amount=payable)
+    credit = await earlier_pay(
+        session, graph, funding, days=2, status="paid", amount=Decimal("10000.00")
+    )
+    trip = await session.get(TripSession, credit.trip_session_id)
+    version, account = (await _payout_accounts(session, {(graph.profile.id, graph.driver.id)}))[
+        graph.profile.id
+    ]
+    batch = PayoutBatch(
+        id=uuid4(),
+        status="reserved",
+        currency="NGN",
+        created_by_user_id=graph.admin.id,
+        approved_by_user_id=graph.admin.id,
+        approved_at=trip.ended_at,
+    )
+    [line] = await queue_driver_payments(
+        session,
+        batch=batch,
+        pays=[
+            DriverPay(
+                driver_profile_id=graph.profile.id,
+                currency="NGN",
+                payee_version=version,
+                account_version=account,
+                new_bank_account=False,
+                refused_account=False,
+                entries=(ReadyEntry(credit, trip, Decimal(cash)),),
+                debts=(),
+            )
+        ],
+        provider_name="fake",
+    )
+    line.status = "succeeded"
+    line.reservation_active = False
+    line.provider_transfer_reference = f"paid-{line.id}"
+    line.reconciled_at = trip.ended_at
+    batch.status = "completed"
+    await session.flush()
+    await session.execute(
+        update(PayoutSubmissionIntent)
+        .where(PayoutSubmissionIntent.payout_batch_line_id == line.id)
+        .values(
+            state="resolved",
+            provider_transfer_reference=line.provider_transfer_reference,
+            provider_submission_reference=f"batch-{batch.id}",
+            resolved_at=trip.ended_at,
+        )
+    )
+    if Decimal(deduction):
+        session.add(
+            _copy(
+                credit,
+                entry_type="reversal",
+                status="available",
+                amount=Decimal(deduction),
+                ledger_metadata={"source_entry_id": str(credit.id)},
+            )
+        )
+    await session.flush()
+    return funding, credit
+
+
+def queued_payments(db, *graphs, amounts=()) -> SimpleNamespace:
+    """One Pay by Finance for released pay of each driver (₦100, or `amounts`), waiting
+    to be sent. The lines and intents are in the order of the graphs."""
+
+    async def go(session):
+        for graph, amount in zip(graphs, amounts or ["100.00"] * len(graphs), strict=True):
+            await seed_released_pay(session, graph, amount=amount)
+        request_id = uuid4()
+        await pay_ready(session, *graphs, request_id=request_id)
+        rows = {
+            line.driver_profile_id: (line.id, intent_id)
+            for line, intent_id in (
+                await session.execute(
+                    select(PayoutBatchLine, PayoutSubmissionIntent.id)
+                    .join(
+                        PayoutSubmissionIntent,
+                        PayoutSubmissionIntent.payout_batch_line_id == PayoutBatchLine.id,
+                    )
+                    .where(PayoutBatchLine.batch_id == request_id)
+                )
+            ).tuples()
+        }
+        line_ids, intent_ids = zip(*(rows[graph.profile.id] for graph in graphs), strict=True)
+        return SimpleNamespace(batch_id=request_id, line_ids=line_ids, intent_ids=intent_ids)
+
+    return in_session(db, go)
+
+
+async def sent_payment(session, graph, fake, *, amount="100.00"):
+    """Released pay, paid by Finance and accepted by the provider: (batch, line, entry)."""
+    entry = await seed_released_pay(session, graph, amount=amount)
+    request_id = uuid4()
+    await pay_ready(session, graph, request_id=request_id, adapter=fake)
+    line = await session.scalar(
+        select(PayoutBatchLine).where(PayoutBatchLine.batch_id == request_id)
+    )
+    intent_id = await session.scalar(
+        select(PayoutSubmissionIntent.id).where(
+            PayoutSubmissionIntent.payout_batch_line_id == line.id
+        )
+    )
+    await session.commit()
+    await process_payout_submission_intent(
+        async_sessionmaker(session.bind, expire_on_commit=False), intent_id=intent_id, adapter=fake
+    )
+    for row in (line, entry):
+        await session.refresh(row)
+    return await session.get(PayoutBatch, request_id, populate_existing=True), line, entry
+
+
+async def trip_money_position(session, *, trip_session_id, currency) -> TripMoneyPosition:
+    entries = list(
+        await session.scalars(
+            select(EarningsLedgerEntry).where(
+                EarningsLedgerEntry.trip_session_id == trip_session_id,
+                EarningsLedgerEntry.currency == currency,
+            )
+        )
+    )
+    return (await trip_money_positions(session, entries)).get(
+        (trip_session_id, currency), TripMoneyPosition()
+    )

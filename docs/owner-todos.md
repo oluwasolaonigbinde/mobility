@@ -164,7 +164,8 @@ and remind the owner of the open ones at each update. Last updated 24 Dec 2026.
 - [x] **One bank transfer per driver, or one per pay entry? (REQ-361.)**
   Answered 24 Dec 2026: one transfer per driver a week.
 - [ ] **Retry failed driver payments automatically? (REQ-364, 7 Dec
-  2026.)** Today a person presses Retry for a transfer the bank returned. A
+  2026.)** Today pay the bank returned goes back to To pay and a person pays it
+  again (D231). A
   transfer the provider refuses is itself never sent again, one whose outcome
   is unknown is checked under its original reference, and any pay still
   eligible can be sent as a new payment. The
@@ -229,10 +230,6 @@ and remind the owner of the open ones at each update. Last updated 24 Dec 2026.
   - **The Overview's driver stages open Drivers under Operations,** although
     Compliance now has Drivers in its menu too.
   - **Funding to approve:** a row with no waiting date shows a blank Waiting.
-  - **Retry's reason and its refusal can name different causes:** the row
-    says the trip is held, but if a trip becomes held after the page opened,
-    Retry is refused with "This pay is being recalculated. Try again in a
-    minute.", because the server checks the pay before the hold.
   - **A Back link can reopen a closed invoice pop-up.** Open an invoice from
     the list, close its pop-up, open another record from that page and press
     its Back link: the Money tab returns with the pop-up open again. Browser
@@ -278,10 +275,8 @@ and remind the owner of the open ones at each update. Last updated 24 Dec 2026.
   - **Bank outage:** a payment whose result is unknown (timeout, bank error)
     is still retried every five minutes until the bank answers.
   - **Hourly check** handles 100 payments a run, oldest first.
-  - **A refused retry** of a failed payment goes back to Failed payments;
-    this has no test of its own.
   - **Preview:** the automatic run pays the demo drivers' fake bank accounts
-    every day, so each day Finance sees a new "Couldn't be sent" row there.
+    every week, so each week Finance sees a new "Couldn't be sent" row there.
 - [ ] **Round 3 follow-ups.** These don't block; decide whether any is worth
   doing.
   - **Part-paid cancellations are now refunded.** A prepaid campaign

@@ -35,19 +35,15 @@ class DriverMoneyBalanceRead(BaseModel):
     driver_profile_id: UUID
     currency: str
     earned_net: Decimal
-    released_available: Decimal
     reserved: Decimal
     in_flight: Decimal
-    terminal_failed: Decimal
     cash_paid: Decimal
     batch_payable: Decimal
 
     @field_serializer(
         "earned_net",
-        "released_available",
         "reserved",
         "in_flight",
-        "terminal_failed",
         "cash_paid",
         "batch_payable",
     )
@@ -60,10 +56,10 @@ Money = Annotated[Decimal, PlainSerializer(str, return_type=str)]
 
 TO_PAY_REASON_CODES = Literal[
     "automatic_paused",
+    "bank_refused",
     "new_bank_account",
     "released_earlier",
     "flagged",
-    "open_dispute",
     "adjusted",
     "not_weekly_pay",
     "not_naira",
@@ -73,23 +69,43 @@ TO_PAY_REASON_CODES = Literal[
 ]
 
 
+class TransferTripRead(BaseModel):
+    trip_session_id: UUID
+    day: date
+    campaign_name: str
+    seconds: int = Field(description="Paid time in the campaign area")
+    amount: Money = Field(description="The trip's part of the transfer")
+    went_to_debt: Money = Field(
+        description="The trip's pay that went to money the driver owed instead"
+    )
+
+
+class TransferWeekRead(BaseModel):
+    """The trips of one transfer that belong to one pay week: the week they ended in."""
+
+    week_start: date
+    amount: Money = Field(description="The week's part of the transfer")
+    trips: list[TransferTripRead]
+
+
 class PayableDriverRead(BaseModel):
     driver_profile_id: UUID
     driver_name: str
-    ledger_entry_ids: list[UUID]
-    amount: Money = Field(description="Net amount Pay sends for these entries")
-    payment_count: int = Field(
-        description="Payments Pay sends for these entries: one for each entry with "
-        "cash left after money owed back"
+    amount: Money = Field(
+        description="What Pay sends the driver in one transfer, after money owed back"
     )
     currency: str
-    day_count: int
+    trip_count: int
+    weeks: list[TransferWeekRead]
     oldest_at: datetime
     reason: TO_PAY_REASON_CODES | None
     kind: Literal["to_pay", "automatic"]
     new_bank_account: bool = Field(
         description="Paying this row would be the first payment to the driver's current "
         "checked bank account, whatever the reason shows"
+    )
+    refused_account: bool = Field(
+        description="The bank returned the last payment to the account this row pays"
     )
 
 
@@ -100,22 +116,21 @@ class PayableDriverListRead(BaseModel):
     offset: int
 
 
-# The most pay entries one Pay takes; a driver row never carries more.
-PAY_ENTRY_LIMIT = 200
+# The most drivers one Pay takes, one transfer each.
+PAY_DRIVER_LIMIT = 200
 
 
 class PayoutPay(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     request_id: UUID
-    ledger_entry_ids: list[UUID] = Field(min_length=1, max_length=PAY_ENTRY_LIMIT)
+    driver_profile_ids: list[UUID] = Field(min_length=1, max_length=PAY_DRIVER_LIMIT)
     expected_total: Decimal = Field(ge=0, max_digits=14, decimal_places=2)
     currency: str = Field(pattern=r"^[A-Z]{3}$")
 
 
 class PayoutPaidRead(BaseModel):
-    line_count: int
-    driver_count: int = Field(description="Distinct drivers the payments go to")
+    driver_count: int = Field(description="Drivers sent a transfer, one each")
     total_amount: Money
     currency: str
     queued: bool
@@ -128,8 +143,8 @@ class PayoutLineRowRead(BaseModel):
     amount: Money
     currency: str
     status: Literal["paid", "sending", "failed"]
-    campaign_name: str
-    trip_day: date
+    trip_count: int
+    weeks: list[TransferWeekRead]
     automatic: bool
     by_name: str | None
     sent_at: datetime | None
@@ -138,16 +153,8 @@ class PayoutLineRowRead(BaseModel):
     failure_reason: str | None = Field(
         description="The bank's reason for a failed payment, when it gave one"
     )
-    retry_destination: Literal["same", "new"] | None
-    retry_amount: Money | None = Field(
-        description="What Retry would send now (the trip's unpaid pay, capped at this "
-        "payment); null when Retry is not available"
-    )
-    retry_blocked_by: Literal["trip_held", "pay_rechecking", "no_checked_account"] | None = Field(
-        description="Why Retry is not offered on a payment waiting for it, from Retry's own "
-        "checks, the first that applies: a fraud hold on the trip, the trip's pay check not "
-        "current, no checked bank account; null when Retry is offered or the payment is not "
-        "waiting"
+    still_owed: Money | None = Field(
+        description="How much of a failed payment is still owed and in no later payment"
     )
     check_available: bool
 
@@ -172,20 +179,8 @@ class CampaignDriverMoneyRead(BaseModel):
     reserved: Money = Field(
         description="Active reserved payout instructions, independent of ledger payment status."
     )
-    in_flight: Money = Field(
-        description=(
-            "Unresolved provider exposure across scoped payout-line chains, "
-            "including replacements of paid credits."
-        )
-    )
-    terminal_failed: Money
-    cash_paid: Money = Field(description="Actual verified successful payout-line amounts.")
-    provider_verified_paid: Money = Field(
-        description=(
-            "Total amount of verified successful payout lines, "
-            "including duplicate transfers in a replacement chain."
-        )
-    )
+    in_flight: Money = Field(description="Handed to the provider and not yet confirmed.")
+    cash_paid: Money = Field(description="Verified successful transfers, this campaign's part.")
 
 
 class CancellationPaymentRead(BaseModel):

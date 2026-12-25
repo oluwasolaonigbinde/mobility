@@ -901,11 +901,16 @@ Offsets are final noncash settlement records; cash paid history is not rewritten
 Built in `98a86547` on master.
 
 **Implementation clarification (REQ-260/262):** a correction records every
-trip's corrected hours and pay, also when a trip's amount does not change. The driver's displayed
-paid figure includes pay that went towards a debt (cash paid plus offsets
-funded), rather than implying that offset pay is still unpaid. These implement
-the existing correction/settlement rules, without a new product decision.
+trip's corrected hours and pay, also when a trip's amount does not change.
 Built in `71ebcd01` on master.
+
+**What the driver reads (REQ-361):** only money that reached the bank is
+"Paid". Pay that went towards a debt says "Went to money you owed", and Home
+and Earnings say how much is still owed. Money the bank returned says
+"Returned by the bank – check your bank details" until it is paid again; a
+review's hold comes first. A trip with nothing outstanding says "Nothing to
+pay". The trip page and its day always say the same. Home shows pay still to
+come from weeks before this one.
 
 Owner, 27–29 October 2026 (D140 / REQ-256): a paid day with a later deduction
 shows "₦X paid · ₦Y to be deducted" until recovered, then the plain net amount.
@@ -925,8 +930,9 @@ Rates are set per campaign on an audited revision and frozen when the driver
 accepts; "on request" areas may have their own rate (D39a, D43a–c). D80 removes the obsolete hourly engines: there is no live accepted hourly work. Switching daily-rate pay
 on for real campaigns: [REQ-048](requests.md).
 Driver Home shows today's and this week's earnings (Monday to Sunday, Nigeria
-time). Earnings shows this week, total earned and money on hold: the unpaid part
-of days on hold. Paid money is never counted as on hold (REQ-208).
+time). Earnings shows this week, total earned and money on hold: unpaid money a
+review holds, never money that was paid or that the bank returned (REQ-208,
+REQ-361).
 
 **History:**
 - **2026-12-24** — Client (D230, REQ-408): weekly pay for hours in the campaign area, up to 40 a week. Before, from 20 October 2026 (D111), a driver earned a day rate for the expected in-area miles of that day, a share of it for fewer, and no more than one day rate a day.
@@ -947,12 +953,25 @@ of days on hold. Paid money is never counted as on hold (REQ-208).
 
 ### Payout approval and timing
 
-**Agreed, not built yet (client, 23 December 2026; D224):** payouts become
-weekly, with one bank transfer per driver a week instead of one per trip
-(owner, 24 December 2026; [REQ-361](requests.md)), and a fleet owner is paid
-for the fleet's drivers ([REQ-409](requests.md)).
+**Agreed, not built yet (client, 23 December 2026; D224):** a fleet owner is
+paid for the fleet's drivers ([REQ-409](requests.md)).
 
-**Current rule:** D111 fixes daily automatic payouts under Pause, clean earnings only, first new-bank payout human. The automatic run never sends a driver more than one weekly amount for one week, across campaigns (D230). D112 permits same admin for manual preparation/approval/reconciliation and corrections with reasons/audit and stale checks. D146 / REQ-262 takes actual overpaid cash from the next eligible payout(s), after computing the corrected trip worth under owner rule A; it supersedes D113's no-carry-forward direction. Fully offset credits settle without a batch, and any remaining cash uses the existing provider and reconciliation controls. Built in `98a86547` on master.
+**Current rule (client, 23 December 2026; owner, 24 December 2026; D231,
+REQ-361, REQ-408):** drivers are paid every week, usually on Monday, for the
+week that ended on Sunday, in one bank transfer that lists the trips. A trip is
+paid with the week it ends in. If a trip of that week is still being checked,
+only that driver waits, for one day at most; then the clean pay goes and the
+rest follows later. Finance also pays ended weeks only. An open dispute stops
+the driver's pay, by hand too.
+
+A transfer not yet sent is made again without a trip that is flagged or loses
+pay. A payment the bank returned goes back to To pay with "The bank refused the
+last payment"; there is no Retry button. Finance is told to ask the driver to
+check their bank details first, then pays it with whatever else is ready. The
+driver sees the returned payment in their Payments. A payment with an unknown
+answer waits for the bank's answer.
+
+**Automatic payouts:** they run under Pause and send clean earnings only; the first payment to a new bank account is made by a person. The automatic run never sends a driver more than one weekly amount for one week, across campaigns (D230). D112 permits same admin for manual preparation/approval/reconciliation and corrections with reasons/audit and stale checks. D146 / REQ-262 takes actual overpaid cash from the next eligible payout(s), after computing the corrected trip worth under owner rule A; it supersedes D113's no-carry-forward direction. Fully offset credits settle without a batch, and any remaining cash uses the existing provider and reconciliation controls. Built in `98a86547` on master.
 
 **Refused and unconfirmed payments (owner, 4 December 2026; D184, REQ-353):**
 A payment the bank refuses is not sent again: once the bank confirms no
@@ -963,7 +982,7 @@ bank gives a reason for a failed payment, Finance sees it on Failed payments.
 A bank transfer from a company for more than the amount owing is still
 refused; Finance returns the extra from the bank and no credit is kept.
 A payment Paystack reports as abandoned, blocked or rejected is a failed
-payment: Finance sees it on Failed payments with Retry, with Paystack's reason
+payment: Finance sees it on Failed payments, with Paystack's reason
 or "Paystack did not send it (abandoned)" (and likewise blocked or rejected).
 A payment waiting for a one-time code at Paystack stays "sending" until
 Paystack gives a final answer. Condition: before live payouts are switched on,
@@ -971,33 +990,33 @@ the owner confirms in Paystack test mode that these three statuses are final
 (owner, 13 December 2026; D203, REQ-388).
 
 **Queued payments (owner, 13 December 2026; REQ-388):** when one payment in a
-Pay is stopped by a review flag and no send was ever attempted for it, only
-that payment goes back to To pay; the other payments are sent (D204). When a
+Pay is stopped by a review flag, the other drivers' payments are still sent
+(D204). When a
 driver's bank account is replaced before a queued payment was ever sent, that
 payment goes back to To pay and the next Pay uses the new account; a new
 account the driver submitted waits for staff to check it first (D205). A
 payment already handed to the bank, or whose send had an unclear answer, is
 never changed or cancelled: it keeps the account it was paid to and waits for
-the bank's answer as before. The cut-off for a new bank account is the moment the
+the bank's answer. If the bank never received it and the driver is by then owed
+less than it, it is cancelled after a day, once the bank has said so again, and
+a person pays what is owed (D231). The cut-off for a new bank account is the moment the
 system claims the payment to send it, just before it calls the bank; an account
-replaced after that claim does not change that payment. A Retry that is
-cancelled this way puts the original payment back on Failed payments, where
-Finance retries it again.
+replaced after that claim does not change that payment.
 
 **Paying by hand (client, via owner, 3 December 2026; D183, REQ-346 round
 3):** Finance pays drivers in one step from the To pay list, which holds pay
 the automatic run will not send for a lasting reason (automatic payouts
 paused, first payment to a bank account, a trip that was ever flagged,
-adjusted pay, an open dispute, and the like). Finance confirms the total and
+adjusted pay, and the like). Finance confirms the total and
 the server refuses if the amount has changed since. Pay asks for no typed
 reason; who paid whom, how much and when is recorded. A payment the bank
-returned can be sent again once per failure to the driver's current checked
-account, the same account included. If the bank later reports the first
+returned is paid again to the driver's current checked account, which may be
+the same one. If the bank later reports the first
 payment as paid after all, the existing paid-twice alert reports it and the
 extra is recovered from later pay (D146). If the person who paid loses
 Finance before the payment is sent, it is cancelled and can be paid again.
 The owner confirmed on 3 December 2026 that one Finance person pays with no
-second approver, that Pay needs no typed reason, and that a retry may go to
+second approver, that Pay needs no typed reason, and that paying again may go to
 the same account (owner-todos A2–A4).
 
 Paystack Transfers are funded from Terrax's Moniepoint account 8246017023,
@@ -1023,6 +1042,7 @@ dashboard and statements show fees. Accepted work and the short-day calculation
 remain unchanged. Requested hardening: [REQ-036](requests.md), [REQ-040](requests.md).
 
 **History:**
+- **2026-12-25** — Client and owner (D231, REQ-361, REQ-408): one bank transfer per driver a week, and no Retry. Before, the automatic run went out every day (D43e, D111), every pay entry was its own transfer (REQ-356), and Finance pressed Retry on a returned payment (D183). Built in `6920772b`.
 - **2026-12-13** — Owner (D205, REQ-388): a queued payment never sent goes back to To pay when the driver's bank account is replaced, and the next Pay uses the new account. Previously a late payment went to the old account. Built in `e26b8cf3`.
 - **2026-12-13** — Owner (D204, REQ-388): a payment stopped by a review flag, never sent, goes back to To pay and the rest of its Pay is still sent. Previously one flagged payment held back every unsent payment of the same Pay. Built in `e26b8cf3`.
 - **2026-12-13** — Owner (D203, REQ-388): a payment Paystack reports as abandoned, blocked or rejected is a failed payment with Retry, on condition the owner confirms in test mode that these statuses are final. Previously such a payment showed as sending for ever with the pay reserved. Built in `e26b8cf3`.

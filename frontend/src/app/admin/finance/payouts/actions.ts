@@ -13,8 +13,8 @@ import { lagosLocalToApi } from "@/lib/campaigns/schema";
 import { formatMoney } from "@/lib/format";
 import { payWeekStart } from "@/lib/staff/format";
 import {
-  PAY_ENTRY_LIMIT,
-  TOO_MANY_PAYMENTS,
+  PAY_DRIVER_LIMIT,
+  TOO_MANY_DRIVERS,
   type PayResult,
   type PayoutLine,
 } from "@/lib/staff/payouts";
@@ -24,53 +24,19 @@ const PAYOUTS = "/admin/finance/payouts";
 const PAID = `${PAYOUTS}?tab=paid&status=sending`;
 /** The server may have acted: the person checks before paying again. */
 const UNCONFIRMED = "We couldn't confirm the payment. Check Paid before trying again.";
-/** One sentence for Pay and Retry alike; trying again cannot help, so only Close remains. */
+/** Trying again cannot help, so only Close remains. */
 const NOT_CONNECTED = "Payments aren't connected, so nothing was sent.";
 
 const notConnected = (error: unknown) =>
   error instanceof ApiError && error.code === "DISBURSEMENT_PROVIDER_UNAVAILABLE";
 
-const BANK = {
-  PAYOUT_PAYEE_MISSING: "The driver's bank details haven't been checked.",
-  PAYOUT_BANK_ACCOUNT_MISSING: "The driver's bank details haven't been checked.",
-  PAYOUT_BANK_ACCOUNT_UNVERIFIED: "The driver's bank details haven't been checked.",
-  PAYOUT_PAYEE_VERSION_STALE: "The driver's bank details changed. Check them first.",
-};
-
-/** Refusals that mean the list behind the dialog is out of date: it reloads. */
-const RELOAD: Record<string, string> = {
-  PAYOUT_AMOUNT_CHANGED: "The amount changed since you opened this. The list is up to date again.",
-  PAYOUT_ENTRY_HELD: "Some of this pay is now on hold. The list is up to date again.",
-  PAYOUT_ENTRY_ALREADY_RESERVED:
-    "Some of this pay is already being paid. The list is up to date again.",
-  PAYOUT_ENTRY_INELIGIBLE: "Some of this pay can no longer be paid. The list is up to date again.",
-};
+/** A refusal that means the list behind the dialog is out of date: it reloads. */
+const PAY_CHANGED = "PAYOUT_AMOUNT_CHANGED";
 
 const PAY_REFUSALS: Record<string, string> = {
-  ...RELOAD,
-  ...BANK,
-  DISBURSEMENT_PROVIDER_UNAVAILABLE: NOT_CONNECTED,
-  PAYOUT_CURRENCY_MIXED: STALE,
-  PAYOUT_BATCH_ENTRIES_INVALID: STALE,
-  PAYOUT_DRAFT_RETRY_CONFLICT: STALE,
-  PAYOUT_REPLACEMENT_REQUIRED: "Some of this pay failed before. Send it again from Problems.",
-  PAYOUT_ASSESSMENT_NOT_CURRENT: "This pay is being recalculated. Try again in a minute.",
-  ADMIN_CAPABILITY_REQUIRED: "Your login can't pay drivers.",
-};
-
-const RETRY_REFUSALS: Record<string, string> = {
-  ...BANK,
-  DISBURSEMENT_PROVIDER_UNAVAILABLE: NOT_CONNECTED,
-  PAYOUT_LINE_NOT_FAILED: STALE,
-  PAYOUT_LINE_ALREADY_RETRIED: "This payment was already sent again.",
-  PAYOUT_ENTRY_HELD: "This pay is now on hold.",
-  PAYOUT_ASSESSMENT_NOT_CURRENT: "This pay is being recalculated. Try again in a minute.",
-  PAYOUT_ENTRY_INELIGIBLE: "Nothing is left to pay on this trip.",
-  PAYOUT_LINE_NOT_FOUND: STALE,
-  PAYOUT_LINE_STATE_INVALID: STALE,
-  // The failed payment's pay is no longer waiting to be paid (another attempt may have
-  // succeeded); the server sends nothing.
-  PAYOUT_REPLACEMENT_CONFLICT: "This pay is no longer available for retry. Refresh the list.",
+  [PAY_CHANGED]: "This pay changed since you opened it. The list is up to date again.",
+  PAYOUT_DRIVERS_INVALID: STALE,
+  PAYOUT_REQUEST_REUSED: STALE,
   ADMIN_CAPABILITY_REQUIRED: "Your login can't pay drivers.",
 };
 
@@ -125,7 +91,7 @@ const reason = z
 
 const paySchema = z.object({
   request_id: uuid,
-  ledger_entry_ids: z
+  driver_profile_ids: z
     .string()
     .transform((value, ctx) => {
       try {
@@ -140,23 +106,21 @@ const paySchema = z.object({
     .pipe(z.array(uuid).min(1)),
   expected_total: money,
   currency: z.literal("NGN"),
-  // What the dialog said, for the confirmation's wording only; never sent to the server.
-  chosen_drivers: z.coerce.number().int().min(1),
 });
 
 const driverWords = (count: number) => (count === 1 ? "1 driver" : `${count} drivers`);
 
 /**
- * One confirmed Pay: exactly the entries the person saw, at the total they saw. The
- * request id is the dialog's, so repeating the same click can never pay twice.
+ * One confirmed Pay: one transfer to each driver the person saw, at the total they saw.
+ * The request id is the dialog's, so repeating the same click can never pay twice.
  */
 export async function payAction(form: FormData): Promise<ActionResult> {
   const parsed = paySchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: STALE };
-  const { chosen_drivers: chosen, ...body } = parsed.data;
-  const ids = body.ledger_entry_ids;
-  if (new Set(ids).size !== ids.length) return { error: STALE };
-  if (ids.length > PAY_ENTRY_LIMIT) return { error: TOO_MANY_PAYMENTS };
+  const body = parsed.data;
+  const chosen = body.driver_profile_ids.length;
+  if (new Set(body.driver_profile_ids).size !== chosen) return { error: STALE };
+  if (chosen > PAY_DRIVER_LIMIT) return { error: TOO_MANY_DRIVERS };
   let result: PayResult | undefined;
   try {
     ({ data: result } = await createApiClient(await getSessionToken()).POST(
@@ -175,21 +139,19 @@ export async function payAction(form: FormData): Promise<ActionResult> {
     const known = Object.hasOwn(PAY_REFUSALS, error.code) || error.code === "FORBIDDEN_DEPARTMENT";
     return {
       error: known ? refusal(error, PAY_REFUSALS) : UNCONFIRMED,
-      refresh: Object.hasOwn(RELOAD, error.code),
+      refresh: error.code === PAY_CHANGED,
     };
   }
   if (!result || typeof result.queued !== "boolean") return { error: UNCONFIRMED };
   refresh();
   if (!result.queued)
     return { done: "Nothing needed sending: it all went against money owed back" };
-  // Drivers paid and payments are the server's own counts: a driver's pay is one payment
-  // per pay entry, and a chosen driver whose pay all went against money owed back gets none.
+  // A chosen driver whose pay all went against money owed back gets no transfer.
   const paid = result.driver_count;
   const short = paid < chosen;
   const who = short ? `${paid} of ${driverWords(chosen)}` : driverWords(paid);
-  const payments = result.line_count === paid ? "" : ` · ${result.line_count} separate payments`;
   return {
-    done: `Paying ${who} · ${formatMoney(result.total_amount, result.currency)}${payments}${short ? ". The rest went against money owed back." : ""}`,
+    done: `Paying ${who} · ${formatMoney(result.total_amount, result.currency)}${short ? ". The rest went against money owed back." : ""}`,
     link: { href: PAID, label: "See in Paid" },
   };
 }
@@ -197,32 +159,6 @@ export async function payAction(form: FormData): Promise<ActionResult> {
 // --- Problems ---------------------------------------------------------------------
 
 const lineSchema = z.object({ line_id: uuid });
-
-/** Send one failed payment again to the driver's current checked bank account. */
-export async function retryAction(form: FormData): Promise<ActionResult> {
-  const parsed = lineSchema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { error: STALE };
-  let sent: { total_amount: string; currency: string } | undefined;
-  try {
-    const { data } = await createApiClient(await getSessionToken()).POST(
-      "/api/v1/admin/payout-batches/lines/{line_id}/retry",
-      { params: { path: { line_id: parsed.data.line_id } } },
-    );
-    if (!data) return { error: UNCONFIRMED };
-    sent = data;
-  } catch (error) {
-    unstable_rethrow(error);
-    if (notConnected(error)) return { error: NOT_CONNECTED, final: true };
-    if (!(error instanceof ApiError)) return { error: UNCONFIRMED };
-    return { error: refusal(error, RETRY_REFUSALS, UNCONFIRMED) };
-  }
-  refresh();
-  // The confirmation names what was actually sent, which can be less than what failed.
-  return {
-    done: `Sending ${formatMoney(sent.total_amount, sent.currency)} again`,
-    link: { href: PAID, label: "See in Paid" },
-  };
-}
 
 const STATUS_WORDS: Record<PayoutLine["status"], string> = {
   paid: "Paid",
@@ -244,9 +180,6 @@ export async function checkNowAction(form: FormData): Promise<ActionResult> {
     return {
       error: refusal(error, {
         PAYOUT_PROVIDER_LINE_NOT_FOUND: "This payment hasn't been sent yet.",
-        // It may or may not have reached the bank; only its check is unavailable.
-        PAYOUT_LINE_NOT_SUBMITTED: "This payment can't be checked with the bank yet.",
-        PAYOUT_LINE_STATE_INVALID: STALE,
         DISBURSEMENT_PROVIDER_UNAVAILABLE: "Payments aren't connected, so the bank can't be asked.",
         DISBURSEMENT_POLL_FAILED: "The bank didn't answer. Try again later.",
       }),
