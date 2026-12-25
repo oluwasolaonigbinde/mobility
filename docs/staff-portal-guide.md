@@ -1104,7 +1104,7 @@ The cars still to change are under **Jobs to fit** with the mark **New design** 
 |---|---|---|---|---|
 | **Start printing** ("Start printing the new design?") | Operations | The step is Paid and the campaign is neither cancelled nor ended. | The drivers whose cars change are told at once. New offers carry the new design. | No. |
 | **Finish change** ("Finish this design change?") | Operations | Printing has started and **Offers and cars on the old design** is 0. | The change is finished, and the advertiser can ask for another. | No. |
-| **Close request** ("Close this request?", **Reason** required, "The advertiser sees this.") | Operations | Printing has not started. Once the advertiser has accepted the price, it is refused while they still owe it (Finance credits the invoice to zero first) or while money is held for it (Finance returns it first). | The request is closed and the design won't be printed. | No; the advertiser can ask again. |
+| **Close request** ("Close this request?", **Reason** required, "The advertiser sees this.") | Operations | Printing has not started. Once the advertiser has accepted the price, only when Finance has credited the invoice to zero and no money is held for it. | The request is closed and the design won't be printed. | No; the advertiser can ask again. |
 
 **A car that doesn't change over.** The change can't be finished while a car is on the old design. Contact the driver first, and again. Removing the car from the campaign with **Remove from campaign** also lets the change finish, but it ends the driver's job and their pay from it, so it is a last resort.
 
@@ -1776,7 +1776,7 @@ What each tab's number counts:
 | **Cancelled** | The invoice is void, or its campaign was cancelled in a way that takes no more payment and it was not fully paid. |
 | **Other** | A state the screen does not recognise. |
 
-The filters work on the same status the rows show, before the list is split into pages: **Owing** holds owing and part paid invoices, and **Cancelled** holds exactly the invoices shown as Cancelled, void ones and those of cancelled campaigns. An invoice paid in full whose campaign was cancelled later stays **Paid** and is not under Cancelled. The campaign's Money tab shows the same status word for its invoice. **Paid designs not printed** holds the invoices with money received for a new design whose campaign was cancelled or ended before it was printed.
+The filters work on the same status the rows show, before the list is split into pages: **Owing** holds owing and part paid invoices, and **Cancelled** holds exactly the invoices shown as Cancelled, void ones and those of cancelled campaigns. An invoice paid in full whose campaign was cancelled later stays **Paid** and is not under Cancelled. The campaign's Money tab shows the same status word for its invoice. **Paid designs not printed** holds the invoices with money received for a new design whose campaign was cancelled or ended before it was printed. Whether that money goes back to the advertiser is not decided yet.
 
 #### Funding tab
 
