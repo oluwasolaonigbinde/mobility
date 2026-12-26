@@ -32,7 +32,14 @@ import { campaignClosed, isCancellableCampaign } from "@/lib/campaigns/cancellat
 import { formatCount, formatDateRange } from "@/lib/format";
 import { requireStaff, type StaffAccess } from "@/lib/staff/access";
 import { readActivity } from "@/lib/staff/activity";
-import { changeDeadline } from "@/lib/staff/campaign-changes";
+import {
+  changeDeadline,
+  isCovered,
+  isFreeExtension,
+  isOwnDateChange,
+  shorterDates,
+  whoActsNext,
+} from "@/lib/staff/campaign-changes";
 import { companyLine, moneyFigure, plural, shortDay } from "@/lib/staff/format";
 import { campaignActions, type CampaignAction } from "@/lib/staff/record-actions";
 import { quotedGuarantee } from "@/lib/campaigns/guarantee";
@@ -69,6 +76,14 @@ import {
 type Campaign = components["schemas"]["AdminCampaignRecordRead"];
 type Job = components["schemas"]["CampaignAssignmentRead"];
 type Api = ReturnType<typeof createApiClient>;
+
+const readGuarantee = (api: Api, campaignId: string) =>
+  api
+    .GET("/api/v1/admin/campaigns/{campaign_id}/guarantee", {
+      params: { path: { campaign_id: campaignId } },
+    })
+    .then(({ data }) => data)
+    .catch(adminValueFailure);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PAGE = 25;
@@ -393,6 +408,7 @@ export default async function CampaignPage({
         <ChangesTab
           api={api}
           campaign={campaign}
+          guaranteed={Boolean(quotedGuarantee(commercial?.terms))}
           canDecide={access.can("campaigns.operate")}
           here={here}
         />
@@ -428,9 +444,6 @@ export default async function CampaignPage({
     </>
   );
 }
-
-const isFreeExtension = (change: { classifications: string[] }) =>
-  change.classifications.includes("free_extension");
 
 function campaignStops(campaign: Campaign): Stop[] | undefined {
   const order = ["pending_review", "approved", "active", "finished"];
@@ -475,14 +488,7 @@ async function Overview({
       .catch(adminValueFailure),
     waitingChanges("pending_admin"),
     waitingChanges("pending_funding"),
-    guaranteed
-      ? api
-          .GET("/api/v1/admin/campaigns/{campaign_id}/guarantee", {
-            params: { path: { campaign_id: campaign.id } },
-          })
-          .then(({ data }) => data)
-          .catch(adminValueFailure)
-      : undefined,
+    guaranteed ? readGuarantee(api, campaign.id) : undefined,
   ]);
   const toDecide = deciding?.total;
   const outOfDate = funding?.items.filter((change) => change.out_of_date).length ?? 0;
@@ -566,6 +572,9 @@ async function Overview({
             campaign={campaign}
             count={count}
             given={funding?.items.filter(isFreeExtension)}
+            ownDateChange={[...(deciding?.items ?? []), ...(funding?.items ?? [])].find(
+              isOwnDateChange,
+            )}
             canGive={canOperate}
             retryHref={`/admin/campaigns/${campaign.id}`}
           />
@@ -1067,11 +1076,13 @@ async function ArtworkTab({
 async function ChangesTab({
   api,
   campaign,
+  guaranteed,
   canDecide,
   here,
 }: {
   api: Api;
   campaign: Campaign;
+  guaranteed: boolean;
   canDecide: boolean;
   here: string;
 }) {
@@ -1083,6 +1094,14 @@ async function ChangesTab({
     })
     .then(({ data }) => data?.items.filter((change) => change.campaign_id === campaign.id))
     .catch(adminValueFailure);
+  // Shorter dates leave less time to make up what a guarantee still misses.
+  const shortens = (change: components["schemas"]["CampaignChangeRead"]) =>
+    guaranteed &&
+    !change.campaign_ended_first &&
+    !change.out_of_date &&
+    Boolean(shorterDates(change));
+  const count = changes?.some(shortens) ? await readGuarantee(api, campaign.id) : undefined;
+  const own = changes?.find(isOwnDateChange);
   return (
     <div className="grid gap-6">
       {!changes ? (
@@ -1094,6 +1113,7 @@ async function ChangesTab({
       ) : (
         changes.map((change) => {
           const funding = change.status === "pending_funding";
+          const behind = isFreeExtension(change) ? own : undefined;
           const decide = (intent: "approve" | "reject", label: string) => (
             <ActionDialog
               label={label}
@@ -1143,16 +1163,28 @@ async function ChangesTab({
                 </p>
               ) : funding ? (
                 <p className="staff-note">
-                  The funding must be approved {changeDeadline(change)}, when the campaign ends.
-                  After that this change can&apos;t be applied.
+                  {behind
+                    ? `The advertiser's own change of dates goes first: ${whoActsNext(behind)}. After that, this must be applied`
+                    : isCovered(change)
+                      ? "The driver pay limit covers this now. Operations must apply it"
+                      : "Finance must approve the funding"}{" "}
+                  {changeDeadline(change)}, when the campaign ends. After that this change
+                  can&apos;t be applied.
                 </p>
               ) : null}
-              <CampaignChangeSummary change={change} currency={campaign.currency} />
+              <CampaignChangeSummary
+                change={change}
+                currency={campaign.currency}
+                count={shortens(change) ? count : undefined}
+              />
+              {shortens(change) && !count ? (
+                <Unavailable retryHref={here}>Couldn&apos;t load the guarantee</Unavailable>
+              ) : null}
               {canDecide && !change.campaign_ended_first ? (
                 <div className="flex flex-wrap justify-end gap-2 px-4 pb-4 sm:px-6">
                   {/* The server takes a rejection while the change waits for funding too. */}
                   {decide("reject", "Reject change")}
-                  {change.out_of_date
+                  {change.out_of_date || behind || (funding && !isCovered(change))
                     ? null
                     : decide("approve", funding ? "Apply now funding is in" : "Approve change")}
                 </div>

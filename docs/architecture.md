@@ -623,10 +623,10 @@ feature is missing, add a row.
   extension or stop, else its binding's end. Every read of a job's end uses
   them. `assignment_extensions.py` carries jobs on after `lock_campaign_jobs`:
   terms, driver and car locks before the campaign row.
-- **Guaranteed car-days (D238)** are counted by `driven_days`, as daily figures
-  are: closed days for staff, released days for the advertiser. A
-  `free_extension` change applies like any extension; the advertiser sees it
-  once applied, never its reason.
+- **Guaranteed car-days (D238)** are counted by `driven_days`: closed days for
+  staff, released days for the advertiser. A `free_extension` change applies
+  like any extension, after the advertiser's own; they see it once applied,
+  never its reason.
 - Staff cancel on an offered job withdraws the offer. Photo decisions are
   refused on closed campaigns and jobs.
 - The campaign conditions for an offer (status, not ended, full window, not

@@ -1,5 +1,6 @@
 /** What staff read about a campaign change that still needs driver pay. */
 import type { components } from "@/lib/api/schema";
+import { daysLeft } from "@/lib/campaigns/guarantee";
 import { formatDayTime, formatMoney } from "@/lib/format";
 
 type Change = components["schemas"]["CampaignChangeRead"];
@@ -26,6 +27,43 @@ export function driverPayNeeded(
   ]
     .filter(Boolean)
     .join("; and ");
+}
+
+/** The same need for a list: totals that stand alone, never amounts to add up. */
+export function driverPayTotal(need: NonNullable<Change["driver_pay"]>, currency?: string): string {
+  const total = formatMoney(need.limit_needed_amount, currency);
+  return minus(need.limit_needed_amount, need.limit_amount) > 0
+    ? `needs a driver pay limit of ${total} in total`
+    : `needs more funding behind the ${total} driver pay limit`;
+}
+
+/** Whether approved driver pay covers a waiting change, so that Operations can apply it. */
+export const isCovered = (change: Pick<Change, "driver_pay">) =>
+  !Number(change.driver_pay?.short_amount);
+
+export const isFreeExtension = (change: Pick<Change, "classifications">) =>
+  change.classifications.includes("free_extension");
+
+/** The advertiser's own change of dates that can still apply: free extra time stays behind it. */
+export const isOwnDateChange = (
+  change: Pick<Change, "classifications" | "out_of_date" | "proposed_changes">,
+) =>
+  !isFreeExtension(change) &&
+  !change.out_of_date &&
+  ("start_at" in change.proposed_changes || "end_at" in change.proposed_changes);
+
+/** Who must act on a change that free extra time stays behind. */
+export function whoActsNext(change: Pick<Change, "status" | "driver_pay">): string {
+  if (change.status === "pending_admin") return "Operations must approve or reject it";
+  return isCovered(change) ? "Operations must apply it" : "Finance must approve the funding for it";
+}
+
+type Dates = { start_at?: string | null; end_at?: string | null };
+
+/** The campaign's dates once the change applies, when that leaves fewer days to drive. */
+export function shorterDates(change: Pick<Change, "impact_preview">): Dates | undefined {
+  const { before, after } = change.impact_preview as { before?: Dates; after?: Dates };
+  return before && after && daysLeft(after) < daysLeft(before) ? after : undefined;
 }
 
 /** "before Mon 11 Jan, 00:00": a change still waiting then can never apply. */

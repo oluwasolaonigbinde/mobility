@@ -10,7 +10,9 @@ import { Pagination } from "@/components/ui/pagination";
 import { FilterChips } from "@/components/ui/tabs";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/errors";
 import { getSessionToken } from "@/lib/auth/session";
+import { carDays } from "@/lib/campaigns/guarantee";
 import { readSourceCounts, sourceCount } from "@/lib/staff/counts";
 import { countFigure, plural, runningCarsNote, shortDay } from "@/lib/staff/format";
 import { sumSources, WORK_SOURCES } from "@/lib/staff/workspaces";
@@ -70,6 +72,7 @@ export default async function OperationsDashboard({
       .then(({ data }) => countFigure(data?.total))
       .catch(adminValueFailure);
 
+  const now = new Date();
   const [summary, counts, all, one, week, inactive, expired] = await Promise.all([
     api
       .GET("/api/v1/admin/operations-summary")
@@ -82,7 +85,10 @@ export default async function OperationsDashboard({
       .GET("/api/v1/admin/campaigns", {
         params: { query: { starts_or_ends_within_days: 7, limit: 100 } },
       })
-      .then(({ data }) => data?.items)
+      .then(
+        async ({ data }) =>
+          data && { campaigns: data.items, short: await readShortfalls(api, data.items, now) },
+      )
       .catch(adminValueFailure),
     attention("inactive_car"),
     attention("car_approval_expired"),
@@ -122,7 +128,6 @@ export default async function OperationsDashboard({
       count: expired,
     },
   ].filter((item): item is typeof item & { count: number } => Boolean(item.count));
-  const now = new Date();
   const href = (source?: string, next = 0) => {
     const query = new URLSearchParams();
     if (source) query.set("source", source);
@@ -260,7 +265,7 @@ export default async function OperationsDashboard({
               Next 7 days
             </h2>
             <div className="staff-surface">
-              {!week ? <Unavailable retryHref={href()} /> : <NextWeek campaigns={week} now={now} />}
+              {!week ? <Unavailable retryHref={href()} /> : <NextWeek {...week} now={now} />}
             </div>
           </section>
           {carsToCheck.length ? (
@@ -289,10 +294,42 @@ export default async function OperationsDashboard({
   );
 }
 
+/** From now until the same time in seven days. */
+function inNextWeek(iso: string | null, now: Date): iso is string {
+  const at = iso ? Date.parse(iso) : NaN;
+  return at >= now.getTime() && at < now.getTime() + 7 * 86_400_000;
+}
+
+/** Car-days each campaign that ends this week lacks of its guarantee; missing without one. */
+async function readShortfalls(
+  api: ReturnType<typeof createApiClient>,
+  campaigns: { id: string; end_at: string | null }[],
+  now: Date,
+): Promise<Map<string, number | "unavailable">> {
+  const read = async ({ id }: { id: string }) => {
+    try {
+      const { data } = await api.GET("/api/v1/admin/campaigns/{campaign_id}/guarantee", {
+        params: { path: { campaign_id: id } },
+      });
+      return data ? data.promised_car_days - data.delivered_car_days : "unavailable";
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return 0;
+      adminValueFailure(error);
+      return "unavailable";
+    }
+  };
+  const ending = campaigns.filter((campaign) => inNextWeek(campaign.end_at, now));
+  return new Map(
+    await Promise.all(ending.map(async (campaign) => [campaign.id, await read(campaign)] as const)),
+  );
+}
+
 function NextWeek({
   campaigns,
+  short,
   now,
 }: {
+  short: Map<string, number | "unavailable">;
   campaigns: {
     id: string;
     name: string;
@@ -302,18 +339,13 @@ function NextWeek({
   }[];
   now: Date;
 }) {
-  const until = now.getTime() + 7 * 86_400_000;
-  const within = (iso: string | null) => {
-    const at = iso ? Date.parse(iso) : NaN;
-    return Number.isFinite(at) && at >= now.getTime() && at < until;
-  };
   const events = campaigns
     .flatMap((campaign) => [
-      ...(within(campaign.start_at)
-        ? [{ campaign, at: campaign.start_at!, kind: "Starts" as const }]
+      ...(inNextWeek(campaign.start_at, now)
+        ? [{ campaign, at: campaign.start_at, kind: "Starts" as const }]
         : []),
-      ...(within(campaign.end_at)
-        ? [{ campaign, at: campaign.end_at!, kind: "Ends" as const }]
+      ...(inNextWeek(campaign.end_at, now)
+        ? [{ campaign, at: campaign.end_at, kind: "Ends" as const }]
         : []),
     ])
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
@@ -341,6 +373,7 @@ function NextWeek({
                   {kind === "Starts"
                     ? `${plural(campaign.job_counts.accepted, "car", "cars")} accepted`
                     : `${plural(campaign.job_counts.running, "car", "cars")} running`}
+                  {kind === "Ends" ? <Shortfall short={short.get(campaign.id)} /> : null}
                 </span>
               </li>
             ))}
@@ -349,4 +382,12 @@ function NextWeek({
       ))}
     </>
   );
+}
+
+/** What a guaranteed campaign about to end still lacks; nothing when it lacks nothing. */
+function Shortfall({ short }: { short?: number | "unavailable" }) {
+  if (short === "unavailable") return <span className="block">Guarantee unavailable</span>;
+  return short && short > 0 ? (
+    <strong className="block font-medium">{carDays(short)} short</strong>
+  ) : null;
 }

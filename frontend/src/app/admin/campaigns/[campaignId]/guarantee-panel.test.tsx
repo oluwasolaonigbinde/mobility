@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", async (original) => ({
@@ -27,7 +27,8 @@ function show({
 }: {
   over?: Partial<typeof count> | { counted_to: null };
   status?: string;
-  given?: { campaign_end_at: string; out_of_date: boolean }[];
+  given?: Parameters<typeof GuaranteePanel>[0]["given"];
+  ownDateChange?: Parameters<typeof GuaranteePanel>[0]["ownDateChange"];
   startsAt?: string;
   canGive?: boolean;
   count?: undefined;
@@ -53,8 +54,14 @@ it("shows what was promised, delivered and is still short, and gives the time to
   expect(panel).toHaveTextContent(/Counted to Sun,? 20 Dec\./);
   fireEvent.click(give()!);
   const dialog = within(screen.getByRole("dialog", { name: "Give free extra time" }));
-  expect(dialog.getByLabelText("New last day")).toHaveAttribute("min", "2027-01-10");
+  expect(dialog.getByLabelText("New last day")).toHaveAttribute("min", "2027-01-11");
   expect(dialog.getByText("The company doesn't see this.")).toBeVisible();
+});
+
+it("counts to no day after the campaign's last one", () => {
+  expect(show({ over: { counted_to: "2027-01-12" } })).toHaveTextContent(
+    /Counted to Sun,? 10 Jan\./,
+  );
 });
 
 it("offers no extra time when nothing is short", () => {
@@ -72,19 +79,37 @@ const hint = () => {
   return screen.getByRole("dialog", { name: "Give free extra time" });
 };
 
-// 10 cars must still make up the shortfall; the last day is 10 January.
+// 10 cars must still make up the shortfall; the last day is 10 January and today still counts.
 it.each([
-  ["2027-01-07T12:00:00Z", 50, "Short by 50 car-days: 2 days beyond the current end if"],
-  ["2027-01-07T12:00:00Z", 40, "Short by 40 car-days: 1 day beyond the current end if"],
-  ["2027-01-07T12:00:00Z", 30, "Short by 30 car-days: the 3 days left are enough if"],
-  ["2027-01-07T12:00:00Z", 21, "Short by 21 car-days: the 3 days left are enough if"],
-  ["2027-01-09T12:00:00Z", 10, "Short by 10 car-days: the 1 day left is enough if"],
-  // 00:30 on the last day in Nigeria: no whole day is left.
-  ["2027-01-09T23:30:00Z", 10, "Short by 10 car-days: 1 day beyond the current end if"],
+  [
+    "2027-01-07T12:00:00Z",
+    60,
+    "at least 2 days beyond the current end, if 10 cars drive every day",
+  ],
+  ["2027-01-07T12:00:00Z", 50, "at least 1 day beyond the current end, if 10 cars drive every day"],
+  [
+    "2027-01-07T12:00:00Z",
+    40,
+    "4 days with 10 cars driving make that up, and 4 days are left, with today",
+  ],
+  [
+    "2027-01-07T12:00:00Z",
+    11,
+    "2 days with 10 cars driving make that up, and 4 days are left, with today",
+  ],
+  // 00:30 on the last day in Nigeria.
+  [
+    "2027-01-09T23:30:00Z",
+    10,
+    "1 day with 10 cars driving makes that up, and 1 day is left, with today",
+  ],
+  ["2027-01-09T23:30:00Z", 11, "at least 1 day beyond the current end, if 10 cars drive every day"],
 ])("on %s, short by %i, says how many days to add", (now, short, text) => {
   vi.setSystemTime(now);
   show({ over: { delivered_car_days: 200 - short } });
-  expect(hint()).toHaveTextContent(`${text} 10 cars drive every day.`);
+  expect(hint()).toHaveTextContent(
+    `Short by ${short} car-days: ${text}. Drivers often drive about five days a week.`,
+  );
   vi.useRealTimers();
 });
 
@@ -92,17 +117,66 @@ it("counts no day before a campaign starts", () => {
   vi.setSystemTime("2026-12-20T12:00:00Z");
   show({ over: { delivered_car_days: 0 }, startsAt: "2027-01-01T09:00:00Z" });
   // The campaign runs 10 days, 1 to 10 January.
-  expect(hint()).toHaveTextContent("Short by 200 car-days: 10 days beyond the current end");
+  expect(hint()).toHaveTextContent(
+    "Short by 200 car-days: at least 10 days beyond the current end",
+  );
+  cleanup();
+  show({ over: { delivered_car_days: 150 }, startsAt: "2027-01-01T09:00:00Z" });
+  expect(hint()).toHaveTextContent(
+    "5 days with 10 cars driving make that up, and 10 days are left. Drivers",
+  );
   vi.useRealTimers();
 });
 
-const waiting = { campaign_end_at: "2027-01-10T22:59:00Z", out_of_date: false };
+const need = (short_amount: string) => ({
+  short_amount,
+  limit_amount: "10.00",
+  limit_needed_amount: "15.00",
+});
+const waiting = {
+  campaign_end_at: "2027-01-10T22:59:00Z",
+  out_of_date: false,
+  driver_pay: need("5.00"),
+};
 const outOfDate = { ...waiting, out_of_date: true };
 
 it("says what waiting extra time waits for instead of offering another", () => {
   expect(show({ given: [outOfDate, waiting] })).toHaveTextContent(
     /once Finance raises the driver pay limit\. Finance must do that before Sun 10 Jan(, 23:59)?, when the campaign ends\./,
   );
+  expect(give()).toBeNull();
+});
+
+it("sends covered extra time to Operations, not Finance", () => {
+  const panel = show({ given: [{ ...waiting, driver_pay: need("0.00") }] });
+  expect(panel).toHaveTextContent(
+    /covers the free extra time now\. Operations must apply it on the Changes tab before Sun 10 Jan/,
+  );
+  expect(panel).not.toHaveTextContent(/Finance/);
+  expect(within(panel).getByRole("link", { name: "Open Changes" })).toHaveAttribute(
+    "href",
+    "/admin/campaigns/c1?tab=changes",
+  );
+});
+
+const applies = "the free extra time can apply";
+it.each([
+  ["pending_admin", null, [waiting], "Operations must approve or reject it", applies],
+  ["pending_funding", need("0.00"), [waiting], "Operations must apply it", applies],
+  [
+    "pending_funding",
+    need("5.00"),
+    [],
+    "Finance must approve the funding for it",
+    "Operations can give free extra time",
+  ],
+] as const)("puts the advertiser's own change first: %s, %#", (status, pay, given, who, next) => {
+  const panel = show({ given: [...given], ownDateChange: { status, driver_pay: pay } });
+  expect(panel).toHaveTextContent(
+    `The advertiser asked to change the dates, and that goes first: ${who}. After that ${next}.`,
+  );
+  expect(panel).not.toHaveTextContent(/by itself|If the cars/);
+  expect(within(panel).getByRole("link", { name: "Open Changes" })).toBeVisible();
   expect(give()).toBeNull();
 });
 
@@ -123,7 +197,9 @@ it("says a finished campaign's shortfall can't be made up with time", () => {
 it("says which days are left out and what the company is not shown", () => {
   const panel = show({ over: { days_being_checked: 1, company_sees_less: true } });
   expect(panel).toHaveTextContent("1 day is still being checked and not counted yet.");
-  expect(panel).toHaveTextContent("Don't tell them the difference.");
+  expect(panel).toHaveTextContent(
+    "You may tell them whether the guarantee was met, never the number or the difference.",
+  );
 });
 
 it("says when no car has driven yet", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useActionState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import Link from "next/link";
 import { formatDate, formatMoney } from "@/lib/format";
 import type { components } from "@/lib/api/schema";
@@ -132,7 +132,9 @@ function GuaranteeFacts({
         ) : null}
       </div>
     );
-  const promised = `${guaranteeWords(guarantee)} (${carDays(guarantee.cars * guarantee.days)})`;
+  // As it stands: the server lowers the days once the advertiser shortens the campaign.
+  const { cars, days } = count ?? guarantee;
+  const promised = `${guaranteeWords({ cars, days })} (${carDays(cars * days)})`;
   if (ended && !accepted)
     return (
       <p className="mt-4 text-sm">
@@ -146,37 +148,50 @@ function GuaranteeFacts({
         {ended ? "We guaranteed" : "We guarantee"} {promised}.
         {ended ? "" : " If fewer run, your campaign runs longer at no extra cost."}
       </p>
-      <p className="text-muted">A car-day is one car that drove for your campaign on one day.</p>
-      {count && count.days < guarantee.days ? (
-        <p>
-          You shortened the campaign, so the guarantee became {guaranteeWords(count)} (
-          {carDays(count.promised_car_days)}).
-        </p>
+      {days < guarantee.days ? (
+        <p>It was {guarantee.days} days before you shortened the campaign.</p>
       ) : null}
+      <p className="text-muted">A car-day is one car that drove for your campaign on one day.</p>
       {count ? (
-        <p className="font-semibold">
-          {count.delivered_car_days} of {carDays(count.promised_car_days)}
-          {ended ? "." : " so far."}
-          {count.some_days_hidden ? " Some days hidden." : ""}
-        </p>
+        <GuaranteeResult count={count} status={status} />
       ) : accepted ? (
         <p>We couldn&apos;t load how many have run. Refresh the page to try again.</p>
       ) : null}
-      {count?.some_days_hidden ? (
-        <p className="text-muted">
-          To protect drivers&apos; privacy, we only show a result when at least three cars drove,
-          and only for finished days. Hidden days still count towards the guarantee.
-        </p>
-      ) : null}
-      {count && status === "finished" && count.delivered_car_days < count.promised_car_days ? (
-        <p>
-          {count.some_days_hidden
-            ? "The days shown come to less than we guaranteed. "
-            : "That is less than we guaranteed. "}
-          {contactUs} to settle this.
-        </p>
-      ) : null}
     </div>
+  );
+}
+
+/** What has run. With hidden days the page can't know whether the guarantee was met. */
+function GuaranteeResult({ count, status }: { count: GuaranteeCount; status: string }) {
+  const ended = closed(status);
+  if (count.some_days_hidden)
+    return (
+      <>
+        <p className="font-semibold">
+          {carDays(count.delivered_car_days)} shown{ended ? "." : " so far."}
+        </p>
+        <p>
+          Some days are hidden, and they count towards the guarantee too. To protect drivers&apos;
+          privacy, we only show a day once it is checked and at least three cars drove.
+        </p>
+        {status === "finished" ? (
+          <p>{contactUs} to confirm whether the guarantee was met.</p>
+        ) : null}
+      </>
+    );
+  const met = count.delivered_car_days >= count.promised_car_days;
+  return (
+    <>
+      <p className="font-semibold">
+        {count.delivered_car_days} of {carDays(count.promised_car_days)}
+        {ended ? "." : " so far."}
+      </p>
+      {met ? (
+        <p>The guarantee {ended ? "was" : "has been"} met.</p>
+      ) : status === "finished" ? (
+        <p>That is less than we guaranteed. {contactUs} to settle this.</p>
+      ) : null}
+    </>
   );
 }
 
@@ -209,21 +224,21 @@ function QuotationFacts({
           </p>
         </div>
       </div>
-      <div className="mt-4 overflow-x-auto">
-        <table className="w-full min-w-[560px] text-left text-sm">
-          <thead className="micro text-muted">
+      <div className="mt-4">
+        <table className="block w-full text-left text-sm sm:table">
+          <thead className="micro text-muted sr-only sm:not-sr-only sm:table-header-group">
             <tr>
               <th className="pb-2 font-normal">Item</th>
               <th className="pb-2 text-right font-normal">Amount</th>
             </tr>
           </thead>
-          <tbody className="divide-edge/60 divide-y">
+          <tbody className="divide-edge/60 block divide-y sm:table-row-group">
             {quotation.line_items.map((item, index) => (
-              <tr key={`${String(item.code)}:${index}`}>
-                <td className="py-2 pr-3">
+              <tr key={`${String(item.code)}:${index}`} className="block py-2 sm:table-row sm:py-0">
+                <td className="block break-words sm:table-cell sm:py-2 sm:pr-3">
                   <span className="font-medium">{String(item.description)}</span>
                 </td>
-                <td className="py-2 text-right font-mono text-xs">
+                <td className="mt-1 block font-mono text-xs sm:table-cell sm:py-2 sm:text-right">
                   {exactMoney(quotation.currency, String(item.amount))}
                 </td>
               </tr>
@@ -318,6 +333,7 @@ export function CommercialPanel({
 }) {
   const open = ["approved", "active", "paused"].includes(campaignStatus);
   const asked = commercial.quote_request?.request_details.guarantee === true;
+  const [wantsGuarantee, setWantsGuarantee] = useState(false);
   const latest = commercial.revisions.at(-1);
   const [requestState, requestAction, requesting] = useActionState(
     requestQuoteAction,
@@ -374,11 +390,21 @@ export function CommercialPanel({
             <input
               name="notes"
               aria-label="Quotation notes"
-              placeholder="Timing or production notes"
+              placeholder={
+                wantsGuarantee
+                  ? "How many cars and days do you have in mind?"
+                  : "Timing or production notes"
+              }
               className="border-edge bg-raised h-11 w-full rounded-lg border px-3.5 text-sm"
             />
             <label className="flex items-start gap-3 text-sm">
-              <input type="checkbox" name="guarantee" className="mt-1" />
+              <input
+                type="checkbox"
+                name="guarantee"
+                className="mt-1"
+                checked={wantsGuarantee}
+                onChange={(event) => setWantsGuarantee(event.target.checked)}
+              />
               <span>
                 Guarantee the number of cars and days. At least {MIN_GUARANTEED_CARS} cars. This
                 doubles the price.
@@ -405,7 +431,12 @@ export function CommercialPanel({
               accepted={false}
               status={campaignStatus}
             />
-            {open ? (
+            {open && !commercial.guarantee_fits ? (
+              <p className="border-edge mt-4 border-t pt-4 text-sm">
+                You can&apos;t accept this quotation any more: it guarantees more days than your
+                campaign has left. {contactUs} for a new quotation.
+              </p>
+            ) : open ? (
               <form action={acceptAction} className="border-edge mt-4 border-t pt-4">
                 <input type="hidden" name="campaign_id" value={campaignId} />
                 <input type="hidden" name="revision_id" value={latest.id} />
@@ -422,12 +453,17 @@ export function CommercialPanel({
               </form>
             ) : null}
           </>
-        ) : !latest && commercial.quote_request && !requestState.done ? (
-          <p className="text-muted text-sm">
-            {open || beforeApproval[campaignStatus]
-              ? "Your request has been received. Our team will prepare a quotation for you to review here."
-              : "This campaign is closed, so this quotation request is closed too."}
-          </p>
+        ) : commercial.quote_request ? (
+          <div className="text-muted grid gap-2 text-sm">
+            {requestState.done ? null : (
+              <p>
+                {open || beforeApproval[campaignStatus]
+                  ? "Your request has been received. Our team will prepare a quotation for you to review here."
+                  : "This campaign is closed, so this quotation request is closed too."}
+              </p>
+            )}
+            {asked ? <p>You asked us to guarantee the number of cars and days.</p> : null}
+          </div>
         ) : null}
         {acceptedTerms ? (
           <div className="border-edge mt-5 grid gap-4 border-t pt-5 md:grid-cols-3">

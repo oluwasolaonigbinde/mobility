@@ -7,7 +7,9 @@ from decimal import Decimal
 from typing import cast
 from uuid import UUID
 
+from sqlalchemy import cast as sql_cast
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
@@ -21,6 +23,7 @@ from app.models.campaign_change import (
     CampaignChangeStatus,
 )
 from app.models.organization import AdvertiserOrganization
+from app.schemas.billing import QuotationGuarantee
 from app.schemas.campaign_changes import (
     AdvertiserCampaignChangeRead,
     CampaignChangeCreate,
@@ -44,7 +47,7 @@ from app.services.billing.authority import (
     available_driver_pay,
     reserved_campaign_liability_total,
 )
-from app.services.campaign_guarantees import guarantee_count
+from app.services.campaign_guarantees import current_promise, guarantee_count
 from app.services.campaign_lifecycle import (
     OPEN_CAMPAIGN_STATUSES,
     campaign_display_status,
@@ -55,6 +58,7 @@ from app.services.payout_eligibility import LAGOS_TZ
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock, database_clock
 
 MONEY = Decimal("0.01")
+UNDECIDED = (CampaignChangeStatus.PENDING_ADMIN.value, CampaignChangeStatus.PENDING_FUNDING.value)
 # How a change that gives free extra time is classified (D238).
 FREE_EXTENSION = "free_extension"
 
@@ -266,6 +270,9 @@ async def _build_change_preview(
         "await_review" if needs_admin else "await_funding" if carrying_on.short else "apply_now"
     )
     source_sha256 = _digest(before)
+    guarantee = await _guarantee_after(
+        session, campaign_id=campaign.id, change={"before": before, "after": after}
+    )
     preview_facts = {
         "before": before,
         "after": after,
@@ -274,6 +281,7 @@ async def _build_change_preview(
         "currency": campaign.currency,
         "outcome": outcome,
         "request_reason": reason,
+        "guarantee_after": guarantee.model_dump() if guarantee else None,
     }
     return CampaignChangePreviewRead(
         **preview_facts,
@@ -281,6 +289,16 @@ async def _build_change_preview(
         available_liability_amount=max(Decimal("0.00"), carrying_on.available).quantize(MONEY),
         preview_sha256=_digest(preview_facts),
     )
+
+
+async def _guarantee_after(
+    session: AsyncSession, *, campaign_id: UUID, change: dict
+) -> QuotationGuarantee | None:
+    """What the accepted guarantee becomes if the change applies; null when it stays."""
+    promise = await current_promise(session, campaign_id)
+    if promise is None or (after := promise.after(change)) == promise:
+        return None
+    return QuotationGuarantee(cars=after.cars, days=after.days)
 
 
 async def preview_campaign_change(
@@ -474,13 +492,49 @@ async def _apply_if_funded(  # noqa: C901
 FUNDING_STALE_REASON = "The campaign changed after this request. Please send a new request."
 
 
+def waiting_order():
+    """The one order in which a campaign's waiting changes are shown and tried: the
+    advertiser's own first, then free extra time, each as requested."""
+    return (
+        sql_cast(CampaignChangeRequest.classifications, JSONB).contains([FREE_EXTENSION]),
+        CampaignChangeRequest.created_at,
+        CampaignChangeRequest.id,
+    )
+
+
+async def _own_date_change_open(session: AsyncSession, campaign: Campaign) -> bool:
+    """The advertiser's change of dates is still to be decided or waits for driver pay.
+    Free extra time stays behind it: moving the dates first would close it."""
+    undecided = await session.scalars(
+        select(CampaignChangeRequest).where(
+            CampaignChangeRequest.campaign_id == campaign.id,
+            CampaignChangeRequest.status.in_(UNDECIDED),
+        )
+    )
+    return any(
+        FREE_EXTENSION not in change.classifications
+        and {"start_at", "end_at"}.intersection(change.proposed_changes)
+        and not _out_of_date(change, campaign)
+        for change in undecided
+    )
+
+
+async def _refuse_before_own_change(session: AsyncSession, campaign: Campaign) -> None:
+    if await _own_date_change_open(session, campaign):
+        raise _error(
+            "ADVERTISER_DATE_CHANGE_OPEN",
+            "The advertiser asked to change the dates. Finish that change before free extra time",
+        )
+
+
 async def apply_waiting_changes(
     session: AsyncSession, *, campaign: Campaign, actor_user_id: UUID
 ) -> tuple[list[UUID], list[UUID]]:
-    """Recording funding tries the campaign's changes waiting for funding,
-    oldest first (REQ-346 round 3 A5, D183). A change that is no longer right
+    """Recording funding tries the campaign's changes waiting for funding, in
+    `waiting_order` (REQ-346 round 3 A5, D183). A change that is no longer right
     is rejected with the fixed reason through its savepoint and the next is
-    tried; the first that is still right and does not fit stops the loop. The
+    tried; the first that is still right and does not fit stops the loop, and so
+    does free extra time while the advertiser's own change of dates is open. The
     funding itself always saves. Changes a campaign's end left waiting stay as
     they are. Callers hold the terms, job and campaign locks and have rechecked
     funding.approve; the original reviewer stays recorded."""
@@ -493,13 +547,17 @@ async def apply_waiting_changes(
                 CampaignChangeRequest.campaign_id == campaign.id,
                 CampaignChangeRequest.status == CampaignChangeStatus.PENDING_FUNDING.value,
             )
-            .order_by(CampaignChangeRequest.created_at, CampaignChangeRequest.id)
+            .order_by(*waiting_order())
             .with_for_update()
         )
     )
     applied: list[UUID] = []
     rejected: list[UUID] = []
     for request in waiting:
+        if FREE_EXTENSION in request.classifications and await _own_date_change_open(
+            session, campaign
+        ):
+            break
         try:
             async with session.begin_nested():
                 result = await _apply_if_funded(
@@ -729,6 +787,7 @@ async def give_free_extension(
             "Free extra time is already waiting for this campaign. To give different extra "
             "time, reject that one first",
         )
+    await _refuse_before_own_change(session, campaign)
     count = await guarantee_count(session, campaign_id=campaign.id, settings=settings, now=now)
     if count.delivered >= count.promise.car_days:
         raise _error("GUARANTEE_NOT_SHORT", "This campaign has delivered its guaranteed car-days")
@@ -817,6 +876,8 @@ async def decide_campaign_change(
             metadata={"campaign_id": str(campaign.id), "reason": reason},
         )
         return request
+    if FREE_EXTENSION in request.classifications:
+        await _refuse_before_own_change(session, campaign)
     return await _apply_if_funded(
         session,
         request=request,
@@ -906,14 +967,12 @@ async def resolve_campaign_change_snapshot(
     return campaign_change_snapshot(campaign)
 
 
-UNDECIDED = (CampaignChangeStatus.PENDING_ADMIN.value, CampaignChangeStatus.PENDING_FUNDING.value)
-
-
 async def read_campaign_changes(
-    session: AsyncSession, requests: Sequence[CampaignChangeRequest], *, driver_pay: bool = False
+    session: AsyncSession, requests: Sequence[CampaignChangeRequest], *, effects: bool = False
 ) -> list[CampaignChangeRead]:
     """Each change with its campaign's name and dates, and whether that campaign ended or
-    changed while it still waited; for staff also the driver pay it lacks now."""
+    changed while it still waited. With `effects`, for staff, also what applying it now would
+    do: the driver pay it lacks and the guarantee it leaves."""
     now = await database_clock(session)
     campaigns = {
         row.id: row
@@ -928,11 +987,12 @@ async def read_campaign_changes(
         is_open = _is_open(campaign, now)
         waiting = undecided and is_open
         out_of_date = waiting and _out_of_date(request, campaign)
-        need = (
-            await _driver_pay_need(session, request=request, now=now)
-            if driver_pay and waiting and not out_of_date
-            else None
-        )
+        need = guarantee = None
+        if effects and waiting and not out_of_date:
+            need = await _driver_pay_need(session, request=request, now=now)
+            guarantee = await _guarantee_after(
+                session, campaign_id=campaign.id, change=request.impact_preview
+            )
         reads.append(
             CampaignChangeRead.model_validate(request).model_copy(
                 update={
@@ -942,6 +1002,7 @@ async def read_campaign_changes(
                     "campaign_ended_first": undecided and not is_open,
                     "out_of_date": out_of_date,
                     "driver_pay": need,
+                    "guarantee_after": guarantee,
                 }
             )
         )

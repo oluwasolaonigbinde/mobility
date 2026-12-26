@@ -30,6 +30,7 @@ from app.services.campaign_changes import (
     preview_campaign_change,
     read_campaign_changes,
     request_campaign_change,
+    waiting_order,
 )
 
 router = APIRouter()
@@ -145,15 +146,21 @@ async def admin_list_pending_campaign_change_requests(
     items = list(
         (
             await session.scalars(
-                # Oldest wait first: across campaigns funding waits from the approval. Within
-                # one, the order is the one funding tries them in: as they were requested.
+                # Within one campaign, the order funding tries them in. Across campaigns,
+                # the oldest wait first: funding waits from the approval.
                 query.order_by(
-                    func.coalesce(
-                        CampaignChangeRequest.reviewed_at, CampaignChangeRequest.created_at
+                    *(
+                        waiting_order()
+                        if campaign_id is not None
+                        else (
+                            func.coalesce(
+                                CampaignChangeRequest.reviewed_at, CampaignChangeRequest.created_at
+                            )
+                            if status == "pending_funding"
+                            else CampaignChangeRequest.created_at,
+                            CampaignChangeRequest.id,
+                        )
                     )
-                    if status == "pending_funding" and campaign_id is None
-                    else CampaignChangeRequest.created_at,
-                    CampaignChangeRequest.id,
                 )
                 .limit(limit)
                 .offset(offset)
@@ -161,7 +168,7 @@ async def admin_list_pending_campaign_change_requests(
         ).all()
     )
     return CampaignChangeList(
-        items=await read_campaign_changes(session, items, driver_pay=status != "pending_admin"),
+        items=await read_campaign_changes(session, items, effects=status != "pending_admin"),
         total=total,
         limit=limit,
         offset=offset,

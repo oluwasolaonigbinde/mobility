@@ -4,15 +4,18 @@ import { ApiError } from "@/lib/api/errors";
 import { shortDay } from "@/lib/staff/format";
 
 type Route = { data: unknown } | Error;
+type Options = {
+  params?: { query?: { attention?: string }; path?: { campaign_id?: string } };
+};
 const mocks = vi.hoisted(() => ({
   routes: {} as Record<string, unknown>,
   counts: undefined as Record<string, number> | undefined,
 }));
 vi.mock("@/lib/api/client", () => ({
   createApiClient: () => ({
-    GET: async (path: string, options?: { params?: { query?: Record<string, unknown> } }) => {
-      const query = options?.params?.query ?? {};
-      const key = query.attention ? `${path}?${String(query.attention)}` : path;
+    GET: async (path: string, options?: Options) => {
+      const only = options?.params?.query?.attention ?? options?.params?.path?.campaign_id;
+      const key = only ? `${path}?${only}` : path;
       const value = mocks.routes[key] as Route | undefined;
       if (value instanceof Error) throw value;
       return value ?? { data: { items: [], total: 0 } };
@@ -310,6 +313,45 @@ it("groups starts and ends by day and leaves out dates outside the week", async 
   expect(later.getByText("1 car running")).toBeVisible();
   expect(later.getByText("0 cars accepted")).toBeVisible();
   expect(within(week).queryByText("Calabar Past")).toBeNull();
+});
+
+it("says how short of its guarantee a campaign about to end is, and asks for no other", async () => {
+  const running = (id: string, starts: number, ends: number) => ({
+    id,
+    name: id,
+    start_at: inDays(starts),
+    end_at: inDays(ends),
+    job_counts: { accepted: 0, running: 5 },
+  });
+  const guarantee = (id: string) => `/api/v1/admin/campaigns/{campaign_id}/guarantee?${id}`;
+  mocks.routes["/api/v1/admin/campaigns"] = {
+    data: {
+      items: [
+        running("Short", -9, 2),
+        running("Met", -9, 3),
+        running("Without", -9, 4),
+        running("Unread", -9, 5),
+        running("Begins", 1, 20),
+      ],
+      total: 5,
+    },
+  };
+  const count = (delivered_car_days: number) => ({
+    data: { promised_car_days: 60, delivered_car_days },
+  });
+  mocks.routes[guarantee("Short")] = count(3);
+  mocks.routes[guarantee("Met")] = count(62);
+  mocks.routes[guarantee("Without")] = new ApiError(404, { code: "NOT_FOUND", message: "x" });
+  mocks.routes[guarantee("Unread")] = offline();
+  mocks.routes[guarantee("Begins")] = count(0);
+  await renderPage();
+  const week = within(screen.getByRole("region", { name: "Next 7 days" }));
+  const row = (name: string) => week.getByRole("link", { name }).closest("li")!;
+  expect(row("Short")).toHaveTextContent("5 cars running57 car-days short");
+  expect(row("Met")).toHaveTextContent(/5 cars running$/);
+  expect(row("Without")).toHaveTextContent(/5 cars running$/);
+  expect(row("Unread")).toHaveTextContent("5 cars runningGuarantee unavailable");
+  expect(row("Begins")).toHaveTextContent(/0 cars accepted$/);
 });
 
 it("says when no campaign starts or ends this week", async () => {

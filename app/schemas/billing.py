@@ -621,6 +621,12 @@ class CampaignCommercialRead(BaseModel):
             "with remaining debts still accepts payment."
         )
     )
+    guarantee_fits: bool = Field(
+        description=(
+            "False while the quotation to accept guarantees more days than the campaign has "
+            "left: it can't be accepted, so staff send a new one."
+        )
+    )
 
 
 class UnappliedReceiptRead(BaseModel):
