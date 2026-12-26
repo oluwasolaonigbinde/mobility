@@ -198,7 +198,11 @@ describe("CampaignChangePanel", () => {
       />
     );
     const { rerender } = render(panel(true));
-    expect(screen.getByText(/^We guarantee 10 cars for 20 days\. If your new dates/)).toBeVisible();
+    expect(
+      screen.getByText(
+        /^We guarantee 10 cars for 20 days\. That changes only if .* the whole campaign, from its first day to its last, shorter than 20 days\./,
+      ),
+    ).toBeVisible();
     rerender(panel(false));
     expect(screen.queryByText(/We guarantee/)).toBeNull();
   });

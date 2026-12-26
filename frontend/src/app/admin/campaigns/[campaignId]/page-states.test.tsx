@@ -46,7 +46,9 @@ vi.mock("../../assignments/actions", () => ({
 }));
 vi.mock("../../assignments/offer-fields", () => ({ OfferFields: () => <p>Offer fields</p> }));
 vi.mock("../../approvals/campaign-change-summary", () => ({
-  CampaignChangeSummary: () => <p>New end date</p>,
+  CampaignChangeSummary: ({ count }: { count?: { days: number } }) => (
+    <p>New end date{count ? `, ${count.days} days guaranteed` : ""}</p>
+  ),
 }));
 vi.mock("../../reports/report-actions", () => ({
   RerunReportForm: () => <p>Re-run</p>,
@@ -566,7 +568,9 @@ it("offers to apply a waiting change only once driver pay covers it, the adverti
   ).toBeVisible();
   expect(region("Free extra time").queryByRole("button", apply)).toBeNull();
   expect(
-    region("Free extra time").getByText(/The advertiser's own change of dates goes first/),
+    region("Free extra time").getByText(
+      /own change of dates goes first: Finance must approve the funding for it\. After that, this must be applied before Mon 11 Jan, 00:00/,
+    ),
   ).toBeVisible();
   expect(region("Free extra time").getByRole("button", { name: "Reject change" })).toBeVisible();
   cleanup();
@@ -740,11 +744,52 @@ it("counts the guarantee only for a campaign that has one, and says when its fre
   expect(within(panel()).queryByRole("button")).toBeNull();
   cleanup();
 
-  const own = { id: "y", classifications: ["date_change"], proposed_changes: { end_at: "2027" } };
+  const own = {
+    id: "y",
+    status: "pending_admin",
+    classifications: ["date_change"],
+    proposed_changes: { end_at: "2027" },
+  };
   routes["/api/v1/admin/campaign-change-requests/pending"] = { items: [own], total: 1 };
   await page();
   expect(panel()).toHaveTextContent(
-    /The advertiser asked to change the dates, and that goes first/,
+    /asked to change the dates, and that goes first: Operations must approve or reject it/,
   );
   expect(within(panel()).queryByRole("button")).toBeNull();
+});
+
+it("sets the guarantee beside a change that leaves fewer days for it, or says it can't", async () => {
+  const path = "/api/v1/admin/campaigns/{campaign_id}/guarantee";
+  const change = (end_at: string) => ({
+    id: "ch1",
+    campaign_id: id,
+    status: "pending_admin",
+    classifications: ["date_change"],
+    proposed_changes: { end_at },
+    impact_preview: {
+      before: { start_at: "2026-11-01T00:00:00Z", end_at: "2099-01-01T00:00:00Z" },
+      after: { start_at: "2026-11-01T00:00:00Z", end_at },
+    },
+  });
+  const list = "/api/v1/admin/campaign-change-requests/pending";
+  setup(
+    ["campaigns.operate"],
+    { status: "active" },
+    { terms: { production_scope: { guarantee: { cars: 3, days: 4 } } } },
+  );
+  routes[path] = { cars: 3, days: 4 };
+  routes[list] = { items: [change("2100-01-01T00:00:00Z")], total: 1 };
+  await page({ tab: "changes" });
+  expect(screen.getByText("New end date")).toBeVisible();
+  expect(mocks.get).not.toHaveBeenCalledWith(path, expect.anything());
+  cleanup();
+
+  routes[list] = { items: [change("2098-01-01T00:00:00Z")], total: 1 };
+  await page({ tab: "changes" });
+  expect(screen.getByText("New end date, 4 days guaranteed")).toBeVisible();
+  cleanup();
+
+  routes[path] = new Error("offline");
+  await page({ tab: "changes" });
+  expect(screen.getByText("Couldn't load the guarantee")).toBeVisible();
 });

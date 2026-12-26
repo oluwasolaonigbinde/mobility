@@ -152,7 +152,13 @@ function setup({
       return {
         data: {
           items: [
-            { id: "change-1", campaign_id: id, status: "pending_admin", classifications: [] },
+            {
+              id: "change-1",
+              campaign_id: id,
+              status: "pending_admin",
+              classifications: [],
+              proposed_changes: {},
+            },
           ],
           total: 1,
         },

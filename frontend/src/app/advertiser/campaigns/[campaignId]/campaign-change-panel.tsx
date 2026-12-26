@@ -162,9 +162,10 @@ export function CampaignChangePanel({
           </label>
           {guarantee ? (
             <p className="text-sm md:col-span-2">
-              We guarantee {guaranteeWords(guarantee)}. If your new dates leave fewer days than
-              that, we guarantee only those days, also if you make the campaign longer again. The
-              price stays the same.
+              We guarantee {guaranteeWords(guarantee)}. That changes only if your new dates make the
+              whole campaign, from its first day to its last, shorter than{" "}
+              {guarantee.days === 1 ? "1 day" : `${guarantee.days} days`}. Then we guarantee only as
+              many days as it lasts, also if you make it longer again. The price stays the same.
             </p>
           ) : null}
           <label className="text-sm md:col-span-2">

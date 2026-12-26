@@ -38,7 +38,7 @@ const REFUSALS: Record<string, string> = {
   FREE_EXTENSION_WAITING:
     "Free extra time is already waiting. To give different extra time, reject that one on the Changes tab first.",
   ADVERTISER_DATE_CHANGE_OPEN:
-    "The advertiser asked to change the dates. Finish that change on the Changes tab first.",
+    "The advertiser asked to change the dates, and that goes first. Open the Changes tab to see who acts next.",
   CAMPAIGN_CHANGE_RETRY_CONFLICT: STALE,
   COMPLAINT_NOT_WITH_OPERATIONS: "This request was already answered.",
   CAMPAIGN_NOT_RUNNING: "This campaign has ended, so the new design can't be printed.",

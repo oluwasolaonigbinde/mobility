@@ -25,6 +25,11 @@ export function daysLeft(
   return Math.max(0, (last - first) / 86_400_000 + 1);
 }
 
+/** What to add after a number of days left: today is one of them once the campaign has begun. */
+export function withToday(start_at: string | null | undefined, now = new Date()): string {
+  return start_at && nigeriaDay(now.toISOString())! >= nigeriaDay(start_at)! ? ", with today" : "";
+}
+
 /** "10 cars for 20 days" */
 export function guaranteeWords({ cars, days }: Guarantee): string {
   return `${cars} cars for ${days} ${days === 1 ? "day" : "days"}`;

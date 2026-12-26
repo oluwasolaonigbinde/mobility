@@ -17,11 +17,17 @@ import type { ApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { invoiceBalance } from "@/lib/billing/invoice-balance";
 import { InvoiceDocument, watCalendarDate } from "@/lib/billing/invoice-document";
-import { quotedGuarantee } from "@/lib/campaigns/guarantee";
+import { carDays, guaranteeWords, quotedGuarantee } from "@/lib/campaigns/guarantee";
 import { vatRateToPercentage } from "@/lib/billing/vat-percentage";
 import type { StaffAccess } from "@/lib/staff/access";
 import { plural, shortDay } from "@/lib/staff/format";
-import { changeDeadline, driverPayNeeded } from "@/lib/staff/campaign-changes";
+import {
+  changeDeadline,
+  driverPayNeeded,
+  isFreeExtension,
+  isOwnDateChange,
+  whoActsNext,
+} from "@/lib/staff/campaign-changes";
 import { moneyActions, type MoneyAction, type MoneyState } from "@/lib/staff/record-actions";
 import {
   approveFundingAction,
@@ -139,7 +145,7 @@ export async function MoneyTab({
   const cancelled = campaign.status === "cancelled";
   const closed = cancelled || campaign.status === "finished";
 
-  const [receipts, picked, change, toFund, dueBack, position, revisions, designs] =
+  const [receipts, picked, changes, count, toFund, dueBack, position, revisions, designs] =
     await Promise.all([
       attempt(() =>
         api.GET("/api/v1/admin/receipts", {
@@ -156,9 +162,16 @@ export async function MoneyTab({
         : undefined,
       attempt(() =>
         api.GET("/api/v1/admin/campaign-change-requests/pending", {
-          params: { query: { campaign_id: campaign.id, status: "pending_funding", limit: 25 } },
+          params: { query: { campaign_id: campaign.id, limit: 25 } },
         }),
       ),
+      quotedGuarantee(commercial?.terms)
+        ? attempt(() =>
+            api.GET("/api/v1/admin/campaigns/{campaign_id}/guarantee", {
+              params: { path: { campaign_id: campaign.id } },
+            }),
+          )
+        : undefined,
       commercial?.terms && !closed && can("funding.approve")
         ? attempt(() =>
             api.GET("/api/v1/admin/money-queues", {
@@ -208,10 +221,20 @@ export async function MoneyTab({
     ? commercial.invoices.find((item) => item.id === invoiceId && item.status !== "draft")
     : undefined;
   const balance = invoice ? invoiceBalance(invoice) : undefined;
+  // Free extra time needs no money while the advertiser's change of dates is still to be decided.
+  const undecided = changes?.items.find(
+    (item) =>
+      item.status === "pending_admin" && !item.campaign_ended_first && isOwnDateChange(item),
+  );
+  const forFunding =
+    changes?.items.filter(
+      (item) => item.status === "pending_funding" && !item.campaign_ended_first,
+    ) ?? [];
   // Funding tries them in this order and passes over any that can no longer apply.
-  const canApply = change?.items.filter((item) => !item.out_of_date) ?? [];
-  const waiting = canApply[0];
-  const outOfDate = !waiting && Boolean(change?.items.length);
+  const canApply = forFunding.filter((item) => !item.out_of_date);
+  const ready = canApply.filter((item) => !(undecided && isFreeExtension(item)));
+  const waiting = ready[0];
+  const outOfDate = !canApply.length && Boolean(forFunding.length);
   const seeChange = (
     <Link href={`/admin/campaigns/${campaign.id}?tab=changes`} className="staff-link">
       See change
@@ -483,7 +506,7 @@ export async function MoneyTab({
             the campaign has left. Finance must send a new one.
           </p>
         ) : null}
-        <QuotationFacts commercial={commercial} />
+        <QuotationFacts commercial={commercial} count={count} />
       </section>
 
       <section className="staff-surface" aria-labelledby="money-invoice">
@@ -605,10 +628,15 @@ export async function MoneyTab({
                 ? `A change needs ${driverPayNeeded(waiting.driver_pay!, terms.currency)}. Approve it`
                 : "The driver pay limit now covers a waiting change. Operations must apply it"}{" "}
               {changeDeadline(waiting)}, when the campaign ends.{" "}
-              {canApply.length > 1
-                ? `${canApply.length} changes are waiting and this one goes first. Each new total stands alone: don't add them up. `
+              {ready.length > 1
+                ? `${ready.length} changes are waiting and this one goes first. Each new total stands alone: don't add them up. `
                 : null}
               {seeChange}
+            </p>
+          ) : undecided && canApply.length ? (
+            <p className="staff-note">
+              The advertiser asked to change the dates, and that goes first:{" "}
+              {whoActsNext(undecided)}. Until then the free extra time needs no money. {seeChange}
             </p>
           ) : outOfDate ? (
             <p className="staff-note">
@@ -702,10 +730,18 @@ function advertiserNote({ quote_request }: Commercial): string | undefined {
   return typeof note === "string" && note.trim() ? note.trim() : undefined;
 }
 
-function QuotationFacts({ commercial }: { commercial: Commercial }) {
+function QuotationFacts({
+  commercial,
+  count,
+}: {
+  commercial: Commercial;
+  /** The guarantee as it stands; missing when there is none or it couldn't be read. */
+  count?: components["schemas"]["StaffCampaignGuaranteeRead"];
+}) {
   const quote = commercial.terms ?? commercial.revisions.at(-1);
   const asked = advertiserNote(commercial);
   const guarantee = commercial.quote_request?.request_details?.guarantee === true;
+  const agreed = quotedGuarantee(commercial.terms);
   if (!quote && !asked && !guarantee)
     return (
       <Empty>
@@ -731,12 +767,25 @@ function QuotationFacts({ commercial }: { commercial: Commercial }) {
         ...(quote
           ? [
               ...priceFacts(quote),
+              ...(agreed ? [{ label: "Guaranteed now", value: guaranteedNow(agreed, count) }] : []),
               { label: "Payment", value: PAYMENT_CLASS[quote.payment_class] ?? "—" },
             ]
           : []),
       ]}
     />
   );
+}
+
+/** The server lowers the days once the advertiser makes the campaign shorter than them. */
+function guaranteedNow(
+  agreed: components["schemas"]["QuotationGuarantee"],
+  count: components["schemas"]["StaffCampaignGuaranteeRead"] | undefined,
+): string {
+  if (!count) return "Couldn't load. Refresh the page to try again.";
+  const now = `${guaranteeWords(count)} (${carDays(count.promised_car_days)})`;
+  return count.days < agreed.days
+    ? `${now}. It was ${plural(agreed.days, "day", "days")} before the advertiser shortened the campaign.`
+    : now;
 }
 
 function QuotationDialog({

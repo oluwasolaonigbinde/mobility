@@ -224,21 +224,21 @@ function QuotationFacts({
           </p>
         </div>
       </div>
-      <div className="mt-4 overflow-x-auto">
-        <table className="w-full min-w-[560px] text-left text-sm">
-          <thead className="micro text-muted">
+      <div className="mt-4">
+        <table className="block w-full text-left text-sm sm:table">
+          <thead className="micro text-muted sr-only sm:not-sr-only sm:table-header-group">
             <tr>
               <th className="pb-2 font-normal">Item</th>
               <th className="pb-2 text-right font-normal">Amount</th>
             </tr>
           </thead>
-          <tbody className="divide-edge/60 divide-y">
+          <tbody className="divide-edge/60 block divide-y sm:table-row-group">
             {quotation.line_items.map((item, index) => (
-              <tr key={`${String(item.code)}:${index}`}>
-                <td className="py-2 pr-3">
+              <tr key={`${String(item.code)}:${index}`} className="block py-2 sm:table-row sm:py-0">
+                <td className="block break-words sm:table-cell sm:py-2 sm:pr-3">
                   <span className="font-medium">{String(item.description)}</span>
                 </td>
-                <td className="py-2 text-right font-mono text-xs">
+                <td className="mt-1 block font-mono text-xs sm:table-cell sm:py-2 sm:text-right">
                   {exactMoney(quotation.currency, String(item.amount))}
                 </td>
               </tr>

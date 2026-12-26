@@ -1,5 +1,6 @@
 /** What staff read about a campaign change that still needs driver pay. */
 import type { components } from "@/lib/api/schema";
+import { daysLeft } from "@/lib/campaigns/guarantee";
 import { formatDayTime, formatMoney } from "@/lib/format";
 
 type Change = components["schemas"]["CampaignChangeRead"];
@@ -50,6 +51,20 @@ export const isOwnDateChange = (
   !isFreeExtension(change) &&
   !change.out_of_date &&
   ("start_at" in change.proposed_changes || "end_at" in change.proposed_changes);
+
+/** Who must act on a change that free extra time stays behind. */
+export function whoActsNext(change: Pick<Change, "status" | "driver_pay">): string {
+  if (change.status === "pending_admin") return "Operations must approve or reject it";
+  return isCovered(change) ? "Operations must apply it" : "Finance must approve the funding for it";
+}
+
+type Dates = { start_at?: string | null; end_at?: string | null };
+
+/** The campaign's dates once the change applies, when that leaves fewer days to drive. */
+export function shorterDates(change: Pick<Change, "impact_preview">): Dates | undefined {
+  const { before, after } = change.impact_preview as { before?: Dates; after?: Dates };
+  return before && after && daysLeft(after) < daysLeft(before) ? after : undefined;
+}
 
 /** "before Mon 11 Jan, 00:00": a change still waiting then can never apply. */
 export function changeDeadline(change: Pick<Change, "campaign_end_at">): string {

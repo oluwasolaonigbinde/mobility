@@ -2,6 +2,7 @@
 
 import asyncio
 from datetime import datetime, time
+from uuid import UUID
 
 import pytest
 from alembic.config import Config
@@ -116,7 +117,7 @@ def _first_review(world, change_id: str) -> tuple:
                 AuditEvent.action == "admin.campaign_change.pending_funding",
             )
         )
-        return event.actor_user_id is not None, event.event_metadata["reason"]
+        return event.actor_user_id, event.event_metadata["reason"]
 
     return world.run(read)
 
@@ -143,9 +144,12 @@ def test_waiting_changes_are_closed_and_free_time_applies(
     free = world.ok(world.give(monday(6).date()), 201)
     assert free["status"] == "pending_funding"
     _take_back(world, free)
+    operations = UUID(
+        world.ok(world.client.get("/api/v1/me", headers=world.operations))["user"]["id"]
+    )
     for change, reason in ((own, "Agreed"), (free, WHY)):
         assert _change(world, change["id"]) == ("rejected", "Not needed")
-        assert _first_review(world, change["id"]) == (True, reason)
+        assert _first_review(world, change["id"]) == (operations, reason)
 
     # Funding closes the one that can no longer apply, saves, and applies free time.
     stale = world.move_end(monday(7))
@@ -155,7 +159,7 @@ def test_waiting_changes_are_closed_and_free_time_applies(
     assert given["status"] == "pending_funding"
     world.run(world.raising_driver_pay(str(world.held() + 9 * WEEK)))
     assert _change(world, stale["id"]) == ("rejected", FUNDING_STALE_REASON)
-    assert _first_review(world, stale["id"]) == (True, "Agreed")
+    assert _first_review(world, stale["id"]) == (operations, "Agreed")
     assert _change(world, given["id"]) == ("applied", WHY)
     assert _waiting(world) == []
     assert world.end_at() == datetime.combine(monday(7).date(), time(23, 59), LAGOS_TZ)
