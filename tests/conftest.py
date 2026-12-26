@@ -17,6 +17,7 @@ os.environ.setdefault(
 )
 
 import pytest
+from database_guards import guards_sql
 from fastapi.testclient import TestClient
 from sqlalchemy import create_mock_engine, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -246,6 +247,7 @@ def isolated_postgis_sessionmaker() -> Iterator[async_sessionmaker[AsyncSession]
             await connection.execute(text(f"SET search_path TO {schema_name}, public"))
             raw_connection = await connection.get_raw_connection()
             await raw_connection.driver_connection.execute(metadata_schema_sql())
+            await raw_connection.driver_connection.execute(guards_sql())
 
     async def teardown_database() -> None:
         async with engine.begin() as connection:

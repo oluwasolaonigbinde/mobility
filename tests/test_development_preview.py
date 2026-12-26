@@ -1,5 +1,7 @@
 """Development preview uses ordinary data access, with no legal display switches."""
 
+from database_guards import lift_guards
+
 from app.core.config import Settings
 
 
@@ -63,6 +65,7 @@ def test_default_aggregation_supports_navigation_frozen_reports_and_maps(
 
             async def bind(assignment=assignment, proof=proof):
                 async with postgis_db_sessionmaker() as session:
+                    await lift_guards(session, CampaignActivationEvent)
                     event = await session.scalar(
                         select(CampaignActivationEvent).where(
                             CampaignActivationEvent.assignment_id == assignment.id

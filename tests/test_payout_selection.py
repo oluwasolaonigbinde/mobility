@@ -5,6 +5,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
+from database_guards import guards_lifted
 from payout_fixtures import (
     _copy,
     fetch,
@@ -150,11 +151,12 @@ def test_payment_lines_read_sending_without_internal_states(db_sessionmaker) -> 
         for graph in graphs:
             await sent_payment(session, graph, FakeDisbursementAdapter())
         # Query-only is an allowed stored unknown state, never failure or cash.
-        await session.execute(
-            update(PayoutSubmissionIntent).values(
-                state="query_only", provider_transfer_reference=None, resolved_at=None
+        async with guards_lifted(session, PayoutSubmissionIntent):
+            await session.execute(
+                update(PayoutSubmissionIntent).values(
+                    state="query_only", provider_transfer_reference=None, resolved_at=None
+                )
             )
-        )
         sending = await payout_line_rows(session, state="sending")
         assert sending["total"] == 2
         assert {row["status"] for row in sending["items"]} == {"sending"}

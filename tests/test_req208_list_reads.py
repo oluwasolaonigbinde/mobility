@@ -11,6 +11,7 @@ from conftest import (
     create_test_organization,
     create_test_user,
 )
+from database_guards import lift_guards
 from sqlalchemy import update
 from test_invoices import _issuer
 from test_receipt_allocations import _accepted_terms
@@ -187,6 +188,7 @@ def test_campaign_list_carries_the_card_picture(db_client, db_sessionmaker) -> N
                     .where(CampaignCreative.id == creative.id)
                     .values(created_at=now - timedelta(days=days))
                 )
+            await lift_guards(session, StoredFile)
             await session.execute(
                 update(StoredFile)
                 .where(StoredFile.id == infected_newest.stored_file_id)

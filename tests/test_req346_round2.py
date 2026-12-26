@@ -20,6 +20,7 @@ from conftest import (
     create_test_user,
     fetch_user_by_email,
 )
+from database_guards import lift_guards
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import DBAPIError
 from test_campaign_assignments import PASSWORD, assignment_payload, create_assignment_ready_graph
@@ -1048,6 +1049,7 @@ def test_counts_lists_and_overview_agree_and_leave_out_work_waiting_elsewhere(
 
         async def set_expiry(offer_id=offer.id, value=expires_at) -> None:
             async with maker() as session:
+                await lift_guards(session, CampaignAssignment)
                 await session.execute(
                     update(CampaignAssignment)
                     .where(CampaignAssignment.id == offer_id)
@@ -1091,6 +1093,7 @@ def test_counts_lists_and_overview_agree_and_leave_out_work_waiting_elsewhere(
 
         async def make_pending(evidence_id=evidence.id) -> None:
             async with maker() as session:
+                await lift_guards(session, InstallationEvidenceSubmission)
                 await session.execute(
                     update(InstallationEvidenceSubmission)
                     .where(InstallationEvidenceSubmission.id == evidence_id)
@@ -1253,11 +1256,13 @@ def test_photo_decisions_refused_once_the_campaign_or_job_has_closed(
 
         async def reopen() -> None:
             async with maker() as session:
+                await lift_guards(session, CampaignAssignment)
                 await session.execute(
                     update(CampaignAssignment)
                     .where(CampaignAssignment.id == job.id)
                     .values(status=job_status)
                 )
+                await lift_guards(session, InstallationEvidenceSubmission)
                 await session.execute(
                     update(InstallationEvidenceSubmission)
                     .where(InstallationEvidenceSubmission.id == evidence.id)

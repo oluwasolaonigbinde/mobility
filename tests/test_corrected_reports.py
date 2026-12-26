@@ -12,6 +12,7 @@ from uuid import uuid4
 
 import pytest
 from conftest import create_test_campaign, create_test_organization, create_test_user
+from database_guards import lift_guards
 from report_fixtures import DAY_1, create_report_graph
 from sqlalchemy import select
 from test_stored_files import FakeStorageProvider
@@ -117,6 +118,7 @@ def test_signed_corrections_stay_in_ledger_and_prior_report_facts_never_change(
                         occurred_at=DAY_1 + timedelta(days=5),
                     )
                 )
+            await lift_guards(session, EarningsLedgerEntry)
             original.status = "reversed"
             await session.commit()
         second = await issue(db_sessionmaker, admin, campaign, settings)

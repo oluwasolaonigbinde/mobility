@@ -10,6 +10,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 from conftest import create_test_impression_estimate
+from database_guards import lift_guards
 from sqlalchemy import select
 from test_financial_authority import _funded_terms
 from test_mny03a_earnings_release import build_graph
@@ -120,6 +121,7 @@ def test_cancelled_job_holds_only_what_its_priced_trips_earned(db_sessionmaker, 
     assert asyncio.run(total()) == live
 
     async def recalculate(session):
+        await lift_guards(session, PayoutCalculation)
         calculation = await session.scalar(
             select(PayoutCalculation).where(PayoutCalculation.trip_session_id == graph.trip.id)
         )

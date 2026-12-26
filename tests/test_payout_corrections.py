@@ -11,6 +11,7 @@ from decimal import Decimal
 
 import pytest
 from conftest import auth_headers, fetch_audit_events, fetch_earnings_ledger_entries
+from database_guards import lift_guards
 from payout_correction_fixtures import (
     RELEASE_AT,
     correction_entries,
@@ -21,6 +22,7 @@ from payout_correction_fixtures import (
     mark_binding_unresolved,
     project,
     reload_order,
+    rewrite,
     seed_misposted_amount,
     service,
     set_trip_payout_status,
@@ -239,6 +241,7 @@ def test_a_week_with_two_weekly_amounts_is_refused(postgis_db_sessionmaker, sett
     work(db, settings, other, TRIP_START + timedelta(hours=1), 1800)
 
     async def tamper(session):
+        await lift_guards(session, AssignmentRuleBinding)
         binding = await session.get(AssignmentRuleBinding, other.binding.id)
         binding.weekly_amount_naira = Decimal("50000.00")
 
@@ -261,13 +264,11 @@ def test_a_new_trip_in_the_week_makes_the_preview_stale(postgis_db_sessionmaker,
 
     # So does that trip closing on other GPS evidence, still unpriced.
     order = create_order(db, settings, graph)
-    service(
+    rewrite(
         db,
-        lambda session: session.execute(
-            update(TripSession)
-            .where(TripSession.id == unpriced.id)
-            .values(evidence_manifest_root_sha256="f" * 64)
-        ),
+        update(TripSession)
+        .where(TripSession.id == unpriced.id)
+        .values(evidence_manifest_root_sha256="f" * 64),
     )
     with pytest.raises(AppError) as stale:
         execute(db, settings, order.id, graph.admin.id)
@@ -281,7 +282,7 @@ def test_a_trip_whose_own_pay_is_not_posted_yet_is_not_corrected(
     db = postgis_db_sessionmaker
     graph = build_correction_graph(db, settings, "co-unposted")
     drive(db, settings, graph.trip)
-    service(db, lambda session: session.execute(delete(EarningsLedgerEntry)))
+    rewrite(db, delete(EarningsLedgerEntry))
     with pytest.raises(AppError) as refused:
         create_order(db, settings, graph)
     assert refused.value.code == "PAYOUT_WEEK_ENTRY_MISSING"
@@ -329,6 +330,7 @@ def test_manual_deduction_survives_correction(
             )
         )
         if voided:
+            await lift_guards(session, EarningsLedgerEntry)
             credit.status = "voided"
 
     service(db, deduct)
@@ -747,6 +749,7 @@ def test_disagreeing_currencies_are_refused(postgis_db_sessionmaker, settings) -
 
     def set_currencies(revision_currency, ledger_currency):
         async def run(session):
+            await lift_guards(session, CampaignPayoutRuleRevision, EarningsLedgerEntry)
             revision = await session.get(CampaignPayoutRuleRevision, graph.revision.id)
             revision.currency = revision_currency
             await session.execute(

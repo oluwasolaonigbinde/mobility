@@ -11,6 +11,7 @@ from conftest import (
     fetch_audit_events,
     fetch_earnings_ledger_entries,
 )
+from database_guards import lift_guards
 from sqlalchemy import select
 from test_admin_hub_reads import bearer
 from test_fraud_assessments import create_flag
@@ -102,6 +103,7 @@ def test_mixed_pending_currencies_fail_closed(db_sessionmaker):
 
     async def read():
         async with db_sessionmaker() as session:
+            await lift_guards(session, EarningsLedgerEntry)
             entry = await session.get(EarningsLedgerEntry, other.id)
             entry.currency = "USD"
             await session.commit()

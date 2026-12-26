@@ -17,6 +17,7 @@ from uuid import UUID, uuid4
 import pytest
 import redis
 from arq.connections import RedisSettings, create_pool
+from database_guards import guards_sql
 from payout_fixtures import expire_claims, fetch, queued_payments
 from sqlalchemy import func, select, text
 from sqlalchemy.engine import make_url
@@ -109,6 +110,8 @@ async def _create_database(base_url: str, database_name: str) -> str:
                 await connection.execute(text("CREATE EXTENSION IF NOT EXISTS pgcrypto"))
                 await connection.execute(text("CREATE EXTENSION IF NOT EXISTS postgis"))
                 await connection.run_sync(Base.metadata.create_all)
+                raw_connection = await connection.get_raw_connection()
+                await raw_connection.driver_connection.execute(guards_sql())
         finally:
             await engine.dispose()
     except Exception:

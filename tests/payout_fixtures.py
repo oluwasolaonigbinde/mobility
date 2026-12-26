@@ -23,6 +23,7 @@ from conftest import (
     fetch_earnings_ledger_entries,
     fetch_payout_calculations,
 )
+from database_guards import guards_lifted, lift_guards
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from test_trip_processing import FUTURE, PASSWORD, PAST, add_pings, build_graph, run_pipeline
@@ -204,28 +205,13 @@ def create_signed_v2_test_trip_session(
         started_at=started_at,
         ended_at=ended_at,
     )
-
-    async def bind_v2_evidence_authority() -> None:
-        async with db_sessionmaker() as session:
-            stored = await session.get(TripSession, trip.id)
-            stored.evidence_protocol_version = 2
-            stored.evidence_manifest_version = 2
-            stored.evidence_manifest_root_sha256 = "0" * 64
-            stored.evidence_manifest_batch_count = 0
-            stored.evidence_manifest_ping_count = 0
-            stored.evidence_manifest_committed_at = ended_at
-            stored.evidence_manifest_complete = True
-            stored.evidence_manifest_verified_at = ended_at
-            sign_manifest_receipt(stored, settings)
-            await session.commit()
-
-    asyncio.run(bind_v2_evidence_authority())
     return trip
 
 
 def resign_signed_v2_manifest_receipt(db_sessionmaker, settings, trip_id) -> None:
     async def resign() -> None:
         async with db_sessionmaker() as session:
+            await lift_guards(session, TripSession)
             trip = await session.get(TripSession, trip_id)
             sign_manifest_receipt(trip, settings)
             await session.commit()
@@ -395,6 +381,7 @@ def materialize_offer(
 
     async def run() -> None:
         async with db_sessionmaker() as session:
+            await lift_guards(session, CampaignAssignment)
             assignment = await session.get(CampaignAssignment, graph.assignment.id)
             campaign = await session.get(Campaign, graph.campaign.id)
             profile = await session.get(DriverProfile, graph.profile.id)
@@ -433,9 +420,11 @@ def delete_money_rows(db_sessionmaker, trip_id) -> None:
 
     async def run() -> None:
         async with db_sessionmaker() as session:
+            await lift_guards(session, EarningsLedgerEntry)
             await session.execute(
                 delete(EarningsLedgerEntry).where(EarningsLedgerEntry.trip_session_id == trip_id)
             )
+            await lift_guards(session, PayoutCalculation)
             await session.execute(
                 delete(PayoutCalculation).where(PayoutCalculation.trip_session_id == trip_id)
             )
@@ -743,6 +732,7 @@ def work(db, settings, graph, started_at, seconds, *, overall="completed") -> Si
 def set_trip(db, trip_id, **values) -> None:
     async def run() -> None:
         async with db() as session:
+            await lift_guards(session, TripSession)
             await session.execute(
                 update(TripSession).where(TripSession.id == trip_id).values(**values)
             )
@@ -788,7 +778,11 @@ def fetch(db, model, *where):
 
 
 def execute(db, statement) -> None:
-    in_session(db, lambda session: session.execute(statement))
+    async def run(session):
+        await lift_guards(session, statement.table)
+        await session.execute(statement)
+
+    in_session(db, run)
 
 
 def entry_for(db, trip_id) -> EarningsLedgerEntry:
@@ -1400,22 +1394,23 @@ async def seed_debt(
         ],
         provider_name="fake",
     )
-    line.status = "succeeded"
-    line.reservation_active = False
-    line.provider_transfer_reference = f"paid-{line.id}"
-    line.reconciled_at = trip.ended_at
-    batch.status = "completed"
-    await session.flush()
-    await session.execute(
-        update(PayoutSubmissionIntent)
-        .where(PayoutSubmissionIntent.payout_batch_line_id == line.id)
-        .values(
-            state="resolved",
-            provider_transfer_reference=line.provider_transfer_reference,
-            provider_submission_reference=f"batch-{batch.id}",
-            resolved_at=trip.ended_at,
+    async with guards_lifted(session, PayoutBatchLine, PayoutSubmissionIntent):
+        line.status = "succeeded"
+        line.reservation_active = False
+        line.provider_transfer_reference = f"paid-{line.id}"
+        line.reconciled_at = trip.ended_at
+        batch.status = "completed"
+        await session.flush()
+        await session.execute(
+            update(PayoutSubmissionIntent)
+            .where(PayoutSubmissionIntent.payout_batch_line_id == line.id)
+            .values(
+                state="resolved",
+                provider_transfer_reference=line.provider_transfer_reference,
+                provider_submission_reference=f"batch-{batch.id}",
+                resolved_at=trip.ended_at,
+            )
         )
-    )
     if Decimal(deduction):
         session.add(
             _copy(

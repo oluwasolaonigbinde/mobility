@@ -8,6 +8,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 from conftest import auth_headers
+from database_guards import lift_guards
 from test_commercial_terms import _commercial_fixture
 from test_invoices import _issuer
 from test_receipt_allocations import _accepted_terms
@@ -444,6 +445,7 @@ def test_cancelled_filter_holds_void_and_cancelled_invoices_and_not_a_paid_one(
             assert await listed("paid", paid[2]) == ({"paid"}, 1)
             assert await listed("cancelled", paid[2]) == (set(), 0)
             # A void invoice is in the Cancelled filter too.
+            await lift_guards(session, Invoice)
             await session.execute(
                 update(Invoice)
                 .where(Invoice.organization_id == paid[2].id)

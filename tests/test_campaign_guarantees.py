@@ -18,6 +18,7 @@ from conftest import (
     create_test_user,
     create_test_vehicle,
 )
+from database_guards import lift_guards
 from extension_fixtures import API, WEEK, World, monday, together
 from fleet_fixtures import code_of, staff
 from sqlalchemy import func, select
@@ -512,6 +513,7 @@ def test_dates_changed_before_the_quotation_was_accepted_promise_nothing_less(
     world.move_end(_last_day(world, 25))
 
     async def before_acceptance(session):
+        await lift_guards(session, CampaignChangeRequest)
         accepted = await session.scalar(select(CommercialTerms.accepted_at))
         for change in await session.scalars(select(CampaignChangeRequest)):
             change.applied_at = accepted - timedelta(minutes=1)

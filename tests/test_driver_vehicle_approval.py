@@ -11,6 +11,7 @@ from conftest import (
     create_test_organization,
     create_test_user,
 )
+from database_guards import lift_guards
 from pydantic import ValidationError
 from sqlalchemy import event, func, select
 from sqlalchemy.exc import DBAPIError
@@ -416,6 +417,7 @@ def test_only_cars_from_2010_are_submitted_and_approved(
             vehicle = await session.get(Vehicle, vehicle_id)
             submission = await session.get(VehicleEvidenceSubmission, submission_id)
             assert vehicle is not None and submission is not None
+            await lift_guards(session, VehicleEvidenceSubmission)
             vehicle.year = submission.year_snapshot = year
             await session.commit()
 
@@ -1073,6 +1075,7 @@ def _lapse_car_approval(sessionmaker, vehicle_id: UUID) -> None:
 
     async def lapse() -> None:
         async with sessionmaker() as session:
+            await lift_guards(session, VehicleEvidenceReviewDecision)
             decision = await session.scalar(
                 select(VehicleEvidenceReviewDecision)
                 .join(

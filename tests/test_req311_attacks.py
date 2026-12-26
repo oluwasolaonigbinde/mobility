@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from conftest import auth_headers, create_test_user
+from database_guards import lift_guards
 from sqlalchemy import delete, func, select, update
 from test_campaign_live_positions import (  # noqa: F401
     NOW as LIVE_NOW,
@@ -267,6 +268,7 @@ def test_attack_e_clock_windows_and_no_reflood(db_sessionmaker, settings, graph,
             )
             await session.commit()
             # A legacy issued weekly end on the same Lagos date, at clock time.
+            await lift_guards(session, CampaignReport)
             await session.execute(
                 update(CampaignReport)
                 .where(CampaignReport.id == report.id)
@@ -559,6 +561,7 @@ def test_retention_gap_is_per_week(db_sessionmaker, settings, graph):
 
     async def remove():
         async with db_sessionmaker() as session:
+            await lift_guards(session, LocationPing)
             await session.execute(
                 delete(LocationPing).where(LocationPing.trip_session_id == later[0].id)
             )

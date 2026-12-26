@@ -2,16 +2,12 @@
 
 import asyncio
 import hashlib
-import importlib.util
 import io
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
-from alembic.migration import MigrationContext
-from alembic.operations import Operations
 from conftest import auth_headers, create_test_campaign_creative
 from PIL import Image
 from sqlalchemy import select, text
@@ -238,20 +234,6 @@ def test_expired_publisher_cannot_finalize_and_retry_adopts_exact_keys(
         )
         assert frozen == storage.contents
         async with db_sessionmaker() as session:
-            # This fixture creates metadata in its own PostgreSQL schema.
-            # Install the migration's real guard before testing raw SQL bypasses.
-            def install_guard(connection):
-                spec = importlib.util.spec_from_file_location(
-                    "campaign_report_migration", Path("alembic/versions/0116_campaign_reports.py")
-                )
-                revision = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(revision)
-                with Operations.context(MigrationContext.configure(connection)):
-                    revision.install_immutable_guard()
-
-            connection = await session.connection()
-            await connection.run_sync(install_guard)
-            await session.commit()
             with pytest.raises(DBAPIError, match="immutable"):
                 await session.execute(
                     text("UPDATE campaign_reports SET snapshot='{}'::jsonb WHERE id=:id"),

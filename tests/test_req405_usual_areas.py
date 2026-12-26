@@ -14,6 +14,7 @@ from conftest import (
     create_test_user,
     create_test_vehicle,
 )
+from database_guards import lift_guards
 from sqlalchemy import delete, func, select
 from test_campaign_assignments import (
     PASSWORD,
@@ -315,6 +316,7 @@ def read_assignment(maker, identity) -> CampaignAssignment:
 def replace_frozen_area(maker, identity, service_area: dict, **changes) -> None:
     async def run() -> None:
         async with maker() as session:
+            await lift_guards(session, CampaignAssignment)
             assignment = await session.get(CampaignAssignment, identity)
             terms = copy.deepcopy(assignment.offer_terms)
             terms["service_area"] = service_area

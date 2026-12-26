@@ -5,6 +5,7 @@ from pathlib import Path
 from uuid import UUID
 
 import pytest
+from database_guards import lift_guards
 from sqlalchemy import func, select, update
 from starlette import status as http_status
 from test_trip_seal import (
@@ -184,6 +185,7 @@ def test_tampered_batch_receipt_cannot_complete_manifest(
 
     async def tamper() -> None:
         async with db_sessionmaker() as session:
+            await lift_guards(session, LocationPingBatch)
             await session.execute(
                 update(LocationPingBatch)
                 .where(LocationPingBatch.id == UUID(uploaded.json()["batch_id"]))

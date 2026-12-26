@@ -6,6 +6,7 @@ from uuid import UUID
 
 import pytest
 from conftest import auth_headers, create_test_user, fetch_user_by_email
+from database_guards import lift_guards
 from sqlalchemy import func, select
 from test_campaign_assignments import PASSWORD, create_assignment_ready_graph, post_assignment
 from test_installation_evidence import evidence_payload
@@ -136,6 +137,7 @@ def test_photo_approval_starts_only_fully_authorized_work(
                 )
                 current.status = "archived"
             elif authority == "changed_terms":
+                await lift_guards(session, CampaignAssignment)
                 current = await session.get(CampaignAssignment, assignment_id)
                 current.offer_terms_sha256 = "0" * 64
             await session.commit()

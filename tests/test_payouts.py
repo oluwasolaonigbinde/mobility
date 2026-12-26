@@ -12,6 +12,7 @@ from conftest import (
     fetch_earnings_ledger_entries,
     fetch_payout_calculations,
 )
+from database_guards import lift_guards
 from payout_fixtures import PASSWORD, build_payout_graph, drive
 from sqlalchemy import update
 
@@ -25,6 +26,7 @@ def test_tampered_manifest_receipt_cannot_originate_money(db_client, db_sessionm
 
     async def tamper():
         async with db_sessionmaker() as session:
+            await lift_guards(session, TripSession)
             await session.execute(
                 update(TripSession)
                 .where(TripSession.id == graph.trip.id)

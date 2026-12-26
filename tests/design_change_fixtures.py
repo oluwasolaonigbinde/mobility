@@ -12,6 +12,7 @@ from conftest import (
     create_test_user,
     create_test_vehicle,
 )
+from database_guards import lift_guards
 from fleet_fixtures import staff
 from sqlalchemy import func, select, update
 from test_campaign_assignments import (
@@ -113,12 +114,17 @@ class World:
 
         return asyncio.run(go())
 
+    def rewrite(self, statement) -> None:
+        """Change what is stored directly, past the database's own protection."""
+
+        async def write(session):
+            await lift_guards(session, statement.table)
+            await session.execute(statement)
+
+        self.run(write)
+
     def set(self, model, row_id, **values) -> None:
-        self.run(
-            lambda session: session.execute(
-                update(model).where(model.id == row_id).values(**values)
-            )
-        )
+        self.rewrite(update(model).where(model.id == row_id).values(**values))
 
     def _fund(self, credit: bool, quotation: dict):
         """The campaign's own price, paid, or on company credit; and driver pay approved."""

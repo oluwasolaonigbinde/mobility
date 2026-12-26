@@ -11,6 +11,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
+from database_guards import lift_guards
 from sqlalchemy import select
 from starlette import status as http_status
 from test_trips import (
@@ -355,6 +356,7 @@ def test_sweep_judges_a_listed_upload_whose_receipt_does_not_verify_incomplete(
 
     async def break_receipt() -> None:
         async with db_sessionmaker() as session:
+            await lift_guards(session, LocationPingBatch)
             batch = await session.scalar(
                 select(LocationPingBatch).where(
                     LocationPingBatch.trip_session_id == UUID(trip_id),

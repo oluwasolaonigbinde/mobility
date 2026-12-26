@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
+from database_guards import lift_guards
 from payout_fixtures import queued_payments
 from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import DBAPIError
@@ -352,6 +353,7 @@ def test_resolution_revalidates_prelocked_requester_before_mutation(
         original_lock_batch = disbursement_service.lock_batches
 
         async def change_requester_after_prelock(session, batch_ids):
+            await lift_guards(session, PayoutSubmissionIntent)
             await session.execute(
                 update(PayoutSubmissionIntent)
                 .where(PayoutSubmissionIntent.id == intent_ids[0])

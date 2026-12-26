@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 from conftest import auth_headers
+from database_guards import lift_guards
 from sqlalchemy import func, select, update
 from test_fraud_assessments import NOW, build_graph, create_flag
 
@@ -72,6 +73,7 @@ def test_driver_projection_is_sanitized_and_dispute_reply_is_exactly_idempotent(
             assert notice is not None
             # Model-level immutability applies to contemporary writes. This is
             # a pre-existing malformed row fixture, inserted below that guard.
+            await lift_guards(session, Notification)
             await session.execute(
                 update(Notification)
                 .where(Notification.id == notice.id)

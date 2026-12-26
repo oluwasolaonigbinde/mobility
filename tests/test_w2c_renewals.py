@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from conftest import auth_headers, create_test_driver_profile, create_test_user, create_test_vehicle
+from database_guards import lift_guards
 from sqlalchemy import func, select
 from test_driver_person_payee_onboarding import _complete_admin_review
 from test_kyc import PASSWORD, _payload, _seed_driver_authority
@@ -1452,6 +1453,7 @@ def test_purged_person_requires_fresh_full_inputs_without_recovering_erased_nin(
 
     async def purge():
         async with db_sessionmaker() as session:
+            await lift_guards(session, DriverKycSubmission)
             row = await session.get(DriverKycSubmission, UUID(data["expected_submission_id"]))
             row.purged_at = datetime.now(UTC)
             row.encrypted_nin = None
@@ -1610,6 +1612,7 @@ def test_exact_person_renewal_retry_survives_retained_document_expiring_overnigh
 
     async def record_document_facts():
         async with db_sessionmaker() as session:
+            await lift_guards(session, DriverKycReviewDecision)
             review = await session.scalar(
                 select(DriverKycReviewDecision).where(
                     DriverKycReviewDecision.submission_id == UUID(data["expected_submission_id"])
@@ -1744,6 +1747,7 @@ def test_purged_vehicle_read_requests_and_accepts_complete_fresh_replacement(
 
     async def purge_snapshot():
         async with db_sessionmaker() as session:
+            await lift_guards(session, VehicleEvidenceSubmission)
             row = await session.get(VehicleEvidenceSubmission, UUID(first["id"]))
             row.purged_at = datetime.now(UTC)
             for field in (
@@ -1818,6 +1822,7 @@ def test_partial_retry_after_source_payload_purge_fails_closed(db_client, db_ses
 
     async def purge_source():
         async with db_sessionmaker() as session:
+            await lift_guards(session, DriverKycSubmission, VehicleEvidenceSubmission)
             row = await session.get(
                 VehicleEvidenceSubmission if vehicle else DriverKycSubmission, UUID(source_id)
             )

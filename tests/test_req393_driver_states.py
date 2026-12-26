@@ -22,6 +22,7 @@ from conftest import (
     create_test_user,
     create_test_vehicle,
 )
+from database_guards import lift_guards
 from fleet_fixtures import add_fleet, put_in_fleet, set_fleet
 from sqlalchemy import delete, select, text, update
 from test_driver_account_setup import _approve
@@ -156,6 +157,7 @@ def _set_licence_expiry(maker, profile_id: UUID, expires_on: date) -> None:
 
     async def record() -> None:
         async with maker() as session:
+            await lift_guards(session, DriverKycReviewDecision)
             decision = await session.scalar(
                 select(DriverKycReviewDecision)
                 .join(
@@ -304,6 +306,7 @@ def test_a_lapsed_car_keeps_the_driver_active_and_needing_renewal(
             await session.execute(
                 update(Vehicle).where(Vehicle.id == vehicle_id).values(status="active")
             )
+            await lift_guards(session, VehicleEvidenceSubmission, VehicleEvidenceReviewDecision)
             await session.execute(
                 update(VehicleEvidenceSubmission)
                 .where(VehicleEvidenceSubmission.vehicle_id == vehicle_id)
@@ -546,11 +549,13 @@ def test_another_drivers_newer_documents_do_not_lapse_everyone_else(
 
     async def check() -> None:
         async with maker() as session:
+            await lift_guards(session, DriverKycSubmission)
             await session.execute(
                 update(DriverKycSubmission)
                 .where(DriverKycSubmission.driver_profile_id == second.driver_profile_id)
                 .values(version=2)
             )
+            await lift_guards(session, VehicleEvidenceSubmission)
             await session.execute(
                 update(VehicleEvidenceSubmission)
                 .where(VehicleEvidenceSubmission.vehicle_id == second_car)
@@ -575,6 +580,7 @@ def test_another_drivers_newer_documents_do_not_lapse_everyone_else(
             assert await vehicle_work_blocks(session, cars) == dict.fromkeys(cars)
 
             # A lapse is still seen on the car it belongs to, and only there.
+            await lift_guards(session, VehicleEvidenceSubmission)
             await session.execute(
                 update(VehicleEvidenceSubmission)
                 .where(VehicleEvidenceSubmission.vehicle_id == first_car)
@@ -698,6 +704,7 @@ def test_sql_and_python_forms_of_the_rule_agree(db_client, db_sessionmaker, sett
                 .where(Vehicle.id == vehicle_id)
                 .values(make=None, model=None, year=None, color=None)
             )
+            await lift_guards(session, VehicleEvidenceSubmission)
             await session.execute(
                 update(VehicleEvidenceSubmission)
                 .where(VehicleEvidenceSubmission.vehicle_id == vehicle_id)

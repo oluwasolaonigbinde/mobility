@@ -16,6 +16,7 @@ from conftest import (
     create_test_user,
     create_test_vehicle,
 )
+from database_guards import lift_guards
 from payout_fixtures import pay_ready, seed_debt
 from sqlalchemy import event, select, update
 from sqlalchemy.exc import SQLAlchemyError
@@ -443,6 +444,7 @@ def test_cars_that_drove_today_use_the_lagos_day(postgis_db_sessionmaker) -> Non
                     .where(Campaign.id == car.campaign.id)
                     .values(status=CampaignStatus.ACTIVE)
                 )
+                await lift_guards(session, CampaignAssignment)
                 await session.execute(
                     update(CampaignAssignment)
                     .where(CampaignAssignment.id == car.assignment.id)
