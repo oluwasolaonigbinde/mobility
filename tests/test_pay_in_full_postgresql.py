@@ -13,6 +13,7 @@ from database_helpers import (
     upgrade_to,
 )
 from extension_fixtures import World
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 from test_job_extensions_postgresql import UNGUARDED
@@ -65,6 +66,24 @@ def stored(url) -> dict[str, list]:
     }
 
 
+async def credit_row_written_meanwhile(url, monkeypatch) -> None:
+    """A credit row saved while the migration begins is counted, never slipped past it."""
+    engine = create_async_engine(url, poolclass=NullPool)
+    credit = "UPDATE commercial_terms SET payment_class = "
+    waiting = text("SELECT count(*) FROM pg_locks WHERE NOT granted AND relation IS NOT NULL")
+    async with engine.connect() as writer, engine.connect() as watcher:
+        await writer.execute(text(UNGUARDED))
+        await writer.execute(text(f"{credit}'approved_corporate_credit'"))
+        migrating = asyncio.create_task(asyncio.to_thread(upgrade_to, url, AFTER, monkeypatch))
+        async with asyncio.timeout(60):
+            while not migrating.done() and not await watcher.scalar(waiting):
+                await asyncio.sleep(0.1)
+        await writer.commit()
+        with pytest.raises(RuntimeError, match=r"remain in commercial_terms \(1\)$"):
+            await migrating
+    await execute_sql(url, (UNGUARDED, f"{credit}'standard_prepaid'"))
+
+
 def test_migration_0139_keeps_paid_rows_and_stops_on_any_credit_row(
     url, db_client, db_sessionmaker, settings, monkeypatch
 ) -> None:
@@ -106,5 +125,6 @@ def test_migration_0139_keeps_paid_rows_and_stops_on_any_credit_row(
         )
 
     assert stored(url) == before
+    asyncio.run(credit_row_written_meanwhile(url, monkeypatch))
     upgrade_to(url, AFTER, monkeypatch)
     assert stored(url) == paid

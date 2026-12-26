@@ -1049,6 +1049,8 @@ ACTIVATION_BLOCKER_MESSAGES = {
     "NEW_WORK_NOT_FINANCIALLY_AUTHORIZED": "Not enough funding for this job. "
     "Finance must add funding.",
     "FULL_FUNDING_REQUIRED": "Waiting for the advertiser's payment.",
+    "CAMPAIGN_PRICE_ZERO": "The campaign's price is zero. Finance must add a debit note.",
+    "FUNDING_APPROVAL_REQUIRED": "Waiting for Finance to approve the campaign's funding.",
     "CAMPAIGN_FINANCIAL_CUTOFF": "The campaign is past its funding cut-off for new work.",
     "PRODUCTION_FINANCIAL_AUTHORITY_REQUIRED": "Production has not started on this campaign.",
     "APPROVED_INSTALLATION_EVIDENCE_REQUIRED": "The installation photos are not approved yet.",

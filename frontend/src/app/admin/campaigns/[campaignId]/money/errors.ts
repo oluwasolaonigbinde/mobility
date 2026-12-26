@@ -1,5 +1,7 @@
+import type { ApiError } from "@/lib/api/errors";
 import { STALE } from "@/lib/api/form-problem";
 import { VAT_PERCENTAGE_ERROR } from "@/lib/billing/vat-percentage";
+import { formatMoney } from "@/lib/format";
 
 /** Money refusals in Finance's words; backend text never reaches a person. */
 export const MONEY_REFUSALS: Record<string, string> = {
@@ -22,8 +24,10 @@ export const MONEY_REFUSALS: Record<string, string> = {
   VERIFIED_ISSUER_FACTS_REQUIRED: "Terrax's invoice details are missing.",
   QUOTE_REFERENCE_CONFLICT: "This quote reference is already used. Enter a different one.",
   FULL_FUNDING_REQUIRED: "The advertiser must pay the full price before funding can be approved.",
-  FINANCIAL_AUTHORITY_REDUCTION_REQUIRES_GOVERNANCE:
-    "Funding can't go below the current approval. Enter at least the current driver pay limit.",
+  CAMPAIGN_PRICE_ZERO:
+    "The price is ₦0, so there is nothing to approve. Add a debit note, which the advertiser must pay.",
+  DRIVER_PAY_LIMIT_LOWERED:
+    "The driver pay limit can't be lowered while its approval is in force. Enter at least the current limit.",
   DRIVER_LIABILITY_EXCEEDS_AUTHORITY: "The driver pay limit can't be more than the funding.",
   INVALID_FINANCIAL_AUTHORITY_AMOUNT: "Enter amounts greater than zero.",
   INVOICE_CREDIT_EXCEEDS_OBLIGATION:
@@ -70,3 +74,12 @@ export const MONEY_REFUSALS: Record<string, string> = {
   INVALID_REFUND_SETTLEMENT: STALE,
   CAMPAIGN_FINANCIAL_CUTOFF: "This campaign's money is closed.",
 };
+
+/** Why a driver pay limit is refused for what the campaign's jobs already hold. */
+export function heldPayRefusal({ code, details }: ApiError): string | undefined {
+  const money = (amount: unknown) => formatMoney(String(amount));
+  if (code === "DRIVER_PAY_LIMIT_BELOW_HELD")
+    return `The campaign's jobs already hold ${money(details?.held_amount)} of driver pay. Enter at least that.`;
+  if (code === "JOBS_HOLD_MORE_THAN_PAID")
+    return `The campaign's jobs hold ${money(details?.held_amount)} of driver pay, more than the ${money(details?.paid_amount)} paid, so no limit can be approved. Add a debit note and record its payment, or ask Operations to remove a job from the campaign.`;
+}

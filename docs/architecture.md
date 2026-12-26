@@ -402,7 +402,9 @@ feature is missing, add a row.
   campaign's terms lock that cancellation also takes.
 - **Paid in full first (D239).** Nothing starts until confirmed payments cover
   the invoice after its notes: `authority._fully_funded_at`, SQL twin
-  `work_sources._paid_in_full`. Funding approval checks it inside the lock.
+  `work_sources._paid_in_full`; zero is never paid. Funding approval checks it
+  inside the lock. `queries.approval_in_force_clause`: the newest approval,
+  unless one of its payments was reversed.
 - **Invoices.** Prices are entered before VAT; VAT is computed once on the net
   total, half-up. Issued invoices are immutable; corrections are append-only
   credit or debit notes with derived VAT. Every invoice read carries one staff

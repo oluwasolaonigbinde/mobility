@@ -78,7 +78,7 @@ from app.models.payout import PayoutCorrectionOrder
 from app.models.trip_analytics import FraudFlag
 from app.models.user import User
 from app.models.vehicle import Vehicle
-from app.services.billing.queries import terms_money_held_clause
+from app.services.billing.queries import approval_in_force_clause, terms_money_held_clause
 from app.services.billing.quotes import open_quote_request_clause
 from app.services.campaign_lifecycle import OPEN_CAMPAIGN_STATUSES, campaign_status_expression
 from app.services.contacts import list_manual_driver_contact_tasks
@@ -447,7 +447,6 @@ def designs_to_print_clause() -> ColumnElement[bool]:
         .where(
             CommercialTerms.design_change_id == CampaignDesignChange.id,
             _paid_in_full(),
-            _design_paid_at().is_not(None),
         )
         .correlate_except(CommercialTerms)
     )
@@ -832,18 +831,13 @@ def to_invoice_clause() -> ColumnElement[bool]:
 
 
 def _current_authorization_id() -> Any:
-    """The authority in effect now for the terms' campaign (CommercialTerms rows)."""
+    """The approval in force for the terms' campaign (CommercialTerms rows)."""
     return (
         select(CampaignFinancialAuthorization.id)
         .where(
             CampaignFinancialAuthorization.campaign_id == CommercialTerms.campaign_id,
-            CampaignFinancialAuthorization.effective_from <= func.now(),
+            approval_in_force_clause(),
         )
-        .order_by(
-            CampaignFinancialAuthorization.effective_from.desc(),
-            CampaignFinancialAuthorization.revision_number.desc(),
-        )
-        .limit(1)
         .correlate(CommercialTerms)
         .scalar_subquery()
     )
@@ -864,7 +858,7 @@ def _active_allocation() -> ColumnElement[bool]:
 
 def _uncovered_allocation() -> Any:
     """Active payment allocations to the terms (confirmed, not reversed) that the
-    authority in effect now does not include (CommercialTerms rows)."""
+    approval in force does not include: all of them when none is (CommercialTerms rows)."""
     covered = exists().where(
         FinancialAuthorizationAllocation.receipt_allocation_id == ReceiptAllocation.id,
         FinancialAuthorizationAllocation.authorization_id == _current_authorization_id(),
@@ -877,8 +871,9 @@ def _uncovered_allocation() -> Any:
 
 
 def _paid_in_full() -> ColumnElement[bool]:
-    """Active payments cover the invoice after its credit and debit notes
-    (CommercialTerms rows). The SQL twin of `billing.authority._fully_funded_at`."""
+    """Active payments cover the invoice after its credit and debit notes, and the notes
+    leave a price above zero (CommercialTerms rows). The SQL twin of
+    `billing.authority._fully_funded_at`."""
     paid = (
         select(func.coalesce(func.sum(ReceiptAllocation.amount), 0))
         .where(ReceiptAllocation.commercial_terms_id == CommercialTerms.id, _active_allocation())
@@ -904,14 +899,15 @@ def _paid_in_full() -> ColumnElement[bool]:
         .correlate(CommercialTerms)
         .scalar_subquery()
     )
-    return paid >= func.coalesce(invoiced, CommercialTerms.gross_amount)
+    price = func.coalesce(invoiced, CommercialTerms.gross_amount)
+    return and_(paid >= price, price > 0)
 
 
 def to_fund_clause() -> ColumnElement[bool]:
     """Finance's funding to approve (the campaign's own CommercialTerms rows), on a
-    campaign not cancelled or finished: the price is paid in full, and by a payment the
-    approval in effect now does not include (so cash that replaced a reversed payment
-    needs a new approval, REQ-346 round 3 A13(8))."""
+    campaign not cancelled or finished: the price is paid in full, and a payment for it is
+    in no approval in force. A reversed payment ends the approval it was in, so the
+    campaign waits here again even when a credit note, not a new payment, made it paid."""
     return and_(
         CommercialTerms.design_change_id.is_(None),
         _terms_campaign_open(finished_counts=True),
@@ -921,14 +917,25 @@ def to_fund_clause() -> ColumnElement[bool]:
 
 
 def to_fund_since() -> Any:
-    """When the payment that completed the price came in: payments never add up to more
-    than the price, so it is the last one."""
-    return (
+    """When the price became paid in full. Payments never add up to more than the price, so
+    the last payment or the last credit note completed it."""
+    paid = (
         select(func.max(ReceiptAllocation.allocated_at))
         .where(ReceiptAllocation.commercial_terms_id == CommercialTerms.id, _active_allocation())
         .correlate(CommercialTerms)
         .scalar_subquery()
     )
+    credited = (
+        select(func.max(InvoiceCorrection.created_at))
+        .join(Invoice, Invoice.id == InvoiceCorrection.invoice_id)
+        .where(
+            Invoice.commercial_terms_id == CommercialTerms.id,
+            InvoiceCorrection.correction_type == InvoiceCorrectionType.CREDIT_NOTE.value,
+        )
+        .correlate(CommercialTerms)
+        .scalar_subquery()
+    )
+    return func.greatest(paid, credited)
 
 
 def _active_login() -> Any:

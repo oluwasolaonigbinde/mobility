@@ -24,7 +24,6 @@ from app.core.errors import AppError
 from app.core.staff_access import Capability
 from app.core.webhook_body import read_webhook_body
 from app.models.billing import (
-    CampaignFinancialAuthorization,
     CommercialQuotationRevision,
     CommercialQuoteRequest,
     CommercialTerms,
@@ -87,6 +86,8 @@ from app.schemas.billing import (
 )
 from app.services.admin_authorization import require_active_admin
 from app.services.billing.authority import (
+    _latest_financial_authorization,
+    effective_financial_authorization,
     funding_change_outcome,
     production_can_start,
     record_expedited_production_waiver,
@@ -236,12 +237,7 @@ async def _campaign_commercial_state(
             select(Invoice).where(Invoice.campaign_id == campaign_id).order_by(Invoice.created_at)
         )
     )
-    financial_authority = await session.scalar(
-        select(CampaignFinancialAuthorization)
-        .where(CampaignFinancialAuthorization.campaign_id == campaign_id)
-        .order_by(CampaignFinancialAuthorization.revision_number.desc())
-        .limit(1)
-    )
+    financial_authority = await _latest_financial_authorization(session, campaign_id)
     waiver = await session.scalar(
         select(ExpeditedProductionWaiver).where(
             ExpeditedProductionWaiver.campaign_id == campaign_id
@@ -556,6 +552,8 @@ async def admin_campaign_commercial(
     return AdminCampaignCommercialRead(
         **state.model_dump(),
         issuing_available=await configured_invoice_issuer(session, settings) is not None,
+        funding_approved=await effective_financial_authorization(session, campaign_id=campaign_id)
+        is not None,
         production_can_start=await production_can_start(session, campaign_id=campaign_id),
         unapplied_receipts=[
             UnappliedReceiptRead.model_validate(item)

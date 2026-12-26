@@ -717,7 +717,7 @@ def _running_campaign(client, maker, settings, staff, boundaries) -> SimpleNames
     assert can_start() is False
     early = client.post(production, headers=staff["operations"], json={})
     assert early.status_code == 409, early.text
-    assert early.json()["error"]["code"] == "PRODUCTION_FINANCIAL_AUTHORITY_REQUIRED"
+    assert early.json()["error"]["code"] == "FUNDING_APPROVAL_REQUIRED"
     _refused(_fund(client, staff["operations"], result.id, "100000.00"))
     funded = _fund(client, staff["finance"], result.id, "100000.00")
     assert funded.status_code == 200, funded.text

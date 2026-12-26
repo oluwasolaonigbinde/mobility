@@ -420,7 +420,7 @@ describe("work sources", () => {
       return (await (await read("changes_funding"))!.items[0]!.describe()).reason;
     };
     const waits = await said({ paid_amount: "60000.00", price_amount: "100000.00" });
-    expect(waits).toMatch(/₦60,000.* of ₦100,000.* paid, the advertiser must pay the rest before /);
+    expect(waits).toMatch(/₦60,000.* of ₦100,000.* paid: the advertiser must pay the rest before /);
     expect(waits).not.toMatch(/approve/);
     expect(await said(null)).toMatch(/needs a driver pay limit of ₦15.* in total, approve before /);
   });

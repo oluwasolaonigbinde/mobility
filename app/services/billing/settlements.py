@@ -233,8 +233,6 @@ async def _historical_fully_funded_at(
     session: AsyncSession, terms: CommercialTerms
 ) -> datetime | None:
     obligation = await effective_invoice_obligation(session, commercial_terms_id=terms.id)
-    if obligation == 0:
-        return terms.accepted_at
     # The obligation as it stood at a moment: the invoice gross plus the signed
     # corrections created at or before it. A later debit note does not undo a
     # window that already opened (and may have closed).
@@ -271,7 +269,7 @@ async def _refund_window(
     )
     funded_at = (
         production.fully_funded_at
-        if production is not None and production.fully_funded_at is not None
+        if production is not None
         else await _historical_fully_funded_at(session, terms)
     )
     if funded_at is None:

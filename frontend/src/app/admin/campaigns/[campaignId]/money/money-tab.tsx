@@ -277,6 +277,7 @@ export async function MoneyTab({
     };
   });
   const owing = Number(balance) > 0;
+  const noPrice = invoice && Number(invoice.effective_obligation_amount) === 0;
   const state: MoneyState = {
     status: campaign.status,
     quotation,
@@ -284,7 +285,7 @@ export async function MoneyTab({
     issuingAvailable: commercial.issuing_available,
     balanceDue: owing && commercial.accepts_payments,
     fundingWaiting:
-      !commercial.financial_authority ||
+      !commercial.funding_approved ||
       Boolean(waiting) ||
       Boolean(toFund?.items.some((row) => row.campaign_id === campaign.id)),
     paidInFull: Boolean(invoice && balance) && !owing && Number(invoice?.funded_amount) > 0,
@@ -292,6 +293,14 @@ export async function MoneyTab({
   };
   const { primary, applies } = moneyActions(can, state);
   const authority = commercial.financial_authority;
+  // The last limit, unless it is above the money received, or the higher total a waiting
+  // change needs; empty when there is neither.
+  const lastLimit = Number(authority?.max_driver_liability ?? 0);
+  const neededLimit = Number(waiting?.driver_pay?.limit_needed_amount ?? 0);
+  const suggestedLimit = Math.max(
+    lastLimit <= Number(invoice?.funded_amount ?? 0) ? lastLimit : 0,
+    neededLimit,
+  );
 
   type Look = "primary" | "secondary";
   const dialogs: Record<MoneyAction, (variant: Look) => ReactNode> = {
@@ -339,7 +348,9 @@ export async function MoneyTab({
           label="Driver pay limit (₦)"
           hint={
             authority
-              ? `The new total, not the amount to add. It is ${plain(authority.max_driver_liability, terms?.currency)} now.`
+              ? commercial.funding_approved
+                ? `The new total, not the amount to add. It is ${plain(authority.max_driver_liability, terms?.currency)} now.`
+                : `It was ${plain(authority.max_driver_liability, terms?.currency)} in the approval that no longer counts. It can be lower now, but not below the driver pay the campaign's jobs already hold.`
               : undefined
           }
         >
@@ -347,10 +358,7 @@ export async function MoneyTab({
             name="max_driver_liability"
             inputMode="decimal"
             required
-            // The total a waiting change needs, else the current limit, or empty: never 0.00.
-            defaultValue={
-              waiting?.driver_pay?.limit_needed_amount ?? authority?.max_driver_liability ?? ""
-            }
+            defaultValue={suggestedLimit ? suggestedLimit.toFixed(2) : ""}
           />
         </DialogField>
         {reasonField()}
@@ -558,6 +566,11 @@ export async function MoneyTab({
                 </>
               ) : null}
             </p>
+          ) : noPrice && !closed ? (
+            <p className="staff-note">
+              The price is {plain("0", invoice.currency)}, so funding can&apos;t be approved and
+              nothing can start. Finance must add a debit note, and the advertiser must pay it.
+            </p>
           ) : waiting ? (
             <p className="staff-note">
               {Number(waiting.driver_pay?.short_amount)
@@ -580,7 +593,13 @@ export async function MoneyTab({
               requested. Operations must reject it. {seeChange}
             </p>
           ) : null}
-          {authority ? (
+          {authority && !commercial.funding_approved && !closed ? (
+            <p className="staff-note">
+              The approval of {shortDay(authority.effective_from)} no longer counts, because a
+              payment behind it was reversed. Finance must approve the funding again once the full
+              price is paid.
+            </p>
+          ) : authority ? (
             // The driver pay limit is in the band above.
             <Facts items={[{ label: "Approved", value: shortDay(authority.effective_from) }]} />
           ) : (
@@ -641,7 +660,11 @@ function Figures({
                 commercial.financial_authority.currency,
               )
             : dash,
-          note: commercial?.financial_authority ? "Most that drivers can be owed" : undefined,
+          note: commercial?.financial_authority
+            ? commercial.funding_approved
+              ? "Most that drivers can be owed"
+              : "From the approval that no longer counts"
+            : undefined,
         },
       ]}
     />

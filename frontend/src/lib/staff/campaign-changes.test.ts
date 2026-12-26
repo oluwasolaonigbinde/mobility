@@ -11,16 +11,14 @@ it("says how much the driver pay limit lacks, and the new total", () => {
   expect(need("0.00", "400000.00")).toBe("None: the driver pay limit covers it");
 });
 
-it("asks for funding, not a higher limit, when only the money behind it is short", () => {
-  expect(need("50000.00", "400000.00")).toBe(
-    "₦50,000.00 more funding behind the ₦400,000.00 driver pay limit",
-  );
-});
-
-it("adds up when the limit must rise and part of today's has no money behind it", () => {
-  expect(need("226000.00", "576000.00")).toBe(
-    "₦176,000.00 more driver pay limit: it is ₦400,000.00, the new total is ₦576,000.00; and ₦50,000.00 more funding behind the ₦400,000.00 driver pay limit",
-  );
+it("asks only for the total when no approval is in force", () => {
+  expect(
+    driverPayNeeded({
+      short_amount: "576000.00",
+      limit_amount: "0.00",
+      limit_needed_amount: "576000.00",
+    }),
+  ).toBe("a driver pay limit of ₦576,000.00");
 });
 
 it("names the payment, not the approval, while part of the price is owed", () => {
@@ -38,11 +36,29 @@ it("names the payment, not the approval, while part of the price is owed", () =>
   );
 });
 
+it("says who gives a price of zero a price, never that nothing of nothing is paid", () => {
+  const driver_pay = {
+    short_amount: "5.00",
+    limit_amount: "10.00",
+    limit_needed_amount: "10.00",
+    owing: { paid_amount: "0.00", price_amount: "0.00" },
+  };
+  expect(driverPayNeeded(driver_pay)).toBe(
+    "The price is ₦0.00: Finance must add a debit note and the advertiser must pay it first",
+  );
+  expect(whoActsNext({ status: "pending_funding", driver_pay })).toBe(
+    "The price is ₦0.00: Finance must add a debit note and the advertiser must pay it, then Finance must approve the funding for it",
+  );
+});
+
 it("gives a list only totals that stand alone", () => {
-  const total = (limit_needed_amount: string) =>
-    driverPayTotal({ short_amount: "50000.00", limit_amount: "400000.00", limit_needed_amount });
-  expect(total("576000.00")).toBe("needs a driver pay limit of ₦576,000.00 in total");
-  expect(total("400000.00")).toBe("needs more funding behind the ₦400,000.00 driver pay limit");
+  expect(
+    driverPayTotal({
+      short_amount: "50000.00",
+      limit_amount: "400000.00",
+      limit_needed_amount: "576000.00",
+    }),
+  ).toBe("needs a driver pay limit of ₦576,000.00 in total");
 });
 
 it("gives the campaign's end as the deadline, with its time", () => {

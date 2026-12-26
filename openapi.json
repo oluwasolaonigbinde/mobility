@@ -217,6 +217,11 @@
               }
             ]
           },
+          "funding_approved": {
+            "description": "Whether `financial_authority`, the last approval, is in force: false once one of its payments is reversed, until Finance approves again.",
+            "title": "Funding Approved",
+            "type": "boolean"
+          },
           "guarantee_fits": {
             "description": "False while the quotation to accept guarantees more days than the campaign has left: it can't be accepted, so staff send a new one.",
             "title": "Guarantee Fits",
@@ -315,6 +320,7 @@
           "accepts_payments",
           "guarantee_fits",
           "issuing_available",
+          "funding_approved",
           "production_can_start",
           "unapplied_receipts"
         ],
@@ -14188,7 +14194,7 @@
         "type": "object"
       },
       "DriverPayNeed": {
-        "description": "What a later end needs of the campaign's driver pay limit: how much it lacks after\nwhat is spare, the limit today, and the new total that covers it. Nothing is spare\nwhile the advertiser still owes part of the price, which `owing` then gives.",
+        "description": "What a later end needs of the campaign's driver pay limit: how much it lacks after\nwhat is spare, the limit in force (zero without one), and the total that covers it.\nNothing is spare while the advertiser still owes part of the price, which `owing`\nthen gives.",
         "properties": {
           "limit_amount": {
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",

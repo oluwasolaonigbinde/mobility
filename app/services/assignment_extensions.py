@@ -328,9 +328,7 @@ async def carry_on_accepted_job(
     change = await _last_extension(session, campaign.id) if jobs else None
     if change is None:
         return
-    authorization, available = await available_driver_pay(
-        session, campaign_id=campaign.id, effective_at=now
-    )
+    authorization, available = await available_driver_pay(session, campaign_id=campaign.id)
     if jobs[0].held_amount > max(available, Decimal(0)):
         return
     await carry_jobs_on(
@@ -416,7 +414,7 @@ async def early_end(
     )
     if clash is not None:
         return clash
-    _, available = await available_driver_pay(session, campaign_id=campaign.id, effective_at=now)
+    _, available = await available_driver_pay(session, campaign_id=campaign.id)
     needed = end.binding.weekly_amount_naira * weeks_added(end.ends_at, campaign.end_at)
     return "not_enough_driver_pay" if needed > max(available, Decimal(0)) else None
 

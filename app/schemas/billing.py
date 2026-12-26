@@ -616,6 +616,12 @@ class UnappliedReceiptRead(BaseModel):
 
 class AdminCampaignCommercialRead(CampaignCommercialRead):
     issuing_available: bool
+    funding_approved: bool = Field(
+        description=(
+            "Whether `financial_authority`, the last approval, is in force: false once one of "
+            "its payments is reversed, until Finance approves again."
+        )
+    )
     production_can_start: bool = Field(
         description=(
             "True when starting production would succeed now, by the command's own rule. "

@@ -15,8 +15,10 @@ import { cancelWholeCampaign } from "./[campaignId]/cancellation-actions";
 const REFUSALS: Record<string, string> = {
   CAMPAIGN_REVIEW_STATE_CONFLICT: STALE,
   CAMPAIGN_REJECTION_REASON_REQUIRED: "Say what needs to change.",
-  PRODUCTION_FINANCIAL_AUTHORITY_REQUIRED: "Waiting for Finance's funding approval.",
+  PRODUCTION_FINANCIAL_AUTHORITY_REQUIRED: "The advertiser must accept a quotation first.",
   FULL_FUNDING_REQUIRED: "The advertiser must pay the full price first.",
+  CAMPAIGN_PRICE_ZERO: "The price is ₦0. Finance must add a debit note, and the advertiser pay it.",
+  FUNDING_APPROVAL_REQUIRED: "Waiting for Finance's funding approval.",
   PRODUCTION_WAIT_ACTIVE: "The 24-hour wait hasn't ended yet.",
   VALID_EXPEDITED_WAIVER_REQUIRED: STALE,
   BUDGET_RESUME_NOT_AUTHORIZED:

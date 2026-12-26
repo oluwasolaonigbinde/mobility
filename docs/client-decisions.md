@@ -312,7 +312,9 @@ printing, a car's start and trips all wait until confirmed payments cover the
 invoice after its credit and debit notes. A transfer that arrives short is still
 recorded and starts nothing; Finance sees what is still owed. If a payment is
 reversed or a debit note is added, new work stops until the price is paid in full
-again. Drivers are always paid for work they have done.
+again. After a reversed payment, Finance must also approve the funding again,
+however small that payment was. An invoice credited to zero counts as unpaid and
+starts nothing. Drivers are always paid for work they have done.
 Advertisers can pay by bank transfer reconciled by an admin or through an
 online gateway, in one payment history (Q3). The gateway is **Paystack** in
 Terrax Media's name (card and bank transfer), settling to Terrax's Moniepoint
@@ -365,8 +367,9 @@ More than is owing is refused on the screen; giving back an overpayment is
 open (owner-todos C1). Recording funding applies the campaign's changes that
 were waiting for it, oldest first, after checking each again; a change that
 no longer fits the campaign is rejected with a fixed reason and the funding
-is still saved. A funding approval covers the payments behind it, so a
-payment that replaces a reversed one needs a new approval. Campaigns with
+is still saved. A funding approval ends when one of the payments behind it is
+reversed, and Finance then approves again, if need be with a lower driver pay
+limit that still covers what the campaign's jobs hold (D239). Campaigns with
 their full price paid and not yet covered by funding wait in Finance's "Funding
 to approve" list (D239).
 

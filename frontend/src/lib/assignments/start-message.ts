@@ -52,6 +52,8 @@ export const JOB_START_REFUSALS: Readonly<Record<string, string>> = {
   ASSIGNMENT_FUNDING_REQUIRED: "Not enough funding for this job.",
   NEW_WORK_NOT_FINANCIALLY_AUTHORIZED: "Not enough funding for this job.",
   FULL_FUNDING_REQUIRED: "Waiting for the advertiser's payment.",
+  CAMPAIGN_PRICE_ZERO: "The campaign's price is ₦0. Finance must add a debit note.",
+  FUNDING_APPROVAL_REQUIRED: "Waiting for Finance's funding approval.",
   APPROVED_INSTALLATION_EVIDENCE_REQUIRED: "Installation photos must be approved first.",
   INSTALLATION_EVIDENCE_EXPIRED: "New installation photos are needed.",
 };
@@ -71,6 +73,8 @@ export function jobBlocker(
     ASSIGNMENT_FUNDING_REQUIRED: "Waiting for funding",
     NEW_WORK_NOT_FINANCIALLY_AUTHORIZED: "Waiting for funding",
     FULL_FUNDING_REQUIRED: "Waiting for the advertiser's payment",
+    CAMPAIGN_PRICE_ZERO: "Campaign price is ₦0",
+    FUNDING_APPROVAL_REQUIRED: "Waiting for funding approval",
     INSTALLATION_EVIDENCE_EXPIRED: "Photos expired",
     APPROVED_INSTALLATION_EVIDENCE_REQUIRED: "Photos not approved",
     OFFER_CREATIVE_CHANGED: "Artwork changed",

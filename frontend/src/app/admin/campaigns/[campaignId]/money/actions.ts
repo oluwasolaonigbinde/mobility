@@ -19,7 +19,7 @@ import { lagosLocalToApi } from "@/lib/campaigns/schema";
 import { formatMoney } from "@/lib/format";
 import { payTermsFormSchema } from "@/lib/payouts/schema";
 import { sumMoney } from "@/lib/staff/payouts";
-import { MONEY_REFUSALS } from "./errors";
+import { heldPayRefusal, MONEY_REFUSALS } from "./errors";
 
 const UNREACHABLE = "Couldn't reach the server. Try again.";
 /** Refunds are paid back by bank transfer; the person gives its reference. */
@@ -496,7 +496,7 @@ export async function approveFundingAction(form: FormData): Promise<ActionResult
     );
     applied = result?.applied_change_ids;
   } catch (error) {
-    return { error: refusal(error) };
+    return { error: (error instanceof ApiError && heldPayRefusal(error)) || refusal(error) };
   }
   refresh(campaign_id);
   return {

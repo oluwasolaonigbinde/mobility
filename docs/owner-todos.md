@@ -336,8 +336,6 @@ and remind the owner of the open ones at each update. Last updated 24 Dec 2026.
   [the points file](../issues/planning/client-firefly-answers-2026-12-23.md), under "Message for the client". It asks for the
   weekly driver amount, the price list and the GetSeen link, and for his
   answers on trackers, viewer data and refunds (REQ-415 to REQ-421).
-- [ ] **Must big companies also pay in full first?** (REQ-422). Recommended:
-  yes, as the client says. Until you decide, pay-later stays.
 - [ ] **REQ-337 / REQ-339 (PR #50).** Browser check on Hetzner first, or merge
   now.
 - [ ] **REQ-341 copy fixes (PR #51).** Approve the payment-mismatch wording

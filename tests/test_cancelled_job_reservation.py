@@ -292,9 +292,8 @@ def _freed_headroom_then_correction(db_sessionmaker, monkeypatch):
     asyncio.run(run(cancel_and_post))
 
     async def headroom(session) -> Decimal:
-        now = await billing_authority.database_clock(session)
         _, available = await billing_authority.available_driver_pay(
-            session, campaign_id=graph.campaign.id, effective_at=now
+            session, campaign_id=graph.campaign.id
         )
         return available
 
@@ -379,9 +378,10 @@ def test_replacement_funding_never_covers_less_than_the_driver_pay_held(
 ):
     """Money re-check correction B: the campaign holds ₦81 of driver pay over
     an ₦80 approved limit (₦100 funded). The ₦100 payment bounces, a credit
-    note lowers the price to ₦80.50 and that is paid: approving it is refused (it would
-    leave ₦0.50 of driver pay uncovered) and the campaign stays in Funding to approve.
-    Once the price is ₦81 and paid, approving ₦81 for drivers clears it."""
+    note lowers the price to ₦80.50 and that is paid: no limit can be approved (every one
+    would leave ₦0.50 of driver pay uncovered), the refusal says what is held and paid, and
+    the campaign stays in Funding to approve. Once the price is ₦81 and paid, approving
+    ₦81 for drivers clears it."""
     import pytest
 
     from app.core.config import get_settings
@@ -458,9 +458,11 @@ def test_replacement_funding_never_covers_less_than_the_driver_pay_held(
         )
         return rows["total"]
 
-    with pytest.raises(AppError) as refused:
-        asyncio.run(run(lambda session: approve(session, "80.00")))
-    assert refused.value.code == "FINANCIAL_AUTHORITY_REDUCTION_REQUIRES_GOVERNANCE"
+    for limit in ("80.00", "81.00"):
+        with pytest.raises(AppError) as refused:
+            asyncio.run(run(lambda session, limit=limit: approve(session, limit)))
+        assert refused.value.code == "JOBS_HOLD_MORE_THAN_PAID"
+        assert refused.value.details == {"held_amount": "81.00", "paid_amount": "80.50"}
     assert asyncio.run(run(to_fund)) == 1
 
     async def top_up(session) -> None:

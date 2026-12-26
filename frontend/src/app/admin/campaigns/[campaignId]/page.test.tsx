@@ -93,7 +93,7 @@ function setup({
   status = "approved",
   commercial = {
     invoices: [] as unknown[],
-    financial_authority: { id: "fa" } as { id: string } | null,
+    funding_approved: true,
     production_can_start: true,
     production_start: null,
     waiver: null,
@@ -252,7 +252,7 @@ it("starts production with the advertiser's early-start agreement", async () => 
     caps: ["campaigns.operate"],
     commercial: {
       invoices: [],
-      financial_authority: { id: "fa" },
+      funding_approved: true,
       production_can_start: true,
       production_start: null,
       waiver: { id: "waiver-1" },
@@ -275,7 +275,7 @@ it("does not offer production start to Finance or before funding", async () => {
     caps: ["campaigns.operate"],
     commercial: {
       invoices: [],
-      financial_authority: null,
+      funding_approved: false,
       production_can_start: false,
       production_start: null,
       waiver: null,

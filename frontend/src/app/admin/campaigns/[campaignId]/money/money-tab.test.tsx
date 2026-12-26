@@ -107,6 +107,7 @@ const commercial = (over: Record<string, unknown> = {}) => ({
   terms: null,
   invoices: [],
   financial_authority: null,
+  funding_approved: Boolean(over.financial_authority),
   settlements: [],
   budget_check: null,
   accepts_payments: true,
@@ -540,6 +541,67 @@ describe("Money tab: the next step", () => {
       "₦1,000,000.00 of ₦2,500,000.00 paid. The rest must be paid before funding can be approved. A change is waiting for that, before Mon 11 Jan, 00:00, when the campaign ends. See change",
     );
     expect(screen.queryByText(/Approve it/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Approve funding" })).toBeNull();
+  });
+
+  it("says the approval no longer counts, and offers a new one, once its payment was reversed", async () => {
+    const approved = {
+      revisions: [quote],
+      terms,
+      invoices: [invoice({ funded_amount: "2500000.00" })],
+      financial_authority: {
+        currency: "NGN",
+        max_driver_liability: "400000.00",
+        effective_from: "2026-12-01T10:00:00Z",
+      },
+    };
+    await open({ commercialOver: { ...approved, funding_approved: false } });
+    expect(screen.getByRole("region", { name: "Funding" })).toHaveTextContent(
+      "The approval of Tue 1 Dec no longer counts, because a payment behind it was reversed. Finance must approve the funding again once the full price is paid.",
+    );
+    expect(screen.getByText("From the approval that no longer counts")).toBeVisible();
+    const approve = screen.getByRole("button", { name: "Approve funding" });
+    expect(approve).toHaveClass("staff-btn-primary");
+    fireEvent.click(approve);
+    expect(screen.getByLabelText("Driver pay limit (₦)")).toHaveValue("400000.00");
+    expect(
+      screen.getByText(
+        "It was ₦400,000.00 in the approval that no longer counts. It can be lower now, but not below the driver pay the campaign's jobs already hold.",
+      ),
+    ).toBeVisible();
+
+    // A credit note took the price below the last limit: that limit would be refused.
+    cleanup();
+    await open({
+      commercialOver: {
+        ...approved,
+        funding_approved: false,
+        invoices: [
+          invoice({ effective_obligation_amount: "300000.00", funded_amount: "300000.00" }),
+        ],
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Approve funding" }));
+    expect(screen.getByLabelText("Driver pay limit (₦)")).toHaveValue("");
+
+    cleanup();
+    await open({ commercialOver: approved });
+    expect(screen.queryByText(/no longer counts/)).toBeNull();
+    expect(screen.getByText("Most that drivers can be owed")).toBeVisible();
+    expect(screen.getByRole("region", { name: "Funding" })).toHaveTextContent("ApprovedTue 1 Dec");
+  });
+
+  it("offers no approval for a price of zero, and says who gives it a price", async () => {
+    const zero = invoice({
+      effective_obligation_amount: "0.00",
+      funded_amount: "0.00",
+      payment_status: "paid",
+      state: "paid",
+    });
+    await open({ commercialOver: { revisions: [quote], terms, invoices: [zero] } });
+    expect(screen.getByRole("region", { name: "Funding" })).toHaveTextContent(
+      "The price is ₦0.00, so funding can't be approved and nothing can start. Finance must add a debit note, and the advertiser must pay it.",
+    );
     expect(screen.queryByRole("button", { name: "Approve funding" })).toBeNull();
   });
 

@@ -5,14 +5,16 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, String, cast, exists, func, or_, select
+from sqlalchemy import ColumnElement, String, and_, cast, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 from starlette import status
 
 from app.core.errors import AppError
 from app.models.billing import (
+    CampaignFinancialAuthorization,
     CommercialTerms,
+    FinancialAuthorizationAllocation,
     Invoice,
     InvoiceCorrection,
     InvoiceCorrectionType,
@@ -535,6 +537,35 @@ def _active_receipt_predicate(receipt_table):
             ReceiptLifecycleEvent.status == ReceiptLifecycleStatus.REVERSED,
         ),
     )
+
+
+def approval_in_force_clause() -> ColumnElement[bool]:
+    """A CampaignFinancialAuthorization row that is its campaign's newest approval and has
+    no reversed payment behind it. An earlier approval never takes over, and a payment
+    made since does not bring this one back: Finance approves again (D239)."""
+    newer = aliased(CampaignFinancialAuthorization)
+    newest = (
+        select(newer.id)
+        .where(
+            newer.campaign_id == CampaignFinancialAuthorization.campaign_id,
+            newer.effective_from <= func.clock_timestamp(),
+        )
+        .order_by(newer.effective_from.desc(), newer.revision_number.desc())
+        .limit(1)
+        .correlate(CampaignFinancialAuthorization)
+        .scalar_subquery()
+    )
+    payment_reversed = (
+        exists()
+        .where(
+            FinancialAuthorizationAllocation.authorization_id == CampaignFinancialAuthorization.id,
+            ReceiptAllocation.id == FinancialAuthorizationAllocation.receipt_allocation_id,
+            ReceiptLifecycleEvent.receipt_id == ReceiptAllocation.receipt_id,
+            ReceiptLifecycleEvent.status == ReceiptLifecycleStatus.REVERSED,
+        )
+        .correlate(CampaignFinancialAuthorization)
+    )
+    return and_(CampaignFinancialAuthorization.id == newest, ~payment_reversed)
 
 
 async def _active_cash_allocations(

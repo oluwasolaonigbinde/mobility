@@ -13,17 +13,21 @@ from sqlalchemy import select
 
 from app.core.staff_access import StaffDepartment
 from app.models.billing import (
+    CommercialTerms,
     Invoice,
     InvoiceCorrectionType,
     PaymentReceipt,
     ReceiptReversalKind,
 )
+from app.services import work_sources
+from app.services.billing.authority import _fully_funded_at, effective_financial_authorization
 from app.services.billing.receipts import reverse_payment_receipt
 from app.services.billing.settlements import record_invoice_correction
 
 PRICE, KOBO = Decimal("1000000.00"), Decimal("0.01")
 LIMIT = "900000.00"
 UNPAID = "FULL_FUNDING_REQUIRED"
+UNAPPROVED = "FUNDING_APPROVAL_REQUIRED"
 
 
 class Money(World):
@@ -77,14 +81,18 @@ class Money(World):
         self.run(self.noting(InvoiceCorrectionType.DEBIT_NOTE, amount))
 
     async def bouncing(self, session) -> None:
-        """The bank takes the campaign's payment back."""
+        """The bank takes the campaign's last payment back."""
+        last = select(PaymentReceipt.id).order_by(PaymentReceipt.created_at.desc()).limit(1)
         await reverse_payment_receipt(
             session,
-            receipt_id=await session.scalar(select(PaymentReceipt.id)),
+            receipt_id=await session.scalar(last),
             actor_user_id=self.admin.id,
             kind=ReceiptReversalKind.NOT_RECEIVED,
             reason="The bank took it back",
         )
+
+    def bounce(self) -> None:
+        self.run(self.bouncing)
 
     def approving_funding(self, limit=LIMIT):
         """Another Finance person's approval: only the campaign's lock makes it wait."""
@@ -112,6 +120,15 @@ class Money(World):
     def activate(self, job):
         url = f"{API}/admin/campaign-assignments/{job.id}/activate"
         return self.client.post(url, headers=self.operations, json={})
+
+    def funded(self) -> bool:
+        """What the campaigns list says of the funding."""
+        page = self.client.get(f"{API}/admin/campaigns", headers=self.finance)
+        [campaign] = self.ok(page)["items"]
+        return campaign["readiness"]["funded"]
+
+    def commercial(self) -> dict:
+        return self.ok(self.client.get(f"{self.admin_url}/commercial", headers=self.finance))
 
     def readiness(self, job) -> dict:
         url = f"{API}/admin/campaign-assignments/{job.id}/readiness"
@@ -222,8 +239,9 @@ def test_a_debit_note_stops_a_running_campaign_until_it_is_paid(running) -> None
     for limit in ("950000.00", LIMIT):
         assert code_of(world.approve_limit(limit)) == UNPAID
     world.paid(KOBO)
-    world.ok(world.approve_limit("950000.00"))
+    # The approval still stands on payments that arrived, so the trips go on without a new one.
     world.drive(world.job)
+    world.ok(world.approve_limit("950000.00"))
     world.fit(second)
     assert world.job_view(second)["status"] == "active"
 
@@ -240,7 +258,7 @@ def test_an_approved_campaign_a_kobo_short_cannot_start_production(
 
 def test_a_bounced_payment_is_replaced_in_part_then_in_full(running) -> None:
     world = running
-    world.run(world.bouncing)
+    world.bounce()
     assert world.begin_trip(world.job).status_code == 409
     world.paid(PRICE - KOBO)
     assert world.begin_trip(world.job).status_code == 409
@@ -254,12 +272,239 @@ def test_a_bounced_payment_is_replaced_in_part_then_in_full(running) -> None:
     world.drive(world.job)
 
 
-def test_an_invoice_credited_to_zero_is_never_approved_or_started(unpaid) -> None:
-    unpaid.credit(PRICE)
-    assert unpaid.queue("to_fund") == []
-    refused = unpaid.approve_limit()
-    assert code_of(refused) == "INVALID_FINANCIAL_AUTHORITY_AMOUNT"
-    assert code_of(unpaid.start()) == "PRODUCTION_FINANCIAL_AUTHORITY_REQUIRED"
+def test_a_small_bounced_payment_ends_the_approval_of_a_running_campaign(unpaid) -> None:
+    """The payment left alone covers every hold; still nothing new starts on it."""
+    world = unpaid
+    world.paid(PRICE - 100)
+    world.paid(100)
+    world.ok(world.approve_limit())
+    world.ok(world.start())
+    world.fit(world.job)
+    world.drive(world.job)
+    second = world.another_job()
+    world.bounce()
+    world.paid(100)
+
+    assert world.queue("to_fund") == [f"{PRICE:.2f}"]
+    trip = world.begin_trip(world.job)
+    assert code_of(trip) == "NEW_WORK_NOT_FINANCIALLY_AUTHORIZED"
+    assert code_of(world.activate(second)) == UNAPPROVED
+    blocked = world.readiness(second)
+    assert blocked["blocker_code"] == UNAPPROVED
+    assert blocked["message"] == "Waiting for Finance to approve the campaign's funding."
+    assert world.move_end(monday(5))["status"] == "pending_funding"
+    need = world.waiting_change()["driver_pay"]
+    # No limit is in force, so the change needs the whole of what the jobs hold with it.
+    assert (need["limit_amount"], need["owing"]) == ("0.00", None)
+    assert need["short_amount"] == need["limit_needed_amount"]
+
+    enough = need["limit_needed_amount"]
+    assert len(world.ok(world.approve_limit(enough))["applied_change_ids"]) == 1
+    # Exactly enough: the jobs now hold all of it.
+    assert world.held() == Decimal(enough) < Decimal(LIMIT)
+    assert world.queue("to_fund") == []
+    world.drive(world.job)
+    # The second car starts once the limit has room for it too.
+    world.ok(world.approve_limit())
+    world.fit(second)
+    assert world.job_view(second)["status"] == "active"
+
+
+def test_production_waits_for_a_new_approval_once_its_payment_bounced(
+    db_client, db_sessionmaker, settings
+) -> None:
+    world = Money(db_client, db_sessionmaker, settings, produced=False)
+    assert (world.funded(), world.commercial()["funding_approved"]) == (True, True)
+    world.bounce()
+    world.paid(PRICE)
+    assert code_of(world.start()) == UNAPPROVED
+    shown = world.commercial()
+    assert (shown["funding_approved"], shown["production_can_start"]) == (False, False)
+    # The last approval is still shown, with its limit.
+    assert shown["financial_authority"]["max_driver_liability"] == LIMIT
+    assert world.funded() is False
+    assert world.queue("to_fund") == [f"{PRICE:.2f}"]
+    world.ok(world.approve_limit())
+    assert (world.funded(), world.commercial()["funding_approved"]) == (True, True)
+    world.ok(world.start())
+
+
+def test_a_bounced_payment_credited_away_still_needs_a_new_approval(unpaid) -> None:
+    world = unpaid
+    world.paid(PRICE - 100)
+    world.paid(100)
+    world.ok(world.approve_limit())
+    world.bounce()
+    bounced = datetime.now(UTC)
+    world.credit(100)
+    # No new payment came in, and Finance is still asked, from when the price became paid.
+    [waiting] = world.queued("to_fund")
+    assert waiting["amount"] == f"{PRICE - 100:.2f}"
+    assert datetime.fromisoformat(waiting["since"]) > bounced
+    assert code_of(world.start()) == UNAPPROVED
+    world.ok(world.approve_limit())
+    assert world.queue("to_fund") == []
+    world.ok(world.start())
+
+
+def test_a_limit_is_lowered_only_once_its_approval_is_no_longer_in_force(unpaid) -> None:
+    """A credit note below the last limit leaves a way on: a lower limit, which still
+    covers what the jobs hold and stays within the money paid."""
+    world = unpaid
+    world.paid(PRICE / 2)
+    world.paid(PRICE / 2)
+    world.ok(world.approve_limit())
+    world.ok(world.start())
+    world.fit(world.job)
+    assert code_of(world.approve_limit(Decimal(LIMIT) - KOBO)) == "DRIVER_PAY_LIMIT_LOWERED"
+
+    world.bounce()
+    world.credit(PRICE / 2)
+    assert world.begin_trip(world.job).status_code == 409
+    assert code_of(world.approve_limit()) == "DRIVER_LIABILITY_EXCEEDS_AUTHORITY"
+    holds = world.held()
+    below = world.approve_limit(holds - KOBO)
+    assert code_of(below) == "DRIVER_PAY_LIMIT_BELOW_HELD"
+    assert below.json()["error"]["details"] == {"held_amount": f"{holds:.2f}"}
+
+    world.ok(world.approve_limit(holds))
+    world.drive(world.job)
+    assert world.queue("to_fund") == []
+    # The lower limit is now the one in force: it can rise, and not fall again.
+    world.ok(world.approve_limit(holds + 1))
+    assert code_of(world.approve_limit(holds)) == "DRIVER_PAY_LIMIT_LOWERED"
+
+
+@pytest.mark.parametrize("way_out", ["the job is removed", "a debit note is paid"])
+def test_jobs_that_hold_more_than_the_money_left_need_no_guessing(unpaid, way_out) -> None:
+    world = unpaid
+    world.paid(100)
+    world.paid(PRICE - 100)
+    world.ok(world.approve_limit())
+    world.ok(world.start())
+    world.fit(world.job)
+    world.bounce()
+    world.credit(PRICE - 100)
+    holds = {"held_amount": f"{world.held():.2f}", "paid_amount": "100.00"}
+    for limit in ("50.00", LIMIT):
+        refused = world.approve_limit(limit)
+        assert code_of(refused) == "JOBS_HOLD_MORE_THAN_PAID"
+        assert refused.json()["error"]["details"] == holds
+    # Finance is told of both ways out, and each one works.
+    if way_out == "the job is removed":
+        url = f"{API}/admin/campaign-assignments/{world.job.id}/cancel"
+        world.ok(world.client.post(url, headers=world.operations, json={"reason": "No money"}))
+        world.ok(world.approve_limit("50.00"))
+    else:
+        short = world.held() - 100
+        world.debit(short)
+        world.paid(short)
+        world.ok(world.approve_limit(world.held()))
+        world.drive(world.job)
+
+
+@pytest.mark.parametrize("started", [False, True])
+def test_a_price_of_zero_is_never_paid(db_client, db_sessionmaker, settings, started) -> None:
+    world = Money(db_client, db_sessionmaker, settings, produced=started)
+    if started:
+        world.fit(world.job)
+    second = world.another_job()
+    world.bounce()
+    world.credit(PRICE)
+    assert world.queue("to_fund") == []
+    assert code_of(world.approve_limit()) == "CAMPAIGN_PRICE_ZERO"
+    if not started:
+        assert code_of(world.start()) == "CAMPAIGN_PRICE_ZERO"
+        assert world.commercial()["production_can_start"] is False
+    assert code_of(world.activate(second)) == "CAMPAIGN_PRICE_ZERO"
+    message = "The campaign's price is zero. Finance must add a debit note."
+    assert world.readiness(second)["message"] == message
+    assert world.begin_trip(world.job).status_code == (409 if started else 400)
+    # A debit note gives it a price again, and that is paid and approved like any other.
+    world.debit(PRICE)
+    assert code_of(world.approve_limit()) == UNPAID
+    world.paid(PRICE)
+    world.ok(world.approve_limit())
+
+
+STATES = {
+    # what happens: whether the price is then paid, and whether an approval is in force
+    "short": ([("paid", PRICE - KOBO)], False, False),
+    "exact": ([("paid", PRICE)], True, False),
+    "approved": ([("paid", PRICE), ("approve",)], True, True),
+    "credit note": ([("paid", PRICE - 100), ("credit", 100), ("approve",)], True, True),
+    "debit note": ([("paid", PRICE), ("approve",), ("debit", KOBO)], False, True),
+    "debit note paid": (
+        [("paid", PRICE), ("approve",), ("debit", KOBO), ("paid", KOBO)],
+        True,
+        True,
+    ),
+    "overpaid": ([("paid", PRICE - 100), ("overpay", 200, 100), ("approve",)], True, True),
+    "bounced": ([("paid", PRICE), ("approve",), ("bounce",)], False, False),
+    "replaced in part": (
+        [("paid", PRICE), ("approve",), ("bounce",), ("paid", PRICE - KOBO)],
+        False,
+        False,
+    ),
+    "replaced in full": (
+        [("paid", PRICE), ("approve",), ("bounce",), ("paid", PRICE)],
+        True,
+        False,
+    ),
+    "approved again": (
+        [("paid", PRICE), ("approve",), ("bounce",), ("paid", PRICE), ("approve",)],
+        True,
+        True,
+    ),
+    "bounced after a second approval": (
+        # The first approval, still whole, never takes over from the second.
+        [("paid", PRICE), ("approve",), ("debit", 100), ("paid", 100), ("approve", "950000.00")]
+        + [("bounce",), ("credit", 100)],
+        True,
+        False,
+    ),
+    "credited down": (
+        [("paid", PRICE - 100), ("paid", 100), ("approve",), ("bounce",), ("credit", 100)],
+        True,
+        False,
+    ),
+    "zero": ([("credit", PRICE)], False, False),
+    "bounced, then zero": (
+        [("paid", PRICE), ("approve",), ("bounce",), ("credit", PRICE)],
+        False,
+        False,
+    ),
+}
+
+
+@pytest.mark.parametrize("state", STATES)
+def test_the_lists_and_the_money_rules_agree_on_what_is_paid_and_approved(unpaid, state) -> None:
+    world = unpaid
+    steps, paid, approved = STATES[state]
+    do = {
+        "paid": world.paid,
+        "credit": world.credit,
+        "debit": world.debit,
+        "bounce": world.bounce,
+        "approve": lambda limit=LIMIT: world.ok(world.approve_limit(limit)),
+        "overpay": lambda sent, part: world.ok(world.pay(sent, allocation_amount=str(part))),
+    }
+    for name, *values in steps:
+        do[name](*values)
+
+    async def read(session):
+        terms = await session.get(CommercialTerms, world.campaign_terms)
+        listed = await session.execute(
+            select(work_sources._paid_in_full(), work_sources._current_authorization_id()).where(
+                CommercialTerms.id == terms.id
+            )
+        )
+        by_rule = await effective_financial_authorization(session, campaign_id=world.campaign.id)
+        by_list = listed.one()
+        assert by_list[1] == (by_rule and by_rule.id)
+        return await _fully_funded_at(session, terms) is not None, by_list[0], by_rule is not None
+
+    assert world.run(read) == (paid, paid, approved)
 
 
 def test_a_part_paid_campaign_takes_jobs_but_says_what_it_waits_for(unpaid) -> None:

@@ -31,8 +31,8 @@ function form(values: Record<string, string | string[]>) {
     for (const item of Array.isArray(value) ? value : [value]) data.append(name, item);
   return data;
 }
-const refused = (code: string, status = 409) =>
-  new ApiError(status, { code, message: "backend words never shown" });
+const refused = (code: string, status = 409, details?: Record<string, unknown>) =>
+  new ApiError(status, { code, message: "backend words never shown", details });
 
 beforeEach(() => {
   mocks.post.mockReset();
@@ -554,8 +554,24 @@ describe("approveFundingAction", () => {
     expect(await approveFundingAction(funding())).toEqual({
       error: "The advertiser must pay the full price before funding can be approved.",
     });
-    mocks.post.mockRejectedValue(refused("FINANCIAL_AUTHORITY_REDUCTION_REQUIRES_GOVERNANCE"));
-    expect((await approveFundingAction(funding())).error).toMatch(/^Funding can't go below/);
+    mocks.post.mockRejectedValue(refused("DRIVER_PAY_LIMIT_LOWERED"));
+    expect(await approveFundingAction(funding())).toEqual({
+      error:
+        "The driver pay limit can't be lowered while its approval is in force. Enter at least the current limit.",
+    });
+  });
+
+  it("names the driver pay the jobs hold when that refuses the limit", async () => {
+    const amounts = { held_amount: "81000.00", paid_amount: "80500.00" };
+    mocks.post.mockRejectedValue(refused("DRIVER_PAY_LIMIT_BELOW_HELD", 409, amounts));
+    expect(await approveFundingAction(funding())).toEqual({
+      error: "The campaign's jobs already hold ₦81,000.00 of driver pay. Enter at least that.",
+    });
+    mocks.post.mockRejectedValue(refused("JOBS_HOLD_MORE_THAN_PAID", 409, amounts));
+    expect(await approveFundingAction(funding())).toEqual({
+      error:
+        "The campaign's jobs hold ₦81,000.00 of driver pay, more than the ₦80,500.00 paid, so no limit can be approved. Add a debit note and record its payment, or ask Operations to remove a job from the campaign.",
+    });
   });
 });
 

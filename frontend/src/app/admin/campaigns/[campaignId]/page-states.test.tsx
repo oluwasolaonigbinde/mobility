@@ -87,7 +87,7 @@ function setup(
   campaign: Record<string, unknown> = {},
   commercial: unknown = {
     invoices: [],
-    financial_authority: { id: "fa" },
+    funding_approved: true,
     production_can_start: false,
     production_start: null,
   },
@@ -150,7 +150,7 @@ it("names the company in the details when the header leaves it out, and says wha
   setup(
     [],
     { name: "PalmPay Wuse", start_at: null, budget_amount: null },
-    { invoices: [], financial_authority: null },
+    { invoices: [], funding_approved: false },
   );
   routes["/api/v1/admin/campaign-assignments"] = new Error("offline");
   await page();
@@ -165,8 +165,8 @@ it("names the company in the details when the header leaves it out, and says wha
 
 it("says production waits for the advertiser's payment while any of the price is owed", async () => {
   const invoice = { status: "issued", effective_obligation_amount: "100.00" };
-  const production = async (funded_amount: string) => {
-    setup([], {}, { invoices: [{ ...invoice, funded_amount }], financial_authority: { id: "fa" } });
+  const production = async (funded_amount: string, funding_approved = true) => {
+    setup([], {}, { invoices: [{ ...invoice, funded_amount }], funding_approved });
     await page();
     const said = detail("Production")!.textContent;
     cleanup();
@@ -174,6 +174,7 @@ it("says production waits for the advertiser's payment while any of the price is
   };
   expect(await production("99.99")).toBe("Waiting for the advertiser's payment");
   expect(await production("100.00")).toBe("Not started");
+  expect(await production("100.00", false)).toBe("Waiting for funding");
 });
 
 it("says production is unavailable when the money read fails, and links waiting changes", async () => {

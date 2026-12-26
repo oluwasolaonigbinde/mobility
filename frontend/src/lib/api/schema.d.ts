@@ -5000,6 +5000,11 @@ export interface components {
             expedited_waiver_copy: components["schemas"]["WaiverCopyRead"];
             financial_authority: components["schemas"]["FinancialAuthorityRead"] | null;
             /**
+             * Funding Approved
+             * @description Whether `financial_authority`, the last approval, is in force: false once one of its payments is reversed, until Finance approves again.
+             */
+            funding_approved: boolean;
+            /**
              * Guarantee Fits
              * @description False while the quotation to accept guarantees more days than the campaign has left: it can't be accepted, so staff send a new one.
              */
@@ -10096,8 +10101,9 @@ export interface components {
         /**
          * DriverPayNeed
          * @description What a later end needs of the campaign's driver pay limit: how much it lacks after
-         *     what is spare, the limit today, and the new total that covers it. Nothing is spare
-         *     while the advertiser still owes part of the price, which `owing` then gives.
+         *     what is spare, the limit in force (zero without one), and the total that covers it.
+         *     Nothing is spare while the advertiser still owes part of the price, which `owing`
+         *     then gives.
          */
         DriverPayNeed: {
             /** Limit Amount */

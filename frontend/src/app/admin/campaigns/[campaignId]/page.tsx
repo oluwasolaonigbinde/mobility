@@ -524,7 +524,7 @@ async function Overview({
           ? `Started ${shortDay(commercial.production_start.started_at) ?? ""}`.trim()
           : Number(invoiceBalance(issuedInvoice(commercial))) > 0
             ? "Waiting for the advertiser's payment"
-            : commercial.financial_authority
+            : commercial.funding_approved
               ? "Not started"
               : "Waiting for funding",
     },

@@ -39,6 +39,8 @@ def _replace(table: str, name: str, condition: str) -> None:
 
 
 def _refuse_credit_rows() -> None:
+    # Held to the end, so no credit row is written after the count.
+    op.execute(f"LOCK TABLE {', '.join(CREDIT_ROWS)} IN ACCESS EXCLUSIVE MODE")
     connection = op.get_bind()
     counts = {
         table: connection.scalar(sa.text(f"SELECT count(*) FROM {table} WHERE {credit}"))

@@ -583,8 +583,8 @@ def test_trip_start_fails_closed_for_commercial_campaign_without_authority(
         ("liability", "DRIVER_LIABILITY_EXCEEDS_AUTHORITY", "cannot exceed"),
         (
             "reduction",
-            "FINANCIAL_AUTHORITY_REDUCTION_REQUIRES_GOVERNANCE",
-            "reductions require governed revision",
+            "DRIVER_PAY_LIMIT_LOWERED",
+            "cannot be lowered while its approval is in force",
         ),
     ],
 )
@@ -605,19 +605,31 @@ def test_financial_authority_refusals_do_not_write(case, code, message, monkeypa
         "_commercial_terms_for_campaign",
         AsyncMock(return_value=None if case == "missing_terms" else terms),
     )
-    # The invoice was credited to nothing, or the whole ₦100 is paid.
-    paid = [] if case == "zero" else [SimpleNamespace(amount=Decimal("100"))]
     monkeypatch.setattr(
         billing_authority,
         "_fully_funded_at",
         AsyncMock(return_value=None if case == "part_paid" else datetime.now(UTC)),
     )
+    monkeypatch.setattr(
+        billing_authority, "effective_invoice_obligation", AsyncMock(return_value=Decimal("100"))
+    )
+    paid = [SimpleNamespace(amount=Decimal("100"))]
     monkeypatch.setattr(billing_authority, "_active_cash_allocations", AsyncMock(return_value=paid))
     latest = SimpleNamespace(max_driver_liability=Decimal("100"))
     monkeypatch.setattr(
         billing_authority,
         "_latest_financial_authorization",
         AsyncMock(return_value=latest if case == "reduction" else None),
+    )
+    monkeypatch.setattr(
+        billing_authority,
+        "effective_financial_authorization",
+        AsyncMock(return_value=latest if case == "reduction" else None),
+    )
+    monkeypatch.setattr(
+        billing_authority,
+        "reserved_campaign_liability_total",
+        AsyncMock(return_value=Decimal("0")),
     )
     audit = AsyncMock()
     monkeypatch.setattr(billing_authority, "create_audit_event", audit)
@@ -627,7 +639,7 @@ def test_financial_authority_refusals_do_not_write(case, code, message, monkeypa
                 session,
                 campaign_id=uuid4(),
                 actor_user_id=uuid4(),
-                max_driver_liability="101" if case == "liability" else "50",
+                max_driver_liability={"liability": "101", "zero": "0"}.get(case, "50"),
                 reason=" " if case == "reason" else "Paid in full",
             )
         )
