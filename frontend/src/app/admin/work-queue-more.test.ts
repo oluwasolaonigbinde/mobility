@@ -106,19 +106,48 @@ it("dates a change waiting for funding from its approval, or its request without
       reviewed_at: "2026-09-03T00:00:00Z",
       campaign_end_at: "2027-01-10T23:00:00Z",
       requested_liability_amount: "288000.00",
-      driver_pay: { short_amount: "176000.00" },
+      driver_pay: {
+        short_amount: "176000.00",
+        limit_amount: "400000.00",
+        limit_needed_amount: "576000.00",
+      },
     },
-    { id: "c2", campaign_id: "x2", campaign_name: "Ikeja", created_at: date, reviewed_at: null },
+    {
+      id: "c2",
+      campaign_id: "x2",
+      campaign_name: "Ikeja",
+      created_at: date,
+      reviewed_at: null,
+      out_of_date: true,
+    },
+    {
+      id: "c3",
+      campaign_id: "x3",
+      campaign_name: "Yaba",
+      created_at: date,
+      campaign_end_at: "2027-01-10T23:00:00Z",
+      driver_pay: { short_amount: "0.00" },
+    },
   ]);
   const read = await sources.find((source) => source.id === "changes_funding")!.read(api, 25, 0);
   expect(read!.items.map((row) => [row.at, row.event])).toEqual([
     ["2026-09-03T00:00:00Z", "Approved"],
     [date, "Approved"],
+    [date, "Approved"],
   ]);
   const { href, reason } = await read!.items[0]!.describe();
   expect(href).toBe("/admin/campaigns/x1?tab=money");
-  expect(reason).toBe("Change waiting for funding · approve before Mon 11 Jan, 00:00");
-  expect(read!.items.map((row) => row.amount?.value)).toEqual(["176000.00", undefined]);
+  expect(reason).toBe(
+    "Change waiting for funding · needs a driver pay limit of ₦576,000.00 in total, approve before Mon 11 Jan, 00:00",
+  );
+  expect((await read!.items[1]!.describe()).reason).toBe(
+    "Change waiting for funding · can no longer be applied",
+  );
+  expect((await read!.items[2]!.describe()).reason).toBe(
+    "Change waiting for funding · covered now, Operations applies it before Mon 11 Jan, 00:00",
+  );
+  // No amounts: they would read as if they add up.
+  expect(read!.items.every((row) => row.amount === undefined)).toBe(true);
 });
 
 it("dates a job from acceptance, or its last change, before its photos are approved", async () => {

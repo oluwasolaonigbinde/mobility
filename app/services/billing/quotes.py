@@ -33,6 +33,7 @@ from app.services.billing.common import (
     _canonical_line_items,
     _stored_aware_utc,
     _tax_rate,
+    campaign_days,
     vat_half_up,
 )
 from app.services.billing.invoices import issue_invoice_on_acceptance
@@ -130,6 +131,71 @@ def _check_design_change_price(
             "A new design is priced for printing and fitting only, above zero and paid first",
             status_code=status.HTTP_400_BAD_REQUEST,
         )
+
+
+# The one line the server adds for a guarantee; nobody else may write it.
+GUARANTEE_LINE_CODE = "GUARANTEE"
+
+
+def _refuse_guarantee(code: str, message: str) -> AppError:
+    return AppError(code, message, status_code=status.HTTP_400_BAD_REQUEST)
+
+
+def guaranteed_days_fit(guarantee: dict | None, campaign: Campaign, *, now: datetime) -> bool:
+    """The campaign still has as many days as guaranteed, today included once it has begun."""
+    if guarantee is None:
+        return True
+    if campaign.start_at is None or campaign.end_at is None:
+        return False
+    first = max(now, _stored_aware_utc(campaign.start_at))
+    return guarantee["days"] <= campaign_days(first, campaign.end_at)
+
+
+def _guarantee_line(
+    guarantee: dict | None,
+    *,
+    campaign: Campaign,
+    lines: list[dict],
+    production_scope: dict,
+    period_days: int | None,
+    net_amount: Decimal,
+    design_change: bool,
+    now: datetime,
+) -> list[dict]:
+    """A guarantee's own price line, as much as every other line together (D238)."""
+    if "guarantee" in production_scope or any(
+        line["code"].upper() == GUARANTEE_LINE_CODE for line in lines
+    ):
+        raise _refuse_guarantee(
+            "GUARANTEE_NOT_ALLOWED",
+            "A guarantee is given as cars and days only; its price line is added for you",
+        )
+    if guarantee is None:
+        return []
+    if design_change:
+        raise _refuse_guarantee(
+            "GUARANTEE_NOT_ALLOWED", "The price of a new design can't carry a guarantee"
+        )
+    cars, days = guarantee["cars"], guarantee["days"]
+    if (
+        period_days is None
+        or days > period_days
+        or not guaranteed_days_fit(guarantee, campaign, now=now)
+    ):
+        raise _refuse_guarantee(
+            "INVALID_GUARANTEE_DAYS",
+            "Guaranteed days can't be more than the days between the quotation's dates, or "
+            "the days the campaign has left",
+        )
+    return [
+        {
+            "code": GUARANTEE_LINE_CODE,
+            "description": f"Guarantee: {cars} cars for {days} {'day' if days == 1 else 'days'}",
+            "kind": "other",
+            "amount": f"{net_amount:.2f}",
+            "metadata": {},
+        }
+    ]
 
 
 async def list_open_quote_requests(
@@ -247,6 +313,7 @@ async def record_quotation_revision(
     payment_class: PaymentClass,
     payment_terms: dict,
     tax_rate: Decimal | str,
+    guarantee: dict | None = None,
 ) -> CommercialQuotationRevision:
     campaign_id = await session.scalar(
         select(CommercialQuoteRequest.campaign_id).where(
@@ -261,7 +328,8 @@ async def record_quotation_revision(
         raise AppError("QUOTE_REQUEST_NOT_FOUND", "Quote request was not found", status_code=404)
     assert campaign_id == quote_request.campaign_id
     campaign = await _campaign(session, quote_request.campaign_id, lock=True)
-    ensure_campaign_open_for_quotation(campaign, now=await database_clock(session))
+    now = await database_clock(session)
+    ensure_campaign_open_for_quotation(campaign, now=now)
     design_change_id = quote_request.design_change_id
     await _ensure_quotable(session, campaign.id, design_change_id)
     reference = quote_reference.strip()
@@ -278,7 +346,7 @@ async def record_quotation_revision(
             "production_scope must be a non-empty structured object",
             status_code=status.HTTP_400_BAD_REQUEST,
         )
-    _campaign_period(production_scope)
+    period_days = _campaign_period(production_scope)
     if not isinstance(payment_terms, dict):
         raise AppError(
             "INVALID_PAYMENT_TERMS",
@@ -286,6 +354,17 @@ async def record_quotation_revision(
             status_code=status.HTTP_400_BAD_REQUEST,
         )
     canonical_lines, net_amount, production_cost = _canonical_line_items(line_items)
+    guarantee_line = _guarantee_line(
+        guarantee,
+        campaign=campaign,
+        lines=canonical_lines,
+        production_scope=production_scope,
+        period_days=period_days,
+        net_amount=net_amount,
+        design_change=design_change_id is not None,
+        now=now,
+    )
+    net_amount += sum(Decimal(line["amount"]) for line in guarantee_line)
     rate = _tax_rate(tax_rate)
     tax_amount = vat_half_up(net_amount, rate)
     if design_change_id is not None:
@@ -308,8 +387,9 @@ async def record_quotation_revision(
         revision_number=revision_number,
         quote_reference=reference,
         currency=normalized_currency,
-        line_items=canonical_lines,
-        production_scope=deepcopy(production_scope),
+        line_items=canonical_lines + guarantee_line,
+        production_scope=deepcopy(production_scope)
+        | ({"guarantee": guarantee} if guarantee else {}),
         production_cost_amount=production_cost,
         payment_class=payment_class,
         payment_terms=deepcopy(payment_terms),
@@ -482,6 +562,13 @@ async def accept_quotation_revision(  # noqa: C901
         raise AppError(
             "QUOTATION_REVISION_SUPERSEDED",
             "Only the latest quotation revision can be accepted",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+    if not guaranteed_days_fit(revision.production_scope.get("guarantee"), campaign, now=now):
+        raise AppError(
+            "GUARANTEE_NO_LONGER_FITS",
+            "The campaign has fewer days left than the quotation guarantees. Ask Terrax Media "
+            "for a new quotation",
             status_code=status.HTTP_409_CONFLICT,
         )
     terms = CommercialTerms(

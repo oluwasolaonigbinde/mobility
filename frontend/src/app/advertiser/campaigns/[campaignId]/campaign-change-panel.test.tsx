@@ -117,6 +117,28 @@ describe("CampaignChangePanel", () => {
     expect(submittedIds).toEqual([FIRST_REQUEST_ID, SECOND_REQUEST_ID]);
   });
 
+  it("says what the guarantee becomes before a shorter campaign is confirmed", async () => {
+    const answer = mocks.preview.getMockImplementation()!;
+    mocks.preview.mockImplementation(async (state: unknown, form: FormData) => {
+      const made = await answer(state, form);
+      return { ...made, preview: { ...made.preview, guarantee_after: { cars: 5, days: 17 } } };
+    });
+    const user = userEvent.setup();
+    render(
+      <CampaignChangePanel
+        campaignId={CAMPAIGN_ID}
+        clientRequestId={FIRST_REQUEST_ID}
+        currency="NGN"
+        requests={[]}
+      />,
+    );
+    await user.type(screen.getByLabelText("Reason"), "Shorter");
+    await user.click(screen.getByRole("button", { name: "Preview change" }));
+    expect(await screen.findByLabelText("Change preview")).toHaveTextContent(
+      "With these dates we guarantee 5 cars for 17 days (85 car-days). The price stays the same.",
+    );
+  });
+
   it("lists earlier requests without a form once changes are no longer accepted", () => {
     render(
       <CampaignChangePanel
@@ -140,6 +162,49 @@ describe("CampaignChangePanel", () => {
     expect(screen.queryByLabelText("Reason")).not.toBeInTheDocument();
     expect(screen.getByText(/Earlier requests are listed below/)).toBeInTheDocument();
     expect(screen.getByText("Applied")).toBeInTheDocument();
+  });
+
+  it("names free extra time for what it is", () => {
+    render(
+      <CampaignChangePanel
+        campaignId={CAMPAIGN_ID}
+        clientRequestId={FIRST_REQUEST_ID}
+        currency="NGN"
+        requests={[
+          {
+            classifications: ["free_extension"],
+            created_at: "2026-09-14T12:00:00Z",
+            id: FIRST_REQUEST_ID,
+            proposed_changes: { end_at: "2027-01-20T22:59:00+00:00" },
+            review_reason: null,
+            status: "applied",
+          } as never,
+        ]}
+      />,
+    );
+    expect(screen.getByText("Extra time, free. New last day: 20 Jan 2027.")).toBeVisible();
+    expect(document.body).not.toHaveTextContent(/Decision:|We guarantee/);
+  });
+
+  it("warns that a shorter campaign lowers its guarantee, where dates can change", () => {
+    const panel = (editable: boolean) => (
+      <CampaignChangePanel
+        campaignId={CAMPAIGN_ID}
+        clientRequestId={FIRST_REQUEST_ID}
+        currency="NGN"
+        requests={[]}
+        guarantee={{ cars: 10, days: 20 }}
+        editable={editable}
+      />
+    );
+    const { rerender } = render(panel(true));
+    expect(
+      screen.getByText(
+        /^We guarantee 10 cars for 20 days\. That changes only if .* the whole campaign, from its first day to its last, shorter than 20 days\./,
+      ),
+    ).toBeVisible();
+    rerender(panel(false));
+    expect(screen.queryByText(/We guarantee/)).toBeNull();
   });
 
   it.each([
@@ -217,6 +282,7 @@ it.each([
       requests={[
         {
           id: SECOND_REQUEST_ID,
+          classifications: ["date_change"],
           status: "pending_funding",
           campaign_ended_first: ended,
           review_reason: "Agreed",

@@ -352,16 +352,6 @@ async def seed_campaign_financials(
     organization.address_city = organization.address_city or "Abuja"
     organization.address_region = organization.address_region or "FCT"
     organization.address_country_code = organization.address_country_code or "NG"
-    if "planned_cars" not in campaign.campaign_metadata:
-        existing_jobs = await session.scalar(
-            select(func.count(CampaignAssignment.id)).where(
-                CampaignAssignment.campaign_id == campaign.id
-            )
-        )
-        campaign.campaign_metadata = {
-            **campaign.campaign_metadata,
-            "planned_cars": max(existing_jobs or 0, 1),
-        }
     at = financial_at or campaign.start_at - timedelta(days=8)
     gross = campaign.budget_amount
     net = (gross / Decimal("1.075")).quantize(Decimal("0.01"))
@@ -391,7 +381,6 @@ async def seed_campaign_financials(
         currency="NGN",
         line_items=lines,
         production_scope={
-            "vehicle_count": campaign.campaign_metadata["planned_cars"],
             "campaign_start_date": campaign.start_at.astimezone(ZoneInfo("Africa/Lagos"))
             .date()
             .isoformat(),

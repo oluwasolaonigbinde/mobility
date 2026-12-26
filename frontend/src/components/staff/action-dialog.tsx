@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
 import { PortalIcon } from "@/components/brand/portal-icon";
 import { DialogClose } from "@/components/ui/dialog-close";
+import { formatDate } from "@/lib/format";
 import { MenuButton } from "./menu-button";
 import { useToast } from "./toast";
 
@@ -254,6 +255,10 @@ function fieldProblem(form: HTMLFormElement): string | undefined {
     return control instanceof HTMLSelectElement || choice(control)
       ? `Choose ${name}.`
       : `Enter ${name}.`;
+  if (control instanceof HTMLInputElement && control.type === "date") {
+    if (control.validity.rangeUnderflow) return `Choose ${formatDate(control.min)} or later.`;
+    if (control.validity.rangeOverflow) return `Choose ${formatDate(control.max)} or earlier.`;
+  }
   return `Check ${label ? `the ${label}` : "this field"}.`;
 }
 

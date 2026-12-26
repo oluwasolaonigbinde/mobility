@@ -183,15 +183,12 @@ def test_d198_advertiser_responses_carry_no_staff_user_id(client):
         for field in schemas[name].get("properties", {})
         if field.endswith("_user_id")
     }
-    # The change requester is always the company's own login; a company file
-    # has no subject person. Every other user id there could name staff (D199).
-    assert user_ids == {
-        "AdvertiserCampaignChangeRead.requested_by_user_id",
-        "StoredFileRead.subject_user_id",
-    }
+    # A company file has no subject person. Every other user id there could name staff (D199).
+    assert user_ids == {"StoredFileRead.subject_user_id"}
     assert "actor_user_id" in schemas["CampaignReviewEventRead"]["properties"]
     assert "actor_user_id" in schemas["CreativeReviewEventRead"]["properties"]
     assert "reviewed_by_user_id" in schemas["CampaignChangeRead"]["properties"]
+    assert "requested_by_user_id" in schemas["CampaignChangeRead"]["properties"]
     assert "requested_by_user_id" in schemas["QuoteRequestRead"]["properties"]
 
 

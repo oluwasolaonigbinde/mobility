@@ -67,6 +67,9 @@ class CompanyProfileUpdate(BaseModel):
 class QuoteRequestCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     request_details: dict[str, Any] = Field(default_factory=dict)
+    guarantee: bool = Field(
+        default=False, description="Guarantee the number of cars and days, at double the price"
+    )
 
 
 class AdvertiserQuoteRequestRead(ORMRead):
@@ -97,6 +100,15 @@ class OpenQuoteRequestPage(BaseModel):
     total: int
 
 
+class QuotationGuarantee(BaseModel):
+    """The cars and days a quotation promises. The advertiser can never be shown a day when
+    fewer than three cars drove, so no smaller number can be promised."""
+
+    model_config = ConfigDict(extra="forbid")
+    cars: int = Field(ge=3)
+    days: int = Field(ge=1)
+
+
 class QuoteRevisionCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     quote_reference: str
@@ -106,6 +118,9 @@ class QuoteRevisionCreate(BaseModel):
     payment_class: PaymentClass
     payment_terms: dict[str, Any] = Field(default_factory=dict)
     tax_rate: Decimal
+    guarantee: QuotationGuarantee | None = Field(
+        default=None, description="Doubles the price before VAT with one line of its own"
+    )
 
 
 class QuoteRevisionRead(ORMRead):
@@ -604,6 +619,12 @@ class CampaignCommercialRead(BaseModel):
         description=(
             "False once a cancellation leaves nothing more to owe; a cancelled campaign "
             "with remaining debts still accepts payment."
+        )
+    )
+    guarantee_fits: bool = Field(
+        description=(
+            "False while the quotation to accept guarantees more days than the campaign has "
+            "left: it can't be accepted, so staff send a new one."
         )
     )
 

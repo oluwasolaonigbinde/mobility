@@ -104,6 +104,14 @@ describe("commercial advertiser feedback", () => {
     expect(JSON.stringify(known)).not.toContain("1234567890");
 
     mocks.post.mockRejectedValueOnce(
+      new ApiError(409, { code: "GUARANTEE_NO_LONGER_FITS", message: "x" }),
+    );
+    expect(await acceptQuoteAction({}, quotationForm({ confirmed: true }))).toEqual({
+      error:
+        "This quotation guarantees more days than your campaign has left. Ask Terrax Media for a new quotation.",
+    });
+
+    mocks.post.mockRejectedValueOnce(
       new ApiError(409, { code: "DESIGN_CHANGE_CLOSED", message: "x" }),
     );
     expect(await acceptQuoteAction({}, quotationForm({ confirmed: true }))).toEqual({
@@ -165,3 +173,19 @@ it.each([true, false])(
     expect(mocks.refresh).not.toHaveBeenCalled();
   },
 );
+
+it.each([
+  ["on", true],
+  [null, false],
+])("sends whether the advertiser wants a guarantee: %s", async (tick, guarantee) => {
+  vi.resetAllMocks();
+  mocks.post.mockResolvedValue({ data: {} });
+  const form = campaignForm();
+  form.set("notes", " Timing ");
+  if (tick) form.set("guarantee", tick);
+  await requestQuoteAction({}, form);
+  expect(mocks.post.mock.calls[0]?.[1].body).toEqual({
+    request_details: { notes: "Timing" },
+    guarantee,
+  });
+});

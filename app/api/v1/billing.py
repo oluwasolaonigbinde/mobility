@@ -130,6 +130,7 @@ from app.services.billing.queries import (
 )
 from app.services.billing.quotes import (
     accept_quotation_revision,
+    guaranteed_days_fit,
     list_open_quote_requests,
     record_quotation_revision,
     request_custom_quote,
@@ -157,6 +158,7 @@ from app.services.organizations import (
     get_company_profile,
     update_company_profile,
 )
+from app.services.payout_rule_serialization import database_clock
 
 router = APIRouter(tags=["Commercial billing"])
 
@@ -207,9 +209,10 @@ async def _invoice_read(
 async def _campaign_commercial_state(
     session: SessionDependency,
     *,
-    campaign_id: UUID,
+    campaign: Campaign,
     settings: Settings,
 ) -> CampaignCommercialRead:
+    campaign_id = campaign.id
     quote_request = await session.scalar(
         select(CommercialQuoteRequest).where(
             CommercialQuoteRequest.campaign_id == campaign_id,
@@ -258,10 +261,7 @@ async def _campaign_commercial_state(
             .order_by(RefundSettlement.recorded_at)
         )
     )
-    budget_campaign = await session.get(Campaign, campaign_id)
-    budget_check = (
-        await campaign_budget_check(session, campaign=budget_campaign) if budget_campaign else None
-    )
+    budget_check = await campaign_budget_check(session, campaign=campaign)
     return CampaignCommercialRead(
         quote_request=quote_request,
         revisions=revisions,
@@ -278,6 +278,13 @@ async def _campaign_commercial_state(
         settlements=settlements,
         budget_check=BudgetCheckRead.model_validate(budget_check) if budget_check else None,
         accepts_payments=await cancellation_refuses_payment(session, campaign_id) is None,
+        guarantee_fits=terms is not None
+        or not revisions
+        or guaranteed_days_fit(
+            revisions[-1].production_scope.get("guarantee"),
+            campaign,
+            now=await database_clock(session),
+        ),
     )
 
 
@@ -395,7 +402,7 @@ async def advertiser_request_quote(
         campaign_id=campaign_id,
         actor_user_id=user.id,
         source=QuoteRequestSource.IN_PLATFORM,
-        request_details=payload.request_details,
+        request_details=payload.request_details | {"guarantee": payload.guarantee},
     )
     await session.commit()
     return AdvertiserQuoteRequestRead.model_validate(result)
@@ -417,7 +424,7 @@ async def admin_record_external_quote_request(
         campaign_id=campaign_id,
         actor_user_id=user.id,
         source=QuoteRequestSource.EXTERNAL_RECORDED,
-        request_details=payload.request_details,
+        request_details=payload.request_details | {"guarantee": payload.guarantee},
     )
     await session.commit()
     return QuoteRequestRead.model_validate(result)
@@ -533,7 +540,7 @@ async def advertiser_campaign_commercial(
     campaign = await session.get(Campaign, campaign_id)
     if context is None or campaign is None or campaign.organization_id != context[0].id:
         raise AppError("CAMPAIGN_NOT_FOUND", "Campaign was not found", status_code=404)
-    return await _campaign_commercial_state(session, campaign_id=campaign_id, settings=settings)
+    return await _campaign_commercial_state(session, campaign=campaign, settings=settings)
 
 
 @router.get(
@@ -546,9 +553,10 @@ async def admin_campaign_commercial(
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> AdminCampaignCommercialRead:
-    if await session.get(Campaign, campaign_id) is None:
+    campaign = await session.get(Campaign, campaign_id)
+    if campaign is None:
         raise AppError("CAMPAIGN_NOT_FOUND", "Campaign was not found", status_code=404)
-    state = await _campaign_commercial_state(session, campaign_id=campaign_id, settings=settings)
+    state = await _campaign_commercial_state(session, campaign=campaign, settings=settings)
     return AdminCampaignCommercialRead(
         **state.model_dump(),
         issuing_available=await configured_invoice_issuer(session, settings) is not None,

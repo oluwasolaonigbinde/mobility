@@ -305,6 +305,7 @@ const otherActions: Record<string, string> = {
   "billing.production.started": "Production started",
   "billing.refund.recorded": "Refund recorded",
   "campaign.change.applied": "Campaign change applied",
+  "admin.campaign.free_extension": "Free extra time requested",
   "campaign_enquiry.converted": "Enquiry added as a company",
   "campaign_enquiry.received": "Campaign enquiry received",
   "campaign_report.downloaded": "Campaign report downloaded",

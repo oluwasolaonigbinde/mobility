@@ -505,6 +505,41 @@ def test_finance_reads_the_same_shortfall_the_approval_checks(world) -> None:
     assert world.ends(world.job) == monday(6)
 
 
+def test_a_change_another_one_overtook_asks_for_no_money(world) -> None:
+    world.leave_driver_pay(WEEK)
+    limit = world.held() + WEEK
+    page = f"admin/campaign-change-requests/pending?campaign_id={world.campaign.id}"
+    change = world.ask_end(monday(6))  # two more weeks, one of them spare
+
+    def read(path) -> tuple[bool, bool]:
+        [row] = _changes(world, world.finance, path)
+        return row["out_of_date"], row["driver_pay"] is not None
+
+    assert read(page) == (False, True)
+    # The list of changes to decide shows no driver pay, so it works none out.
+    assert read("admin/campaign-change-requests/pending?status=pending_admin") == (False, False)
+    world.approve(change)
+    world.move_end(monday(5))  # fits, so it applies and leaves the first out of date
+    assert read(page) == read(f"{page}&status=pending_funding") == (True, False)
+    world.run(world.raising_driver_pay(str(limit + WEEK)))
+    assert _changes(world, world.finance, page) == []
+    assert world.ends(world.job) == monday(5)
+
+
+def test_the_money_tab_lists_waiting_changes_in_the_order_funding_tries_them(world) -> None:
+    world.leave_driver_pay(Decimal(1))  # not enough for either
+    first, second = world.ask_end(monday(6)), world.ask_end(monday(5))
+    for change in (second, first):  # approved the other way round
+        world.approve(change)
+    waiting = "admin/campaign-change-requests/pending?status=pending_funding"
+    campaign = f"{waiting}&campaign_id={world.campaign.id}"
+    assert [row["id"] for row in _changes(world, world.finance, campaign)] == [first, second]
+    # Finance's work list still goes by the approval, the date it shows.
+    assert [row["id"] for row in _changes(world, world.finance, waiting)] == [second, first]
+    world.run(world.raising_driver_pay(str(world.held() + WEEK)))  # enough for the second only
+    assert world.ends(world.job) == monday(4)
+
+
 @pytest.mark.parametrize("cancelled", [False, True])
 @pytest.mark.parametrize("approved", [False, True])
 def test_a_change_its_campaign_ended_before_was_never_applied(world, approved, cancelled) -> None:
@@ -534,10 +569,15 @@ def test_a_change_its_campaign_ended_before_was_never_applied(world, approved, c
 
 def test_driver_pay_that_comes_after_the_end_extends_nothing(world) -> None:
     world.leave_driver_pay(WEEK)
-    world.move_end(monday(6))
+    change = world.move_end(monday(6))
     world.later(4 * WEEKS)
     world.run(world.raising_driver_pay(str(2 * WEEK)))
     assert world.rows(world.job) == [] and world.held() == 0
+    # The change still reads as the end left it, not as refused.
+    own = f"advertiser/campaigns/{world.campaign.id}/change-requests"
+    [row] = _changes(world, world.owner, own)
+    assert (row["id"], row["campaign_ended_first"]) == (change["id"], True)
+    assert (row["status"], row["review_reason"]) == (change["status"], change["review_reason"])
 
 
 # --- clashes ----------------------------------------------------------------------------
@@ -838,7 +878,7 @@ def test_staff_see_no_reason_once_a_left_behind_job_ended(world) -> None:
     assert world.staff_view(world.job)["early_end"] is None
 
 
-@pytest.mark.parametrize("work", ["extension", "acceptance", "cancellation"])
+@pytest.mark.parametrize("work", ["extension", "acceptance"])
 def test_a_document_review_of_the_driver_at_the_same_moment(world, work) -> None:
     """The review holds the driver's login before it waits for the driver and car."""
     job = world.another_job(accept=False) if work == "acceptance" else world.job
@@ -848,7 +888,6 @@ def test_a_document_review_of_the_driver_at_the_same_moment(world, work) -> None
     second = {
         "extension": lambda: world.approving(world.ask_end(monday(6))),
         "acceptance": lambda: world.accepting(job),
-        "cancellation": world.cancelling,
     }[work]()
 
     async def review(session):
@@ -868,13 +907,7 @@ def test_a_document_review_of_the_driver_at_the_same_moment(world, work) -> None
     if work == "extension":
         assert world.ends(world.job) == monday(6)
     else:
-        assert (
-            world.job_view(job)["status"]
-            == {
-                "acceptance": "accepted",
-                "cancellation": "cancelled",
-            }[work]
-        )
+        assert world.job_view(job)["status"] == "accepted"
 
 
 def test_a_car_leaves_the_advertisers_map_when_its_own_job_ends(world) -> None:

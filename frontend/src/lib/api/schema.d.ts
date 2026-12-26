@@ -645,6 +645,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/campaigns/{campaign_id}/free-extension": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give free extra time
+         * @description Make up a guarantee's missing car-days with a later end, at no charge. It applies at once, or waits until Finance raises the driver pay limit.
+         */
+        post: operations["admin_give_free_extension_api_v1_admin_campaigns__campaign_id__free_extension_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/campaigns/{campaign_id}/guarantee": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a campaign's guaranteed and delivered car-days */
+        get: operations["admin_get_guarantee_api_v1_admin_campaigns__campaign_id__guarantee_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/campaigns/{campaign_id}/payout-revisions": {
         parameters: {
             query?: never;
@@ -2818,6 +2855,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/advertiser/campaigns/{campaign_id}/guarantee": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the campaign's guaranteed car-days */
+        get: operations["advertiser_get_guarantee_api_v1_advertiser_campaigns__campaign_id__guarantee_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/advertiser/campaigns/{campaign_id}/live-positions": {
         parameters: {
             query?: never;
@@ -4962,6 +5016,11 @@ export interface components {
             budget_check: components["schemas"]["BudgetCheckRead"] | null;
             expedited_waiver_copy: components["schemas"]["WaiverCopyRead"];
             financial_authority: components["schemas"]["FinancialAuthorityRead"] | null;
+            /**
+             * Guarantee Fits
+             * @description False while the quotation to accept guarantees more days than the campaign has left: it can't be accepted, so staff send a new one.
+             */
+            guarantee_fits: boolean;
             /** Invoices */
             invoices: components["schemas"]["InvoiceRead"][];
             /** Issuing Available */
@@ -6294,6 +6353,8 @@ export interface components {
             classifications: string[];
             /** Currency */
             currency: string;
+            /** @description What the accepted guarantee becomes; null when it stays */
+            guarantee_after?: components["schemas"]["QuotationGuarantee"] | null;
             /** Outcome */
             outcome: string;
             /** Preview Sha256 */
@@ -6345,11 +6406,6 @@ export interface components {
             proposed_changes: {
                 [key: string]: unknown;
             };
-            /**
-             * Requested By User Id
-             * Format: uuid
-             */
-            requested_by_user_id: string;
             /** Review Reason */
             review_reason: string | null;
             /** Reviewed At */
@@ -6367,6 +6423,11 @@ export interface components {
             budget_check: components["schemas"]["BudgetCheckRead"] | null;
             expedited_waiver_copy: components["schemas"]["WaiverCopyRead"];
             financial_authority: components["schemas"]["AdvertiserFinancialAuthorityRead"] | null;
+            /**
+             * Guarantee Fits
+             * @description False while the quotation to accept guarantees more days than the campaign has left: it can't be accepted, so staff send a new one.
+             */
+            guarantee_fits: boolean;
             /** Invoices */
             invoices: components["schemas"]["InvoiceRead"][];
             production_start: components["schemas"]["ProductionStartRead"] | null;
@@ -7758,6 +7819,7 @@ export interface components {
              */
             created_at: string;
             driver_pay?: components["schemas"]["DriverPayNeed"] | null;
+            guarantee_after?: components["schemas"]["QuotationGuarantee"] | null;
             /**
              * Id
              * Format: uuid
@@ -7772,6 +7834,11 @@ export interface components {
              * Format: uuid
              */
             organization_id: string;
+            /**
+             * Out Of Date
+             * @default false
+             */
+            out_of_date: boolean;
             /** Proposed Changes */
             proposed_changes: {
                 [key: string]: unknown;
@@ -7894,6 +7961,29 @@ export interface components {
              * @default submitted
              */
             status: string;
+        };
+        /**
+         * CampaignGuaranteeRead
+         * @description What was promised and what the advertiser may be told was delivered. A car-day is one
+         *     car that drove for the campaign on one Nigeria day.
+         */
+        CampaignGuaranteeRead: {
+            /** Cars */
+            cars: number;
+            /**
+             * Days
+             * @description The days promised, fewer once the advertiser asked for less
+             */
+            days: number;
+            /** Delivered Car Days */
+            delivered_car_days: number;
+            /** Promised Car Days */
+            promised_car_days: number;
+            /**
+             * Some Days Hidden
+             * @description Some days are left out: still being checked, or only one or two cars drove
+             */
+            some_days_hidden: boolean;
         };
         /** CampaignJobCountsRead */
         CampaignJobCountsRead: {
@@ -11079,6 +11169,22 @@ export interface components {
          * @enum {string}
          */
         FraudFlagType: "impossible_speed" | "stationary_trip" | "excessive_ping_gap" | "route_replay" | "exclusion_zone_presence" | "physical_spot_check_failed";
+        /** FreeExtensionCreate */
+        FreeExtensionCreate: {
+            /**
+             * Client Request Id
+             * Format: uuid
+             */
+            client_request_id: string;
+            /**
+             * End Date
+             * Format: date
+             * @description The last Nigeria day the campaign runs
+             */
+            end_date: string;
+            /** Reason */
+            reason: string;
+        };
         /** HeatmapFeature */
         HeatmapFeature: {
             /** Geometry */
@@ -13108,6 +13214,17 @@ export interface components {
             /** Waiver Id */
             waiver_id: string | null;
         };
+        /**
+         * QuotationGuarantee
+         * @description The cars and days a quotation promises. The advertiser can never be shown a day when
+         *     fewer than three cars drove, so no smaller number can be promised.
+         */
+        QuotationGuarantee: {
+            /** Cars */
+            cars: number;
+            /** Days */
+            days: number;
+        };
         /** QuoteAccept */
         QuoteAccept: {
             /** @default in_platform */
@@ -13119,6 +13236,12 @@ export interface components {
         };
         /** QuoteRequestCreate */
         QuoteRequestCreate: {
+            /**
+             * Guarantee
+             * @description Guarantee the number of cars and days, at double the price
+             * @default false
+             */
+            guarantee: boolean;
             /** Request Details */
             request_details?: {
                 [key: string]: unknown;
@@ -13162,6 +13285,8 @@ export interface components {
         QuoteRevisionCreate: {
             /** Currency */
             currency: string;
+            /** @description Doubles the price before VAT with one line of its own */
+            guarantee?: components["schemas"]["QuotationGuarantee"] | null;
             /** Line Items */
             line_items: {
                 [key: string]: unknown;
@@ -13663,6 +13788,32 @@ export interface components {
              * @enum {string}
              */
             status: "new" | "added" | "closed";
+        };
+        /** StaffCampaignGuaranteeRead */
+        StaffCampaignGuaranteeRead: {
+            /** Cars */
+            cars: number;
+            /**
+             * Company Sees Less
+             * @description Days when only one or two cars drove are left out of the company's number
+             */
+            company_sees_less: boolean;
+            /**
+             * Counted To
+             * @description Null until a car has driven on an earlier day
+             */
+            counted_to: string | null;
+            /** Days */
+            days: number;
+            /**
+             * Days Being Checked
+             * @description Days not counted yet
+             */
+            days_being_checked: number;
+            /** Delivered Car Days */
+            delivered_car_days: number;
+            /** Promised Car Days */
+            promised_car_days: number;
         };
         /** StaffComplaintDetailRead */
         StaffComplaintDetailRead: {
@@ -16146,6 +16297,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FinancialAuthorityRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_give_free_extension_api_v1_admin_campaigns__campaign_id__free_extension_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FreeExtensionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignChangeRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_get_guarantee_api_v1_admin_campaigns__campaign_id__guarantee_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffCampaignGuaranteeRead"];
                 };
             };
             /** @description Request validation failed */
@@ -20823,6 +21040,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WaiverRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    advertiser_get_guarantee_api_v1_advertiser_campaigns__campaign_id__guarantee_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignGuaranteeRead"];
                 };
             };
             /** @description Request validation failed */

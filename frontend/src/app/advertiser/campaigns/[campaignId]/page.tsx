@@ -21,6 +21,7 @@ import { campaignDay } from "@/lib/campaigns/day-progress";
 import { isOutstandingInvoice } from "@/lib/billing/commercial-history";
 import { readCampaignCancellationRequests } from "@/lib/api/audit-batch2";
 import { isCancellableCampaign } from "@/lib/campaigns/cancellation";
+import { quotedGuarantee } from "@/lib/campaigns/guarantee";
 import { StatusActions } from "./status-actions";
 import { CommercialPanel } from "./commercial-panel";
 import { CampaignAssets } from "./campaign-assets";
@@ -110,6 +111,15 @@ export default async function CampaignDetailPage({
       }),
     ),
   ]);
+  const promised = commercial.available ? quotedGuarantee(commercial.data.terms) : undefined;
+  const count = promised
+    ? await loadAdvertiserPageData(() =>
+        api.GET("/api/v1/advertiser/campaigns/{campaign_id}/guarantee", {
+          params: { path: { campaign_id: campaignId } },
+        }),
+      )
+    : undefined;
+  const guarantee = count?.available ? count.data : undefined;
   // A request already sent shows its status instead of a second form (REQ-194).
   const cancellation =
     !cancellable || !cancellations ? null : !cancellations.available ? (
@@ -370,6 +380,7 @@ export default async function CampaignDetailPage({
                   campaignId={campaign.id}
                   campaignStatus={campaign.status}
                   commercial={commercial.data}
+                  guarantee={guarantee}
                   error={
                     query.commercial_error
                       ? "That request didn't go through. Please try again."
@@ -431,6 +442,7 @@ export default async function CampaignDetailPage({
                     clientRequestId={randomUUID()}
                     currency={campaign.currency}
                     requests={changes.data.items}
+                    guarantee={guarantee ?? promised}
                     editable={changeable}
                   />
                 ) : null

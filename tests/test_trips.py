@@ -186,7 +186,7 @@ def create_trip_ready_graph(
                         "amount": "1000000.00",
                     }
                 ],
-                production_scope={"vehicle_count": 1},
+                production_scope={"wrap": "full"},
                 payment_class=PaymentClass.APPROVED_CORPORATE_CREDIT,
                 payment_terms={"test_only": True},
                 tax_rate="0",

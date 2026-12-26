@@ -6,6 +6,7 @@ import { formatDate, formatMoney } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { StatusChip } from "@/components/ui/status-chip";
+import { carDays, guaranteeWords, type Guarantee } from "@/lib/campaigns/guarantee";
 import { advertiserStatus } from "@/lib/status/advertiser";
 import {
   confirmCampaignChangeAction,
@@ -42,12 +43,15 @@ export function CampaignChangePanel({
   clientRequestId,
   currency,
   requests,
+  guarantee,
   editable = true,
 }: {
   campaignId: string;
   clientRequestId: string;
   currency: string;
   requests: ChangeRequest[];
+  /** What the accepted quotation still guarantees. */
+  guarantee?: Guarantee;
   /** False outside approved/active/paused, where the server refuses new changes. */
   editable?: boolean;
 }) {
@@ -156,6 +160,14 @@ export function CampaignChangePanel({
               className="border-edge bg-raised mt-1 h-11 w-full rounded-lg border px-3.5"
             />
           </label>
+          {guarantee ? (
+            <p className="text-sm md:col-span-2">
+              We guarantee {guaranteeWords(guarantee)}. That changes only if your new dates make the
+              whole campaign, from its first day to its last, shorter than{" "}
+              {guarantee.days === 1 ? "1 day" : `${guarantee.days} days`}. Then we guarantee only as
+              many days as it lasts, also if you make it longer again. The price stays the same.
+            </p>
+          ) : null}
           <label className="text-sm md:col-span-2">
             <span className="micro text-muted">Reason</span>
             <textarea
@@ -224,6 +236,13 @@ export function CampaignChangePanel({
                 </div>
               ))}
           </dl>
+          {preview.guarantee_after ? (
+            <p className="mt-4 text-sm">
+              With these dates we guarantee {guaranteeWords(preview.guarantee_after)} (
+              {carDays(preview.guarantee_after.cars * preview.guarantee_after.days)}). The price
+              stays the same.
+            </p>
+          ) : null}
           <form
             action={confirmAction}
             className="mt-4 flex flex-wrap items-center justify-between gap-3"
@@ -278,6 +297,11 @@ export function CampaignChangePanel({
                 </StatusChip>
                 <span className="micro text-faint">{formatDate(request.created_at)}</span>
               </div>
+              {request.classifications.includes("free_extension") ? (
+                <p className="mt-1 text-sm">
+                  Extra time, free. New last day: {exactValue(request.proposed_changes.end_at)}.
+                </p>
+              ) : null}
               {request.campaign_ended_first ? (
                 <p className="mt-1 text-sm">
                   The campaign ended before this change could be applied.

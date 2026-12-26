@@ -108,7 +108,11 @@ describe("quotationAction", () => {
     form({
       campaign_id: CAMPAIGN,
       quote_request_id: OTHER,
-      previous_production_scope: JSON.stringify({ zones: ["Ikeja"] }),
+      previous_production_scope: JSON.stringify({
+        zones: ["Ikeja"],
+        vehicle_count: 10,
+        guarantee: { cars: 9, days: 9 },
+      }),
       previous_payment_terms: JSON.stringify({ deposit: "none" }),
       currency: "NGN",
       quote_reference: "TX-1",
@@ -121,7 +125,6 @@ describe("quotationAction", () => {
       tax_percentage: "7.5",
       campaign_start_date: "2026-12-10",
       campaign_end_date: "2027-01-10",
-      vehicle_count: "10",
       payment_class: "standard_prepaid",
       payment_terms: "Pay before production",
       ...over,
@@ -156,13 +159,13 @@ describe("quotationAction", () => {
           ],
           production_scope: {
             zones: ["Ikeja"],
-            vehicle_count: 10,
             campaign_start_date: "2026-12-10",
             campaign_end_date: "2027-01-10",
           },
           payment_class: "standard_prepaid",
           payment_terms: { deposit: "none", notes: "Pay before production" },
           tax_rate: "0.075",
+          guarantee: null,
         },
       },
     );
@@ -184,7 +187,15 @@ describe("quotationAction", () => {
     [{ tax_percentage: "0.075" }, "VAT of 0.075% looks wrong. For 7.5%, enter 7.5."],
     [{ campaign_end_date: "2026-12-01" }, "The end date must be after the start date."],
     [{ quote_reference: " " }, "Enter the quote reference."],
-    [{ vehicle_count: "0" }, "Enter the number of cars, from 1."],
+    [
+      { guarantee: "on", guarantee_cars: "2", guarantee_days: "5" },
+      "Enter the guaranteed cars, from 3.",
+    ],
+    [{ guarantee: "on", guarantee_cars: "3" }, "Enter the guaranteed days, from 1."],
+    [
+      { guarantee: "on", guarantee_cars: "3", guarantee_days: "0" },
+      "Enter the guaranteed days, from 1.",
+    ],
     [{ payment_class: "cash" }, "Choose how the advertiser pays."],
   ])("refuses %o in plain words", async (over, error) => {
     expect(await quotationAction(quote(over))).toEqual({ error });
@@ -200,6 +211,16 @@ describe("quotationAction", () => {
     [{ quote_request_id: "x" }],
   ])("is stale when the hidden fields were tampered with: %o", async (over) => {
     expect(await quotationAction(quote(over))).toEqual({ error: STALE });
+  });
+
+  it("sends the guaranteed cars and days only when ticked", async () => {
+    const counts = { guarantee_cars: "10", guarantee_days: "20" };
+    await quotationAction(quote({ guarantee: "on", ...counts }));
+    await quotationAction(quote(counts));
+    expect(mocks.post.mock.calls.map(([, sent]) => sent.body.guarantee)).toEqual([
+      { cars: 10, days: 20 },
+      null,
+    ]);
   });
 
   it("allows VAT of zero", async () => {

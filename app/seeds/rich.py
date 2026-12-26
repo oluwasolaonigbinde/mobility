@@ -318,7 +318,6 @@ async def _upsert_campaign(
             currency="NGN",
             campaign_metadata=f7_metadata(
                 generation_class=kind,
-                planned_cars={"rolling": 5, "paused": 2, "completed": 3, "draft": 2}[kind],
             ),
         )
         session.add(campaign)
@@ -1657,9 +1656,7 @@ async def ensure_portal_campaigns(session, *, graph, staff, settings):
                 budget_amount=Decimal("1000000.00"),
                 daily_budget_amount=Decimal("50000.00"),
                 currency="NGN",
-                campaign_metadata=demo_metadata(
-                    planned_cars=5 if "Wuse Weekend Catering" in name else 1,
-                ),
+                campaign_metadata=demo_metadata(),
             )
             session.add(campaign)
             await session.flush()

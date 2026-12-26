@@ -591,7 +591,7 @@ def test_quotation_lines_accept_quantity_and_unit_price_and_campaign_dates(
                     quote_reference="Q-QTY",
                     currency="NGN",
                     line_items=line_items,
-                    production_scope=production_scope or {"vehicle_count": 1},
+                    production_scope=production_scope or {"wrap": "full"},
                     payment_class=PaymentClass.STANDARD_PREPAID,
                     payment_terms={},
                     tax_rate="0.075",
@@ -611,7 +611,6 @@ def test_quotation_lines_accept_quantity_and_unit_price_and_campaign_dates(
                     {**line, "code": "LEGACY", "amount": "70000.00"},
                 ],
                 {
-                    "vehicle_count": 1,
                     "campaign_start_date": "2026-10-01",
                     "campaign_end_date": "2026-10-31",
                 },
@@ -645,20 +644,17 @@ def test_quotation_lines_accept_quantity_and_unit_price_and_campaign_dates(
                     await revise([bad])
                 assert invalid_line.value.code == "INVALID_COMMERCIAL_LINE_ITEM", bad
             for scope in (
-                {"vehicle_count": 1, "campaign_start_date": "2026-10-01"},
+                {"campaign_start_date": "2026-10-01"},
                 {
-                    "vehicle_count": 1,
                     "campaign_start_date": "01/10/2026",
                     "campaign_end_date": "2026-10-31",
                 },
                 {
                     # Python accepts compact ISO dates; the invoice cannot show them.
-                    "vehicle_count": 1,
                     "campaign_start_date": "20261001",
                     "campaign_end_date": "2026-10-31",
                 },
                 {
-                    "vehicle_count": 1,
                     "campaign_start_date": "2026-10-31",
                     "campaign_end_date": "2026-10-01",
                 },
@@ -732,7 +728,7 @@ def test_commercial_validation_paths_fail_closed(db_sessionmaker, settings) -> N
                     "quote_reference": "Q-VALIDATION",
                     "currency": "NGN",
                     "line_items": [line],
-                    "production_scope": {"vehicle_count": 1},
+                    "production_scope": {"wrap": "full"},
                     "payment_class": PaymentClass.STANDARD_PREPAID,
                     "payment_terms": {},
                     "tax_rate": "0.075",

@@ -617,7 +617,7 @@ def test_funding_and_change_approval_serialize_without_overauthorization_pg(
                         "amount": "100000.00",
                     }
                 ],
-                production_scope={"vehicle_count": 1},
+                production_scope={"wrap": "full"},
                 payment_class=PaymentClass.APPROVED_CORPORATE_CREDIT,
                 payment_terms={"synthetic_test": True},
                 tax_rate="0",

@@ -149,8 +149,15 @@ it("says in the list of past jobs that the driver chose to stop", () => {
     activated_at: "2026-12-01T08:00:00Z",
     stopped: true,
   } as unknown as Parameters<typeof pastJobDates>[0];
-  expect(pastJobDates(past).summary).toBe("Finished 5 Jan 2027 · You chose to stop");
-  expect(pastJobDates({ ...past, stopped: false }).summary).toBe("Finished 5 Jan 2027");
+  expect(pastJobDates(past).summary).toBe("Finished 5 Jan 2027, 14:05 · You chose to stop");
+  expect(pastJobDates({ ...past, stopped: false }).summary).toBe("Finished 5 Jan 2027, 14:05");
+});
+
+it("gives a past job's end with its time, unless it is the end of the day", () => {
+  const ended = (ends_at: string) =>
+    pastJobDates({ status: "finished", ends_at } as Parameters<typeof pastJobDates>[0]).summary;
+  expect(ended("2027-01-10T23:00:00Z")).toBe("Finished 11 Jan 2027, 00:00");
+  expect(ended("2027-01-10T22:59:59Z")).toBe("Finished 10 Jan 2027");
 });
 
 it("offers leaving at once only on a running job with no agreed way to stop", () => {

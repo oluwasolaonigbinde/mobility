@@ -6,12 +6,12 @@
   },
   "critical": {
     "backend": {
-      "branch_covered": 7420,
-      "branch_percent": 87.6447,
-      "branch_total": 8466,
-      "line_covered": 35025,
-      "line_percent": 96.1037,
-      "line_total": 36445,
+      "branch_covered": 7469,
+      "branch_percent": 87.788,
+      "branch_total": 8508,
+      "line_covered": 35277,
+      "line_percent": 96.175,
+      "line_total": 36680,
       "paths": [
         "app/__init__.py",
         "app/adapters/banks.py",
@@ -45,6 +45,7 @@
         "app/api/v1/campaign_changes.py",
         "app/api/v1/campaign_engagement.py",
         "app/api/v1/campaign_enquiries.py",
+        "app/api/v1/campaign_guarantees.py",
         "app/api/v1/campaign_reports.py",
         "app/api/v1/campaign_zones.py",
         "app/api/v1/campaigns.py",
@@ -183,6 +184,7 @@
         "app/schemas/campaign_changes.py",
         "app/schemas/campaign_engagement.py",
         "app/schemas/campaign_enquiries.py",
+        "app/schemas/campaign_guarantees.py",
         "app/schemas/campaign_lifecycle.py",
         "app/schemas/campaign_reports.py",
         "app/schemas/campaign_zones.py",
@@ -255,6 +257,7 @@
         "app/services/campaign_changes.py",
         "app/services/campaign_engagement.py",
         "app/services/campaign_enquiries.py",
+        "app/services/campaign_guarantees.py",
         "app/services/campaign_lifecycle.py",
         "app/services/campaign_live_positions.py",
         "app/services/campaign_pause.py",
@@ -355,12 +358,12 @@
       ]
     },
     "frontend": {
-      "branch_covered": 11670,
-      "branch_percent": 90.2552,
-      "branch_total": 12930,
-      "line_covered": 11176,
-      "line_percent": 95.3991,
-      "line_total": 11715,
+      "branch_covered": 11971,
+      "branch_percent": 90.4018,
+      "branch_total": 13242,
+      "line_covered": 11332,
+      "line_percent": 95.4595,
+      "line_total": 11871,
       "paths": [
         "frontend/src/app/.well-known/assetlinks.json/route.ts",
         "frontend/src/app/admin/administration/access.ts",
@@ -380,10 +383,12 @@
         "frontend/src/app/admin/assignments/offer-fields.tsx",
         "frontend/src/app/admin/campaigns/[campaignId]/cancellation-actions.ts",
         "frontend/src/app/admin/campaigns/[campaignId]/design-change-panel.tsx",
+        "frontend/src/app/admin/campaigns/[campaignId]/guarantee-panel.tsx",
         "frontend/src/app/admin/campaigns/[campaignId]/loading.tsx",
         "frontend/src/app/admin/campaigns/[campaignId]/money/actions.ts",
         "frontend/src/app/admin/campaigns/[campaignId]/money/design-money.tsx",
         "frontend/src/app/admin/campaigns/[campaignId]/money/errors.ts",
+        "frontend/src/app/admin/campaigns/[campaignId]/money/guarantee-fields.tsx",
         "frontend/src/app/admin/campaigns/[campaignId]/money/money-tab.tsx",
         "frontend/src/app/admin/campaigns/[campaignId]/money/parts.tsx",
         "frontend/src/app/admin/campaigns/[campaignId]/money/refund-fields.tsx",
@@ -808,6 +813,7 @@
         "frontend/src/lib/campaigns/cancellation.ts",
         "frontend/src/lib/campaigns/day-progress.ts",
         "frontend/src/lib/campaigns/design-change.ts",
+        "frontend/src/lib/campaigns/guarantee.ts",
         "frontend/src/lib/campaigns/reports.ts",
         "frontend/src/lib/campaigns/schema.ts",
         "frontend/src/lib/campaigns/status.ts",
@@ -901,31 +907,32 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "5b4282098d2affbcb5ccd0deb4775564033e00379422c91ab3f3d3e24641bd3d",
+  "eligible_inventory_sha256": "3a08278cdcf38536b8a321c2bc9fb714223b9976a55e30ff7f6bbf9e00a6b04b",
   "global": {
-    "branch_covered": 19090,
-    "branch_percent": 89.2223,
-    "branch_total": 21396,
-    "line_covered": 46201,
-    "line_percent": 95.9323,
-    "line_total": 48160
+    "branch_covered": 19440,
+    "branch_percent": 89.3793,
+    "branch_total": 21750,
+    "line_covered": 46609,
+    "line_percent": 96.0001,
+    "line_total": 48551
   },
   "policy_sha256": "eb581ab9abe0f9a4b4a7f8c249de642d5a6ea7a5429ca5cc3847da216ca80f8a",
   "refresh": {
     "inventory_changes": {
       "added": [
-        "app/models/assignment_extension.py",
-        "app/services/assignment_extensions.py",
-        "frontend/src/components/driver/job-extension.tsx",
-        "frontend/src/lib/assignments/job-end.ts",
-        "frontend/src/lib/staff/campaign-changes.ts"
+        "app/api/v1/campaign_guarantees.py",
+        "app/schemas/campaign_guarantees.py",
+        "app/services/campaign_guarantees.py",
+        "frontend/src/app/admin/campaigns/[campaignId]/guarantee-panel.tsx",
+        "frontend/src/app/admin/campaigns/[campaignId]/money/guarantee-fields.tsx",
+        "frontend/src/lib/campaigns/guarantee.ts"
       ],
       "removed": []
     },
-    "previous_baseline_sha256": "b6bee57dddfb51b6892cb4d9762d213f8241c79c20e7df1b9d13a06064eb4d4b",
-    "reason": "REQ-397: jobs carry on when a campaign is extended"
+    "previous_baseline_sha256": "2f67f91cd4b9858ae83faba8fbef893dfebb3f450cae1d2b9bff09e58eca317d",
+    "reason": "REQ-412: guaranteed cars and days"
   },
-  "source_parent_sha": "807d0947d0dc8135ffdf258afd116f5adf2be865",
-  "source_sha256": "dcd4d8abfe4db483210ff901de439c00fbd431b7092fff2aeb8c4912802e7f55",
+  "source_parent_sha": "b6a380c86aeec6d534db0017be5a4a949e3af5cf",
+  "source_sha256": "9b826d25287d40facc0dde33e09f394aac5060bbb1ab089c3f320bd504a1719f",
   "version": 3
 }

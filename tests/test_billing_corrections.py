@@ -798,7 +798,7 @@ def test_credit_without_cash_records_contract_settlement_not_refund(db_sessionma
                         "amount": "100.00",
                     }
                 ],
-                production_scope={"vehicle_count": 1},
+                production_scope={"wrap": "full"},
                 payment_class=PaymentClass.APPROVED_CORPORATE_CREDIT,
                 payment_terms={"net_days": 30},
                 tax_rate="0",

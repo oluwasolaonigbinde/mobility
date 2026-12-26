@@ -54,6 +54,24 @@ it("asks to check a field the browser refuses, by its label or as this field", a
   expect(action).not.toHaveBeenCalled();
 });
 
+it("says which dates it takes when the one chosen is too early or too late", async () => {
+  open(
+    <DialogField label="New last day">
+      <input name="day" type="date" min="2027-01-11" max="2027-01-31" />
+    </DialogField>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Record" }));
+  const box = within(screen.getByRole("dialog", { name: "Record it?" }));
+  for (const [day, text] of [
+    ["2027-01-10", "Choose 11 Jan 2027 or later."],
+    ["2027-02-01", "Choose 31 Jan 2027 or earlier."],
+  ] as const) {
+    fireEvent.change(box.getByLabelText("New last day"), { target: { value: day } });
+    fireEvent.click(box.getByRole("button", { name: "Save" }));
+    expect(box.getByRole("alert")).toHaveTextContent(text);
+  }
+});
+
 it("asks to choose an empty list and to enter an unlabelled required field", async () => {
   open(
     <>

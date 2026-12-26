@@ -80,6 +80,8 @@ STAFF_ROUTE_CAPABILITIES: dict[tuple[str, str], frozenset[str]] = {
     ("POST", P + "/design-changes/{change_id}/start-printing"): frozenset({"campaigns.operate"}),
     ("POST", P + "/design-changes/{change_id}/finish"): frozenset({"campaigns.operate"}),
     ("GET", P + "/campaign-change-requests/pending"): frozenset({"staff.read"}),
+    ("GET", P + "/campaigns/{campaign_id}/guarantee"): frozenset({"staff.read"}),
+    ("POST", P + "/campaigns/{campaign_id}/free-extension"): frozenset({"campaigns.operate"}),
     ("POST", P + "/campaign-change-requests/{request_id}/approve"): frozenset(
         {"campaigns.operate"}
     ),

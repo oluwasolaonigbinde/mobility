@@ -28,6 +28,7 @@ from app.models.trip_analytics import FraudFlag, FraudFlagStatus, TripAnalytics
 DISCLOSURE_ROUTE_INVENTORY = frozenset(
     {
         "advertiser.campaign.daily_metrics",
+        "advertiser.campaign.guarantee",
         "advertiser.campaign.report",
         "advertiser.campaign.performance",
         "advertiser.campaign.live_positions",
@@ -478,9 +479,9 @@ async def confirmed_trips_by_day(session, *, campaign_id, start, end):
     return Counter(aware(at).astimezone(LAGOS).date() for at in ended)
 
 
-async def load_cells(session, *, campaign_id, start, end, settings, now):
+async def load_driving(session, *, campaign_id, start, end, settings, now):
+    """The trips that ended in whole Nigeria days, and the days still being checked."""
     from app.services.report_cohorts import select_report_cohort
-    from app.services.reports import campaign_daily_series
 
     validate_window(start, end)
     cohort = await select_report_cohort(
@@ -493,6 +494,15 @@ async def load_cells(session, *, campaign_id, start, end, settings, now):
         include_money=False,
     )
     blocked = await blocked_days(session, campaign_id=campaign_id, start=start, end=end, now=now)
+    return cohort, blocked
+
+
+async def load_cells(session, *, campaign_id, start, end, settings, now):
+    from app.services.reports import campaign_daily_series
+
+    cohort, blocked = await load_driving(
+        session, campaign_id=campaign_id, start=start, end=end, settings=settings, now=now
+    )
     confirmed = await confirmed_trips_by_day(session, campaign_id=campaign_id, start=start, end=end)
     days = campaign_daily_series(
         cohort,

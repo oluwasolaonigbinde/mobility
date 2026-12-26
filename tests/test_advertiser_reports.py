@@ -210,8 +210,8 @@ def add_fraud_flag(
                     reviewed_by_user_id=reviewed_by_user_id,
                     reviewed_at=(detected_at if reviewed_by_user_id is not None else None),
                     resolution_note=(
-                        "Dismissed for reporting fixture."
-                        if flag_status == FraudFlagStatus.DISMISSED.value
+                        "Decided for reporting fixture."
+                        if reviewed_by_user_id is not None
                         else None
                     ),
                 )

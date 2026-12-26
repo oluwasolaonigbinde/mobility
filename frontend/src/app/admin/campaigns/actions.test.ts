@@ -19,6 +19,7 @@ import {
   decideCampaignAction,
   decideChangeAction,
   finishDesignChangeAction,
+  giveFreeExtensionAction,
   keepRunningAction,
   restartCampaignAction,
   startPrintingAction,
@@ -221,6 +222,58 @@ describe("decideChangeAction", () => {
     expect(mocks.post.mock.calls[0]?.[0]).toBe(
       "/api/v1/admin/campaign-change-requests/{request_id}/reject",
     );
+  });
+});
+
+describe("giveFreeExtensionAction", () => {
+  const extra = (over: Record<string, string> = {}) =>
+    form({
+      campaign_id: id,
+      client_request_id: other,
+      end_date: "2027-01-20",
+      reason: " Cars broke down ",
+      ...over,
+    });
+
+  it.each([
+    ["applied", "Extra time given"],
+    ["pending_funding", "Extra time waits for Finance to raise the driver pay limit"],
+  ])("gives the time, and says what happens when it is %s", async (status, done) => {
+    mocks.post.mockResolvedValueOnce({ data: { status } });
+    expect(await giveFreeExtensionAction(extra())).toEqual({ done });
+    expect(mocks.post).toHaveBeenCalledWith(
+      "/api/v1/admin/campaigns/{campaign_id}/free-extension",
+      {
+        params: { path: { campaign_id: id } },
+        body: { client_request_id: other, end_date: "2027-01-20", reason: "Cars broke down" },
+      },
+    );
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/admin/campaigns", "layout");
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/admin/finance");
+  });
+
+  it.each([
+    [{ end_date: "" }, "Choose the new last day."],
+    [{ reason: " " }, "Enter a reason."],
+    [{ client_request_id: "x" }, "This changed since you opened it. Reload the page."],
+  ])("refuses %o before asking the server", async (over, error) => {
+    expect(await giveFreeExtensionAction(extra(over))).toEqual({ error });
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "GUARANTEE_NOT_SHORT",
+      "The guaranteed car-days have all been delivered. No extra time is due.",
+    ],
+    ["FREE_EXTENSION_NOT_LATER", "Choose a day after the campaign ends now."],
+    [
+      "FREE_EXTENSION_WAITING",
+      "Free extra time is already waiting. To give different extra time, reject that one on the Changes tab first.",
+    ],
+  ])("puts %s in plain words", async (code, error) => {
+    mocks.post.mockRejectedValueOnce(new ApiError(409, { code, message: "x" }));
+    expect(await giveFreeExtensionAction(extra())).toEqual({ error });
   });
 });
 

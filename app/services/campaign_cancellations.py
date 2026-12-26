@@ -27,7 +27,6 @@ from app.models.campaign_cancellation import (
     CampaignCancellationSettlementRevision,
 )
 from app.schemas.campaign_cancellations import CampaignCancellationCreate
-from app.services.assignment_extensions import lock_campaign_drivers
 from app.services.audit import create_audit_event
 from app.services.billing.authority import reserved_campaign_liability_total
 from app.services.billing.queries import _active_cash_allocations, _commercial_terms_for_campaign
@@ -90,7 +89,6 @@ async def _lock_cancellation_campaign(
         share_lock=True,
         expected_session_version=actor_session_version,
     )
-    await lock_campaign_drivers(session, campaign_id)
     campaign = await session.scalar(
         select(Campaign)
         .where(Campaign.id == campaign_id)

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Query
 from app.api.v1.dependencies import (
     AdvertiserUserDependency,
     SessionDependency,
+    SettingsDependency,
     staff,
 )
 from app.core.staff_access import Capability
@@ -20,13 +21,16 @@ from app.schemas.campaign_changes import (
     CampaignChangePreviewCreate,
     CampaignChangePreviewRead,
     CampaignChangeRead,
+    FreeExtensionCreate,
 )
 from app.services.campaign_changes import (
     decide_campaign_change,
+    give_free_extension,
     list_advertiser_campaign_changes,
     preview_campaign_change,
     read_campaign_changes,
     request_campaign_change,
+    waiting_order,
 )
 
 router = APIRouter()
@@ -73,11 +77,40 @@ async def advertiser_list_campaign_change_requests(
     campaign_id: UUID,
     user: AdvertiserUserDependency,
     session: SessionDependency,
-) -> CampaignChangeList:
-    items = await list_advertiser_campaign_changes(
-        session, actor_user_id=user.id, campaign_id=campaign_id
+) -> AdvertiserCampaignChangeList:
+    return AdvertiserCampaignChangeList(
+        items=await list_advertiser_campaign_changes(
+            session, actor_user_id=user.id, campaign_id=campaign_id
+        )
     )
-    return CampaignChangeList(items=await read_campaign_changes(session, items))
+
+
+@router.post(
+    "/admin/campaigns/{campaign_id}/free-extension",
+    response_model=CampaignChangeRead,
+    status_code=201,
+    summary="Give free extra time",
+    description=(
+        "Make up a guarantee's missing car-days with a later end, at no charge. It applies at "
+        "once, or waits until Finance raises the driver pay limit."
+    ),
+)
+async def admin_give_free_extension(
+    campaign_id: UUID,
+    payload: FreeExtensionCreate,
+    user: Annotated[User, staff(Capability.CAMPAIGNS_OPERATE)],
+    session: SessionDependency,
+    settings: SettingsDependency,
+) -> CampaignChangeRead:
+    request = await give_free_extension(
+        session,
+        actor_user_id=user.id,
+        campaign_id=campaign_id,
+        payload=payload,
+        settings=settings,
+    )
+    await session.commit()
+    return CampaignChangeRead.model_validate(request)
 
 
 @router.get("/admin/campaign-change-requests/pending", response_model=CampaignChangeList)
@@ -113,14 +146,21 @@ async def admin_list_pending_campaign_change_requests(
     items = list(
         (
             await session.scalars(
-                # Oldest wait first: funding waits from the approval, the rest from the request.
+                # Within one campaign, the order funding tries them in. Across campaigns,
+                # the oldest wait first: funding waits from the approval.
                 query.order_by(
-                    func.coalesce(
-                        CampaignChangeRequest.reviewed_at, CampaignChangeRequest.created_at
+                    *(
+                        waiting_order()
+                        if campaign_id is not None
+                        else (
+                            func.coalesce(
+                                CampaignChangeRequest.reviewed_at, CampaignChangeRequest.created_at
+                            )
+                            if status == "pending_funding"
+                            else CampaignChangeRequest.created_at,
+                            CampaignChangeRequest.id,
+                        )
                     )
-                    if status == "pending_funding"
-                    else CampaignChangeRequest.created_at,
-                    CampaignChangeRequest.id,
                 )
                 .limit(limit)
                 .offset(offset)
@@ -128,7 +168,7 @@ async def admin_list_pending_campaign_change_requests(
         ).all()
     )
     return CampaignChangeList(
-        items=await read_campaign_changes(session, items, driver_pay=True),
+        items=await read_campaign_changes(session, items, effects=status != "pending_admin"),
         total=total,
         limit=limit,
         offset=offset,

@@ -67,7 +67,7 @@ const quote = {
   quote_reference: "TX-1",
   currency: "NGN",
   line_items: lines,
-  production_scope: { vehicle_count: 10, campaign_start_date: "2026-12-10" },
+  production_scope: { campaign_start_date: "2026-12-10" },
   payment_class: "standard_prepaid",
   payment_terms: { notes: "Pay first" },
   net_amount: "2325581.40",
@@ -111,6 +111,7 @@ const commercial = (over: Record<string, unknown> = {}) => ({
   settlements: [],
   budget_check: null,
   accepts_payments: true,
+  guarantee_fits: true,
   issuing_available: true,
   unapplied_receipts: [],
   production_can_start: false,
@@ -213,6 +214,53 @@ describe("Money tab: the next step", () => {
     expect(dialog.getByLabelText("Price before VAT (₦)")).toHaveValue("325581.40");
   });
 
+  it("prefills the guarantee from the request and shows what the advertiser would pay", async () => {
+    const asked = { notes: "", guarantee: true };
+    await open({
+      commercialOver: { quote_request: { id: "qr-1", request_details: asked } },
+    });
+    expect(
+      section("Quotation").getByText("Guaranteed cars and days, at double price"),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Write quotation" }));
+    const dialog = within(screen.getByRole("dialog"));
+    const tick = dialog.getByRole("checkbox", {
+      name: "Guarantee cars and days (doubles the price)",
+    });
+    expect(tick).toBeChecked();
+    expect(dialog.getByText("Enter the prices to see the total with the guarantee.")).toBeVisible();
+    fireEvent.input(dialog.getByLabelText("Price each before VAT (₦)"), {
+      target: { value: "1000.10" },
+    });
+    // 1,000.10 doubled is 2,000.20, and 7.5% VAT on that is 150.02.
+    expect(dialog.getByText("Total with the guarantee and VAT: ₦2,150.22")).toBeVisible();
+    fireEvent.click(tick);
+    expect(dialog.queryByLabelText("Guaranteed cars")).toBeNull();
+    expect(dialog.queryByText(/Total with the guarantee/)).toBeNull();
+  });
+
+  it("revises a guaranteed quotation without its guarantee line, keeping the cars and days", async () => {
+    const extra = { code: "GUARANTEE", kind: "other", description: "Guarantee", quantity: 1 };
+    await open({
+      commercialOver: {
+        revisions: [
+          {
+            ...quote,
+            line_items: [...lines, { ...extra, unit_amount: "2325581.40" }],
+            production_scope: { guarantee: { cars: 10, days: 20 } },
+          },
+        ],
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Revise quotation" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getAllByLabelText("Service")).toHaveLength(1);
+    expect(dialog.queryByDisplayValue("Guarantee")).toBeNull();
+    expect(dialog.getByLabelText("Guaranteed cars")).toHaveValue(10);
+    expect(dialog.getByLabelText("Guaranteed days")).toHaveValue(20);
+    expect(dialog.getByText("Total with the guarantee and VAT: ₦5,000,000.01")).toBeVisible();
+  });
+
   it("issues the invoice in one step, showing what it will say", async () => {
     await open({ commercialOver: { revisions: [quote], terms } });
     fireEvent.click(screen.getByRole("button", { name: "Issue invoice" }));
@@ -267,6 +315,8 @@ describe("Money tab: the next step", () => {
       items: [
         {
           id: "ch-1",
+          status: "pending_funding",
+          classifications: ["expansion"],
           campaign_end_at: "2027-01-10T23:00:00Z",
           requested_liability_amount: "50000.00",
           driver_pay: {
@@ -311,6 +361,135 @@ describe("Money tab: the next step", () => {
     ).toBeVisible();
     expect(screen.queryByLabelText("Credit amount (₦)")).toBeNull();
     expect(section("Funding").getByText("Pay in advance")).toBeVisible();
+  });
+
+  it("asks no money for a change that can no longer be applied, and passes over it", async () => {
+    const waits = { status: "pending_funding", classifications: ["expansion"] };
+    const outdated = { ...waits, id: "ch-1", out_of_date: true, driver_pay: null };
+    const next = {
+      ...waits,
+      id: "ch-2",
+      campaign_end_at: "2027-01-10T23:00:00Z",
+      driver_pay: {
+        short_amount: "20000.00",
+        limit_amount: "100000.00",
+        limit_needed_amount: "120000.00",
+      },
+    };
+    const commercialOver = { revisions: [quote], terms, invoices: [invoice()] };
+    replies["/campaign-change-requests/pending"] = () => ({ items: [outdated], total: 1 });
+    await open({ commercialOver });
+    expect(screen.getByText(/A waiting change can no longer be applied/)).toBeVisible();
+    expect(screen.queryByText(/A change needs/)).toBeNull();
+    cleanup();
+    replies["/campaign-change-requests/pending"] = () => ({ items: [outdated, next], total: 2 });
+    await open({ commercialOver });
+    expect(screen.getByText(/A change needs ₦20,000.00/)).toBeVisible();
+    expect(screen.queryByText(/can no longer be applied/)).toBeNull();
+    expect(screen.queryByText(/changes are waiting/)).toBeNull();
+    cleanup();
+    replies["/campaign-change-requests/pending"] = () => ({
+      items: [outdated, next, { ...next, id: "ch-3" }],
+      total: 3,
+    });
+    await open({ commercialOver });
+    expect(
+      screen.getByText(
+        /2 changes are waiting and this one goes first\. Each new total stands alone: don't add them up\./,
+      ),
+    ).toBeVisible();
+  });
+
+  it("asks no money for free extra time while the advertiser's dates are undecided", async () => {
+    const need = {
+      short_amount: "20000.00",
+      limit_amount: "100000.00",
+      limit_needed_amount: "120000.00",
+    };
+    const dates = { proposed_changes: { end_at: "2027-01-20T22:59:00Z" } };
+    const free = {
+      ...dates,
+      id: "ch-1",
+      status: "pending_funding",
+      classifications: ["free_extension"],
+      driver_pay: need,
+    };
+    const own = {
+      ...dates,
+      id: "ch-2",
+      status: "pending_admin",
+      classifications: ["date_change"],
+      driver_pay: need,
+    };
+    const commercialOver = {
+      revisions: [quote],
+      terms,
+      invoices: [invoice({ funded_amount: "2500000.00", payment_status: "paid" })],
+      financial_authority: {
+        authority_type: "prepaid_cash",
+        currency: "NGN",
+        max_driver_liability: "100000.00",
+      },
+    };
+    replies["/money-queues"] = () => ({ items: [], total: 0 });
+    const show = async (...items: object[]) => {
+      cleanup();
+      replies["/campaign-change-requests/pending"] = () => ({ items, total: items.length });
+      await open({ commercialOver });
+      return screen.getByRole("button", { name: "Approve funding" });
+    };
+    const first = /that goes first: Operations must approve or reject it\. Until then the free/;
+
+    const approve = await show(own, free);
+    expect(screen.getByText(first)).toBeVisible();
+    expect(screen.queryByText(/A change needs|can no longer be applied/)).toBeNull();
+    expect(approve).toHaveClass("staff-btn-secondary");
+    fireEvent.click(approve);
+    expect(screen.getByLabelText("Driver pay limit (₦)")).toHaveValue("100000.00");
+
+    // Decided, out of date or only a new budget: the free time is Finance's to fund again.
+    for (const items of [
+      [free],
+      [{ ...own, out_of_date: true }, free],
+      [{ ...own, proposed_changes: { budget_amount: "1.00" } }, free],
+    ]) {
+      expect(await show(...items)).toHaveClass("staff-btn-primary");
+      expect(screen.getByText(/A change needs ₦20,000.00/)).toBeVisible();
+      expect(screen.queryByText(first)).toBeNull();
+    }
+  });
+
+  it("shows the guarantee as it stands beside the accepted price", async () => {
+    const agreed = { ...terms, production_scope: { guarantee: { cars: 10, days: 20 } } };
+    const show = async (days?: number) => {
+      cleanup();
+      if (days) replies["/guarantee"] = () => ({ cars: 10, days, promised_car_days: 10 * days });
+      await open({ commercialOver: { revisions: [agreed], terms: agreed } });
+      return screen.getByRole("region", { name: "Quotation" });
+    };
+    expect(await show(20)).toHaveTextContent(
+      /Guaranteed now10 cars for 20 days \(200 car-days\)Payment/,
+    );
+    expect(await show(12)).toHaveTextContent(
+      "Guaranteed now10 cars for 12 days (120 car-days). It was 20 days before the advertiser shortened the campaign.",
+    );
+    replies["/guarantee"] = () => new Error("offline");
+    expect(await show()).toHaveTextContent("Guaranteed nowCouldn't load. Refresh the page");
+    cleanup();
+    await open({ commercialOver: { revisions: [agreed] } });
+    expect(screen.queryByText("Guaranteed now")).toBeNull();
+  });
+
+  it("shows the advertiser's note in the quotation form, and when a new one is needed", async () => {
+    await open({ commercialOver: { revisions: [quote] } });
+    expect(screen.queryByText(/can't accept this quotation/)).toBeNull();
+    cleanup();
+    await open({ commercialOver: { revisions: [quote], guarantee_fits: false } });
+    expect(screen.getByText(/can't accept this quotation any more.*send a new one/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Revise quotation" }));
+    expect(screen.getByRole("dialog", { name: /^Quotation for/ })).toHaveTextContent(
+      "Advertiser's note: Ten cars on the island",
+    );
   });
 
   it("asks company credit for its amount and due day, and offers a top-up any time", async () => {

@@ -55,7 +55,7 @@ def test_revision_waiting_on_acceptance_refuses_without_a_new_notice(db_sessionm
                         "amount": "25.00",
                     },
                 ],
-                production_scope={"vehicle_count": 1},
+                production_scope={"wrap": "full"},
                 payment_class=PaymentClass.STANDARD_PREPAID,
                 payment_terms={},
                 tax_rate="0.075",

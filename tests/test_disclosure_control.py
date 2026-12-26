@@ -39,6 +39,7 @@ from app.models.trip import TripSessionStatus
 from app.models.user import UserRole
 from app.models.vehicle import VehicleStatus
 from app.services import (
+    campaign_guarantees,
     campaign_live_positions,
     campaign_report_data,
     heatmaps,
@@ -171,6 +172,7 @@ def test_frozen_report_authority_rechecks_cars_per_reported_day() -> None:
 def test_route_inventory_covers_every_current_output_at_the_service_boundary() -> None:
     expected = {
         "advertiser.campaign.daily_metrics",
+        "advertiser.campaign.guarantee",
         "advertiser.campaign.report",
         "advertiser.campaign.performance",
         "advertiser.campaign.live_positions",
@@ -183,6 +185,7 @@ def test_route_inventory_covers_every_current_output_at_the_service_boundary() -
             inspect.getsource(reports.daily_metrics_for_campaign),
             inspect.getsource(reports.advertiser_campaign_report),
             inspect.getsource(campaign_live_positions),
+            inspect.getsource(campaign_guarantees.advertiser_guarantee),
             inspect.getsource(campaign_report_data.build_report_snapshot),
             inspect.getsource(heatmaps.admin_heatmap),
         ]

@@ -3244,9 +3244,11 @@ def test_finished_seed_is_quiet_and_keeps_consistent_staff_and_driver_data(
                     Campaign, Campaign.id == CommercialQuotationRevision.campaign_id
                 )
             ):
-                planned = campaign.campaign_metadata["planned_cars"]
-                assert quotation.production_scope["vehicle_count"] == planned
-                assert sum(c.id == campaign.id for _, c in assignments) <= planned
+                # No quotation promises a number of cars (D238).
+                assert set(quotation.production_scope) == {
+                    "campaign_start_date",
+                    "campaign_end_date",
+                }, campaign.name
             assert not await session.scalar(
                 select(PayoutCorrectionOrder.id).where(PayoutCorrectionOrder.status == "draft")
             )

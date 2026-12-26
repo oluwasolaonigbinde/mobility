@@ -151,7 +151,15 @@ function setup({
     if (path.endsWith("/campaign-change-requests/pending"))
       return {
         data: {
-          items: [{ id: "change-1", campaign_id: id, status: "pending_admin" }],
+          items: [
+            {
+              id: "change-1",
+              campaign_id: id,
+              status: "pending_admin",
+              classifications: [],
+              proposed_changes: {},
+            },
+          ],
           total: 1,
         },
       };
