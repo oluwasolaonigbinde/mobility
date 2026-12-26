@@ -17,7 +17,7 @@ from conftest import (
     create_test_user,
     create_test_vehicle,
 )
-from database_guards import lift_guards
+from database_guards import guards_lifted, lift_guards
 from sqlalchemy import update
 from sqlalchemy.exc import SQLAlchemyError
 from test_mny03a_earnings_release import build_graph, create_flag
@@ -142,7 +142,6 @@ def test_running_jobs_and_open_offers_read_one_rule_for_figure_and_list(
                 .where(CampaignAssignment.id == lapsed.id)
                 .values(expires_at=now - timedelta(minutes=1))
             )
-            await lift_guards(session, CampaignAssignment)
             await session.execute(
                 update(CampaignAssignment)
                 .where(CampaignAssignment.id == declined.id)
@@ -398,10 +397,10 @@ def test_invoice_amount_after_notes_owed_across_pages_and_payment_by_id(
                 issued=True,
             )
             # An owing invoice in another currency: the naira figure leaves it out.
-            await lift_guards(session, Invoice)
-            await session.execute(
-                update(Invoice).where(Invoice.campaign_id == dollars.id).values(currency="USD")
-            )
+            async with guards_lifted(session, Invoice):
+                await session.execute(
+                    update(Invoice).where(Invoice.campaign_id == dollars.id).values(currency="USD")
+                )
             terms = await _accepted_terms(
                 session,
                 campaign=campaign,

@@ -306,7 +306,7 @@ def test_a_lapsed_car_keeps_the_driver_active_and_needing_renewal(
             await session.execute(
                 update(Vehicle).where(Vehicle.id == vehicle_id).values(status="active")
             )
-            await lift_guards(session, VehicleEvidenceSubmission, VehicleEvidenceReviewDecision)
+            await lift_guards(session, VehicleEvidenceReviewDecision)
             await session.execute(
                 update(VehicleEvidenceSubmission)
                 .where(VehicleEvidenceSubmission.vehicle_id == vehicle_id)
@@ -549,7 +549,6 @@ def test_another_drivers_newer_documents_do_not_lapse_everyone_else(
 
     async def check() -> None:
         async with maker() as session:
-            await lift_guards(session, DriverKycSubmission)
             await session.execute(
                 update(DriverKycSubmission)
                 .where(DriverKycSubmission.driver_profile_id == second.driver_profile_id)
@@ -580,7 +579,6 @@ def test_another_drivers_newer_documents_do_not_lapse_everyone_else(
             assert await vehicle_work_blocks(session, cars) == dict.fromkeys(cars)
 
             # A lapse is still seen on the car it belongs to, and only there.
-            await lift_guards(session, VehicleEvidenceSubmission)
             await session.execute(
                 update(VehicleEvidenceSubmission)
                 .where(VehicleEvidenceSubmission.vehicle_id == first_car)

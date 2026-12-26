@@ -181,33 +181,6 @@ def calculate(db_sessionmaker, trip_id, settings, **kwargs):
     return asyncio.run(run())
 
 
-def create_signed_v2_test_trip_session(
-    db_sessionmaker,
-    settings,
-    *,
-    assignment_id,
-    campaign_id,
-    driver_profile_id,
-    vehicle_id,
-    started_by_user_id,
-    started_at,
-    ended_at,
-):
-    """Create the same accepted signed-v2 authority as build_graph's trip fixture."""
-    trip = create_test_trip_session(
-        db_sessionmaker,
-        assignment_id=assignment_id,
-        campaign_id=campaign_id,
-        driver_profile_id=driver_profile_id,
-        vehicle_id=vehicle_id,
-        started_by_user_id=started_by_user_id,
-        trip_status=TripSessionStatus.SEALED,
-        started_at=started_at,
-        ended_at=ended_at,
-    )
-    return trip
-
-
 def resign_signed_v2_manifest_receipt(db_sessionmaker, settings, trip_id) -> None:
     async def resign() -> None:
         async with db_sessionmaker() as session:
@@ -381,7 +354,6 @@ def materialize_offer(
 
     async def run() -> None:
         async with db_sessionmaker() as session:
-            await lift_guards(session, CampaignAssignment)
             assignment = await session.get(CampaignAssignment, graph.assignment.id)
             campaign = await session.get(Campaign, graph.campaign.id)
             profile = await session.get(DriverProfile, graph.profile.id)
@@ -406,6 +378,7 @@ def materialize_offer(
                 or nested_payout_currency is not None
             ):
                 fingerprint = canonical_offer_terms_sha256(terms)
+            await lift_guards(session, CampaignAssignment)
             assignment.offer_terms = terms
             assignment.offer_terms_sha256 = fingerprint
             assignment.expires_at = FUTURE - timedelta(days=1)
@@ -608,14 +581,14 @@ def build_job(db, settings, tag, **overrides):
 
 
 def add_trip(db, settings, graph, *, started_at, minutes=30, assignment=None, vehicle=None):
-    return create_signed_v2_test_trip_session(
+    return create_test_trip_session(
         db,
-        settings,
         assignment_id=(assignment or graph.assignment).id,
         campaign_id=graph.campaign.id,
         driver_profile_id=graph.profile.id,
         vehicle_id=(vehicle or graph.vehicle).id,
         started_by_user_id=graph.driver.id,
+        trip_status=TripSessionStatus.SEALED,
         started_at=started_at,
         ended_at=started_at + timedelta(minutes=minutes),
     )
@@ -707,14 +680,14 @@ def area_points(started_at: datetime, seconds: int) -> list[tuple[datetime, floa
 
 def work(db, settings, graph, started_at, seconds, *, overall="completed") -> SimpleNamespace:
     """A sealed trip of exactly this much time in the area, run through the worker."""
-    trip = create_signed_v2_test_trip_session(
+    trip = create_test_trip_session(
         db,
-        settings,
         assignment_id=graph.assignment.id,
         campaign_id=graph.campaign.id,
         driver_profile_id=graph.profile.id,
         vehicle_id=graph.vehicle.id,
         started_by_user_id=graph.driver.id,
+        trip_status=TripSessionStatus.SEALED,
         started_at=started_at,
         ended_at=started_at + timedelta(seconds=seconds),
     )

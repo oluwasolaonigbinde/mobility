@@ -15,7 +15,6 @@ from conftest import (
     create_test_user,
     create_test_vehicle,
 )
-from database_guards import lift_guards
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
@@ -315,7 +314,6 @@ def test_ended_trip_stopped_point_is_hidden(db_client, db_sessionmaker, driving_
 
     async def end_trip():
         async with db_sessionmaker() as session:
-            await lift_guards(session, TripSession)
             await session.execute(
                 update(TripSession)
                 .where(TripSession.id == driving_graph["trip"].id)

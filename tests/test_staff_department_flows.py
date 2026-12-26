@@ -1050,7 +1050,6 @@ def test_one_driver_from_application_to_a_first_trip_and_a_cancelled_job(
     async def go_quiet() -> None:
         async with maker() as session:
             hour_ago = datetime.now(UTC) - timedelta(hours=1)
-            await lift_guards(session, TripSession)
             await session.execute(
                 update(TripSession).where(TripSession.id == trip_id).values(started_at=hour_ago)
             )

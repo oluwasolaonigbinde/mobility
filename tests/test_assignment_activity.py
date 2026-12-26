@@ -6,7 +6,6 @@ from conftest import (
     create_test_trip_analytics,
     create_test_trip_session,
 )
-from database_guards import lift_guards
 from sqlalchemy import func, select, update
 from test_trip_processing import build_graph
 
@@ -317,7 +316,6 @@ def test_bounded_batch_rolls_back_one_failure_without_losing_later_work(
     succeeded = build_graph(db_sessionmaker, "isol-pass")
 
     async def fake_evaluate(session, *, assignment_id, settings, now):
-        await lift_guards(session, CampaignAssignment)
         await session.execute(
             update(CampaignAssignment)
             .where(CampaignAssignment.id == assignment_id)

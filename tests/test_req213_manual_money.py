@@ -320,7 +320,7 @@ def test_confirmed_flag_holds_without_money_rewrite_and_driver_earnings_stay_rea
     async def seed():
         async with db_sessionmaker() as session:
             source = await seed_released_pay(session, graph)
-            await lift_guards(session, EarningsLedgerEntry, TripSession)
+            await lift_guards(session, EarningsLedgerEntry)
             source.ledger_metadata = {"lagos_day": "2026-08-21"}
             if cross_midnight:
                 trip = await session.get(TripSession, graph.trip.id)

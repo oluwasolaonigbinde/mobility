@@ -12,7 +12,6 @@ from conftest import (
     create_test_user,
     create_test_vehicle,
 )
-from database_guards import lift_guards
 from fleet_fixtures import (
     PASSWORD,
     add_fleet,
@@ -540,7 +539,6 @@ def test_a_driver_with_a_job_or_a_trip_is_not_moved(db_client, db_sessionmaker, 
     assert refused_move(db_client, headers, driver.profile.id, fleet.id) == "DRIVER_HAS_OPEN_JOB"
 
     async def ended(session):
-        await lift_guards(session, CampaignAssignment)
         await session.execute(
             update(CampaignAssignment)
             .where(CampaignAssignment.id == assignment.id)
