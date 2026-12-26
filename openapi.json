@@ -223,11 +223,6 @@
             "title": "Driver Pay Needed",
             "type": "string"
           },
-          "early_start_available": {
-            "description": "Whether the advertiser can agree to an earlier production start now.",
-            "title": "Early Start Available",
-            "type": "boolean"
-          },
           "expedited_waiver_copy": {
             "$ref": "#/components/schemas/WaiverCopyRead"
           },
@@ -251,6 +246,24 @@
             "title": "Guarantee Fits",
             "type": "boolean"
           },
+          "held_up_by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "payment",
+                  "no_price",
+                  "approval",
+                  "driver_pay"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What stops the running campaign's trips or, before it runs, its jobs",
+            "title": "Held Up By"
+          },
           "invoices": {
             "items": {
               "$ref": "#/components/schemas/InvoiceRead"
@@ -272,7 +285,7 @@
                 "type": "null"
               }
             ],
-            "description": "When printing may start by itself, and until when cancelling gives a refund: only between the full payment and then, and null once printing started or the advertiser agreed to an earlier start.",
+            "description": "When printing may start by itself, and until when cancelling gives a refund and the advertiser can agree to an earlier start: only between the full payment and then, and null once printing started or an earlier start is agreed.",
             "title": "Printing From"
           },
           "production_can_start": {
@@ -335,24 +348,6 @@
               }
             ]
           },
-          "trips_stopped_by": {
-            "anyOf": [
-              {
-                "enum": [
-                  "payment",
-                  "no_price",
-                  "approval",
-                  "driver_pay"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Why the running campaign's cars can't start new trips",
-            "title": "Trips Stopped By"
-          },
           "unapplied_receipts": {
             "description": "The part of each online payment for this campaign that went to no invoice: paid after a cancellation, or more than was owed. Staff return it outside Cardvert.",
             "items": {
@@ -386,12 +381,11 @@
           "accepts_payments",
           "amount_owed",
           "printing_from",
-          "early_start_available",
           "refund",
           "guarantee_fits",
           "issuing_available",
           "funding_approved",
-          "trips_stopped_by",
+          "held_up_by",
           "driver_pay_needed",
           "production_can_start",
           "unapplied_receipts"
@@ -4294,11 +4288,6 @@
               }
             ]
           },
-          "early_start_available": {
-            "description": "Whether the advertiser can agree to an earlier production start now.",
-            "title": "Early Start Available",
-            "type": "boolean"
-          },
           "expedited_waiver_copy": {
             "$ref": "#/components/schemas/WaiverCopyRead"
           },
@@ -4334,7 +4323,7 @@
                 "type": "null"
               }
             ],
-            "description": "When printing may start by itself, and until when cancelling gives a refund: only between the full payment and then, and null once printing started or the advertiser agreed to an earlier start.",
+            "description": "When printing may start by itself, and until when cancelling gives a refund and the advertiser can agree to an earlier start: only between the full payment and then, and null once printing started or an earlier start is agreed.",
             "title": "Printing From"
           },
           "production_start": {
@@ -4422,7 +4411,6 @@
           "accepts_payments",
           "amount_owed",
           "printing_from",
-          "early_start_available",
           "refund",
           "guarantee_fits",
           "trips_stopped"
@@ -5655,13 +5643,12 @@
         "type": "object"
       },
       "AssignmentFittingRead": {
-        "description": "When the wrap is due on the car, and what the fitting waits for, if anything.\nA car changing to a new design has no promised time.",
+        "description": "When the wrap is due on the car, and what the fitting waits for besides the money\nthat `held_up_by` names. A car changing to a new design has no promised time.",
         "properties": {
           "block": {
             "anyOf": [
               {
                 "enum": [
-                  "payment",
                   "cancellation_window",
                   "not_started",
                   "photos_rejected"
@@ -7259,6 +7246,24 @@
               }
             ]
           },
+          "held_up_by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "payment",
+                  "no_price",
+                  "approval",
+                  "driver_pay"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The admin list only: what stops this running job's trips, or an accepted job from starting",
+            "title": "Held Up By"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -7350,24 +7355,6 @@
               }
             ],
             "title": "Status"
-          },
-          "trips_stopped_by": {
-            "anyOf": [
-              {
-                "enum": [
-                  "payment",
-                  "no_price",
-                  "approval",
-                  "driver_pay"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The admin list only: why this running job's car can't start new trips",
-            "title": "Trips Stopped By"
           },
           "updated_at": {
             "format": "date-time",
@@ -19621,7 +19608,9 @@
           "report_ready",
           "funding_confirmed",
           "invoice_charge_added",
+          "invoice_charge_reduced",
           "payment_not_received",
+          "refund_sent",
           "budget_alert",
           "budget_urgent_alert",
           "campaign_budget_paused",

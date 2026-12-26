@@ -12,6 +12,7 @@ from test_pay_in_full import KOBO, LIMIT, PRICE, Money
 
 from app.main import app
 from app.models.billing import (
+    CommercialTerms,
     ExpeditedProductionWaiver,
     Invoice,
     InvoiceCorrection,
@@ -25,12 +26,15 @@ from app.services.billing.common import (
     EXPEDITED_WAIVER_WORDING_HASH,
     EXPEDITED_WAIVER_WORDING_VERSION,
 )
+from app.services.billing.queries import last_paid_in_full
 from app.services.billing.settlements import record_invoice_correction
 from app.services.email_templates import render_email_template
 from app.services.money_notices import MONEY_NOTICES
 
 CHARGE, RECEIVED = "Extra charge on your invoice", "Payment received"
 BOUNCED, CANCELLED = "Payment didn't arrive", "Campaign cancelled"
+REDUCED, REFUNDED = "Your invoice went down", "Refund sent"
+STOPPED = "Cars can't start new trips until it is paid."
 DAY = timedelta(hours=24)
 
 
@@ -104,6 +108,11 @@ class Owed(Money):
         self.ok(self.client.post(url, headers=self.finance, json=sent))
         return receipt
 
+    async def paid_since(self, session) -> datetime:
+        """The money rules' own answer, which the lists must give too."""
+        terms = await session.get(CommercialTerms, self.campaign_terms)
+        return (await last_paid_in_full(session, terms))[0]
+
     def refund_last_payment(self, amount) -> None:
         receipt = self.reverse_for_refund()
         refund = {
@@ -153,8 +162,8 @@ def test_stopped_trips_are_said_wherever_a_trip_is_offered(running, stop) -> Non
     steps, why, owed = STOPS[stop]
 
     def said(reason: str | None) -> None:
-        assert world.commercial()["trips_stopped_by"] == reason
-        assert world.listed(world.job)["trips_stopped_by"] == reason
+        assert world.commercial()["held_up_by"] == reason
+        assert world.listed(world.job)["held_up_by"] == reason
         assert world.owner_commercial()["trips_stopped"] is (reason is not None)
         assert world.ok(world.driver_active(world.job))["trips_paused"] is (reason is not None)
 
@@ -169,12 +178,22 @@ def test_stopped_trips_are_said_wherever_a_trip_is_offered(running, stop) -> Non
     assert (refused.status_code, code_of(refused)) == (409, "TRIPS_PAUSED")
     assert refused.json()["error"]["message"] == "New trips are paused for now"
     # The advertiser is told that trips are stopped, never of a driver pay limit.
-    assert "trips_stopped_by" not in world.owner_commercial()
+    assert "held_up_by" not in world.owner_commercial()
     assert "driver_pay_needed" not in world.owner_commercial()
     # The driver learns nothing of the reason, not even that there is one.
     shown = world.driver_active(world.job).text + refused.text
     for word in ("trips_stopped", "owed", "price", "approv", "dvertiser", str(why)):
         assert word not in shown.replace("approved_at", ""), word
+
+
+def test_a_limit_too_low_for_the_next_job_holds_up_only_that_job(running) -> None:
+    world = running
+    second = world.another_job()
+    world.leave_driver_pay(0)
+    assert world.listed(second)["held_up_by"] == "driver_pay"
+    assert world.listed(world.job)["held_up_by"] is None
+    assert world.commercial()["held_up_by"] is None
+    world.drive(world.job)
 
 
 def test_only_staff_answers_say_why_trips_are_stopped() -> None:
@@ -196,7 +215,7 @@ def test_only_staff_answers_say_why_trips_are_stopped() -> None:
         path
         for path, methods in schema["paths"].items()
         for method in methods.values()
-        if names(method["responses"], set()) & {"trips_stopped_by", "driver_pay_needed"}
+        if names(method["responses"], set()) & {"held_up_by", "driver_pay_needed"}
     }
     assert told
     assert all(path.startswith("/api/v1/admin/") for path in told), told
@@ -204,10 +223,54 @@ def test_only_staff_answers_say_why_trips_are_stopped() -> None:
 
 def test_a_campaign_that_is_not_running_has_no_trips_to_stop(unpaid) -> None:
     world = unpaid
-    assert world.commercial()["trips_stopped_by"] is None
+    assert world.commercial()["held_up_by"] == "payment"
+    assert world.listed(world.job)["held_up_by"] == "payment"
     assert world.owner_commercial()["trips_stopped"] is False
-    assert world.listed(world.job)["trips_stopped_by"] is None
     assert Decimal(world.owner_commercial()["amount_owed"]) == PRICE
+
+
+@pytest.mark.parametrize("photos", ["to send", "approved"])
+@pytest.mark.parametrize(
+    "stop",
+    [
+        "a debit note",
+        "a bounced payment",
+        "paid again, not approved",
+        "a price of zero",
+        "a limit below what the jobs need",
+    ],
+)
+def test_staff_read_what_holds_a_campaign_up_before_its_start_date(approved, stop, photos) -> None:
+    """Printing has started and the campaign starts in a week."""
+    world = approved
+    world.set(Campaign, world.campaign.id, start_at=datetime.now(UTC) + timedelta(days=7))
+    if stop not in STOPS:
+        world.bounce()
+        world.paid(PRICE)
+        world.ok(world.approve_limit(4 * WEEK - KOBO))
+    world.ok(world.start())
+    if photos == "approved":
+        world.fit(world.job)
+
+    def said(reason: str | None) -> None:
+        assert world.commercial()["held_up_by"] == reason
+        listed = world.listed(world.job)
+        assert (listed["status"], listed["held_up_by"]) == ("accepted", reason)
+        # It has no trips to stop yet, and the driver learns nothing.
+        assert world.owner_commercial()["trips_stopped"] is False
+        assert world.driver_reads(world.job) == shown
+
+    shown = world.driver_reads(world.job)
+    if stop not in STOPS:
+        said("driver_pay")
+        world.ok(world.approve_limit(4 * WEEK))
+        said(None)
+        return
+    steps, why, _ = STOPS[stop]
+    said(None)
+    for name, *values in steps:
+        getattr(world, name)(*values)
+    said(why)
 
 
 def test_a_payment_notice_says_what_came_and_what_is_left(unpaid) -> None:
@@ -225,14 +288,42 @@ def test_a_debit_note_and_a_bounced_payment_are_told_with_what_is_now_owed(runni
     world = running
     world.debit(100)
     world.advertiser_read(
-        CHARGE, "Terrax Media added ₦100.00 to your invoice. ₦100.00 is now to pay."
+        CHARGE, f"Terrax Media added ₦100.00 to your invoice. ₦100.00 is now to pay. {STOPPED}"
     )
     world.credit(40)
-    assert len(world.told(world.owner, CHARGE)) == 1
+    partly = "Terrax Media took ₦40.00 off your invoice. ₦60.00 is still to pay."
+    world.advertiser_read(REDUCED, partly)
+    world.credit(60)
+    world.advertiser_read(
+        REDUCED, partly, "Terrax Media took ₦60.00 off your invoice. Nothing is left to pay."
+    )
     world.bounce()
     world.advertiser_read(
-        BOUNCED, "Your payment of ₦1,000,000.00 didn't reach us. ₦1,000,060.00 is now to pay."
+        BOUNCED,
+        "Your payment of ₦1,000,000.00 didn't reach us. ₦1,000,000.00 is now to pay. " + STOPPED,
     )
+
+
+def test_a_notice_speaks_of_trips_only_while_the_campaign_runs(approved) -> None:
+    world = approved
+    world.debit(100)
+    world.advertiser_read(
+        CHARGE, "Terrax Media added ₦100.00 to your invoice. ₦100.00 is now to pay."
+    )
+    world.bounce()
+    world.advertiser_read(
+        BOUNCED, "Your payment of ₦1,000,000.00 didn't reach us. ₦1,000,100.00 is now to pay."
+    )
+
+
+def test_a_note_that_changes_nothing_owed_is_not_told(approved) -> None:
+    world = approved
+    world.cancel_campaign()
+    world.debit(100)
+    world.credit(100)
+    assert Decimal(world.owner_commercial()["amount_owed"]) == 0
+    for title in (CHARGE, REDUCED):
+        world.advertiser_read(title)
 
 
 def test_a_payment_reversed_for_a_refund_is_not_said_to_have_bounced(running) -> None:
@@ -249,7 +340,7 @@ def test_a_new_designs_invoice_is_judged_on_its_own(running) -> None:
     assert (Decimal(seen["amount_owed"]), seen["trips_stopped"]) == (0, False)
     world.debit(10)
     world.advertiser_read(
-        CHARGE, "Terrax Media added ₦10.00 to your invoice. ₦10.00 is now to pay."
+        CHARGE, f"Terrax Media added ₦10.00 to your invoice. ₦10.00 is now to pay. {STOPPED}"
     )
 
     async def charge_design(session):
@@ -335,7 +426,18 @@ def test_a_refund_due_is_told_and_then_shown_as_returned(unpaid, paid) -> None:
     assert seen["refund"] == {"still_due": f"{paid:.2f}", "returned": "0.00"}
     # Nothing is still to pay on a campaign that takes no more payment.
     assert Decimal(seen["amount_owed"]) == 0
-    world.refund_last_payment(paid)
+    world.refund_last_payment(1000)
+    first = (
+        "Terrax Media returned ₦1,000.00 to you for your cancelled campaign. "
+        f"₦{paid - 1000:,.2f} of your refund is still to come."
+    )
+    world.advertiser_read(REFUNDED, first)
+    world.refund_last_payment(paid - 1000)
+    world.advertiser_read(
+        REFUNDED,
+        first,
+        f"Terrax Media returned ₦{paid - 1000:,.2f} to you for your cancelled campaign.",
+    )
     refund = world.owner_commercial()["refund"]
     assert {name: Decimal(value) for name, value in refund.items()} == {
         "still_due": 0,
@@ -350,16 +452,21 @@ def test_a_cancellation_without_a_refund_promises_none(running) -> None:
     assert world.owner_commercial()["refund"] is None
 
 
-@pytest.mark.parametrize("over", ["cancelled", "printing started", "the 24 hours are over"])
+@pytest.mark.parametrize(
+    "over", ["cancelled", "money is owed", "printing started", "the 24 hours are over"]
+)
 def test_an_early_start_is_offered_and_taken_only_while_it_changes_something(
     approved, over
 ) -> None:
     world = approved
-    assert world.owner_commercial()["early_start_available"] is True
+    assert world.owner_commercial()["printing_from"] is not None
     code = "EARLY_START_NOT_NEEDED"
     if over == "cancelled":
         world.cancel_campaign()
         code = "CAMPAIGN_FINANCIAL_CUTOFF"
+    elif over == "money is owed":
+        world.debit(KOBO)
+        code = "FULL_FUNDING_REQUIRED"
     elif over == "printing started":
         world.time_passes(DAY)
         world.ok(world.start(waiver_id=None))
@@ -368,8 +475,7 @@ def test_an_early_start_is_offered_and_taken_only_while_it_changes_something(
         world.paid(100)
     else:
         world.time_passes(DAY)
-    seen = world.owner_commercial()
-    assert (seen["early_start_available"], seen["printing_from"]) == (False, None)
+    assert world.owner_commercial()["printing_from"] is None
     refused = world.early_start()
     assert (refused.status_code, code_of(refused)) == (409, code)
     count = select(func.count()).select_from(ExpeditedProductionWaiver)
@@ -384,16 +490,17 @@ def test_the_wait_before_printing_is_shown_until_an_early_start_is_agreed(approv
     assert timedelta(hours=22) < starts - datetime.now(UTC) < timedelta(hours=23)
     assert world.commercial()["printing_from"] == seen["printing_from"]
     world.ok(world.early_start())
-    agreed = world.owner_commercial()
-    assert (agreed["printing_from"], agreed["early_start_available"]) == (None, False)
+    assert world.owner_commercial()["printing_from"] is None
 
 
-def test_an_unpaid_campaign_has_no_printing_time_yet(unpaid) -> None:
-    unpaid.not_agreed_early()
-    unpaid.paid(PRICE - KOBO)
-    seen = unpaid.owner_commercial()
-    assert seen["printing_from"] is None
-    assert seen["early_start_available"] is True
+def test_an_early_start_waits_for_the_last_kobo(unpaid) -> None:
+    world = unpaid
+    world.paid(PRICE - KOBO)
+    assert world.owner_commercial()["printing_from"] is None
+    assert code_of(world.early_start()) == "FULL_FUNDING_REQUIRED"
+    world.paid(KOBO)
+    assert world.owner_commercial()["printing_from"] is not None
+    world.ok(world.early_start())
 
 
 def test_a_debit_note_moves_the_printing_time(approved) -> None:
@@ -425,6 +532,17 @@ STRETCHES = {
         [],
         None,
     ),
+    "a charge taken back": ([("paid", PRICE)], [("debit", 100), ("credit", 100)], None),
+    "a charge taken back in part, then paid": (
+        [("paid", PRICE)],
+        [("debit", 100), ("credit", 60), ("paid", 40)],
+        PRICE + 40,
+    ),
+    "a credit note, then a charge taken back": (
+        [("paid", PRICE - 100)],
+        [("credit", 100), ("debit", 50), ("credit", 50)],
+        PRICE - 100,
+    ),
     "a charge paid earlier": ([("paid", PRICE), ("debit", 100), ("paid", 100)], [], None),
 }
 
@@ -434,7 +552,6 @@ STRETCHES = {
 def test_the_24_hours_start_when_nothing_was_owing_any_more(unpaid, order, then) -> None:
     """Printing, the refund and Finance's list all count from the same moment."""
     world = unpaid
-    world.not_agreed_early()
     earlier, today, held = STRETCHES[order]
     for name, *values in earlier:
         getattr(world, name)(*values)
@@ -444,6 +561,7 @@ def test_the_24_hours_start_when_nothing_was_owing_any_more(unpaid, order, then)
 
     [waiting] = world.queued("to_fund")
     since = when(waiting["since"])
+    assert since == world.run(world.paid_since)
     assert (datetime.now(UTC) - since < DAY) is (held is not None)
     starts = world.owner_commercial()["printing_from"]
     assert (starts and when(starts)) == (since + DAY if held else None)
@@ -461,7 +579,6 @@ def test_the_24_hours_start_when_nothing_was_owing_any_more(unpaid, order, then)
 @pytest.mark.parametrize("days", [0, 3])
 def test_an_unpaid_charge_stops_printing_but_never_reopens_the_refund(unpaid, days) -> None:
     world = unpaid
-    world.not_agreed_early()
     world.paid(PRICE)
     world.time_passes(days * DAY)
     world.debit(100)

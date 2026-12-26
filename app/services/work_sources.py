@@ -32,7 +32,7 @@ from uuid import UUID
 
 from sqlalchemy import ColumnElement, and_, case, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import InstrumentedAttribute
+from sqlalchemy.orm import InstrumentedAttribute, aliased
 
 from app.core.staff_access import StaffDepartment
 from app.models.assignment_activity import AssignmentActivityFlag
@@ -41,7 +41,6 @@ from app.models.billing import (
     CampaignFinancialAuthorization,
     CommercialQuoteRequest,
     CommercialTerms,
-    FinancialAuthorizationAllocation,
     Invoice,
     InvoiceCorrection,
     InvoiceCorrectionType,
@@ -855,86 +854,82 @@ def _active_allocation() -> ColumnElement[bool]:
     return and_(confirmed, ~reversed_)
 
 
-def _uncovered_allocation() -> Any:
-    """Active payment allocations to the terms (confirmed, not reversed) that the
-    approval in force does not include: all of them when none is (CommercialTerms rows)."""
-    covered = exists().where(
-        FinancialAuthorizationAllocation.receipt_allocation_id == ReceiptAllocation.id,
-        FinancialAuthorizationAllocation.authorization_id == _current_authorization_id(),
+def paid_total() -> Any:
+    """What confirmed, unreversed payments paid towards the CommercialTerms row."""
+    return (
+        select(func.coalesce(func.sum(ReceiptAllocation.amount), 0))
+        .where(ReceiptAllocation.commercial_terms_id == CommercialTerms.id, _active_allocation())
+        .correlate(CommercialTerms)
+        .scalar_subquery()
     )
-    return select(ReceiptAllocation.allocated_at).where(
-        ReceiptAllocation.commercial_terms_id == CommercialTerms.id,
-        _active_allocation(),
-        ~covered,
+
+
+def _notes_total(after: Any = None) -> Any:
+    """What the invoice's debit notes add less what its credit notes take off (CommercialTerms
+    rows), only the notes later than a moment when one is given."""
+    note = aliased(InvoiceCorrection)
+    signed = case(
+        (note.correction_type == InvoiceCorrectionType.CREDIT_NOTE.value, -note.gross_amount),
+        else_=note.gross_amount,
     )
+    total = (
+        select(func.coalesce(func.sum(signed), 0))
+        .join(Invoice, Invoice.id == note.invoice_id)
+        .where(Invoice.commercial_terms_id == CommercialTerms.id)
+    )
+    if after is not None:
+        total = total.where(note.created_at > after)
+    return total.correlate(CommercialTerms, InvoiceCorrection).scalar_subquery()
 
 
 def _paid_in_full() -> ColumnElement[bool]:
     """Active payments cover the invoice after its credit and debit notes, and the notes
     leave a price above zero (CommercialTerms rows). The SQL twin of
     `billing.queries.paid_in_full_since`."""
-    paid = (
-        select(func.coalesce(func.sum(ReceiptAllocation.amount), 0))
-        .where(ReceiptAllocation.commercial_terms_id == CommercialTerms.id, _active_allocation())
-        .correlate(CommercialTerms)
-        .scalar_subquery()
-    )
-    signed_note = case(
-        (
-            InvoiceCorrection.correction_type == InvoiceCorrectionType.CREDIT_NOTE.value,
-            -InvoiceCorrection.gross_amount,
-        ),
-        else_=InvoiceCorrection.gross_amount,
-    )
-    notes = (
-        select(func.coalesce(func.sum(signed_note), 0))
-        .where(InvoiceCorrection.invoice_id == Invoice.id)
-        .correlate(Invoice)
-        .scalar_subquery()
-    )
     invoiced = (
-        select(Invoice.gross_amount + notes)
+        select(Invoice.gross_amount)
         .where(Invoice.commercial_terms_id == CommercialTerms.id)
         .correlate(CommercialTerms)
         .scalar_subquery()
     )
-    price = func.coalesce(invoiced, CommercialTerms.gross_amount)
-    return and_(paid >= price, price > 0)
+    price = func.coalesce(invoiced, CommercialTerms.gross_amount) + _notes_total()
+    return and_(paid_total() >= price, price > 0)
 
 
 def to_fund_clause() -> ColumnElement[bool]:
     """Finance's funding to approve (the campaign's own CommercialTerms rows), on a
-    campaign not cancelled or finished: the price is paid in full, and a payment for it is
-    in no approval in force. A reversed payment ends the approval it was in, so the
-    campaign waits here again even when a credit note, not a new payment, made it paid."""
+    campaign not cancelled or finished: the price is paid in full and no approval is in
+    force."""
     return and_(
         CommercialTerms.design_change_id.is_(None),
         _terms_campaign_open(finished_counts=True),
         _paid_in_full(),
-        _uncovered_allocation().correlate(CommercialTerms).exists(),
+        _current_authorization_id().is_(None),
     )
 
 
 def paid_in_full_at() -> Any:
     """When a price now paid in full became so (CommercialTerms rows). Payments never add up
-    to more than the price, so the last payment or the last credit note completed it."""
-    paid = (
+    to more than the price, so all of them were needed: it is the last payment, or the first
+    credit note after it that left nothing owing."""
+    last_payment = (
         select(func.max(ReceiptAllocation.allocated_at))
         .where(ReceiptAllocation.commercial_terms_id == CommercialTerms.id, _active_allocation())
         .correlate(CommercialTerms)
         .scalar_subquery()
     )
-    credited = (
-        select(func.max(InvoiceCorrection.created_at))
+    completing_credit = (
+        select(func.min(InvoiceCorrection.created_at))
         .join(Invoice, Invoice.id == InvoiceCorrection.invoice_id)
         .where(
             Invoice.commercial_terms_id == CommercialTerms.id,
-            InvoiceCorrection.correction_type == InvoiceCorrectionType.CREDIT_NOTE.value,
+            InvoiceCorrection.created_at > last_payment,
+            _notes_total(after=InvoiceCorrection.created_at) >= 0,
         )
         .correlate(CommercialTerms)
         .scalar_subquery()
     )
-    return func.greatest(paid, credited)
+    return case((_notes_total(after=last_payment) >= 0, last_payment), else_=completing_credit)
 
 
 def _active_login() -> Any:

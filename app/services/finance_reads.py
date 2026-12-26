@@ -45,6 +45,7 @@ from app.services.staff_overview import lagos_month_utc_range, received_in_month
 from app.services.work_sources import (
     designs_not_printed_clause,
     paid_in_full_at,
+    paid_total,
     to_fund_clause,
     to_invoice_clause,
 )
@@ -204,10 +205,10 @@ async def _terms_queue_rows(
     offset: int,
 ) -> tuple[list[dict[str, Any]], int]:
     """`to_invoice` or `to_fund` rows (CommercialTerms), oldest first."""
-    clause, since = (
-        (to_invoice_clause(), CommercialTerms.accepted_at)
+    clause, since, amount = (
+        (to_invoice_clause(), CommercialTerms.accepted_at, CommercialTerms.gross_amount)
         if queue == "to_invoice"
-        else (to_fund_clause(), paid_in_full_at())
+        else (to_fund_clause(), paid_in_full_at(), paid_total())
     )
     query = (
         select(
@@ -215,6 +216,7 @@ async def _terms_queue_rows(
             Campaign.name,
             AdvertiserOrganization.name,
             since.label("since"),
+            amount.label("amount"),
         )
         .join(Campaign, Campaign.id == CommercialTerms.campaign_id)
         .join(AdvertiserOrganization, AdvertiserOrganization.id == CommercialTerms.organization_id)
@@ -228,11 +230,8 @@ async def _terms_queue_rows(
     result = (
         await session.execute(query.order_by(since, CommercialTerms.id).limit(limit).offset(offset))
     ).all()
-    uncovered = (
-        await _uncovered_cash(session, [row[0].id for row in result]) if queue == "to_fund" else {}
-    )
     items = []
-    for terms, campaign_name, organization_name, waiting_since in result:
+    for terms, campaign_name, organization_name, waiting_since, waiting_amount in result:
         items.append(
             {
                 "campaign_id": terms.campaign_id,
@@ -240,29 +239,13 @@ async def _terms_queue_rows(
                 "organization_id": terms.organization_id,
                 "organization_name": organization_name,
                 "since": waiting_since,
-                "amount": uncovered.get(terms.id, terms.gross_amount),
+                "amount": waiting_amount,
                 "currency": terms.currency,
                 "commercial_terms_id": terms.id,
                 "design_change_id": terms.design_change_id,
             }
         )
     return items, total
-
-
-async def _uncovered_cash(session: AsyncSession, terms_ids: list[UUID]) -> dict[UUID, Decimal]:
-    """Each page row's active payment not yet covered by its authority, in one read."""
-    from app.services.work_sources import _uncovered_allocation
-
-    if not terms_ids:
-        return {}
-    rows = await session.execute(
-        _uncovered_allocation()
-        .with_only_columns(CommercialTerms.id, func.coalesce(func.sum(ReceiptAllocation.amount), 0))
-        .where(CommercialTerms.id.in_(terms_ids))
-        .select_from(CommercialTerms)
-        .group_by(CommercialTerms.id)
-    )
-    return {terms_id: Decimal(total or 0) for terms_id, total in rows.tuples()}
 
 
 def invoice_state(invoice_status: str, payment_status: str) -> str:

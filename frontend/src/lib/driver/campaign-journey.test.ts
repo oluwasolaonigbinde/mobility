@@ -44,7 +44,7 @@ describe("driver campaign journey authority projection", () => {
     const step = journey.steps.find(({ id }) => id === "activation");
     expect(step).toMatchObject({
       state: "pending",
-      title: "New trips are paused for now. We’ll be in touch.",
+      title: "New trips are paused for now. This page will show when you can drive again.",
     });
     expect(JSON.stringify([journey.summary, step, journey.steps.at(-1)])).not.toMatch(
       /pay |paid|owed|approv|advertiser/i,

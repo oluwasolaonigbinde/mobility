@@ -674,21 +674,25 @@ async def _price_and_changes(
 async def last_paid_in_full(
     session: AsyncSession, terms: CommercialTerms
 ) -> tuple[datetime | None, bool]:
-    """When the whole price last became paid, by a payment or by a credit note, and whether
-    it has stayed so. Payments and notes count in the order they came, reversed payments
-    never. A price of zero is not paid: nothing was paid for it."""
+    """When the price last paid in full became so, and whether nothing is owed now: the first
+    moment when the payments received by then covered both the price of that moment and the
+    price last paid. So a debit note counts from its payment, and one taken back by a credit
+    note never. Reversed payments never count. A price of zero is not paid."""
     price, changes = await _price_and_changes(session, terms)
-    paid, since, covered = Decimal("0.00"), None, False
     steps = [(at, Decimal("0.00"), change) for at, change in changes] + [
         (_stored_aware_utc(row.allocated_at), Decimal(row.amount), Decimal("0.00"))
         for row in await _active_cash_allocations(session, terms.id)
     ]
+    paid, covered, moments = Decimal("0.00"), False, []
     for at, payment, change in sorted(steps):
-        paid, price, was_covered = paid + payment, price + change, covered
+        paid, price = paid + payment, price + change
         covered = paid >= price > 0
-        if covered and not was_covered:
-            since = at
-    return since, covered
+        if covered:
+            moments.append((at, paid, price))
+    if not moments:
+        return None, False
+    last_price = moments[-1][2]
+    return next(at for at, paid_by_then, _ in moments if paid_by_then >= last_price), covered
 
 
 async def paid_in_full_since(session: AsyncSession, terms: CommercialTerms) -> datetime | None:

@@ -38,6 +38,7 @@ from app.services.billing.common import (
 from app.services.billing.queries import (
     _commercial_terms_for_campaign,
     _receipt_status,
+    amount_owed,
     effective_invoice_obligation,
     refuse_payment_after_cancellation,
 )
@@ -625,6 +626,8 @@ async def _tell_advertiser_payment_bounced(session: AsyncSession, receipt: Payme
         .order_by(ReceiptAllocation.id)
     )
     for allocation, terms in allocations.tuples().all():
+        if not await amount_owed(session, terms):
+            continue
         await tell_advertiser_what_is_owed(
             session,
             terms=terms,

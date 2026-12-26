@@ -5,6 +5,7 @@ import { Panel } from "@/components/ui/panel";
 import { StatusChip } from "@/components/ui/status-chip";
 import { startInvoicePayment } from "@/app/advertiser/billing/actions";
 import { moneyMinor } from "@/lib/advertiser/budget-display";
+import { invoiceAmountLeftToPay } from "@/lib/billing/history";
 import { CANCELLED_INVOICE_LABEL, NO_PRICE_INVOICE_LABEL } from "@/lib/billing/invoice-document";
 
 type Invoice = components["schemas"]["InvoiceRead"];
@@ -135,6 +136,9 @@ function InvoiceAmounts({ invoice }: { invoice: Invoice }) {
         ? ` (was ${formatMoney(invoice.gross_amount, invoice.currency)} before corrections)`
         : ""}{" "}
       · {formatMoney(invoice.funded_amount, invoice.currency)} paid
+      {invoice.payment_status === "partially_paid"
+        ? ` · ${formatMoney(invoiceAmountLeftToPay(invoice), invoice.currency)} left to pay`
+        : ""}
     </p>
   );
 }

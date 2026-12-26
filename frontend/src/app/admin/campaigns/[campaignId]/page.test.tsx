@@ -756,7 +756,7 @@ it.each([
     status: "active",
     commercial: money({
       production_start: { started_at: "2026-12-01T09:00:00Z" },
-      trips_stopped_by: stop,
+      held_up_by: stop,
     }),
   });
   await page();
@@ -766,7 +766,7 @@ it.each([
 
   mocks.get.mockImplementation(async (path: string) =>
     path.endsWith("/campaign-assignments")
-      ? { data: { items: [{ ...job, status: "active", trips_stopped_by: stop }], total: 1 } }
+      ? { data: { items: [{ ...job, status: "active", held_up_by: stop }], total: 1 } }
       : { data: { items: [], total: 0 } },
   );
   await page({ tab: "cars" });
@@ -774,4 +774,23 @@ it.each([
   expect(cars.getByText("New trips stopped")).toBeVisible();
   expect(cars.getByText(why)).toBeVisible();
   expect(cars.queryByText("Running")).toBeNull();
+});
+
+it.each([
+  ["payment", "Jobs", "Waiting for the advertiser's payment"],
+  ["approval", "Jobs", "Waiting for funding approval"],
+  ["driver_pay", "Some jobs", "Driver pay limit too low. Finance raises it on the Money tab"],
+])("says what holds up a campaign still to start, on its record (%s)", async (stop, what, why) => {
+  const started = { started_at: "2026-12-01T09:00:00Z" };
+  setup({ commercial: money({ production_start: started, held_up_by: stop }) });
+  await page();
+  const note = within(screen.getByRole("region", { name: "Jobs held up" }));
+  expect(note.getByText(`${what} can't start. ${why}.`)).toBeVisible();
+  cleanup();
+
+  // Until production starts, its own line names the payment or the approval, once.
+  setup({ commercial: money({ held_up_by: stop, funding_approved: stop !== "approval" }) });
+  await page();
+  const shown = screen.queryByRole("region", { name: "Jobs held up" });
+  expect(Boolean(shown)).toBe(stop === "driver_pay");
 });

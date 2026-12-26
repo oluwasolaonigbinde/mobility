@@ -153,6 +153,7 @@ describe("InvoiceDocument", () => {
     );
     expect(fact("Amount after corrections (VAT inclusive)")).toBe("₦386,998.58");
     expect(fact("Paid so far")).toBe("₦50,000.00");
+    expect(fact("Left to pay")).toBe("₦336,998.58");
     expect(fact("Payment status")).toBe("Part paid");
     expect(fact("Account number")).toBe("TEST-ACCOUNT");
     expect(screen.getByText("Prices include 7.5% VAT.")).toBeVisible();

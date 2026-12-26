@@ -90,6 +90,7 @@ class World:
         self.ok(client.post(own, headers=self.owner))
         approve = f"{API}/admin/campaigns/{self.campaign.id}/approve"
         self.ok(client.post(approve, headers=self.operations))
+        self.waiver = None
         self.run(self._fund(quotation or {}, paid=paid))
         if paid and produced:
             self.start_production()
@@ -117,7 +118,7 @@ class World:
         self.rewrite(update(model).where(model.id == row_id).values(**values))
 
     def _fund(self, quotation: dict, *, paid: bool):
-        """The campaign's own price, and once paid its approved driver pay."""
+        """The campaign's own price, and once paid its approved driver pay and early start."""
 
         async def work(session):
             await _issuer(
@@ -144,9 +145,9 @@ class World:
                 await approve_funding(
                     session, campaign_id=self.campaign.id, admin=self.admin, limit=900000
                 )
-            self.waiver = await waive_wait(
-                session, campaign_id=self.campaign.id, owner_id=self.owner_id
-            )
+                self.waiver = await waive_wait(
+                    session, campaign_id=self.campaign.id, owner_id=self.owner_id
+                )
 
         return work
 

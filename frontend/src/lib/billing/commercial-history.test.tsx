@@ -98,7 +98,9 @@ describe("CommercialHistory", () => {
     expect(screen.getByText("INV-2026-0001")).toBeInTheDocument();
     expect(screen.getByText("Part paid")).toBeInTheDocument();
     expect(
-      screen.getByText("₦96.75 total (was ₦107.50 before corrections) · ₦50.00 paid"),
+      screen.getByText(
+        "₦96.75 total (was ₦107.50 before corrections) · ₦50.00 paid · ₦46.75 left to pay",
+      ),
     ).toBeInTheDocument();
     expect(
       screen.getByText(

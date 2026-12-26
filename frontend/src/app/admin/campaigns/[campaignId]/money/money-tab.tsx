@@ -12,7 +12,7 @@ import { FiguresBand } from "@/components/staff/figures-band";
 import { InfoDialog } from "@/components/staff/info-dialog";
 import { Facts } from "@/components/staff/review-layout";
 import { Empty, Unavailable } from "@/components/staff/states";
-import { TripsStoppedNote } from "@/components/staff/trips-stopped";
+import { HeldUpNote } from "@/components/staff/held-up-note";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import type { ApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -41,6 +41,7 @@ import {
 import { chargedFor, invoiceState, receiptState } from "../../../finance/payments/query";
 import { DesignMoney } from "./design-money";
 import { GuaranteeFields } from "./guarantee-fields";
+import { LimitField } from "./limit-field";
 import {
   IssueInvoice,
   money,
@@ -134,59 +135,51 @@ export async function MoneyTab({
   const cancelled = campaign.status === "cancelled";
   const closed = cancelled || campaign.status === "finished";
 
-  const [receipts, picked, changes, count, toFund, position, revisions, designs] =
-    await Promise.all([
-      attempt(() =>
-        api.GET("/api/v1/admin/receipts", {
-          params: { query: { campaign_id: campaign.id, limit: 100 } },
-        }),
+  const [receipts, picked, changes, count, position, revisions, designs] = await Promise.all([
+    attempt(() =>
+      api.GET("/api/v1/admin/receipts", {
+        params: { query: { campaign_id: campaign.id, limit: 100 } },
+      }),
+    ),
+    // The server returns it only when it is allocated to this campaign, even past the first 100.
+    paymentId
+      ? attempt(() =>
+          api.GET("/api/v1/admin/receipts", {
+            params: { query: { campaign_id: campaign.id, receipt_id: paymentId, limit: 1 } },
+          }),
+        )
+      : undefined,
+    attempt(() =>
+      api.GET("/api/v1/admin/campaign-change-requests/pending", {
+        params: { query: { campaign_id: campaign.id, limit: 25 } },
+      }),
+    ),
+    quotedGuarantee(commercial?.terms)
+      ? attempt(() =>
+          api.GET("/api/v1/admin/campaigns/{campaign_id}/guarantee", {
+            params: { path: { campaign_id: campaign.id } },
+          }),
+        )
+      : undefined,
+    closed
+      ? attempt(() =>
+          api.GET("/api/v1/admin/payout-batches/campaigns/{campaign_id}/position", {
+            params: { path: { campaign_id: campaign.id }, query: { limit: 100 } },
+          }),
+        )
+      : undefined,
+    payTermsHistory(api, campaign.id, rules),
+    attempt(() =>
+      api.GET("/api/v1/admin/campaigns/{campaign_id}/design-changes", {
+        params: { path: { campaign_id: campaign.id } },
+      }),
+    ).then((page) =>
+      // Finance's part starts once the design is approved, and ends with an unpriced close.
+      page?.items.filter((item) =>
+        item.step === "closed" ? item.commercial_terms_id : item.quote_request_id,
       ),
-      // The server returns it only when it is allocated to this campaign, even past the first 100.
-      paymentId
-        ? attempt(() =>
-            api.GET("/api/v1/admin/receipts", {
-              params: { query: { campaign_id: campaign.id, receipt_id: paymentId, limit: 1 } },
-            }),
-          )
-        : undefined,
-      attempt(() =>
-        api.GET("/api/v1/admin/campaign-change-requests/pending", {
-          params: { query: { campaign_id: campaign.id, limit: 25 } },
-        }),
-      ),
-      quotedGuarantee(commercial?.terms)
-        ? attempt(() =>
-            api.GET("/api/v1/admin/campaigns/{campaign_id}/guarantee", {
-              params: { path: { campaign_id: campaign.id } },
-            }),
-          )
-        : undefined,
-      commercial?.terms && !closed && can("funding.approve")
-        ? attempt(() =>
-            api.GET("/api/v1/admin/money-queues", {
-              params: { query: { queue: "to_fund", campaign_id: campaign.id, limit: 10 } },
-            }),
-          )
-        : undefined,
-      closed
-        ? attempt(() =>
-            api.GET("/api/v1/admin/payout-batches/campaigns/{campaign_id}/position", {
-              params: { path: { campaign_id: campaign.id }, query: { limit: 100 } },
-            }),
-          )
-        : undefined,
-      payTermsHistory(api, campaign.id, rules),
-      attempt(() =>
-        api.GET("/api/v1/admin/campaigns/{campaign_id}/design-changes", {
-          params: { path: { campaign_id: campaign.id } },
-        }),
-      ).then((page) =>
-        // Finance's part starts once the design is approved, and ends with an unpriced close.
-        page?.items.filter((item) =>
-          item.step === "closed" ? item.commercial_terms_id : item.quote_request_id,
-        ),
-      ),
-    ]);
+    ),
+  ]);
 
   if (!commercial)
     return (
@@ -290,11 +283,7 @@ export async function MoneyTab({
     invoiced: Boolean(invoice),
     issuingAvailable: commercial.issuing_available,
     balanceDue: owing && commercial.accepts_payments,
-    fundingWaiting:
-      !commercial.funding_approved ||
-      jobsShort ||
-      Boolean(waiting) ||
-      Boolean(toFund?.items.some((row) => row.campaign_id === campaign.id)),
+    fundingWaiting: !commercial.funding_approved || jobsShort || Boolean(waiting),
     paidInFull: invoice?.state === "paid",
     refundDue: Boolean(terms && refundPayments.length),
   };
@@ -351,25 +340,18 @@ export async function MoneyTab({
         action={approveFundingAction}
         hidden={{ campaign_id: campaign.id }}
       >
-        <DialogField
-          label="Driver pay limit (₦)"
+        <LimitField
           hint={
             authority
               ? commercial.funding_approved
                 ? `The new total, not the amount to add. It is ${plain(authority.max_driver_liability, terms?.currency)} now.`
                 : `It was ${plain(authority.max_driver_liability, terms?.currency)} in the approval that no longer counts. It can be lower now, but not below the driver pay the campaign's jobs already hold.`
-              : jobsNeed
-                ? `The accepted and running jobs need ${plain(String(jobsNeed), terms?.currency)} in total.`
-                : undefined
+              : undefined
           }
-        >
-          <input
-            name="max_driver_liability"
-            inputMode="decimal"
-            required
-            defaultValue={suggestedLimit ? suggestedLimit.toFixed(2) : ""}
-          />
-        </DialogField>
+          suggested={suggestedLimit}
+          needed={neededLimit}
+          forChange={neededLimit > jobsNeed}
+        />
         {reasonField()}
       </ActionDialog>
     ),
@@ -417,7 +399,7 @@ export async function MoneyTab({
 
       <Figures commercial={commercial} invoice={invoice} balance={balance} />
 
-      <TripsStoppedNote stop={commercial.trips_stopped_by} />
+      <HeldUpNote commercial={commercial} campaignStatus={campaign.status} />
 
       {/* An ended or cancelled campaign: what is left to settle comes first. */}
       {closed ? (
@@ -569,7 +551,8 @@ export async function MoneyTab({
             <p className="staff-note">
               {plain(invoice.funded_amount, invoice.currency)} of{" "}
               {plain(invoice.effective_obligation_amount, invoice.currency)} paid. The rest must be
-              paid before funding can be approved.{" "}
+              paid before{" "}
+              {commercial.funding_approved ? "anything new can start" : "funding can be approved"}.{" "}
               {waiting ? (
                 <>
                   A change is waiting for that, {changeDeadline(waiting)}, when the campaign ends.{" "}

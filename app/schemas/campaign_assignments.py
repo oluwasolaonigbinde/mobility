@@ -17,10 +17,10 @@ from app.schemas.campaign_lifecycle import AssignmentLifecycleReadMixin, Campaig
 from app.schemas.drivers import normalize_optional_text
 
 MatchingVersion = Literal["matching_v2"]
-# Why a running campaign's cars can't start new trips: part of the price is unpaid, credit
-# notes took the price to zero, no approval is in force, or the jobs hold more driver pay
-# than the limit.
-TripStop = Literal["payment", "no_price", "approval", "driver_pay"]
+# What money keeps a campaign's cars from new trips, or its jobs from starting: part of the
+# price is unpaid or no price is accepted, credit notes took the price to zero, no approval
+# is in force, or the jobs need more driver pay than the limit.
+HoldUp = Literal["payment", "no_price", "approval", "driver_pay"]
 
 
 class CampaignAssignmentRecommendationContext(BaseModel):
@@ -123,15 +123,15 @@ class AssignmentReadinessRead(BaseModel):
 
 
 class AssignmentFittingRead(BaseModel):
-    """When the wrap is due on the car, and what the fitting waits for, if anything.
-    A car changing to a new design has no promised time."""
+    """When the wrap is due on the car, and what the fitting waits for besides the money
+    that `held_up_by` names. A car changing to a new design has no promised time."""
 
     model_config = ConfigDict(from_attributes=True)
 
     fit_by: datetime | None
     new_design: bool
     late: bool
-    block: Literal["payment", "cancellation_window", "not_started", "photos_rejected"] | None
+    block: Literal["cancellation_window", "not_started", "photos_rejected"] | None
 
 
 class DriverFittingRead(BaseModel):
@@ -217,9 +217,10 @@ class CampaignAssignmentRead(AssignmentLifecycleReadMixin, BaseModel):
     # `attention=jobs_to_start` only: when the job's newest approved photos
     # were approved (the order that list uses).
     photos_approved_at: datetime | None = None
-    trips_stopped_by: TripStop | None = Field(
+    held_up_by: HoldUp | None = Field(
         default=None,
-        description="The admin list only: why this running job's car can't start new trips",
+        description="The admin list only: what stops this running job's trips, or an accepted "
+        "job from starting",
     )
     # Only on `attention=car_approval_expired` rows: when the car's approval
     # ended (the value the expiry predicate reads).

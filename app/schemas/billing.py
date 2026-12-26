@@ -11,7 +11,7 @@ from app.models.billing import (
     IssuerVerificationStatus,
     ReceiptReversalKind,
 )
-from app.schemas.campaign_assignments import TripStop
+from app.schemas.campaign_assignments import HoldUp
 
 
 class ORMRead(BaseModel):
@@ -609,13 +609,10 @@ class CampaignCommercialRead(BaseModel):
     )
     printing_from: datetime | None = Field(
         description=(
-            "When printing may start by itself, and until when cancelling gives a refund: only "
-            "between the full payment and then, and null once printing started or the "
-            "advertiser agreed to an earlier start."
+            "When printing may start by itself, and until when cancelling gives a refund and the "
+            "advertiser can agree to an earlier start: only between the full payment and then, "
+            "and null once printing started or an earlier start is agreed."
         )
-    )
-    early_start_available: bool = Field(
-        description="Whether the advertiser can agree to an earlier production start now."
     )
     refund: CancellationRefundRead | None = Field(
         description="A cancelled campaign's refund; null when the cancellation left none due."
@@ -647,8 +644,8 @@ class AdminCampaignCommercialRead(CampaignCommercialRead):
             "its payments is reversed, until Finance approves again."
         )
     )
-    trips_stopped_by: TripStop | None = Field(
-        description="Why the running campaign's cars can't start new trips"
+    held_up_by: HoldUp | None = Field(
+        description="What stops the running campaign's trips or, before it runs, its jobs"
     )
     driver_pay_needed: Decimal = Field(
         description=(

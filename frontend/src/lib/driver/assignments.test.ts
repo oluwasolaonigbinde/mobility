@@ -300,11 +300,13 @@ it.each([
 it("never says a driver is ready while new trips are paused, and gives no reason", () => {
   const paused = { activeId: "job", photoStatus: "ready", tripsPaused: true };
   expect(card("active", "approved", paused)).toEqual({
-    sentence: "New trips are paused for now. We’ll be in touch.",
+    sentence: "New trips are paused for now. This page will show when you can drive again.",
     readyToDrive: false,
   });
   const checking = card("active", "pending_review", paused);
   expect(checking.readyToDrive).toBe(false);
-  expect(checking.sentence).toMatch(/New trips are paused for now\. We’ll be in touch\.$/);
+  expect(checking.sentence).toMatch(
+    /New trips are paused for now\. This page will show when you can drive again\.$/,
+  );
   expect(checking.sentence).not.toMatch(/drive and earn|Home tab/);
 });

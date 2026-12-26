@@ -1,7 +1,8 @@
 import { DRIVER_WORK_BLOCK_WORDS, type DriverWorkBlock } from "./profile-views";
 
 /** All a driver is told while no new trip can start: never why. */
-export const TRIPS_PAUSED = "New trips are paused for now. We’ll be in touch.";
+export const TRIPS_PAUSED =
+  "New trips are paused for now. This page will show when you can drive again.";
 
 export type JourneyRead<T> =
   { state: "available"; value: T } | { state: "absent" } | { state: "unavailable" };

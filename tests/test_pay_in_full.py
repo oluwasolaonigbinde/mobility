@@ -8,7 +8,7 @@ import pytest
 from conftest import create_test_user
 from extension_fixtures import API, WEEK, World, monday, together
 from fleet_fixtures import code_of, staff
-from invoice_helpers import approve_funding
+from invoice_helpers import approve_funding, waive_wait
 from sqlalchemy import select
 
 from app.core.staff_access import StaffDepartment
@@ -112,10 +112,17 @@ class Money(World):
         )
 
     def start(self, *, headers=None, **body):
+        """Printing starts early: the advertiser agrees first, once they can."""
+        if "waiver_id" not in body:
+            if self.commercial()["printing_from"]:
+                self.waiver = self.run(
+                    lambda session: waive_wait(
+                        session, campaign_id=self.campaign.id, owner_id=self.owner_id
+                    )
+                )
+            body["waiver_id"] = self.waiver and str(self.waiver.id)
         return self.client.post(
-            f"{self.admin_url}/production-start",
-            headers=headers or self.operations,
-            json={"waiver_id": str(self.waiver.id), **body},
+            f"{self.admin_url}/production-start", headers=headers or self.operations, json=body
         )
 
     def activate(self, job):
@@ -240,7 +247,9 @@ def test_a_debit_note_stops_a_running_campaign_until_it_is_paid(running) -> None
     for limit in ("950000.00", LIMIT):
         assert code_of(world.approve_limit(limit)) == UNPAID
     world.paid(KOBO)
-    # The approval still stands on payments that arrived, so the trips go on without a new one.
+    # The approval still stands on payments that arrived: the trips go on, and nothing is
+    # asked of Finance.
+    assert world.queue("to_fund") == []
     world.drive(world.job)
     world.ok(world.approve_limit("950000.00"))
     world.fit(second)
@@ -521,7 +530,8 @@ def test_a_part_paid_campaign_takes_jobs_but_says_what_it_waits_for(unpaid) -> N
         headers=world.operations,
         params={"attention": "jobs_to_fit"},
     )
-    assert {row["fitting"]["block"] for row in world.ok(page)["items"]} == {"payment"}
+    waiting = [(row["held_up_by"], row["fitting"]["block"]) for row in world.ok(page)["items"]]
+    assert waiting == [("payment", None)] * 2
     blocked = world.readiness(world.job)
     assert (blocked["ready"], blocked["blocker_code"]) == (False, UNPAID)
     assert blocked["message"] == "Waiting for the advertiser's payment."

@@ -43,6 +43,7 @@ from app.services.billing.common import (
 )
 from app.services.billing.queries import (
     _receipt_status,
+    amount_owed,
     cancellation_counted_allocations,
     cancellation_refund_position,
     last_paid_in_full,
@@ -142,6 +143,8 @@ async def record_invoice_correction(
     tax, gross = await _derived_correction_amounts(
         session, invoice=invoice, rows=rows, correction_type=correction_type, net=net
     )
+    terms = await session.get_one(CommercialTerms, invoice.commercial_terms_id)
+    owed_before = await amount_owed(session, terms)
     sequence = len(rows) + 1
     now = await database_clock(session)
     correction = InvoiceCorrection(
@@ -174,26 +177,32 @@ async def record_invoice_correction(
             "currency": invoice.currency,
         },
     )
-    await _tell_advertiser_of_charge(session, invoice, correction)
+    await _tell_advertiser_of_note(session, terms, invoice, correction, owed_before)
     return correction
 
 
-async def _tell_advertiser_of_charge(
-    session: AsyncSession, invoice: Invoice, correction: InvoiceCorrection
+async def _tell_advertiser_of_note(
+    session: AsyncSession,
+    terms: CommercialTerms,
+    invoice: Invoice,
+    note: InvoiceCorrection,
+    owed_before: Decimal,
 ) -> None:
+    """Only when it changes what is owed: not once the campaign takes no more payment."""
     from app.services.money_notices import tell_advertiser_what_is_owed
 
-    if (
-        correction.correction_type == InvoiceCorrectionType.DEBIT_NOTE
-        and invoice.status == InvoiceStatus.ISSUED
-    ):
-        await tell_advertiser_what_is_owed(
-            session,
-            terms=await session.get_one(CommercialTerms, invoice.commercial_terms_id),
-            type_key=NotificationType.INVOICE_CHARGE_ADDED,
-            event_id=correction.id,
-            amount=Decimal(correction.gross_amount),
-        )
+    if invoice.status != InvoiceStatus.ISSUED or await amount_owed(session, terms) == owed_before:
+        return
+    added = note.correction_type == InvoiceCorrectionType.DEBIT_NOTE
+    await tell_advertiser_what_is_owed(
+        session,
+        terms=terms,
+        type_key=NotificationType.INVOICE_CHARGE_ADDED
+        if added
+        else NotificationType.INVOICE_CHARGE_REDUCED,
+        event_id=note.id,
+        amount=Decimal(note.gross_amount),
+    )
 
 
 async def _derived_correction_amounts(
@@ -576,5 +585,13 @@ async def record_refund_settlement(  # noqa: C901
                 eligibility_ends_at.isoformat() if eligibility_ends_at is not None else None
             ),
         },
+    )
+    from app.services.money_notices import tell_advertiser_of_refund
+
+    await tell_advertiser_of_refund(
+        session,
+        refund=settlement,
+        organization_id=terms.organization_id,
+        due=position["refund_still_due"] - refund_amount,
     )
     return settlement

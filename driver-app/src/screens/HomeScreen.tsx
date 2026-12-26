@@ -237,6 +237,7 @@ function HomeContent({
             </View>
           </>
         ) : null}
+        {paused ? <AppText style={styles.waiting}>{TRIPS_PAUSED}</AppText> : null}
         {assignment ? (
           <JobAreas
             job={work.visualAssignment?.id === assignment.id ? work.visualAssignment.job : frozenJob(null)}
@@ -244,7 +245,6 @@ function HomeContent({
         ) : null}
         <JobExtension view={work.extension} onChanged={reload} />
         {work.fleetNote ? <AppText style={styles.waiting}>{work.fleetNote}</AppText> : null}
-        {paused ? <AppText style={styles.waiting}>{TRIPS_PAUSED}</AppText> : null}
         {work.currentJobError ? (
           <AppText role="alert" variant="muted" style={styles.jobError}>
             {work.currentJobError}

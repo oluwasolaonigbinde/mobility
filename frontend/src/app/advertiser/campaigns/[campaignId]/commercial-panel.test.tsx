@@ -601,10 +601,7 @@ describe("The offer of an earlier production start", () => {
     screen.queryByRole("button", { name: "Agree to an earlier production start" });
 
   it("says when printing can start and until when a refund is given", () => {
-    show("approved", {
-      early_start_available: true,
-      printing_from: "2026-12-27T14:05:00Z",
-    });
+    show("approved", { printing_from: "2026-12-27T14:05:00Z" });
     expect(
       screen.getByText(
         "Printing can start after 27 Dec 2026, 15:05. You can cancel for a refund until then.",
@@ -613,18 +610,26 @@ describe("The offer of an earlier production start", () => {
     expect(offer()).toBeVisible();
   });
 
-  it("names no time before the price is paid", () => {
-    show("approved", { early_start_available: true, printing_from: null });
-    expect(offer()).toBeVisible();
-    expect(screen.queryByText(/Printing can start/)).toBeNull();
-  });
-
   it.each([
-    ["cancelled", true],
-    ["finished", true],
-    ["approved", false],
-  ])("is not made on a %s campaign when available is %s", (status, early_start_available) => {
-    show(status, { early_start_available });
+    ["cancelled", "2026-12-27T14:05:00Z"],
+    ["finished", "2026-12-27T14:05:00Z"],
+    ["approved", null],
+  ])("is not made on a %s campaign when printing starts by itself %s", (status, printing_from) => {
+    show(status, { printing_from });
     expect(offer()).toBeNull();
   });
+});
+
+it.each([
+  ["approved", "Not started yet"],
+  ["cancelled", "Cancelled"],
+])("says what became of production on a campaign that is %s", (status, words) => {
+  render(
+    <CommercialPanel
+      campaignId={CAMPAIGN_ID}
+      campaignStatus={status}
+      commercial={commercial({ terms: revision() as never })}
+    />,
+  );
+  expect(screen.getByText("Production").nextElementSibling).toHaveTextContent(words);
 });

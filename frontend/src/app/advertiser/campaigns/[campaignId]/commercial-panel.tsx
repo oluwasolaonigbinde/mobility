@@ -448,7 +448,9 @@ export function CommercialPanel({
               <p className="mt-1 text-sm">
                 {commercial.production_start
                   ? `Started ${formatDate(commercial.production_start.started_at)}`
-                  : "Not started yet"}
+                  : campaignStatus === "cancelled"
+                    ? "Cancelled"
+                    : "Not started yet"}
               </p>
             </div>
             <div>
@@ -459,14 +461,12 @@ export function CommercialPanel({
             </div>
           </div>
         ) : null}
-        {open && commercial.early_start_available ? (
+        {open && commercial.printing_from ? (
           <form action={waiverAction} className="border-edge mt-5 border-t pt-5">
-            {commercial.printing_from ? (
-              <p className="mb-3 text-sm">
-                Printing can start after {formatDateTime(commercial.printing_from)}. You can cancel
-                for a refund until then.
-              </p>
-            ) : null}
+            <p className="mb-3 text-sm">
+              Printing can start after {formatDateTime(commercial.printing_from)}. You can cancel
+              for a refund until then.
+            </p>
             <input type="hidden" name="campaign_id" value={campaignId} />
             <label className="flex items-start gap-3 text-sm">
               <input type="checkbox" required className="mt-1" />

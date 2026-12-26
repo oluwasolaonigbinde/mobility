@@ -136,7 +136,7 @@ it("names the codes that change what a client does next, and their approved copy
     "DRIVER_PERSON_PAYEE_NOT_APPROVED",
   ]);
   // Never why.
-  expect(START_REFUSALS.TRIPS_PAUSED).toBe("New trips are paused for now. We’ll be in touch.");
+  expect(START_REFUSALS.TRIPS_PAUSED).toBe("New trips are paused for now.");
   expect(Object.keys(DRIVER_ACTION_MESSAGES)).toEqual([
     "VEHICLE_APPROVAL_REQUIRED",
     "VEHICLE_BOOKED_FOR_THESE_DATES",

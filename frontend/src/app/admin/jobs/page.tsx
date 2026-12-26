@@ -13,8 +13,8 @@ import { earlyEndLine } from "@/lib/assignments/job-end";
 import {
   fittingLine,
   jobBlocker,
-  TRIP_STOPS,
   TRIPS_STOPPED,
+  tripsStoppedBy,
 } from "@/lib/assignments/start-message";
 import { getSessionToken } from "@/lib/auth/session";
 import { requireStaff } from "@/lib/staff/access";
@@ -95,7 +95,7 @@ function rowState(job: Job, list: List, readiness: Readiness | undefined, now: D
     return {
       chip: late ? "Late" : "To fit",
       tone: late ? "red" : "gold",
-      line: fittingLine(job.fitting),
+      line: fittingLine(job.fitting, job.held_up_by),
     };
   }
   const flag = job.activity_flags?.find(
@@ -103,7 +103,7 @@ function rowState(job: Job, list: List, readiness: Readiness | undefined, now: D
   );
   // A job on a paused campaign says so first (D187), keeping its own second line.
   const paused = job.status === "active" && job.campaign?.status === "paused";
-  const stopped = job.trips_stopped_by ? TRIP_STOPS[job.trips_stopped_by] : undefined;
+  const stopped = tripsStoppedBy(job);
   if (list === "not_driving" || (job.status === "active" && flag)) {
     const drove = waitingFor(flag?.last_verified_activity_at, now);
     return {
@@ -129,7 +129,8 @@ function rowState(job: Job, list: List, readiness: Readiness | undefined, now: D
   if (job.status === "accepted") {
     if (!readiness)
       return { chip: "Accepted", tone: "gold", line: "Couldn't check if it can start" };
-    if (!readiness.ready) return { chip: "Accepted", tone: "gold", line: jobBlocker(readiness) };
+    if (!readiness.ready)
+      return { chip: "Accepted", tone: "gold", line: jobBlocker(readiness, job.held_up_by) };
     const approved = shortDay(job.photos_approved_at);
     return {
       chip: "Accepted",

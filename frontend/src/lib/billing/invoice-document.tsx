@@ -1,4 +1,5 @@
 import type { components } from "@/lib/api/schema";
+import { invoiceAmountLeftToPay } from "@/lib/billing/history";
 import { formatMoneyExact } from "@/lib/format";
 
 type Invoice = components["schemas"]["InvoiceRead"];
@@ -288,6 +289,9 @@ export function InvoiceDocument({
               value={money(invoice.effective_obligation_amount)}
             />
             <Fact label="Paid so far" value={money(invoice.funded_amount)} />
+            {invoice.payment_status === "partially_paid" ? (
+              <Fact label="Left to pay" value={money(String(invoiceAmountLeftToPay(invoice)))} />
+            ) : null}
             <Fact
               label="Payment status"
               value={paymentStatusLabel[invoice.payment_status] ?? invoice.payment_status}

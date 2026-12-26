@@ -21,12 +21,12 @@ import { Empty, Unavailable } from "@/components/staff/states";
 import { Pagination } from "@/components/ui/pagination";
 import { FilterChips, ViewTabs } from "@/components/ui/tabs";
 import { earlyEndLine } from "@/lib/assignments/job-end";
-import { TripsStoppedNote } from "@/components/staff/trips-stopped";
+import { HeldUpNote } from "@/components/staff/held-up-note";
 import {
   fittingStatus,
   jobBlocker,
-  TRIP_STOPS,
   TRIPS_STOPPED,
+  tripsStoppedBy,
 } from "@/lib/assignments/start-message";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
@@ -558,7 +558,7 @@ async function Overview({
               : null}
           </section>
         ) : null}
-        <TripsStoppedNote stop={commercial?.trips_stopped_by} />
+        <HeldUpNote commercial={commercial} campaignStatus={campaign.status} />
         {toDecide || toFund || outOfDate ? (
           // A decision is Operations'; funding is Finance's: counted apart.
           <section className="staff-surface staff-note">
@@ -698,6 +698,7 @@ async function CarsTab({
           (flag) => flag.flag_type === "inactivity" && flag.status === "open",
         );
         const early = earlyEndLine(job);
+        const stopped = tripsStoppedBy(job);
         const newDesign = <NewDesignMark fitting={job.fitting} />;
         // A running job on a paused campaign reads Campaign paused (D187), not Running.
         if (job.status === "active" && campaign.status === "paused")
@@ -712,17 +713,11 @@ async function CarsTab({
         return (
           <>
             <span className="flex flex-wrap gap-1.5">
-              {job.trips_stopped_by ? (
-                <Chip tone="red">{TRIPS_STOPPED}</Chip>
-              ) : (
-                chip(JOB, job.status)
-              )}
+              {stopped ? <Chip tone="red">{TRIPS_STOPPED}</Chip> : chip(JOB, job.status)}
               {quiet ? <Chip tone="red">Not driving 7+ days</Chip> : null}
               {newDesign}
             </span>
-            {job.trips_stopped_by ? (
-              <span className="staff-sub">{TRIP_STOPS[job.trips_stopped_by]}</span>
-            ) : null}
+            {stopped ? <span className="staff-sub">{stopped}</span> : null}
             {early ? <span className="staff-sub">{early}</span> : null}
           </>
         );
@@ -784,9 +779,9 @@ async function CarsTab({
                     ) : (
                       <span className="text-muted">
                         {job.fitting?.fit_by
-                          ? fittingStatus(job.fitting)
-                          : readiness.get(job.id)
-                            ? jobBlocker(readiness.get(job.id))
+                          ? fittingStatus(job.fitting, job.held_up_by)
+                          : readiness.get(job.id) || job.held_up_by
+                            ? jobBlocker(readiness.get(job.id), job.held_up_by)
                             : "Couldn't check if it can start"}
                       </span>
                     )

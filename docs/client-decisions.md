@@ -316,12 +316,13 @@ again. After a reversed payment, Finance must also approve the funding again,
 however small that payment was. An invoice credited to zero counts as unpaid and
 starts nothing. Drivers are always paid for work they have done.
 While money is owed on a running campaign, the advertiser's page says how much and
-that cars can't start new trips until it is paid; staff see the same with the
-reason; the driver reads only that new trips are paused for now. The advertiser is
-told in the app and by email of a payment received, an added charge and a payment
-that never arrived, each with what is still to pay, and of the money that will be
-returned after a cancellation. An early production start can be agreed only until
-printing can start by itself, and never on a cancelled campaign.
+that cars can't start new trips until it is paid; staff see the reason, and before
+the start date what holds its jobs up; the driver reads only that new trips are
+paused for now. The advertiser is told in the app and by email of a payment
+received, a charge added or reduced and a payment that never arrived, each with
+what is still to pay, and of the money that will be, and was, returned after a
+cancellation. An early production start can be agreed only from the full payment
+until printing can start by itself, and never on a cancelled campaign.
 Advertisers can pay by bank transfer reconciled by an admin or through an
 online gateway, in one payment history (Q3). The gateway is **Paystack** in
 Terrax Media's name (card and bank transfer), settling to Terrax's Moniepoint
@@ -610,7 +611,8 @@ no cancellation and no refund once a campaign is approved and paid, even when
 Cardvert cancels. The rules below stay until he answers ([REQ-421](requests.md)).
 
 **Current rule:** A 24-hour refund window starts when the whole price is paid, by a
-payment or by the credit note that completes it; standard production waits
+payment or by the credit note that completes it. A later debit note starts it again
+when it is paid, not when a credit note takes it back. Standard production waits
 until it closes. An advertiser may ask for earlier production through a recorded
 waiver, which ends refund eligibility once production starts. Cancelling stops
 new work at a fixed cutoff, and drivers are paid their verified earnings up to

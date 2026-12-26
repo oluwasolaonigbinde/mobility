@@ -313,6 +313,30 @@ it("says when a car must be fitted, and that it is late, before asking if the jo
   expect(screen.queryByText("Couldn't check if it can start")).toBeNull();
 });
 
+it("says that money holds a car up before its fitting time and the campaign's start", async () => {
+  setup(["assignments.manage"]);
+  const held = { status: "accepted", held_up_by: "payment" };
+  routes["/api/v1/admin/campaign-assignments"] = {
+    items: [
+      job({ ...held, fitting: { fit_by: "2026-12-28T13:05:00Z", late: false, block: null } }),
+      job({ ...held, id: "j2", held_up_by: "approval" }),
+    ],
+    total: 2,
+  };
+  routes["/api/v1/admin/campaign-assignments/{assignment_id}/readiness"] = {
+    ready: false,
+    blocker_code: "CAMPAIGN_NOT_STARTED",
+  };
+  await page({ tab: "cars" });
+  expect(
+    screen.getByText("Waiting for the advertiser's payment · Fit by Mon 28 Dec, 14:05"),
+  ).toBeVisible();
+  expect(screen.getByText("Waiting for funding approval")).toBeVisible();
+  expect(screen.queryByText("Campaign not started")).toBeNull();
+  // Neither has trips to stop yet.
+  expect(screen.queryByText("New trips stopped")).toBeNull();
+});
+
 it("marks a car getting a new design beside its own state, never instead of it", async () => {
   setup(["assignments.manage"]);
   const fitting = { fit_by: null, new_design: true, late: false, block: null };

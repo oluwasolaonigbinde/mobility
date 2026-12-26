@@ -459,7 +459,7 @@ describe("Jobs page (web page.test.tsx)", () => {
       active: { assignment: job({ status: "active" }), photo_status: "ready", trips_paused: true } as never,
     });
     await renderJobs();
-    expect(await screen.findByText("New trips are paused for now. We’ll be in touch.")).toBeTruthy();
+    expect(await screen.findByText("New trips are paused for now. This page will show when you can drive again.")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Go to the Home tab →" })).toBeNull();
     expect(allText()).not.toMatch(/ready to drive|drive and earn/);
   });

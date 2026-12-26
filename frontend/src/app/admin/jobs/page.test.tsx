@@ -189,7 +189,7 @@ it("says when each job must be fitted, what holds it up, and which are late", as
   };
   lists.jobs_to_fit = {
     items: [
-      { ...waiting, id: "f1", fitting: { ...waiting.fitting, late: true, block: "payment" } },
+      { ...waiting, id: "f1", held_up_by: "payment", fitting: { ...waiting.fitting, late: true } },
       { ...waiting, id: "f2", fitting: { ...waiting.fitting, block: "cancellation_window" } },
       { ...waiting, id: "f4", fitting: { ...waiting.fitting, block: "not_started" } },
       { ...waiting, id: "f6", fitting: { ...waiting.fitting, block: "photos_rejected" } },
@@ -202,7 +202,7 @@ it("says when each job must be fitted, what holds it up, and which are late", as
   await page({ status: "to_fit" });
   expect(screen.getByRole("option", { name: "To fit (6)" })).toBeVisible();
   expect(rows().map((row) => cells(row)[3]!.textContent)).toEqual([
-    "LateFit by Mon 28 Dec, 14:05 · Waiting for payment or funding approval",
+    "LateWaiting for the advertiser's payment · Fit by Mon 28 Dec, 14:05",
     "To fitFit by Mon 28 Dec, 14:05 · Waiting for the 24-hour cancellation window",
     "To fitFit by Mon 28 Dec, 14:05 · Production not started",
     "To fitFit by Mon 28 Dec, 14:05 · Photos not approved, waiting for new ones",
@@ -470,9 +470,9 @@ it("names a job whose driver, car and campaign are missing with plain stand-ins"
 it("says why a running job's car can't start new trips, before anything else about it", async () => {
   lists.current = {
     items: [
-      { ...base, trips_stopped_by: "payment" },
-      { ...quiet, trips_stopped_by: "approval" },
-      { ...base, id: "job-6", trips_stopped_by: "driver_pay" },
+      { ...base, held_up_by: "payment" },
+      { ...quiet, held_up_by: "approval" },
+      { ...base, id: "job-6", held_up_by: "driver_pay" },
     ],
     total: 3,
   };

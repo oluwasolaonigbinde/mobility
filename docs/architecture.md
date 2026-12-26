@@ -426,8 +426,8 @@ feature is missing, add a row.
   records one amount: the amount owing, or less when marked a part payment
   (D183). Reversals carry a `kind`; payments that never arrived and the shared
   refund position follow D164.
-- **Production authority.** Standard production waits 24 hours after
-  acceptance unless the advertiser accepts the expedited waiver (Q24/D20,
+- **Production authority.** Production waits 24 hours after the full
+  payment unless the advertiser accepts the expedited waiver (Q24/D20,
   D153). Authority, reversal and refund settlement share one campaign
   advisory lock order (receipt row first, then campaign locks in stable order).
 - **Online checkout (Paystack).** Durable `payment_checkout_intents` fix one

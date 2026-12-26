@@ -46,14 +46,14 @@ from app.schemas.campaign_assignments import (
     DriverFittingRead,
     DriverJobStop,
     DriverStopOption,
+    HoldUp,
     JobDesignRead,
-    TripStop,
 )
 from app.schemas.stored_files import FileDownloadRead
 from app.services.assignment_activity import list_assignment_activity_flags
 from app.services.assignment_extensions import early_end, job_end, stop_driver_job
 from app.services.audit import create_audit_event
-from app.services.billing.authority import trips_stopped_by
+from app.services.billing.authority import held_up_by
 from app.services.campaign_assignments import (
     OfferExpiredError,
     accept_driver_assignment,
@@ -74,6 +74,7 @@ from app.services.campaign_assignments import (
     list_assignment_recommendations,
     list_driver_assignments,
 )
+from app.services.campaign_lifecycle import OPEN_CAMPAIGN_STATUSES, campaign_display_status
 from app.services.design_changes import job_designs
 from app.services.drivers import job_fleet_name
 from app.services.fitting import jobs_fitting
@@ -263,6 +264,24 @@ async def assignment_response(
     )
 
 
+async def _say_what_holds_up(
+    session: SessionDependency, items: list[CampaignAssignmentRead]
+) -> None:
+    """On running jobs what stops their trips, on accepted ones what keeps them from
+    starting."""
+    held: dict[tuple[UUID, bool], HoldUp | None] = {}
+    for item in items:
+        campaign = item.campaign
+        shown = campaign and campaign_display_status(campaign.status, campaign.end_at)
+        starting = item.status == "accepted" and shown in OPEN_CAMPAIGN_STATUSES
+        if not starting and (item.status, shown) != ("active", "active"):
+            continue
+        key = (item.campaign_id, starting)
+        if key not in held:
+            held[key] = await held_up_by(session, campaign_id=item.campaign_id, starting=starting)
+        item.held_up_by = held[key]
+
+
 async def driver_assignment_response(
     session: SessionDependency,
     assignment: CampaignAssignment,
@@ -420,17 +439,7 @@ async def admin_list_campaign_assignments(
     for item in items:
         if (fitting := fittings.get(item.id)) is not None:
             item.fitting = AssignmentFittingRead.model_validate(fitting)
-    stops: dict[UUID, TripStop | None] = {
-        campaign_id: await trips_stopped_by(session, campaign_id=campaign_id)
-        for campaign_id in {
-            item.campaign_id
-            for item in items
-            if item.status == "active" and item.campaign and item.campaign.status == "active"
-        }
-    }
-    for item in items:
-        if item.status == "active":
-            item.trips_stopped_by = stops.get(item.campaign_id)
+    await _say_what_holds_up(session, items)
     if attention == "jobs_to_start":
         from app.services.work_sources import jobs_to_start_since
 

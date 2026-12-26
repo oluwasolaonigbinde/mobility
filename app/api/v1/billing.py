@@ -85,20 +85,19 @@ from app.schemas.billing import (
     WaiverCreate,
     WaiverRead,
 )
-from app.schemas.campaign_assignments import TripStop
+from app.schemas.campaign_assignments import HoldUp
 from app.services.admin_authorization import require_active_admin
 from app.services.billing.authority import (
     _latest_financial_authorization,
     driver_pay_needed,
-    early_start_available,
     effective_financial_authorization,
     funding_change_outcome,
+    held_up_by,
     printing_from,
     production_can_start,
     record_expedited_production_waiver,
     record_prepaid_cash_authorization,
     record_production_start,
-    trips_stopped_by,
 )
 from app.services.billing.budget import (
     campaign_budget_check,
@@ -150,7 +149,7 @@ from app.services.billing.settlements import (
     record_invoice_correction,
     record_refund_settlement,
 )
-from app.services.campaign_lifecycle import campaign_display_status
+from app.services.campaign_lifecycle import campaign_display_status, campaign_running
 from app.services.design_changes import design_wont_print
 from app.services.finance_reads import (
     invoice_row,
@@ -263,7 +262,6 @@ async def _campaign_commercial_state(
         )
     )
     budget_check = await campaign_budget_check(session, campaign=campaign)
-    may_start_early = terms is not None and await early_start_available(session, terms)
     return CampaignCommercialRead(
         quote_request=quote_request,
         revisions=revisions,
@@ -281,8 +279,7 @@ async def _campaign_commercial_state(
         budget_check=BudgetCheckRead.model_validate(budget_check) if budget_check else None,
         accepts_payments=await cancellation_refuses_payment(session, campaign_id) is None,
         amount_owed=await amount_owed(session, terms) if terms is not None else None,
-        printing_from=await printing_from(session, terms) if terms and may_start_early else None,
-        early_start_available=may_start_early,
+        printing_from=await printing_from(session, terms) if terms is not None else None,
         refund=await _refund_read(session, campaign_id),
         guarantee_fits=terms is not None
         or not revisions
@@ -301,10 +298,13 @@ async def _refund_read(
     return CancellationRefundRead(still_due=refund[0], returned=refund[1]) if refund else None
 
 
-async def _trips_stop(session: SessionDependency, campaign: Campaign) -> TripStop | None:
-    """Only a running campaign has trips to stop."""
-    running = campaign_display_status(campaign.status, campaign.end_at) == CampaignStatus.ACTIVE
-    return await trips_stopped_by(session, campaign_id=campaign.id) if running else None
+async def _held_up_by(session: SessionDependency, campaign: Campaign) -> HoldUp | None:
+    """What stops a running campaign's trips or, before it runs, its jobs from starting."""
+    shown = campaign_display_status(campaign.status, campaign.end_at)
+    if shown not in (CampaignStatus.APPROVED, CampaignStatus.ACTIVE):
+        return None
+    starting = shown == CampaignStatus.APPROVED
+    return await held_up_by(session, campaign_id=campaign.id, starting=starting)
 
 
 @router.get("/advertiser/company", response_model=CompanyProfileRead)
@@ -561,7 +561,9 @@ async def advertiser_campaign_commercial(
         raise AppError("CAMPAIGN_NOT_FOUND", "Campaign was not found", status_code=404)
     state = await _campaign_commercial_state(session, campaign=campaign, settings=settings)
     return AdvertiserCampaignCommercialRead(
-        **state.model_dump(), trips_stopped=await _trips_stop(session, campaign) is not None
+        **state.model_dump(),
+        trips_stopped=campaign_running(campaign)
+        and await held_up_by(session, campaign_id=campaign_id) is not None,
     )
 
 
@@ -584,7 +586,7 @@ async def admin_campaign_commercial(
         issuing_available=await configured_invoice_issuer(session, settings) is not None,
         funding_approved=await effective_financial_authorization(session, campaign_id=campaign_id)
         is not None,
-        trips_stopped_by=await _trips_stop(session, campaign),
+        held_up_by=await _held_up_by(session, campaign),
         driver_pay_needed=await driver_pay_needed(session, campaign_id=campaign_id),
         production_can_start=await production_can_start(session, campaign_id=campaign_id),
         unapplied_receipts=[

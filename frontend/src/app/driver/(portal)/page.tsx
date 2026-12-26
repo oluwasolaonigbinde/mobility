@@ -107,6 +107,7 @@ export default async function DriverHomePage() {
               </ul>
             </>
           ) : null}
+          {paused ? <p className="mt-3 text-base leading-6">{TRIPS_PAUSED}</p> : null}
           {assignment ? (
             <JobVisual
               compact
@@ -115,7 +116,6 @@ export default async function DriverHomePage() {
           ) : null}
           <JobExtension view={work.extension} />
           {work.fleetNote ? <p className="mt-3 text-base leading-6">{work.fleetNote}</p> : null}
-          {paused ? <p className="mt-3 text-base leading-6">{TRIPS_PAUSED}</p> : null}
           {work.currentJobError ? (
             <p className="text-muted mt-3 text-sm" role="alert">
               {work.currentJobError}

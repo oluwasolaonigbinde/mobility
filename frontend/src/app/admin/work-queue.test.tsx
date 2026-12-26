@@ -246,16 +246,17 @@ describe("work sources", () => {
   });
 
   it("lists the jobs to fit from acceptance, with the time, the block and which are late", async () => {
-    const job = (id: string, fitting: unknown) => ({
+    const job = (id: string, fitting: unknown, held_up_by: string | null = null) => ({
       id,
       campaign_id: "c1",
       accepted_at: date,
       fitting,
+      held_up_by,
       driver_profile: { full_name: "Ada" },
       campaign: { name: "Wuse" },
     });
     listing("/campaign-assignments", [
-      job("j1", { fit_by: "2026-12-28T13:05:00Z", late: true, block: "payment" }),
+      job("j1", { fit_by: "2026-12-28T13:05:00Z", late: true, block: null }, "approval"),
       job("j2", { fit_by: "2026-12-28T13:05:00Z", late: false, block: null }),
       job("j3", null),
     ]);
@@ -268,7 +269,7 @@ describe("work sources", () => {
       href: "/admin/campaigns/c1?tab=cars",
     });
     expect(described.map(({ reason }) => reason)).toEqual([
-      "Late · Fit by Mon 28 Dec, 14:05 · Waiting for payment or funding approval",
+      "Late · Waiting for funding approval · Fit by Mon 28 Dec, 14:05",
       "Fit by Mon 28 Dec, 14:05",
       "",
     ]);

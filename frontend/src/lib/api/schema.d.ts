@@ -5007,11 +5007,6 @@ export interface components {
              * @description What the driver pay limit must cover: what the jobs hold, and what the accepted ones will hold once they start.
              */
             driver_pay_needed: string;
-            /**
-             * Early Start Available
-             * @description Whether the advertiser can agree to an earlier production start now.
-             */
-            early_start_available: boolean;
             expedited_waiver_copy: components["schemas"]["WaiverCopyRead"];
             financial_authority: components["schemas"]["FinancialAuthorityRead"] | null;
             /**
@@ -5024,13 +5019,18 @@ export interface components {
              * @description False while the quotation to accept guarantees more days than the campaign has left: it can't be accepted, so staff send a new one.
              */
             guarantee_fits: boolean;
+            /**
+             * Held Up By
+             * @description What stops the running campaign's trips or, before it runs, its jobs
+             */
+            held_up_by: ("payment" | "no_price" | "approval" | "driver_pay") | null;
             /** Invoices */
             invoices: components["schemas"]["InvoiceRead"][];
             /** Issuing Available */
             issuing_available: boolean;
             /**
              * Printing From
-             * @description When printing may start by itself, and until when cancelling gives a refund: only between the full payment and then, and null once printing started or the advertiser agreed to an earlier start.
+             * @description When printing may start by itself, and until when cancelling gives a refund and the advertiser can agree to an earlier start: only between the full payment and then, and null once printing started or an earlier start is agreed.
              */
             printing_from: string | null;
             /**
@@ -5047,11 +5047,6 @@ export interface components {
             /** Settlements */
             settlements: components["schemas"]["SettlementRead"][];
             terms: components["schemas"]["CommercialTermsRead"] | null;
-            /**
-             * Trips Stopped By
-             * @description Why the running campaign's cars can't start new trips
-             */
-            trips_stopped_by: ("payment" | "no_price" | "approval" | "driver_pay") | null;
             /**
              * Unapplied Receipts
              * @description The part of each online payment for this campaign that went to no invoice: paid after a cancellation, or more than was owed. Staff return it outside Cardvert.
@@ -6441,11 +6436,6 @@ export interface components {
              */
             amount_owed: string | null;
             budget_check: components["schemas"]["BudgetCheckRead"] | null;
-            /**
-             * Early Start Available
-             * @description Whether the advertiser can agree to an earlier production start now.
-             */
-            early_start_available: boolean;
             expedited_waiver_copy: components["schemas"]["WaiverCopyRead"];
             financial_authority: components["schemas"]["AdvertiserFinancialAuthorityRead"] | null;
             /**
@@ -6457,7 +6447,7 @@ export interface components {
             invoices: components["schemas"]["InvoiceRead"][];
             /**
              * Printing From
-             * @description When printing may start by itself, and until when cancelling gives a refund: only between the full payment and then, and null once printing started or the advertiser agreed to an earlier start.
+             * @description When printing may start by itself, and until when cancelling gives a refund and the advertiser can agree to an earlier start: only between the full payment and then, and null once printing started or an earlier start is agreed.
              */
             printing_from: string | null;
             production_start: components["schemas"]["ProductionStartRead"] | null;
@@ -6998,12 +6988,12 @@ export interface components {
         };
         /**
          * AssignmentFittingRead
-         * @description When the wrap is due on the car, and what the fitting waits for, if anything.
-         *     A car changing to a new design has no promised time.
+         * @description When the wrap is due on the car, and what the fitting waits for besides the money
+         *     that `held_up_by` names. A car changing to a new design has no promised time.
          */
         AssignmentFittingRead: {
             /** Block */
-            block: ("payment" | "cancellation_window" | "not_started" | "photos_rejected") | null;
+            block: ("cancellation_window" | "not_started" | "photos_rejected") | null;
             /** Fit By */
             fit_by: string | null;
             /** Late */
@@ -7565,6 +7555,11 @@ export interface components {
             expires_at: string | null;
             fitting?: components["schemas"]["AssignmentFittingRead"] | null;
             /**
+             * Held Up By
+             * @description The admin list only: what stops this running job's trips, or an accepted job from starting
+             */
+            held_up_by?: ("payment" | "no_price" | "approval" | "driver_pay") | null;
+            /**
              * Id
              * Format: uuid
              */
@@ -7590,11 +7585,6 @@ export interface components {
             readiness?: components["schemas"]["AssignmentReadinessRead"] | null;
             /** Status */
             status: components["schemas"]["CampaignAssignmentStatus"] | "finished";
-            /**
-             * Trips Stopped By
-             * @description The admin list only: why this running job's car can't start new trips
-             */
-            trips_stopped_by?: ("payment" | "no_price" | "approval" | "driver_pay") | null;
             /**
              * Updated At
              * Format: date-time
@@ -12261,7 +12251,7 @@ export interface components {
          * NotificationType
          * @enum {string}
          */
-        NotificationType: "driver_id_approved" | "driver_id_rejected" | "driver_car_approved" | "driver_car_rejected" | "assignment_offered" | "assignment_accepted" | "design_changing" | "job_end_changed" | "job_campaign_cancelled" | "job_stopped" | "jobs_not_carried_on" | "campaign_approved" | "campaign_rejected" | "creative_approved" | "creative_rejected" | "quotation_ready" | "design_price_ready" | "design_printing" | "design_request_closed" | "report_ready" | "funding_confirmed" | "invoice_charge_added" | "payment_not_received" | "budget_alert" | "budget_urgent_alert" | "campaign_budget_paused" | "campaign_budget_resumed" | "campaign_cancelled" | "payout_released" | "password_reset_requested" | "advertiser_login_invite" | "company_registration" | "driver_onboarding_access_requested" | "driver_account_setup_requested" | "fraud_hold_raised" | "fraud_review_resolved" | "fraud_dispute_replied" | "assignment_inactive" | "driver_painting_earned" | "payout_automatic_alert" | "payout_automatic_paused" | "payout_automatic_resumed" | "complaint_received" | "complaint_replied" | "complaint_resolved" | "fleet_bank_account_changed" | "fleet_bank_account_refused" | "fleet_ready" | "fleet_suspended" | "fleet_restored" | "driver_fleet_changed" | "driver_bank_account_added";
+        NotificationType: "driver_id_approved" | "driver_id_rejected" | "driver_car_approved" | "driver_car_rejected" | "assignment_offered" | "assignment_accepted" | "design_changing" | "job_end_changed" | "job_campaign_cancelled" | "job_stopped" | "jobs_not_carried_on" | "campaign_approved" | "campaign_rejected" | "creative_approved" | "creative_rejected" | "quotation_ready" | "design_price_ready" | "design_printing" | "design_request_closed" | "report_ready" | "funding_confirmed" | "invoice_charge_added" | "invoice_charge_reduced" | "payment_not_received" | "refund_sent" | "budget_alert" | "budget_urgent_alert" | "campaign_budget_paused" | "campaign_budget_resumed" | "campaign_cancelled" | "payout_released" | "password_reset_requested" | "advertiser_login_invite" | "company_registration" | "driver_onboarding_access_requested" | "driver_account_setup_requested" | "fraud_hold_raised" | "fraud_review_resolved" | "fraud_dispute_replied" | "assignment_inactive" | "driver_painting_earned" | "payout_automatic_alert" | "payout_automatic_paused" | "payout_automatic_resumed" | "complaint_received" | "complaint_replied" | "complaint_resolved" | "fleet_bank_account_changed" | "fleet_bank_account_refused" | "fleet_ready" | "fleet_suspended" | "fleet_restored" | "driver_fleet_changed" | "driver_bank_account_added";
         /** NotificationUnreadCountRead */
         NotificationUnreadCountRead: {
             /** Unread Count */

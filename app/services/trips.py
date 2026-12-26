@@ -40,7 +40,7 @@ from app.schemas.trips import (
     TripStartRequest,
 )
 from app.services.audit import create_audit_event
-from app.services.billing.authority import assert_new_work_authorized, trips_stopped_by
+from app.services.billing.authority import assert_new_work_authorized, held_up_by
 from app.services.campaign_assignments import (
     as_aware_utc,
     ensure_active_driver_profile,
@@ -141,7 +141,7 @@ async def new_trips_paused(session: AsyncSession, campaign_id: UUID) -> bool:
     campaign = await session.get_one(Campaign, campaign_id)
     return (
         campaign.status != CampaignStatus.ACTIVE.value
-        or await trips_stopped_by(session, campaign_id=campaign_id) is not None
+        or await held_up_by(session, campaign_id=campaign_id) is not None
     )
 
 
