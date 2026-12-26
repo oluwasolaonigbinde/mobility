@@ -37,11 +37,11 @@ from app.schemas.campaigns import CreativeCreate
 from app.schemas.design_changes import DesignChangeCreate, DesignCloseBlock, DesignClosedAs
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
-from app.services.billing.authority import _fully_funded_at
 from app.services.billing.common import _campaign
 from app.services.billing.queries import (
     _commercial_terms_for_campaign,
     effective_invoice_obligation,
+    paid_in_full_since,
     terms_money_held_clause,
 )
 from app.services.campaign_lifecycle import OPEN_CAMPAIGN_STATUSES, campaign_display_status
@@ -496,7 +496,7 @@ async def start_design_printing(
             "Compliance must approve the new design first, and its file must still be clean",
         )
     terms = await _change_terms(session, change)
-    if terms is None or await _fully_funded_at(session, terms) is None:
+    if terms is None or await paid_in_full_since(session, terms) is None:
         raise _refusal(
             "DESIGN_CHANGE_NOT_PAID",
             "The full payment for this design isn't in yet. Printing can start once it is",
@@ -616,7 +616,7 @@ async def design_change_facts(
     elif terms is None:
         step = "priced"
     else:
-        step = "paid" if await _fully_funded_at(session, terms) else "awaiting_payment"
+        step = "paid" if await paid_in_full_since(session, terms) else "awaiting_payment"
     return {
         **{column.key: getattr(change, column.key) for column in change.__table__.columns},
         "step": step,

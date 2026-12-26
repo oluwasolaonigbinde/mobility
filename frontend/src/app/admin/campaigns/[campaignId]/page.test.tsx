@@ -736,6 +736,17 @@ it.each([
   expect(screen.getByText(line)).toBeVisible();
 });
 
+it("says that production was cancelled, even when it had started", async () => {
+  setup({
+    status: "cancelled",
+    commercial: money({ production_start: { started_at: "2026-12-01T09:00:00Z" } }),
+  });
+  await page();
+  // The status chip, and Production.
+  expect(screen.getAllByText("Cancelled")).toHaveLength(2);
+  expect(screen.queryByText(/^Started/)).toBeNull();
+});
+
 it.each([
   ["payment", "Waiting for the advertiser's payment"],
   ["approval", "Waiting for funding approval"],

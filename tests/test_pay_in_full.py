@@ -20,7 +20,8 @@ from app.models.billing import (
     ReceiptReversalKind,
 )
 from app.services import work_sources
-from app.services.billing.authority import _fully_funded_at, effective_financial_authorization
+from app.services.billing.authority import effective_financial_authorization
+from app.services.billing.queries import paid_in_full_since
 from app.services.billing.receipts import reverse_payment_receipt
 from app.services.billing.settlements import record_invoice_correction
 
@@ -503,7 +504,7 @@ def test_the_lists_and_the_money_rules_agree_on_what_is_paid_and_approved(unpaid
         by_rule = await effective_financial_authorization(session, campaign_id=world.campaign.id)
         by_list = listed.one()
         assert by_list[1] == (by_rule and by_rule.id)
-        return await _fully_funded_at(session, terms) is not None, by_list[0], by_rule is not None
+        return await paid_in_full_since(session, terms) is not None, by_list[0], by_rule is not None
 
     assert world.run(read) == (paid, paid, approved)
 

@@ -44,8 +44,8 @@ from app.services.payouts.common import lagos_day_for
 from app.services.staff_overview import lagos_month_utc_range, received_in_month_clause
 from app.services.work_sources import (
     designs_not_printed_clause,
+    paid_in_full_at,
     to_fund_clause,
-    to_fund_since,
     to_invoice_clause,
 )
 
@@ -207,7 +207,7 @@ async def _terms_queue_rows(
     clause, since = (
         (to_invoice_clause(), CommercialTerms.accepted_at)
         if queue == "to_invoice"
-        else (to_fund_clause(), to_fund_since())
+        else (to_fund_clause(), paid_in_full_at())
     )
     query = (
         select(
@@ -272,6 +272,7 @@ def invoice_state(invoice_status: str, payment_status: str) -> str:
         return "void"
     return {
         "paid": "paid",
+        "no_price": "no_price",
         "partially_paid": "part_paid",
         "unpaid": "owing",
         "cancelled": "cancelled",

@@ -463,12 +463,8 @@ export function CommercialPanel({
           <form action={waiverAction} className="border-edge mt-5 border-t pt-5">
             {commercial.printing_from ? (
               <p className="mb-3 text-sm">
-                Printing can start after {formatDateTime(commercial.printing_from)}.{" "}
-                {commercial.refund_until === commercial.printing_from
-                  ? "You can cancel for a refund until then."
-                  : commercial.refund_until
-                    ? `You can cancel for a refund until ${formatDateTime(commercial.refund_until)}.`
-                    : null}
+                Printing can start after {formatDateTime(commercial.printing_from)}. You can cancel
+                for a refund until then.
               </p>
             ) : null}
             <input type="hidden" name="campaign_id" value={campaignId} />

@@ -14,10 +14,12 @@ from app.main import app
 from app.models.billing import (
     ExpeditedProductionWaiver,
     Invoice,
+    InvoiceCorrection,
     InvoiceCorrectionType,
     PaymentReceipt,
     ReceiptAllocation,
 )
+from app.models.campaign import Campaign
 from app.services.billing.common import (
     EXPEDITED_WAIVER_WORDING,
     EXPEDITED_WAIVER_WORDING_HASH,
@@ -79,10 +81,17 @@ class Owed(Money):
     def not_agreed_early(self) -> None:
         self.rewrite(delete(ExpeditedProductionWaiver))
 
-    def paid_ago(self, passed: timedelta) -> None:
-        self.rewrite(
-            update(ReceiptAllocation).values(allocated_at=ReceiptAllocation.allocated_at - passed)
-        )
+    def time_passes(self, passed: timedelta) -> None:
+        """Every payment and note so far came that much earlier."""
+        for at in (ReceiptAllocation.allocated_at, InvoiceCorrection.created_at):
+            self.rewrite(update(at.class_).values({at.key: at - passed}))
+
+    def driver_reads(self, job) -> list[dict]:
+        """Everything the driver's app shows of the job and its campaign."""
+        base = f"{API}/driver"
+        paths = ("campaign-assignments", f"campaign-assignments/{job.id}", "current-job")
+        others = [self.ok(self.client.get(f"{base}/{path}", headers=job.headers)) for path in paths]
+        return [self.ok(self.driver_active(job)), *others]
 
     def reverse_for_refund(self) -> UUID:
         receipt = self.run(
@@ -352,13 +361,13 @@ def test_an_early_start_is_offered_and_taken_only_while_it_changes_something(
         world.cancel_campaign()
         code = "CAMPAIGN_FINANCIAL_CUTOFF"
     elif over == "printing started":
-        world.paid_ago(DAY)
+        world.time_passes(DAY)
         world.ok(world.start(waiver_id=None))
         # A charge paid since then starts new 24 hours, but printing is not undone.
         world.debit(100)
         world.paid(100)
     else:
-        world.paid_ago(DAY)
+        world.time_passes(DAY)
     seen = world.owner_commercial()
     assert (seen["early_start_available"], seen["printing_from"]) == (False, None)
     refused = world.early_start()
@@ -369,11 +378,10 @@ def test_an_early_start_is_offered_and_taken_only_while_it_changes_something(
 
 def test_the_wait_before_printing_is_shown_until_an_early_start_is_agreed(approved) -> None:
     world = approved
-    world.paid_ago(timedelta(hours=1))
+    world.time_passes(timedelta(hours=1))
     seen = world.owner_commercial()
     starts = when(seen["printing_from"])
     assert timedelta(hours=22) < starts - datetime.now(UTC) < timedelta(hours=23)
-    assert when(seen["refund_until"]) == starts
     assert world.commercial()["printing_from"] == seen["printing_from"]
     world.ok(world.early_start())
     agreed = world.owner_commercial()
@@ -384,13 +392,13 @@ def test_an_unpaid_campaign_has_no_printing_time_yet(unpaid) -> None:
     unpaid.not_agreed_early()
     unpaid.paid(PRICE - KOBO)
     seen = unpaid.owner_commercial()
-    assert (seen["printing_from"], seen["refund_until"]) == (None, None)
+    assert seen["printing_from"] is None
     assert seen["early_start_available"] is True
 
 
 def test_a_debit_note_moves_the_printing_time(approved) -> None:
     world = approved
-    world.paid_ago(timedelta(hours=10))
+    world.time_passes(timedelta(hours=10))
     first = when(world.owner_commercial()["printing_from"])
     world.debit(100)
     assert world.owner_commercial()["printing_from"] is None
@@ -398,3 +406,122 @@ def test_a_debit_note_moves_the_printing_time(approved) -> None:
     seen = world.owner_commercial()
     assert when(seen["printing_from"]) > first
     world.ok(world.approve_limit(LIMIT))
+
+
+# What happened three days ago and what happened today, on a price of PRICE; and the money
+# held when it became paid in full today, none when it was paid in full three days ago.
+STRETCHES = {
+    "a transfer, then a credit note": ([("paid", PRICE - 100)], [("credit", 100)], PRICE - 100),
+    "two transfers": ([("paid", PRICE - 100)], [("paid", 100)], PRICE),
+    "a credit note, then a transfer": ([("credit", 100)], [("paid", PRICE - 100)], PRICE - 100),
+    "a debit note, then its payment": (
+        [("paid", PRICE)],
+        [("debit", 100), ("paid", 100)],
+        PRICE + 100,
+    ),
+    "a bounced payment, replaced": ([("paid", PRICE)], [("bounce",), ("paid", PRICE)], PRICE),
+    "a transfer and a credit note, all earlier": (
+        [("paid", PRICE - 100), ("credit", 100)],
+        [],
+        None,
+    ),
+    "a charge paid earlier": ([("paid", PRICE), ("debit", 100), ("paid", 100)], [], None),
+}
+
+
+@pytest.mark.parametrize("then", ["printing", "cancelled"])
+@pytest.mark.parametrize("order", STRETCHES)
+def test_the_24_hours_start_when_nothing_was_owing_any_more(unpaid, order, then) -> None:
+    """Printing, the refund and Finance's list all count from the same moment."""
+    world = unpaid
+    world.not_agreed_early()
+    earlier, today, held = STRETCHES[order]
+    for name, *values in earlier:
+        getattr(world, name)(*values)
+    world.time_passes(3 * DAY)
+    for name, *values in today:
+        getattr(world, name)(*values)
+
+    [waiting] = world.queued("to_fund")
+    since = when(waiting["since"])
+    assert (datetime.now(UTC) - since < DAY) is (held is not None)
+    starts = world.owner_commercial()["printing_from"]
+    assert (starts and when(starts)) == (since + DAY if held else None)
+    if then == "printing":
+        world.ok(world.approve_limit())
+        started = world.start(waiver_id=None)
+        assert (started.status_code == 200) is (held is None), started.text
+        assert held is None or code_of(started) == "PRODUCTION_WAIT_ACTIVE"
+    else:
+        world.cancel_campaign()
+        refund = world.owner_commercial()["refund"]
+        assert (refund and Decimal(refund["still_due"])) == held
+
+
+@pytest.mark.parametrize("days", [0, 3])
+def test_an_unpaid_charge_stops_printing_but_never_reopens_the_refund(unpaid, days) -> None:
+    world = unpaid
+    world.not_agreed_early()
+    world.paid(PRICE)
+    world.time_passes(days * DAY)
+    world.debit(100)
+    assert world.owner_commercial()["printing_from"] is None
+    assert code_of(world.start(waiver_id=None)) == "FULL_FUNDING_REQUIRED"
+    world.cancel_campaign()
+    refund = world.owner_commercial()["refund"]
+    assert (refund and Decimal(refund["still_due"])) == (None if days else PRICE)
+
+
+def test_a_price_credited_to_zero_is_neither_owed_nor_paid(unpaid) -> None:
+    world = unpaid
+    world.paid(PRICE)
+    world.bounce()
+    world.credit(PRICE)
+    [own] = world.owner_commercial()["invoices"]
+    assert (own["payment_status"], own["state"]) == ("no_price", "no_price")
+    assert world.commercial()["invoices"][0]["state"] == "no_price"
+    assert world.invoice(world.campaign_terms)["state"] == "no_price"
+    for state in ("paid", "owing"):
+        page = world.client.get(
+            f"{API}/admin/invoices", headers=world.finance, params={"state": state}
+        )
+        assert world.ok(page)["items"] == []
+    world.debit(100)
+    assert world.invoice(world.campaign_terms)["state"] == "owing"
+    world.paid(100)
+    assert world.invoice(world.campaign_terms)["state"] == "paid"
+
+
+def test_a_driver_cannot_tell_a_pause_from_missing_money(running) -> None:
+    world = running
+
+    def read() -> tuple:
+        refused = world.begin_trip(world.job)
+        error = refused.json()["error"]
+        return (
+            world.driver_reads(world.job),
+            refused.status_code,
+            {key: error[key] for key in error if key != "request_id"},
+        )
+
+    world.debit(100)
+    money = read()
+    world.paid(100)
+    world.set(Campaign, world.campaign.id, status="paused")
+    assert read() == money
+    assert (money[1], money[2]["code"]) == (409, "TRIPS_PAUSED")
+    assert "paused" not in str(money[0]).replace("trips_paused", "")
+
+
+def test_a_payment_for_a_new_design_is_told_with_that_designs_balance(running) -> None:
+    world = running
+    change = world.accepted()
+    world.debit(10)
+    world.transfer(change, "100.00")
+    short = "We received ₦100.00 for your new design. ₦7.50 is still to pay."
+    world.advertiser_read(RECEIVED, *world.told(world.owner, RECEIVED))
+    assert short in world.told(world.owner, RECEIVED)
+    world.transfer(change, "7.50")
+    paid = "We received ₦7.50 for your new design. Your new design is now paid in full."
+    assert paid in world.told(world.owner, RECEIVED)
+    assert len(world.told(world.owner, RECEIVED)) == len(world.emailed(RECEIVED)) == 3

@@ -22,6 +22,8 @@ const calendarDate = new Intl.DateTimeFormat("en-NG", {
 
 /** One wording, on admin and advertiser screens, for an invoice its cancellation closed. */
 export const CANCELLED_INVOICE_LABEL = "Cancelled – nothing to pay";
+/** Credit notes took the price to zero: it is neither owed nor paid. */
+export const NO_PRICE_INVOICE_LABEL = "Nothing to pay";
 
 /** Cancellation dispositions that close payment are already reflected in payment_status. */
 export function isInvoicePayable(invoice: Pick<Invoice, "status" | "payment_status"> | undefined) {
@@ -35,6 +37,7 @@ const paymentStatusLabel: Record<string, string> = {
   unpaid: "Not yet paid",
   partially_paid: "Part paid",
   paid: "Paid",
+  no_price: NO_PRICE_INVOICE_LABEL,
   cancelled: CANCELLED_INVOICE_LABEL,
 };
 

@@ -401,7 +401,7 @@ feature is missing, add a row.
   also in `quotes.open_quote_request_clause`, D220), under the
   campaign's terms lock that cancellation also takes.
 - **Paid in full first (D239).** Nothing starts until confirmed payments cover
-  the invoice after its notes: `authority._fully_funded_at`, SQL twin
+  the invoice after its notes: `queries.paid_in_full_since`, SQL twin
   `work_sources._paid_in_full`; zero is never paid. Funding approval checks it
   inside the lock. `queries.approval_in_force_clause`: the newest approval,
   unless one of its payments was reversed.

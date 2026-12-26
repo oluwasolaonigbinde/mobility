@@ -337,7 +337,7 @@ describe("Money tab: the next step", () => {
       commercialOver: {
         revisions: [quote],
         terms,
-        invoices: [invoice({ funded_amount: "2500000.00", payment_status: "paid" })],
+        invoices: [invoice({ funded_amount: "2500000.00", payment_status: "paid", state: "paid" })],
         financial_authority: {
           currency: "NGN",
           max_driver_liability: "100000.00",
@@ -369,7 +369,7 @@ describe("Money tab: the next step", () => {
     const paid = {
       revisions: [quote],
       terms,
-      invoices: [invoice({ funded_amount: "2500000.00", payment_status: "paid" })],
+      invoices: [invoice({ funded_amount: "2500000.00", payment_status: "paid", state: "paid" })],
       driver_pay_needed: "250000.00",
     };
     const limit = () => screen.getByLabelText("Driver pay limit (₦)");
@@ -439,7 +439,7 @@ describe("Money tab: the next step", () => {
     const commercialOver = {
       revisions: [quote],
       terms,
-      invoices: [invoice({ funded_amount: "2500000.00" })],
+      invoices: [invoice({ funded_amount: "2500000.00", state: "paid" })],
     };
     replies["/campaign-change-requests/pending"] = () => ({ items: [outdated], total: 1 });
     await open({ commercialOver });
@@ -488,7 +488,7 @@ describe("Money tab: the next step", () => {
     const commercialOver = {
       revisions: [quote],
       terms,
-      invoices: [invoice({ funded_amount: "2500000.00", payment_status: "paid" })],
+      invoices: [invoice({ funded_amount: "2500000.00", payment_status: "paid", state: "paid" })],
       financial_authority: {
         currency: "NGN",
         max_driver_liability: "100000.00",
@@ -554,10 +554,14 @@ describe("Money tab: the next step", () => {
   });
 
   it("asks for the rest of the price instead of the approval until it is all paid", async () => {
-    const show = async (funded_amount: string) => {
+    const show = async (funded_amount: string, state = "part_paid") => {
       cleanup();
       await open({
-        commercialOver: { revisions: [quote], terms, invoices: [invoice({ funded_amount })] },
+        commercialOver: {
+          revisions: [quote],
+          terms,
+          invoices: [invoice({ funded_amount, state })],
+        },
       });
       return screen.queryByRole("button", { name: "Approve funding" });
     };
@@ -574,7 +578,7 @@ describe("Money tab: the next step", () => {
         "staff-btn-primary",
       );
     }
-    expect(await show("2500000.00")).toHaveClass("staff-btn-primary");
+    expect(await show("2500000.00", "paid")).toHaveClass("staff-btn-primary");
     expect(screen.queryByText(/The rest must be paid/)).toBeNull();
   });
 
@@ -608,7 +612,7 @@ describe("Money tab: the next step", () => {
     const approved = {
       revisions: [quote],
       terms,
-      invoices: [invoice({ funded_amount: "2500000.00" })],
+      invoices: [invoice({ funded_amount: "2500000.00", state: "paid" })],
       financial_authority: {
         currency: "NGN",
         max_driver_liability: "400000.00",
@@ -637,7 +641,11 @@ describe("Money tab: the next step", () => {
         ...approved,
         funding_approved: false,
         invoices: [
-          invoice({ effective_obligation_amount: "300000.00", funded_amount: "300000.00" }),
+          invoice({
+            effective_obligation_amount: "300000.00",
+            funded_amount: "300000.00",
+            state: "paid",
+          }),
         ],
       },
     });
@@ -655,10 +663,11 @@ describe("Money tab: the next step", () => {
     const zero = invoice({
       effective_obligation_amount: "0.00",
       funded_amount: "0.00",
-      payment_status: "paid",
-      state: "paid",
+      payment_status: "no_price",
+      state: "no_price",
     });
     await open({ commercialOver: { revisions: [quote], terms, invoices: [zero] } });
+    expect(screen.getByRole("region", { name: "Invoice" })).toHaveTextContent("Nothing to pay");
     expect(screen.getByRole("region", { name: "Funding" })).toHaveTextContent(
       "The price is ₦0.00, so funding can't be approved and nothing can start. Finance must add a debit note, and the advertiser must pay it.",
     );
@@ -677,7 +686,7 @@ describe("Money tab: the next step", () => {
       commercialOver: {
         revisions: [quote],
         terms,
-        invoices: [invoice({ funded_amount: "2500000.00" })],
+        invoices: [invoice({ funded_amount: "2500000.00", state: "paid" })],
         financial_authority: {
           currency: "NGN",
           max_driver_liability: "1",
@@ -1522,6 +1531,7 @@ describe("Money tab: pay terms, pauses and other logins", () => {
     for (const [over, chip] of [
       [{ payment_status: "paid", state: "paid" }, "Paid"],
       [{ payment_status: "unpaid", state: "owing" }, "Owing"],
+      [{ payment_status: "no_price", state: "no_price" }, "Nothing to pay"],
       [{ status: "void", state: "void" }, "Cancelled"],
       [{ payment_status: "cancelled", state: "cancelled" }, "Cancelled"],
     ] as const) {
@@ -1561,7 +1571,7 @@ describe("Money tab: pay terms, pauses and other logins", () => {
       commercialOver: {
         revisions: [quote],
         terms,
-        invoices: [invoice({ funded_amount: "2500000.00" })],
+        invoices: [invoice({ funded_amount: "2500000.00", state: "paid" })],
       },
     });
     fireEvent.click(screen.getByRole("button", { name: "Approve funding" }));

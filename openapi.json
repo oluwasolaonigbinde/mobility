@@ -272,7 +272,7 @@
                 "type": "null"
               }
             ],
-            "description": "When printing may start by itself: only between the full payment and then, and null once printing started or the advertiser agreed to an earlier start.",
+            "description": "When printing may start by itself, and until when cancelling gives a refund: only between the full payment and then, and null once printing started or the advertiser agreed to an earlier start.",
             "title": "Printing From"
           },
           "production_can_start": {
@@ -310,19 +310,6 @@
               }
             ],
             "description": "A cancelled campaign's refund; null when the cancellation left none due."
-          },
-          "refund_until": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Until when cancelling still gives a refund, beside `printing_from`.",
-            "title": "Refund Until"
           },
           "revisions": {
             "items": {
@@ -399,7 +386,6 @@
           "accepts_payments",
           "amount_owed",
           "printing_from",
-          "refund_until",
           "early_start_available",
           "refund",
           "guarantee_fits",
@@ -4348,7 +4334,7 @@
                 "type": "null"
               }
             ],
-            "description": "When printing may start by itself: only between the full payment and then, and null once printing started or the advertiser agreed to an earlier start.",
+            "description": "When printing may start by itself, and until when cancelling gives a refund: only between the full payment and then, and null once printing started or the advertiser agreed to an earlier start.",
             "title": "Printing From"
           },
           "production_start": {
@@ -4381,19 +4367,6 @@
               }
             ],
             "description": "A cancelled campaign's refund; null when the cancellation left none due."
-          },
-          "refund_until": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Until when cancelling still gives a refund, beside `printing_from`.",
-            "title": "Refund Until"
           },
           "revisions": {
             "items": {
@@ -4449,7 +4422,6 @@
           "accepts_payments",
           "amount_owed",
           "printing_from",
-          "refund_until",
           "early_start_available",
           "refund",
           "guarantee_fits",
@@ -5640,9 +5612,9 @@
         "required": [
           "id",
           "name",
-          "status",
           "start_at",
-          "end_at"
+          "end_at",
+          "status"
         ],
         "title": "AssignmentCampaignSummary",
         "type": "object"
@@ -12647,7 +12619,7 @@
           "campaign": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/AssignmentCampaignSummary"
+                "$ref": "#/components/schemas/DriverCampaignSummary"
               },
               {
                 "type": "null"
@@ -12911,6 +12883,52 @@
           "updated_at"
         ],
         "title": "DriverCampaignAssignmentRead",
+        "type": "object"
+      },
+      "DriverCampaignSummary": {
+        "description": "The campaign as its driver sees it: never its status, which would say why trips are\npaused.",
+        "properties": {
+          "end_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "start_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start At"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "start_at",
+          "end_at"
+        ],
+        "title": "DriverCampaignSummary",
         "type": "object"
       },
       "DriverContactStateRead": {
@@ -18018,6 +18036,7 @@
               "owing",
               "part_paid",
               "paid",
+              "no_price",
               "cancelled",
               "void"
             ],

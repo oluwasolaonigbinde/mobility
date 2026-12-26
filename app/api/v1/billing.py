@@ -1,4 +1,3 @@
-from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -150,7 +149,6 @@ from app.services.billing.receipts import (
 from app.services.billing.settlements import (
     record_invoice_correction,
     record_refund_settlement,
-    refund_window,
 )
 from app.services.campaign_lifecycle import campaign_display_status
 from app.services.design_changes import design_wont_print
@@ -265,9 +263,7 @@ async def _campaign_commercial_state(
         )
     )
     budget_check = await campaign_budget_check(session, campaign=campaign)
-    wait_ends, refund_until = (
-        await _printing_wait(session, terms) if terms is not None else (None, None)
-    )
+    may_start_early = terms is not None and await early_start_available(session, terms)
     return CampaignCommercialRead(
         quote_request=quote_request,
         revisions=revisions,
@@ -285,9 +281,8 @@ async def _campaign_commercial_state(
         budget_check=BudgetCheckRead.model_validate(budget_check) if budget_check else None,
         accepts_payments=await cancellation_refuses_payment(session, campaign_id) is None,
         amount_owed=await amount_owed(session, terms) if terms is not None else None,
-        printing_from=wait_ends,
-        refund_until=refund_until,
-        early_start_available=terms is not None and await early_start_available(session, terms),
+        printing_from=await printing_from(session, terms) if terms and may_start_early else None,
+        early_start_available=may_start_early,
         refund=await _refund_read(session, campaign_id),
         guarantee_fits=terms is not None
         or not revisions
@@ -297,21 +292,6 @@ async def _campaign_commercial_state(
             now=await database_clock(session),
         ),
     )
-
-
-async def _printing_wait(
-    session: SessionDependency, terms: CommercialTerms
-) -> tuple[datetime | None, datetime | None]:
-    """When printing may start by itself and until when cancelling gives a refund, while the
-    advertiser waits for the first; none otherwise."""
-    if not await early_start_available(session, terms):
-        return None, None
-    wait_ends = await printing_from(session, terms)
-    if wait_ends is None:
-        return None, None
-    _, refund_until, _ = await refund_window(session, terms)
-    still_open = refund_until is not None and refund_until > await database_clock(session)
-    return wait_ends, refund_until if still_open else None
 
 
 async def _refund_read(

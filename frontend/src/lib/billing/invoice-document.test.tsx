@@ -165,7 +165,7 @@ describe("InvoiceDocument", () => {
     expect(document.body).not.toHaveTextContent("internal-correction-reference");
   });
 
-  it.each(["paid", "cancelled"] as const)(
+  it.each(["paid", "no_price", "cancelled"] as const)(
     "hides transfer details for an issued %s invoice",
     (payment_status) => {
       render(

@@ -5,7 +5,7 @@ import { Panel } from "@/components/ui/panel";
 import { StatusChip } from "@/components/ui/status-chip";
 import { startInvoicePayment } from "@/app/advertiser/billing/actions";
 import { moneyMinor } from "@/lib/advertiser/budget-display";
-import { CANCELLED_INVOICE_LABEL } from "@/lib/billing/invoice-document";
+import { CANCELLED_INVOICE_LABEL, NO_PRICE_INVOICE_LABEL } from "@/lib/billing/invoice-document";
 
 type Invoice = components["schemas"]["InvoiceRead"];
 type Settlement = components["schemas"]["SettlementRead"];
@@ -14,6 +14,7 @@ const paymentLabel: Record<string, string> = {
   unpaid: "Not paid",
   partially_paid: "Part paid",
   paid: "Paid",
+  no_price: NO_PRICE_INVOICE_LABEL,
   cancelled: CANCELLED_INVOICE_LABEL,
 };
 
@@ -76,7 +77,7 @@ export function invoiceStatusLabel(invoice: Invoice) {
 }
 
 export function invoiceStatusTone(invoice: Invoice) {
-  if (invoice.status !== "issued" || invoice.payment_status === "cancelled")
+  if (invoice.status !== "issued" || ["cancelled", "no_price"].includes(invoice.payment_status))
     return "default" as const;
   return invoice.payment_status === "paid"
     ? ("green" as const)

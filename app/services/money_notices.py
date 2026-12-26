@@ -51,9 +51,11 @@ def _amounts(payload: dict[str, Any], *keys: str) -> list[str]:
 def _payment_received(payload: dict[str, Any]) -> str:
     if "amount" not in payload:
         return "We received a payment for your campaign. Open it to see what is still to pay."
+    design = " for your new design" if payload["new_design"] else ""
     received, owed = _amounts(payload, "amount", "owed_amount")
-    rest = f"{owed} is still to pay." if owed else "Your campaign is now paid in full."
-    return f"We received {received}. {rest}"
+    paid = "Your new design" if design else "Your campaign"
+    rest = f"{owed} is still to pay." if owed else f"{paid} is now paid in full."
+    return f"We received {received}{design}. {rest}"
 
 
 def _charge_added(payload: dict[str, Any]) -> str:

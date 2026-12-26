@@ -607,7 +607,7 @@ def test_financial_authority_refusals_do_not_write(case, code, message, monkeypa
     )
     monkeypatch.setattr(
         billing_authority,
-        "_fully_funded_at",
+        "paid_in_full_since",
         AsyncMock(return_value=None if case == "part_paid" else datetime.now(UTC)),
     )
     monkeypatch.setattr(

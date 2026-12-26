@@ -600,25 +600,21 @@ describe("The offer of an earlier production start", () => {
   const offer = () =>
     screen.queryByRole("button", { name: "Agree to an earlier production start" });
 
-  it.each([
-    [
-      "2026-12-27T14:05:00Z",
-      /Printing can start after 27 Dec 2026, 15:05. You can cancel for a refund until then\./,
-    ],
-    ["2026-12-27T10:00:00Z", /You can cancel for a refund until 27 Dec 2026, 11:00\./],
-    [null, /^Printing can start after 27 Dec 2026, 15:05\.$/],
-  ])("says when printing can start and until when a refund is given (%s)", (refund_until, line) => {
+  it("says when printing can start and until when a refund is given", () => {
     show("approved", {
       early_start_available: true,
       printing_from: "2026-12-27T14:05:00Z",
-      refund_until,
     });
-    expect(screen.getByText(line)).toBeVisible();
+    expect(
+      screen.getByText(
+        "Printing can start after 27 Dec 2026, 15:05. You can cancel for a refund until then.",
+      ),
+    ).toBeVisible();
     expect(offer()).toBeVisible();
   });
 
   it("names no time before the price is paid", () => {
-    show("approved", { early_start_available: true, printing_from: null, refund_until: null });
+    show("approved", { early_start_available: true, printing_from: null });
     expect(offer()).toBeVisible();
     expect(screen.queryByText(/Printing can start/)).toBeNull();
   });

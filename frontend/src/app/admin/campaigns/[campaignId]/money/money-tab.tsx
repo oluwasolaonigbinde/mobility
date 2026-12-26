@@ -278,7 +278,7 @@ export async function MoneyTab({
     };
   });
   const owing = Number(balance) > 0;
-  const noPrice = invoice && Number(invoice.effective_obligation_amount) === 0;
+  const noPrice = invoice?.state === "no_price";
   // What the accepted and running jobs hold, or will once they start.
   const jobsNeed = Number(commercial.driver_pay_needed);
   const jobsShort =
@@ -295,7 +295,7 @@ export async function MoneyTab({
       jobsShort ||
       Boolean(waiting) ||
       Boolean(toFund?.items.some((row) => row.campaign_id === campaign.id)),
-    paidInFull: Boolean(invoice && balance) && !owing && Number(invoice?.funded_amount) > 0,
+    paidInFull: invoice?.state === "paid",
     refundDue: Boolean(terms && refundPayments.length),
   };
   const { primary, applies } = moneyActions(can, state);

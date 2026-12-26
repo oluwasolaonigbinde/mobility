@@ -1,4 +1,4 @@
-import { CANCELLED_INVOICE_LABEL } from "@/lib/billing/invoice-document";
+import { CANCELLED_INVOICE_LABEL, NO_PRICE_INVOICE_LABEL } from "@/lib/billing/invoice-document";
 
 /** Staff vocabulary. Context matters: an applicant is not a waiting payment. */
 const common: Record<string, string> = {
@@ -111,6 +111,7 @@ const contexts: Record<string, Record<string, string>> = {
     part_paid: "Part paid",
     partially_paid: "Part paid",
     unpaid: "Owing",
+    no_price: NO_PRICE_INVOICE_LABEL,
     void: CANCELLED_INVOICE_LABEL,
     cancelled: CANCELLED_INVOICE_LABEL,
   },

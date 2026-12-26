@@ -457,13 +457,14 @@ async def invoice_payment_status(session: AsyncSession, invoice: Invoice) -> tup
     )
     refusal = await cancellation_refuses_payment(session, invoice.campaign_id)
     no_settlement = refusal == CampaignCancellationDisposition.NO_SETTLEMENT.value
-    if obligation == 0 and not no_settlement:
-        return "paid", funded
     if refusal is not None and (no_settlement or funded < obligation):
         # REQ-331: after this cancellation nothing more is owed; any refund shows in
         # history. D206: a no-settlement cancellation reads cancelled even when
         # credit notes took the invoice to zero.
         return "cancelled", funded
+    if obligation == 0:
+        # Credit notes took the price to zero: nothing was paid, and nothing is owed.
+        return "no_price", funded
     if funded <= 0:
         return "unpaid", funded
     if funded < obligation:

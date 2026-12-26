@@ -528,10 +528,10 @@ async function Overview({
       label: "Production",
       value: !commercial
         ? "Unavailable"
-        : commercial.production_start
-          ? `Started ${shortDay(commercial.production_start.started_at) ?? ""}`.trim()
-          : campaign.status === "cancelled"
-            ? "Cancelled"
+        : campaign.status === "cancelled"
+          ? "Cancelled"
+          : commercial.production_start
+            ? `Started ${shortDay(commercial.production_start.started_at) ?? ""}`.trim()
             : Number(invoiceBalance(issuedInvoice(commercial))) > 0
               ? "Waiting for the advertiser's payment"
               : [

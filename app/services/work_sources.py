@@ -17,8 +17,8 @@ people and bank checks the identity-and-bank submission's creation time; cars
 their latest submission's; enquiries, complaints, disputes, changes,
 corrections, alerts, contact tasks and artwork their creation time; photos
 their submission time; jobs to fit their acceptance time, or the start of printing
-for a new design; new designs to print their last payment, and paid ones that won't
-be printed their invoice's issue time; jobs to start the
+for a new design; new designs to print the time they were paid in full, and paid ones
+that won't be printed their invoice's issue time; jobs to start the
 photo approval time; changes waiting for funding their decision time; trips
 the flag's detection time; quotes the request time; budget pauses the pause
 transition's time; campaigns in review their latest submission for review.
@@ -489,9 +489,8 @@ def designs_not_printed_clause() -> ColumnElement[bool]:
 
 def _design_paid_at() -> Any:
     return (
-        select(func.max(ReceiptAllocation.allocated_at))
-        .join(CommercialTerms, CommercialTerms.id == ReceiptAllocation.commercial_terms_id)
-        .where(CommercialTerms.design_change_id == CampaignDesignChange.id, _active_allocation())
+        select(paid_in_full_at())
+        .where(CommercialTerms.design_change_id == CampaignDesignChange.id)
         .correlate(CampaignDesignChange)
         .scalar_subquery()
     )
@@ -873,7 +872,7 @@ def _uncovered_allocation() -> Any:
 def _paid_in_full() -> ColumnElement[bool]:
     """Active payments cover the invoice after its credit and debit notes, and the notes
     leave a price above zero (CommercialTerms rows). The SQL twin of
-    `billing.authority._fully_funded_at`."""
+    `billing.queries.paid_in_full_since`."""
     paid = (
         select(func.coalesce(func.sum(ReceiptAllocation.amount), 0))
         .where(ReceiptAllocation.commercial_terms_id == CommercialTerms.id, _active_allocation())
@@ -916,9 +915,9 @@ def to_fund_clause() -> ColumnElement[bool]:
     )
 
 
-def to_fund_since() -> Any:
-    """When the price became paid in full. Payments never add up to more than the price, so
-    the last payment or the last credit note completed it."""
+def paid_in_full_at() -> Any:
+    """When a price now paid in full became so (CommercialTerms rows). Payments never add up
+    to more than the price, so the last payment or the last credit note completed it."""
     paid = (
         select(func.max(ReceiptAllocation.allocated_at))
         .where(ReceiptAllocation.commercial_terms_id == CommercialTerms.id, _active_allocation())
@@ -1058,7 +1057,7 @@ def _sql_sources() -> dict[str, tuple[Any, ColumnElement[bool], Any]]:
             func.coalesce(CampaignChangeRequest.reviewed_at, CampaignChangeRequest.created_at),
         ),
         "to_invoice": (count, to_invoice_clause(), CommercialTerms.accepted_at),
-        "to_fund": (count, to_fund_clause(), to_fund_since()),
+        "to_fund": (count, to_fund_clause(), paid_in_full_at()),
         "designs_not_printed": (count, designs_not_printed_clause(), Invoice.issued_at),
         "cancellation_requests": (count, cancellation_request_clause(), Complaint.created_at),
         "complaints": (count, complaint_needs_reply_clause(), Complaint.created_at),

@@ -1,6 +1,7 @@
 """Billing: queries domain operations."""
 
 from collections.abc import Sequence
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -17,7 +18,6 @@ from app.models.billing import (
     FinancialAuthorizationAllocation,
     Invoice,
     InvoiceCorrection,
-    InvoiceCorrectionType,
     PaymentGatewayEvent,
     PaymentReceipt,
     ReceiptAllocation,
@@ -33,6 +33,7 @@ from app.models.campaign_cancellation import (
     CampaignCancellationSettlementRevision,
 )
 from app.models.user import User, UserRole, UserStatus
+from app.services.billing.common import _stored_aware_utc, signed_note
 from app.services.campaigns import get_required_advertiser_context
 
 # REQ-325a (P1): after these cancellations nothing more can be owed, so no payment is taken.
@@ -646,20 +647,52 @@ async def effective_invoice_obligation(
         raise AppError(
             "COMMERCIAL_TERMS_NOT_FOUND", "Commercial terms were not found", status_code=404
         )
-    invoice = await session.scalar(
-        select(Invoice).where(Invoice.commercial_terms_id == commercial_terms_id)
-    )
+    price, changes = await _price_and_changes(session, terms)
+    return price + sum((change for _, change in changes), Decimal("0.00"))
+
+
+async def _price_and_changes(
+    session: AsyncSession, terms: CommercialTerms
+) -> tuple[Decimal, list[tuple[datetime, Decimal]]]:
+    """The price first invoiced, the accepted one while there is no invoice, and when each
+    credit or debit note changed it by how much."""
+    invoice = await session.scalar(select(Invoice).where(Invoice.commercial_terms_id == terms.id))
     if invoice is None:
-        return Decimal(terms.gross_amount)
-    rows = list(
-        await session.scalars(
-            select(InvoiceCorrection).where(InvoiceCorrection.invoice_id == invoice.id)
-        )
+        return Decimal(terms.gross_amount), []
+    notes = await session.scalars(
+        select(InvoiceCorrection).where(InvoiceCorrection.invoice_id == invoice.id)
     )
-    adjusted = Decimal(invoice.gross_amount)
-    for row in rows:
-        if row.correction_type == InvoiceCorrectionType.CREDIT_NOTE:
-            adjusted -= Decimal(row.gross_amount)
-        else:
-            adjusted += Decimal(row.gross_amount)
-    return adjusted
+    return Decimal(invoice.gross_amount), [
+        (
+            _stored_aware_utc(note.created_at),
+            signed_note(note.correction_type, Decimal(note.gross_amount)),
+        )
+        for note in notes
+    ]
+
+
+async def last_paid_in_full(
+    session: AsyncSession, terms: CommercialTerms
+) -> tuple[datetime | None, bool]:
+    """When the whole price last became paid, by a payment or by a credit note, and whether
+    it has stayed so. Payments and notes count in the order they came, reversed payments
+    never. A price of zero is not paid: nothing was paid for it."""
+    price, changes = await _price_and_changes(session, terms)
+    paid, since, covered = Decimal("0.00"), None, False
+    steps = [(at, Decimal("0.00"), change) for at, change in changes] + [
+        (_stored_aware_utc(row.allocated_at), Decimal(row.amount), Decimal("0.00"))
+        for row in await _active_cash_allocations(session, terms.id)
+    ]
+    for at, payment, change in sorted(steps):
+        paid, price, was_covered = paid + payment, price + change, covered
+        covered = paid >= price > 0
+        if covered and not was_covered:
+            since = at
+    return since, covered
+
+
+async def paid_in_full_since(session: AsyncSession, terms: CommercialTerms) -> datetime | None:
+    """The same, only while nothing is owed. `work_sources._paid_in_full` and
+    `work_sources.paid_in_full_at` are its SQL twins."""
+    since, covered = await last_paid_in_full(session, terms)
+    return since if covered else None

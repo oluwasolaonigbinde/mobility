@@ -34,13 +34,18 @@ from app.models.campaign_design_change import CampaignDesignChange
 from app.models.notification import NotificationType
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
-from app.services.billing.common import _campaign, _money, _stored_aware_utc, vat_half_up
+from app.services.billing.common import (
+    _campaign,
+    _money,
+    _stored_aware_utc,
+    signed_note,
+    vat_half_up,
+)
 from app.services.billing.queries import (
-    _active_cash_allocations,
     _receipt_status,
     cancellation_counted_allocations,
     cancellation_refund_position,
-    effective_invoice_obligation,
+    last_paid_in_full,
     not_received_receipt_ids,
     paid_amount,
 )
@@ -191,10 +196,6 @@ async def _tell_advertiser_of_charge(
         )
 
 
-def _signed(row_type: InvoiceCorrectionType | str, amount: Decimal) -> Decimal:
-    return -amount if row_type == InvoiceCorrectionType.CREDIT_NOTE else amount
-
-
 async def _derived_correction_amounts(
     session: AsyncSession,
     *,
@@ -205,18 +206,20 @@ async def _derived_correction_amounts(
 ) -> tuple[Decimal, Decimal]:
     """Return the (tax, gross) of a new correction after the REQ-314 F2/F3 checks."""
     net_before = Decimal(invoice.net_amount) + sum(
-        (_signed(row.correction_type, Decimal(row.net_amount)) for row in rows), Decimal("0.00")
+        (signed_note(row.correction_type, Decimal(row.net_amount)) for row in rows), Decimal("0.00")
     )
     tax_before = Decimal(invoice.tax_amount) + sum(
-        (_signed(row.correction_type, Decimal(row.tax_amount)) for row in rows), Decimal("0.00")
+        (signed_note(row.correction_type, Decimal(row.tax_amount)) for row in rows), Decimal("0.00")
     )
     owed_before = Decimal(invoice.gross_amount) + sum(
-        (_signed(row.correction_type, Decimal(row.gross_amount)) for row in rows),
+        (signed_note(row.correction_type, Decimal(row.gross_amount)) for row in rows),
         Decimal("0.00"),
     )
     # F3: the corrected VAT line is always exactly the invoice rate x corrected net.
-    tax_after = vat_half_up(net_before + _signed(correction_type, net), Decimal(invoice.tax_rate))
-    tax = _signed(correction_type, tax_after - tax_before)
+    tax_after = vat_half_up(
+        net_before + signed_note(correction_type, net), Decimal(invoice.tax_rate)
+    )
+    tax = signed_note(correction_type, tax_after - tax_before)
     if tax < 0:
         raise AppError(
             "INVOICE_CORRECTION_VAT_INCONSISTENT",
@@ -243,48 +246,18 @@ async def _derived_correction_amounts(
     return tax, gross
 
 
-async def _historical_fully_funded_at(
-    session: AsyncSession, terms: CommercialTerms
-) -> datetime | None:
-    obligation = await effective_invoice_obligation(session, commercial_terms_id=terms.id)
-    # The obligation as it stood at a moment: the invoice gross plus the signed
-    # corrections created at or before it. A later debit note does not undo a
-    # window that already opened (and may have closed).
-    invoice = await session.scalar(select(Invoice).where(Invoice.commercial_terms_id == terms.id))
-    corrections: list[tuple[datetime, Decimal]] = []
-    if invoice is not None:
-        for row in await session.scalars(
-            select(InvoiceCorrection).where(InvoiceCorrection.invoice_id == invoice.id)
-        ):
-            signed = Decimal(row.gross_amount)
-            if row.correction_type == InvoiceCorrectionType.CREDIT_NOTE:
-                signed = -signed
-            corrections.append((_stored_aware_utc(row.created_at), signed))
-    base = Decimal(invoice.gross_amount) if invoice is not None else Decimal(terms.gross_amount)
-
-    def obligation_at(moment: datetime) -> Decimal:
-        at = _stored_aware_utc(moment)
-        return base + sum((amount for when, amount in corrections if when <= at), Decimal("0"))
-
-    cumulative = Decimal("0.00")
-    # F1: a reversed receipt never funded the terms; a later replacement starts the window.
-    for allocation in await _active_cash_allocations(session, terms.id):
-        cumulative += Decimal(allocation.amount)
-        if cumulative >= obligation or cumulative >= obligation_at(allocation.allocated_at):
-            return allocation.allocated_at
-    return None
-
-
 async def refund_window(
     session: AsyncSession, terms: CommercialTerms
 ) -> tuple[datetime | None, datetime | None, ProductionStart | None]:
+    """When the price was last paid in full, until when cancelling gives a refund, and the
+    production start. A debit note still unpaid does not reopen a window that has ended."""
     production = await session.scalar(
         select(ProductionStart).where(ProductionStart.campaign_id == terms.campaign_id)
     )
     funded_at = (
         production.fully_funded_at
         if production is not None
-        else await _historical_fully_funded_at(session, terms)
+        else (await last_paid_in_full(session, terms))[0]
     )
     if funded_at is None:
         return None, None, None

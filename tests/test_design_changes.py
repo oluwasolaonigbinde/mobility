@@ -242,13 +242,11 @@ def test_the_design_charge_never_touches_the_campaigns_own_money(world) -> None:
 
     before = own_money()
     assert before["funding to approve"] == 0
-    funding_notices = _notices(world, "funding_confirmed")
     change = world.accepted()
 
     def untouched() -> None:
         now = own_money()
         assert [key for key in before if now[key] != before[key]] == []
-        assert _notices(world, "funding_confirmed") == funding_notices
         world.drive(world.job)
 
     untouched()  # unpaid

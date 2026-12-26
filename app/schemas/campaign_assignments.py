@@ -92,12 +92,20 @@ class CampaignAssignmentCancel(BaseModel):
         return normalized
 
 
-class AssignmentCampaignSummary(CampaignLifecycleReadMixin, BaseModel):
+class DriverCampaignSummary(BaseModel):
+    """The campaign as its driver sees it: never its status, which would say why trips are
+    paused."""
+
+    model_config = ConfigDict(from_attributes=True)
+
     id: UUID
     name: str
-    status: CampaignStatus | Literal["finished"]
     start_at: datetime | None
     end_at: datetime | None
+
+
+class AssignmentCampaignSummary(CampaignLifecycleReadMixin, DriverCampaignSummary):
+    status: CampaignStatus | Literal["finished"]
 
 
 class AssignmentDriverProfileSummary(BaseModel):
@@ -271,7 +279,7 @@ class DriverCampaignAssignmentRead(BaseModel):
     offer_terms_sha256: str | None
     created_at: datetime
     updated_at: datetime
-    campaign: AssignmentCampaignSummary | None = None
+    campaign: DriverCampaignSummary | None = None
     driver_profile: AssignmentDriverProfileSummary | None = None
     vehicle: AssignmentVehicleSummary | None = None
     events: list[DriverCampaignActivationEventRead] | None = None

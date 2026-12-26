@@ -608,7 +608,8 @@ def test_corrected_obligation_reanchors_window_without_rewriting_cash_authority(
                 settings=settings,
             )
             # REQ-314 F2: a credit can no longer take a funded invoice below its cash,
-            # so the corrected obligation is a debit followed by an equal credit.
+            # so the corrected obligation is a debit followed by an equal credit. Money was owing
+            # until that credit, so the window starts again there.
             await record_invoice_correction(
                 session,
                 invoice_id=invoice.id,
@@ -618,7 +619,7 @@ def test_corrected_obligation_reanchors_window_without_rewriting_cash_authority(
                 net_amount="20.00",
                 reason="approved scope increase",
             )
-            await record_invoice_correction(
+            credit = await record_invoice_correction(
                 session,
                 invoice_id=invoice.id,
                 actor_user_id=admin.id,
@@ -669,7 +670,7 @@ def test_corrected_obligation_reanchors_window_without_rewriting_cash_authority(
                 external_reference="REFUND-PROJECTION-FULL-CASH",
                 reason="refund allocated cash after corrected invoice",
             )
-            assert settlement.funding_authorized_at == allocation.allocated_at
+            assert settlement.funding_authorized_at == credit.created_at
             assert settlement.amount == allocation.amount
 
     asyncio.run(scenario())

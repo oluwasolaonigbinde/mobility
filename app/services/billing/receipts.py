@@ -479,16 +479,15 @@ async def allocate_payment_receipt(  # noqa: C901
             "currency": receipt.currency,
         },
     )
-    if terms.design_change_id is None:
-        from app.services.money_notices import tell_advertiser_what_is_owed
+    from app.services.money_notices import tell_advertiser_what_is_owed
 
-        await tell_advertiser_what_is_owed(
-            session,
-            terms=terms,
-            type_key=NotificationType.FUNDING_CONFIRMED,
-            event_id=allocation.id,
-            amount=allocation_amount,
-        )
+    await tell_advertiser_what_is_owed(
+        session,
+        terms=terms,
+        type_key=NotificationType.FUNDING_CONFIRMED,
+        event_id=allocation.id,
+        amount=allocation_amount,
+    )
     return allocation
 
 

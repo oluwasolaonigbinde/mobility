@@ -609,9 +609,9 @@ longer offer a new custom-quotation request (D71, REQ-142).
 no cancellation and no refund once a campaign is approved and paid, even when
 Cardvert cancels. The rules below stay until he answers ([REQ-421](requests.md)).
 
-**Current rule:** A 24-hour refund window starts at the first confirmed
-payment that authorises production; standard production waits until it
-closes. An advertiser may ask for earlier production through a recorded
+**Current rule:** A 24-hour refund window starts when the whole price is paid, by a
+payment or by the credit note that completes it; standard production waits
+until it closes. An advertiser may ask for earlier production through a recorded
 waiver, which ends refund eligibility once production starts. Cancelling stops
 new work at a fixed cutoff, and drivers are paid their verified earnings up to
 that moment (Q24, D20b, D153). Earlier-start consent uses version `advertiser-expedited-v2`: "I want production to start early. I understand I can't get a refund once it starts." Advertisers ask Terrax Media to cancel instead of

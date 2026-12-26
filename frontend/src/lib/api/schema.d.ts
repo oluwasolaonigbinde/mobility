@@ -5030,7 +5030,7 @@ export interface components {
             issuing_available: boolean;
             /**
              * Printing From
-             * @description When printing may start by itself: only between the full payment and then, and null once printing started or the advertiser agreed to an earlier start.
+             * @description When printing may start by itself, and until when cancelling gives a refund: only between the full payment and then, and null once printing started or the advertiser agreed to an earlier start.
              */
             printing_from: string | null;
             /**
@@ -5042,11 +5042,6 @@ export interface components {
             quote_request: components["schemas"]["QuoteRequestRead"] | null;
             /** @description A cancelled campaign's refund; null when the cancellation left none due. */
             refund: components["schemas"]["CancellationRefundRead"] | null;
-            /**
-             * Refund Until
-             * @description Until when cancelling still gives a refund, beside `printing_from`.
-             */
-            refund_until: string | null;
             /** Revisions */
             revisions: components["schemas"]["QuoteRevisionRead"][];
             /** Settlements */
@@ -6462,18 +6457,13 @@ export interface components {
             invoices: components["schemas"]["InvoiceRead"][];
             /**
              * Printing From
-             * @description When printing may start by itself: only between the full payment and then, and null once printing started or the advertiser agreed to an earlier start.
+             * @description When printing may start by itself, and until when cancelling gives a refund: only between the full payment and then, and null once printing started or the advertiser agreed to an earlier start.
              */
             printing_from: string | null;
             production_start: components["schemas"]["ProductionStartRead"] | null;
             quote_request: components["schemas"]["AdvertiserQuoteRequestRead"] | null;
             /** @description A cancelled campaign's refund; null when the cancellation left none due. */
             refund: components["schemas"]["CancellationRefundRead"] | null;
-            /**
-             * Refund Until
-             * @description Until when cancelling still gives a refund, beside `printing_from`.
-             */
-            refund_until: string | null;
             /** Revisions */
             revisions: components["schemas"]["QuoteRevisionRead"][];
             /** Settlements */
@@ -9521,7 +9511,7 @@ export interface components {
             accepted_at: string | null;
             /** Activated At */
             activated_at: string | null;
-            campaign?: components["schemas"]["AssignmentCampaignSummary"] | null;
+            campaign?: components["schemas"]["DriverCampaignSummary"] | null;
             /**
              * Campaign Id
              * Format: uuid
@@ -9598,6 +9588,24 @@ export interface components {
              * Format: uuid
              */
             vehicle_id: string;
+        };
+        /**
+         * DriverCampaignSummary
+         * @description The campaign as its driver sees it: never its status, which would say why trips are
+         *     paused.
+         */
+        DriverCampaignSummary: {
+            /** End At */
+            end_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Start At */
+            start_at: string | null;
         };
         /** DriverContactStateRead */
         DriverContactStateRead: {
@@ -11669,7 +11677,7 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "owing" | "part_paid" | "paid" | "cancelled" | "void";
+            state: "owing" | "part_paid" | "paid" | "no_price" | "cancelled" | "void";
             /** Vat Amount */
             vat_amount: string;
         };

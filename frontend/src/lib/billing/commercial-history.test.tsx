@@ -158,15 +158,19 @@ describe("CommercialHistory", () => {
     expect(refundWords(null, "NGN")).toBe("");
   });
 
-  it("shows a cancelled campaign's invoice as closed, with nothing to pay", () => {
+  it.each([
+    ["cancelled", "Cancelled – nothing to pay", {}],
+    ["no_price", "Nothing to pay", { effective_obligation_amount: "0.00" }],
+  ])("shows a %s invoice as closed, with nothing to pay", (payment_status, words, price) => {
     render(
       <CommercialHistory
-        invoices={[{ ...invoice, payment_status: "cancelled", funded_amount: "0.00" }]}
+        invoices={[{ ...invoice, ...price, payment_status, funded_amount: "0.00" }]}
         settlements={[]}
         showPayment
       />,
     );
-    expect(screen.getByText("Cancelled – nothing to pay")).toBeInTheDocument();
+    expect(screen.getByText(words)).toBeInTheDocument();
+    expect(screen.queryByText("Paid")).not.toBeInTheDocument();
     expect(screen.queryByText("Not paid")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Pay invoice online" })).not.toBeInTheDocument();
     expect(screen.queryByText(/bank transfer/)).not.toBeInTheDocument();

@@ -13,6 +13,7 @@ from starlette import status
 
 from app.core.errors import AppError
 from app.models.billing import (
+    InvoiceCorrectionType,
     ReceiptLifecycleStatus,
 )
 from app.models.campaign import Campaign
@@ -72,6 +73,11 @@ def _stored_aware_utc(value: datetime) -> datetime:
     if value.tzinfo is None or value.utcoffset() is None:
         return value.replace(tzinfo=UTC)
     return value.astimezone(UTC)
+
+
+def signed_note(note_type: InvoiceCorrectionType | str, amount: Decimal) -> Decimal:
+    """How a note changes the invoice: a credit note lowers it, a debit note raises it."""
+    return -amount if note_type == InvoiceCorrectionType.CREDIT_NOTE else amount
 
 
 def money_label(amount: Decimal, currency: str) -> str:

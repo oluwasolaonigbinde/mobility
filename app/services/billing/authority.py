@@ -49,6 +49,7 @@ from app.services.billing.queries import (
     approval_in_force_clause,
     effective_invoice_obligation,
     paid_amount,
+    paid_in_full_since,
 )
 from app.services.campaign_lifecycle import assignment_window_open
 from app.services.campaigns import get_required_advertiser_context, production_started
@@ -257,15 +258,6 @@ async def _covers_exactly(
     return set(covered) == {allocation.id for allocation in allocations}
 
 
-async def _authorization_usable_liability(
-    session: AsyncSession, authorization: CampaignFinancialAuthorization
-) -> Decimal:
-    """The driver pay the approval in force covers now: none while any of the price is unpaid."""
-    if await price_owing(session, campaign_id=authorization.campaign_id) is not None:
-        return Decimal("0.00")
-    return Decimal(authorization.max_driver_liability)
-
-
 async def reserved_campaign_liability_total(
     session: AsyncSession,
     *,
@@ -283,14 +275,13 @@ async def reserved_campaign_liability_total(
 async def available_driver_pay(
     session: AsyncSession, *, campaign_id: UUID
 ) -> tuple[CampaignFinancialAuthorization | None, Decimal]:
-    """The approval in force and the driver pay it still leaves after what the jobs hold;
-    below zero when they hold more than it covers."""
+    """The approval in force and the driver pay it still leaves after what the jobs hold:
+    below zero when they hold more than it covers, and it covers none while any of the
+    price is unpaid."""
     authorization = await effective_financial_authorization(session, campaign_id=campaign_id)
-    usable = (
-        await _authorization_usable_liability(session, authorization)
-        if authorization is not None
-        else Decimal("0.00")
-    )
+    usable = Decimal("0.00")
+    if authorization is not None and await price_owing(session, campaign_id=campaign_id) is None:
+        usable = Decimal(authorization.max_driver_liability)
     held = await reserved_campaign_liability_total(session, campaign_id=campaign_id)
     return authorization, usable - held
 
@@ -723,19 +714,6 @@ async def record_expedited_production_waiver(
     return waiver
 
 
-async def _fully_funded_at(session: AsyncSession, terms: CommercialTerms) -> datetime | None:
-    """When confirmed payments covered the whole invoice after its notes; none while they
-    don't, or when the notes leave a price of zero: nothing was paid for it. The SQL twin
-    is `work_sources._paid_in_full`."""
-    obligation = await effective_invoice_obligation(session, commercial_terms_id=terms.id)
-    cumulative = Decimal("0.00")
-    for allocation in await _active_cash_allocations(session, terms.id):
-        cumulative += Decimal(allocation.amount)
-        if cumulative >= obligation > 0:
-            return allocation.allocated_at
-    return None
-
-
 def _wait_ends(terms: CommercialTerms, fully_funded_at: datetime) -> datetime:
     return fully_funded_at + timedelta(hours=terms.standard_production_wait_hours)
 
@@ -743,7 +721,7 @@ def _wait_ends(terms: CommercialTerms, fully_funded_at: datetime) -> datetime:
 async def printing_from(session: AsyncSession, terms: CommercialTerms) -> datetime | None:
     """When the wait after full payment ends and printing may start without the advertiser's
     agreement; none while the price is unpaid."""
-    fully_funded_at = await _fully_funded_at(session, terms)
+    fully_funded_at = await paid_in_full_since(session, terms)
     return _wait_ends(terms, fully_funded_at) if fully_funded_at is not None else None
 
 
@@ -780,7 +758,7 @@ async def price_owing(
 ) -> tuple[Decimal, Decimal] | None:
     """What is paid of the campaign's accepted price, and that price; none once it is paid."""
     terms = await _commercial_terms_for_campaign(session, campaign_id)
-    if terms is None or await _fully_funded_at(session, terms) is not None:
+    if terms is None or await paid_in_full_since(session, terms) is not None:
         return None
     paid = await paid_amount(session, terms.id)
     return paid, await effective_invoice_obligation(session, commercial_terms_id=terms.id)
@@ -788,7 +766,7 @@ async def price_owing(
 
 async def _require_full_payment(session: AsyncSession, terms: CommercialTerms) -> datetime:
     """The one rule before anything starts: the whole price is paid (D239)."""
-    fully_funded_at = await _fully_funded_at(session, terms)
+    fully_funded_at = await paid_in_full_since(session, terms)
     if fully_funded_at is not None:
         return fully_funded_at
     if await effective_invoice_obligation(session, commercial_terms_id=terms.id) == 0:
@@ -976,10 +954,11 @@ async def trips_stopped_by(session: AsyncSession, *, campaign_id: UUID) -> TripS
     it covers."""
     if (owing := await price_owing(session, campaign_id=campaign_id)) is not None:
         return "payment" if owing[1] else "no_price"
-    authorization, left = await available_driver_pay(session, campaign_id=campaign_id)
+    authorization = await effective_financial_authorization(session, campaign_id=campaign_id)
     if authorization is None:
         return "approval"
-    return "driver_pay" if left < 0 else None
+    held = await reserved_campaign_liability_total(session, campaign_id=campaign_id)
+    return "driver_pay" if held > authorization.max_driver_liability else None
 
 
 async def assert_new_work_authorized(

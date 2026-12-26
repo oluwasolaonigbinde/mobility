@@ -412,7 +412,7 @@ class InvoiceListRow(BaseModel):
     issued_at: datetime | None
     paid_amount: Decimal
     outstanding_amount: Decimal
-    state: Literal["owing", "part_paid", "paid", "cancelled", "void"]
+    state: Literal["owing", "part_paid", "paid", "no_price", "cancelled", "void"]
 
 
 class InvoiceListPage(BaseModel):
@@ -609,12 +609,10 @@ class CampaignCommercialRead(BaseModel):
     )
     printing_from: datetime | None = Field(
         description=(
-            "When printing may start by itself: only between the full payment and then, and "
-            "null once printing started or the advertiser agreed to an earlier start."
+            "When printing may start by itself, and until when cancelling gives a refund: only "
+            "between the full payment and then, and null once printing started or the "
+            "advertiser agreed to an earlier start."
         )
-    )
-    refund_until: datetime | None = Field(
-        description="Until when cancelling still gives a refund, beside `printing_from`."
     )
     early_start_available: bool = Field(
         description="Whether the advertiser can agree to an earlier production start now."

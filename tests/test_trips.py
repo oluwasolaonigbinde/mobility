@@ -645,7 +645,7 @@ def test_trip_start_validates_assignment_campaign_driver_vehicle_and_uniqueness(
             {"assignment_status": CampaignAssignmentStatus.ACCEPTED},
             "CAMPAIGN_ASSIGNMENT_NOT_ACTIVE",
         ),
-        ({"campaign_status": CampaignStatus.PAUSED}, "CAMPAIGN_NOT_ACTIVE"),
+        ({"campaign_status": CampaignStatus.PAUSED}, "TRIPS_PAUSED"),
         ({"start_at": FUTURE, "end_at": None}, "CAMPAIGN_NOT_STARTED"),
         ({"start_at": None, "end_at": PAST}, "CAMPAIGN_EXPIRED"),
         ({"driver_status": DriverOnboardingStatus.SUSPENDED}, "DRIVER_PROFILE_NOT_ACTIVE"),
@@ -665,7 +665,7 @@ def test_trip_start_validates_assignment_campaign_driver_vehicle_and_uniqueness(
             rejected_assignment.id,
             email=f"driver-{index}@example.com",
         )
-        assert response.status_code == http_status.HTTP_400_BAD_REQUEST
+        assert response.status_code == (409 if expected_code == "TRIPS_PAUSED" else 400)
         assert response.json()["error"]["code"] == expected_code
 
     create_test_user(
