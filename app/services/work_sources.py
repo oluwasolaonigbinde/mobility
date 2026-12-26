@@ -501,11 +501,22 @@ def _job_running() -> ColumnElement[bool]:
     return and_(CampaignAssignment.status == "active", assignment_window_open())
 
 
+def trips_unpaid_clause() -> ColumnElement[bool]:
+    """A job whose campaign lets no trip start because its price is owed or no approval is
+    in force (CampaignAssignment rows)."""
+    return exists().where(
+        CommercialTerms.campaign_id == CampaignAssignment.campaign_id,
+        CommercialTerms.design_change_id.is_(None),
+        or_(~_paid_in_full(), _current_authorization_id().is_(None)),
+    )
+
+
 def inactive_car_clause() -> ColumnElement[bool]:
     """A running job (active, campaign open) with an open inactivity flag.
     Flags on ended or cancelled jobs are neither counted nor listed. Nor are
-    jobs on a paused campaign: no trip can start there, so the car is not at
-    fault and a call to the driver changes nothing (REQ-374)."""
+    jobs on a paused campaign or one whose trips money stops: no trip can start
+    there, so the car is not at fault and a call to the driver changes nothing
+    (REQ-374)."""
     campaign_paused = (
         select(Campaign.id)
         .where(Campaign.id == CampaignAssignment.campaign_id, Campaign.status == "paused")
@@ -520,7 +531,7 @@ def inactive_car_clause() -> ColumnElement[bool]:
         )
         .correlate_except(AssignmentActivityFlag)
     )
-    return and_(_job_running(), flagged, ~campaign_paused)
+    return and_(_job_running(), flagged, ~campaign_paused, ~trips_unpaid_clause())
 
 
 def inactive_car_since() -> Any:

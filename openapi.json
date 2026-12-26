@@ -261,7 +261,7 @@
                 "type": "null"
               }
             ],
-            "description": "What stops the running campaign's trips or, before it runs, its jobs",
+            "description": "What stops the campaign's trips when `trips_stopped`; otherwise what keeps some or all of its accepted jobs from starting",
             "title": "Held Up By"
           },
           "invoices": {
@@ -348,6 +348,11 @@
               }
             ]
           },
+          "trips_stopped": {
+            "description": "The running campaign's cars can't start new trips: until `amount_owed` is paid, or until Terrax Media approves the funding when nothing is owed.",
+            "title": "Trips Stopped",
+            "type": "boolean"
+          },
           "unapplied_receipts": {
             "description": "The part of each online payment for this campaign that went to no invoice: paid after a cancellation, or more than was owed. Staff return it outside Cardvert.",
             "items": {
@@ -381,6 +386,7 @@
           "accepts_payments",
           "amount_owed",
           "printing_from",
+          "trips_stopped",
           "refund",
           "guarantee_fits",
           "issuing_available",
@@ -4411,9 +4417,9 @@
           "accepts_payments",
           "amount_owed",
           "printing_from",
+          "trips_stopped",
           "refund",
-          "guarantee_fits",
-          "trips_stopped"
+          "guarantee_fits"
         ],
         "title": "AdvertiserCampaignCommercialRead",
         "type": "object"
@@ -7258,10 +7264,14 @@
                 "type": "string"
               },
               {
+                "const": "paused",
+                "type": "string"
+              },
+              {
                 "type": "null"
               }
             ],
-            "description": "The admin list only: what stops this running job's trips, or an accepted job from starting",
+            "description": "The admin list only: what stops this running job's trips, or this accepted job from starting",
             "title": "Held Up By"
           },
           "id": {
@@ -19597,6 +19607,7 @@
           "job_campaign_cancelled",
           "job_stopped",
           "jobs_not_carried_on",
+          "driver_pay_limit_low",
           "campaign_approved",
           "campaign_rejected",
           "creative_approved",

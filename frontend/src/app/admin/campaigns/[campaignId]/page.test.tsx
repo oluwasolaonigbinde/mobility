@@ -757,6 +757,7 @@ it.each([
     commercial: money({
       production_start: { started_at: "2026-12-01T09:00:00Z" },
       held_up_by: stop,
+      trips_stopped: true,
     }),
   });
   await page();
@@ -787,6 +788,20 @@ it.each([
   const note = within(screen.getByRole("region", { name: "Jobs held up" }));
   expect(note.getByText(`${what} can't start. ${why}.`)).toBeVisible();
   cleanup();
+
+  if (stop === "driver_pay") {
+    // One car runs already and another is held.
+    setup({
+      status: "active",
+      commercial: money({ production_start: started, held_up_by: stop, trips_stopped: false }),
+    });
+    await page();
+    expect(screen.getByRole("region", { name: "Jobs held up" })).toHaveTextContent(
+      `Some jobs can't start. ${why}.`,
+    );
+    expect(screen.queryByText("New trips stopped")).toBeNull();
+    cleanup();
+  }
 
   // Until production starts, its own line names the payment or the approval, once.
   setup({ commercial: money({ held_up_by: stop, funding_approved: stop !== "approval" }) });

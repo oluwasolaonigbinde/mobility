@@ -117,6 +117,7 @@ const commercial = (over: Record<string, unknown> = {}) => ({
   production_can_start: false,
   driver_pay_needed: "0.00",
   held_up_by: null,
+  trips_stopped: false,
   ...over,
 });
 const receipt = (over: Record<string, unknown> = {}) => ({
@@ -453,6 +454,50 @@ describe("Money tab: the next step", () => {
     );
   });
 
+  it("names one figure for the jobs and the waiting change, on the page and in the pop-up", async () => {
+    // The limit covers the running jobs with the change, but then not the accepted ones.
+    replies["/campaign-change-requests/pending"] = () => ({
+      items: [
+        {
+          id: "ch-1",
+          status: "pending_funding",
+          classifications: ["expansion"],
+          campaign_end_at: "2027-01-10T23:00:00Z",
+          driver_pay: {
+            short_amount: "0.00",
+            limit_amount: "150000.00",
+            limit_needed_amount: "250000.00",
+          },
+        },
+      ],
+      total: 1,
+    });
+    await open({
+      commercialOver: {
+        revisions: [quote],
+        terms,
+        invoices: [invoice({ funded_amount: "2500000.00", payment_status: "paid", state: "paid" })],
+        financial_authority: { currency: "NGN", max_driver_liability: "150000.00" },
+        driver_pay_needed: "200000.00",
+      },
+    });
+    const funding = screen.getByRole("region", { name: "Funding" });
+    expect(funding).toHaveTextContent(
+      "A change is waiting for driver pay, before Mon 11 Jan, 00:00, when the campaign ends. See change",
+    );
+    expect(funding).toHaveTextContent(
+      "The jobs and the waiting change need a driver pay limit of ₦250,000.00 in total: it is ₦150,000.00 now. Finance approves the new total.",
+    );
+    expect(funding).not.toHaveTextContent(/covers|200,000/);
+    const approve = screen.getByRole("button", { name: "Approve funding" });
+    expect(approve).toHaveClass("staff-btn-primary");
+    fireEvent.click(approve);
+    expect(screen.getByLabelText("Driver pay limit (₦)")).toHaveValue("250000.00");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Jobs and the waiting change need ₦250,000.00 in total.",
+    );
+  });
+
   it("asks for the rest of the price without an approval that is already given", async () => {
     await open({
       commercialOver: {
@@ -476,6 +521,7 @@ describe("Money tab: the next step", () => {
         invoices: [invoice()],
         production_start: { started_at: "2026-12-02T09:00:00Z" },
         held_up_by: "payment",
+        trips_stopped: true,
       },
     });
     expect(
@@ -483,6 +529,29 @@ describe("Money tab: the next step", () => {
         "Cars can't start new trips. Waiting for the advertiser's payment.",
       ),
     ).toBeVisible();
+  });
+
+  it("tells whoever can raise the limit to do so, and others that Finance does", async () => {
+    const commercialOver = {
+      revisions: [quote],
+      terms,
+      invoices: [invoice({ funded_amount: "2500000.00", payment_status: "paid", state: "paid" })],
+      financial_authority: { currency: "NGN", max_driver_liability: "150000.00" },
+      driver_pay_needed: "200000.00",
+      production_start: { started_at: "2026-12-02T09:00:00Z" },
+      held_up_by: "driver_pay",
+    };
+    // One car runs already and another is held.
+    const campaignOver = { status: "active" };
+    await open({ campaignOver, commercialOver });
+    expect(screen.getByRole("region", { name: "Jobs held up" })).toHaveTextContent(
+      "Some jobs can't start. Driver pay limit too low. Raise it with Approve funding.",
+    );
+    cleanup();
+    await open({ campaignOver, commercialOver, caps: [] });
+    expect(screen.getByRole("region", { name: "Jobs held up" })).toHaveTextContent(
+      "Driver pay limit too low. Finance raises it on the Money tab.",
+    );
   });
 
   it("asks no money for a change that can no longer be applied, and passes over it", async () => {
@@ -627,21 +696,21 @@ describe("Money tab: the next step", () => {
       });
       return screen.queryByRole("button", { name: "Approve funding" });
     };
-    for (const [paid, words] of [
-      ["0.00", "₦0.00"],
-      ["1000000.00", "₦1,000,000.00"],
-      ["2499999.99", "₦2,499,999.99"],
+    for (const [paid, words, rest] of [
+      ["0.00", "₦0.00", "The full price"],
+      ["1000000.00", "₦1,000,000.00", "The rest"],
+      ["2499999.99", "₦2,499,999.99", "The rest"],
     ] as const) {
       expect(await show(paid)).toBeNull();
       expect(screen.getByRole("region", { name: "Funding" })).toHaveTextContent(
-        `${words} of ₦2,500,000.00 paid. The rest must be paid before funding can be approved.`,
+        `${words} of ₦2,500,000.00 paid. ${rest} must be paid before funding can be approved.`,
       );
       expect(screen.getByRole("button", { name: "Record payment" })).toHaveClass(
         "staff-btn-primary",
       );
     }
     expect(await show("2500000.00", "paid")).toHaveClass("staff-btn-primary");
-    expect(screen.queryByText(/The rest must be paid/)).toBeNull();
+    expect(screen.queryByText(/must be paid/)).toBeNull();
   });
 
   it("never asks Finance to approve a waiting change while part of the price is owed", async () => {
@@ -683,8 +752,9 @@ describe("Money tab: the next step", () => {
     };
     await open({ commercialOver: { ...approved, funding_approved: false } });
     expect(screen.getByRole("region", { name: "Funding" })).toHaveTextContent(
-      "The approval of Tue 1 Dec no longer counts, because a payment behind it was reversed. Finance must approve the funding again once the full price is paid.",
+      "The approval of Tue 1 Dec no longer counts, because a payment behind it was reversed. Finance must approve the funding again.",
     );
+    expect(screen.queryByText(/full price is paid/)).toBeNull();
     expect(screen.getByText("From the approval that no longer counts")).toBeVisible();
     const approve = screen.getByRole("button", { name: "Approve funding" });
     expect(approve).toHaveClass("staff-btn-primary");
@@ -695,6 +765,14 @@ describe("Money tab: the next step", () => {
         "It was ₦400,000.00 in the approval that no longer counts. It can be lower now, but not below the driver pay the campaign's jobs already hold.",
       ),
     ).toBeVisible();
+
+    cleanup();
+    await open({
+      commercialOver: { ...approved, funding_approved: false, invoices: [invoice()] },
+    });
+    expect(screen.getByRole("region", { name: "Funding" })).toHaveTextContent(
+      "Finance must approve the funding again once the full price is paid.",
+    );
 
     // A credit note took the price below the last limit: that limit would be refused.
     cleanup();

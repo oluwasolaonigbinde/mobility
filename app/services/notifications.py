@@ -46,6 +46,7 @@ _CAMPAIGN_NOTICE_TYPES = {
     NotificationType.JOB_END_CHANGED,
     NotificationType.JOB_CAMPAIGN_CANCELLED,
     *_JOB_NOTICE_TYPES,
+    NotificationType.DRIVER_PAY_LIMIT_LOW,
     NotificationType.CAMPAIGN_APPROVED,
     NotificationType.CAMPAIGN_REJECTED,
     NotificationType.CREATIVE_APPROVED,
@@ -127,6 +128,8 @@ async def notification_campaign_context(
         return None
     if user.role == UserRole.ADMIN:
         tab = "?tab=cars&jobs=all" if notice.type_key in _JOB_NOTICE_TYPES else ""
+        if notice.type_key == NotificationType.DRIVER_PAY_LIMIT_LOW:
+            tab = "?tab=money"
         return campaign.name, f"/admin/campaigns/{campaign.id}{tab}"
     if user.role == UserRole.ADVERTISER:
         from app.services.campaigns import get_advertiser_campaign

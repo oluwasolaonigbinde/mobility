@@ -26,6 +26,7 @@ from app.models.trip_analytics import TripAnalytics, TripAnalyticsStatus
 from app.services.campaign_lifecycle import job_has_ended
 from app.services.notifications import create_activity_flag_notice
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock, database_clock
+from app.services.work_sources import trips_unpaid_clause
 
 logger = logging.getLogger(__name__)
 
@@ -401,6 +402,9 @@ async def _evaluate_inactivity(
         )
         await session.flush()
         return ("closed" if closed else flag.status), 0, closed, notices
+    stopped = select(trips_unpaid_clause()).where(CampaignAssignment.id == assignment.id)
+    if await session.scalar(stopped):
+        return ("closed" if closed else "trips_stopped"), 0, closed, notices
     _, opened, notice = await _open_flag(
         session,
         assignment=assignment,

@@ -21,6 +21,7 @@ from app.models.billing import (
     ReceiptAllocation,
 )
 from app.models.campaign import Campaign
+from app.services.assignment_activity import evaluate_assignment_activity
 from app.services.billing.common import (
     EXPEDITED_WAIVER_WORDING,
     EXPEDITED_WAIVER_WORDING_HASH,
@@ -163,6 +164,7 @@ def test_stopped_trips_are_said_wherever_a_trip_is_offered(running, stop) -> Non
 
     def said(reason: str | None) -> None:
         assert world.commercial()["held_up_by"] == reason
+        assert world.commercial()["trips_stopped"] is (reason is not None)
         assert world.listed(world.job)["held_up_by"] == reason
         assert world.owner_commercial()["trips_stopped"] is (reason is not None)
         assert world.ok(world.driver_active(world.job))["trips_paused"] is (reason is not None)
@@ -192,8 +194,111 @@ def test_a_limit_too_low_for_the_next_job_holds_up_only_that_job(running) -> Non
     world.leave_driver_pay(0)
     assert world.listed(second)["held_up_by"] == "driver_pay"
     assert world.listed(world.job)["held_up_by"] is None
-    assert world.commercial()["held_up_by"] is None
+    # The campaign's record names the held job too, and that its trips go on.
+    state = world.commercial()
+    assert (state["held_up_by"], state["trips_stopped"]) == ("driver_pay", False)
     world.drive(world.job)
+
+
+def test_finance_is_told_once_that_the_accepted_jobs_need_a_higher_limit(approved) -> None:
+    world, low = approved, "Driver pay limit too low"
+
+    def told() -> list[str]:
+        assert world.told(world.operations, low) == world.told(world.owner, low) == []
+        assert world.told(world.job.headers, low) == []
+        return world.told(world.finance, low)
+
+    world.leave_driver_pay(8 * WEEK)
+    world.another_job()
+    assert told() == []
+    world.leave_driver_pay(9 * WEEK)
+    third = world.another_job()
+    once = [
+        f"Jobs need a driver pay limit of ₦{12 * WEEK:,.2f}. It is ₦{9 * WEEK:,.2f}. "
+        "Raise it on the Money tab."
+    ]
+    assert told() == once
+    # The same total again, whatever the limit is by then, is nothing new.
+    cancel = f"{API}/admin/campaign-assignments/{third.id}/cancel"
+    world.ok(world.client.post(cancel, headers=world.operations, json={"reason": "Car sold"}))
+    world.leave_driver_pay(10 * WEEK)
+    world.another_job()
+    assert told() == once
+    world.another_job()
+    assert len(told()) == 2
+    feed = world.ok(world.client.get(f"{API}/notifications", headers=world.finance))["items"]
+    notice = next(item for item in feed if low in item["title"])
+    assert notice["action_url"] == f"/admin/campaigns/{world.campaign.id}?tab=money"
+
+
+def test_finance_hears_of_no_limit_before_there_is_an_approval(unpaid) -> None:
+    unpaid.another_job()
+    assert unpaid.told(unpaid.finance, "Driver pay limit too low") == []
+
+
+@pytest.mark.parametrize("stop", ["a debit note", "a bounced payment", "paid again, not approved"])
+def test_a_car_is_not_flagged_as_not_driving_while_money_stops_its_trips(running, stop) -> None:
+    world = running
+
+    def checked() -> tuple[str, int]:
+        """The seven-day check, eight days from now."""
+        result = world.run(
+            lambda session: evaluate_assignment_activity(
+                session,
+                assignment_id=world.job.id,
+                settings=world.settings,
+                now=datetime.now(UTC) + timedelta(days=8),
+            )
+        )
+        return result["inactivity"], len(world.told(world.operations, "No trips for 7 days"))
+
+    def not_driving() -> int:
+        params = {"attention": "inactive_car", "campaign_id": str(world.campaign.id)}
+        url = f"{API}/admin/campaign-assignments"
+        return world.ok(world.client.get(url, headers=world.operations, params=params))["total"]
+
+    steps, _, _ = STOPS[stop]
+
+    def stopped() -> None:
+        for name, *values in steps:
+            getattr(world, name)(*values)
+
+    stopped()
+    assert checked() == ("trips_stopped", 0)
+    if world.owner_commercial()["amount_owed"] != "0.00":
+        world.paid(world.owner_commercial()["amount_owed"])
+    if not world.commercial()["funding_approved"]:
+        world.ok(world.approve_limit())
+    assert world.commercial()["trips_stopped"] is False
+    assert checked() == ("opened", 1)
+    assert not_driving() == 1
+    # A flag raised earlier is not Operations' to follow up while the trips are stopped.
+    stopped()
+    assert not_driving() == 0
+
+
+def test_a_limit_that_covers_either_of_two_jobs_holds_up_neither_car(approved) -> None:
+    """The campaign can't start both, which its own line says."""
+    world = approved
+    jobs = [world.job, world.another_job()]
+    for limit, campaign, car in (
+        (8 * WEEK, None, None),
+        (6 * WEEK, "driver_pay", None),
+        (4 * WEEK - KOBO, "driver_pay", "driver_pay"),
+    ):
+        world.leave_driver_pay(limit)
+        assert world.commercial()["held_up_by"] == campaign
+        assert [world.listed(job)["held_up_by"] for job in jobs] == [car, car]
+
+
+def test_a_paused_campaigns_cars_read_the_pause_before_the_money(running) -> None:
+    world = running
+    jobs = [world.job, world.another_job()]
+    world.debit(100)
+    assert [world.listed(job)["held_up_by"] for job in jobs] == ["payment"] * 2
+    world.set(Campaign, world.campaign.id, status="paused")
+    assert [world.listed(job)["held_up_by"] for job in jobs] == ["paused"] * 2
+    assert world.commercial()["held_up_by"] is None
 
 
 def test_only_staff_answers_say_why_trips_are_stopped() -> None:
@@ -574,6 +679,20 @@ def test_the_24_hours_start_when_nothing_was_owing_any_more(unpaid, order, then)
         world.cancel_campaign()
         refund = world.owner_commercial()["refund"]
         assert (refund and Decimal(refund["still_due"])) == held
+
+
+def test_notes_of_one_moment_count_together(unpaid) -> None:
+    """The price went from the whole to 10 less, never to 30 less."""
+    world = unpaid
+    world.paid(PRICE - 20)
+    world.debit(20)
+    world.credit(30)
+    world.rewrite(update(InvoiceCorrection).values(created_at=datetime.now(UTC)))
+    assert world.run(world.paid_since) is None
+    assert world.queued("to_fund") == []
+    world.paid(10)
+    [waiting] = world.queued("to_fund")
+    assert when(waiting["since"]) == world.run(world.paid_since)
 
 
 @pytest.mark.parametrize("days", [0, 3])

@@ -614,6 +614,12 @@ class CampaignCommercialRead(BaseModel):
             "and null once printing started or an earlier start is agreed."
         )
     )
+    trips_stopped: bool = Field(
+        description=(
+            "The running campaign's cars can't start new trips: until `amount_owed` is paid, "
+            "or until Terrax Media approves the funding when nothing is owed."
+        )
+    )
     refund: CancellationRefundRead | None = Field(
         description="A cancelled campaign's refund; null when the cancellation left none due."
     )
@@ -645,7 +651,8 @@ class AdminCampaignCommercialRead(CampaignCommercialRead):
         )
     )
     held_up_by: HoldUp | None = Field(
-        description="What stops the running campaign's trips or, before it runs, its jobs"
+        description="What stops the campaign's trips when `trips_stopped`; otherwise what "
+        "keeps some or all of its accepted jobs from starting"
     )
     driver_pay_needed: Decimal = Field(
         description=(
@@ -680,11 +687,5 @@ class PaystackWebhookReceipt(BaseModel):
 
 
 class AdvertiserCampaignCommercialRead(CampaignCommercialRead):
-    trips_stopped: bool = Field(
-        description=(
-            "The running campaign's cars can't start new trips: until `amount_owed` is paid, "
-            "or until Terrax Media approves the funding when nothing is owed."
-        )
-    )
     quote_request: AdvertiserQuoteRequestRead | None
     financial_authority: AdvertiserFinancialAuthorityRead | None

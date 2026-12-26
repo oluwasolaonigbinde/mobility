@@ -5,15 +5,21 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.staff_access import StaffDepartment
 from app.models.billing import CommercialTerms, RefundSettlement
 from app.models.campaign import Campaign
-from app.models.notification import NotificationType
+from app.models.notification import Notification, NotificationType
+from app.services.billing.authority import driver_pay_needed, effective_financial_authorization
 from app.services.billing.common import money_label
 from app.services.billing.queries import amount_owed
 from app.services.campaign_lifecycle import campaign_running
-from app.services.notifications import create_advertiser_business_notifications
+from app.services.notifications import (
+    create_active_admin_notices,
+    create_advertiser_business_notifications,
+)
 
 
 async def tell_advertiser_what_is_owed(
@@ -60,6 +66,31 @@ async def tell_advertiser_of_refund(
             "due_amount": f"{due:.2f}",
             "currency": refund.currency,
         },
+    )
+
+
+async def tell_finance_of_a_low_limit(session: AsyncSession, *, campaign_id: UUID) -> None:
+    """The campaign's jobs need more driver pay than the approval in force allows: told once
+    for each total they need."""
+    authorization = await effective_financial_authorization(session, campaign_id=campaign_id)
+    needed = await driver_pay_needed(session, campaign_id=campaign_id)
+    if authorization is None or needed <= authorization.max_driver_liability:
+        return
+    event_key = f"{NotificationType.DRIVER_PAY_LIMIT_LOW}:v1:{campaign_id}:{needed:.2f}"
+    told = select(Notification.id).where(Notification.dedupe_key.startswith(event_key)).limit(1)
+    if await session.scalar(told) is not None:
+        return
+    await create_active_admin_notices(
+        session,
+        type_key=NotificationType.DRIVER_PAY_LIMIT_LOW,
+        event_key=event_key,
+        payload={
+            "campaign_id": str(campaign_id),
+            "needed_amount": f"{needed:.2f}",
+            "limit_amount": f"{authorization.max_driver_liability:.2f}",
+            "currency": authorization.currency,
+        },
+        department=StaffDepartment.FINANCE,
     )
 
 
@@ -118,6 +149,11 @@ def _refund_sent(payload: dict[str, Any]) -> str:
     return f"Terrax Media returned {refund} to you for your cancelled campaign.{rest}"
 
 
+def _limit_low(payload: dict[str, Any]) -> str:
+    needed, limit = _amounts(payload, "needed_amount", "limit_amount")
+    return f"Jobs need a driver pay limit of {needed}. It is {limit}. Raise it on the Money tab."
+
+
 MONEY_NOTICES = {
     NotificationType.FUNDING_CONFIRMED: ("Payment received", _payment_received),
     NotificationType.INVOICE_CHARGE_ADDED: ("Extra charge on your invoice", _charge_added),
@@ -125,4 +161,5 @@ MONEY_NOTICES = {
     NotificationType.PAYMENT_NOT_RECEIVED: ("Payment didn't arrive", _payment_bounced),
     NotificationType.CAMPAIGN_CANCELLED: ("Campaign cancelled", _cancelled),
     NotificationType.REFUND_SENT: ("Refund sent", _refund_sent),
+    NotificationType.DRIVER_PAY_LIMIT_LOW: ("Driver pay limit too low", _limit_low),
 }

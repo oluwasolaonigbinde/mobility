@@ -409,9 +409,8 @@ def _weeks_from_start(starts_at: datetime, ends_at: datetime, now: datetime) -> 
     return weeks_added(first_week, ends_at)
 
 
-async def driver_pay_needed(session: AsyncSession, *, campaign_id: UUID) -> Decimal:
-    """What a driver pay limit must cover: the pay the campaign's jobs hold now, and what its
-    accepted jobs will hold once they start."""
+async def driver_pay_to_start(session: AsyncSession, *, campaign_id: UUID) -> dict[UUID, Decimal]:
+    """What each accepted job of the campaign will hold once it starts."""
     now = await database_clock(session)
     waiting = await session.execute(
         select(AssignmentRuleBinding, CampaignLiabilityReservation.requested_amount)
@@ -428,14 +427,23 @@ async def driver_pay_needed(session: AsyncSession, *, campaign_id: UUID) -> Deci
             assignment_window_open(),
         )
     )
-    needed = await reserved_campaign_liability_total(session, campaign_id=campaign_id)
+    needed = {}
     for binding, requested in waiting.tuples():
         starts_at, ends_at = binding.campaign_window_start_at, binding.campaign_window_end_at
         if requested is not None:
-            needed += requested
+            needed[binding.assignment_id] = requested
         elif starts_at is not None and ends_at is not None:
-            needed += binding.weekly_amount_naira * _weeks_from_start(starts_at, ends_at, now)
+            weeks = _weeks_from_start(starts_at, ends_at, now)
+            needed[binding.assignment_id] = binding.weekly_amount_naira * weeks
     return needed
+
+
+async def driver_pay_needed(session: AsyncSession, *, campaign_id: UUID) -> Decimal:
+    """What a driver pay limit must cover: the pay the campaign's jobs hold now, and what its
+    accepted jobs will hold once they start."""
+    held = await reserved_campaign_liability_total(session, campaign_id=campaign_id)
+    to_start = await driver_pay_to_start(session, campaign_id=campaign_id)
+    return held + sum(to_start.values())
 
 
 async def _assignment_liability_calculation(
@@ -943,21 +951,20 @@ async def record_production_start(
 
 
 async def held_up_by(
-    session: AsyncSession, *, campaign_id: UUID, starting: bool = False
+    session: AsyncSession, *, campaign_id: UUID, to_start: Decimal = Decimal("0.00")
 ) -> HoldUp | None:
     """The one answer to what money keeps the campaign's cars from new trips: part of the
     price is unpaid or no price is accepted, its price is zero, no approval is in force, or the
-    jobs hold more driver pay than it covers. With `starting`, what keeps its accepted jobs
-    from starting: their pay counts too."""
+    jobs hold more driver pay than it covers. With the pay some accepted jobs need `to_start`,
+    what keeps those from starting."""
     if (owing := await price_owing(session, campaign_id=campaign_id)) is not None:
         return "payment" if owing[1] else "no_price"
     authorization = await effective_financial_authorization(session, campaign_id=campaign_id)
     if authorization is None:
         accepted = await _commercial_terms_for_campaign(session, campaign_id)
         return "approval" if accepted else "payment"
-    pay = driver_pay_needed if starting else reserved_campaign_liability_total
-    too_low = await pay(session, campaign_id=campaign_id) > authorization.max_driver_liability
-    return "driver_pay" if too_low else None
+    held = await reserved_campaign_liability_total(session, campaign_id=campaign_id)
+    return "driver_pay" if held + to_start > authorization.max_driver_liability else None
 
 
 async def assert_new_work_authorized(

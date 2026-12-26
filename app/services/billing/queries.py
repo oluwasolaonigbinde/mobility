@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 from datetime import datetime
 from decimal import Decimal
+from itertools import groupby
 from typing import Any
 from uuid import UUID
 
@@ -677,15 +678,17 @@ async def last_paid_in_full(
     """When the price last paid in full became so, and whether nothing is owed now: the first
     moment when the payments received by then covered both the price of that moment and the
     price last paid. So a debit note counts from its payment, and one taken back by a credit
-    note never. Reversed payments never count. A price of zero is not paid."""
+    note never. What came at one moment counts together. Reversed payments never count. A
+    price of zero is not paid."""
     price, changes = await _price_and_changes(session, terms)
     steps = [(at, Decimal("0.00"), change) for at, change in changes] + [
         (_stored_aware_utc(row.allocated_at), Decimal(row.amount), Decimal("0.00"))
         for row in await _active_cash_allocations(session, terms.id)
     ]
     paid, covered, moments = Decimal("0.00"), False, []
-    for at, payment, change in sorted(steps):
-        paid, price = paid + payment, price + change
+    for at, together in groupby(sorted(steps), key=lambda step: step[0]):
+        for _, payment, change in together:
+            paid, price = paid + payment, price + change
         covered = paid >= price > 0
         if covered:
             moments.append((at, paid, price))

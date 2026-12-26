@@ -7,6 +7,7 @@ type HoldUp = NonNullable<Job["held_up_by"]>;
 
 /** What money holds up: a running job's trips, an accepted one's fitting and start. */
 export const HOLD_UPS: Record<HoldUp, string> = {
+  paused: "Campaign paused",
   payment: "Waiting for the advertiser's payment",
   no_price: "Campaign price is ₦0",
   approval: "Waiting for funding approval",
@@ -22,7 +23,7 @@ const FITTING_BLOCKS: Record<NonNullable<Fitting["block"]>, string> = {
 
 /**
  * "Fit by Mon 28 Dec, 14:05 · Production not started": the time, and what holds the fitting
- * up; what money holds up comes first. A new design is named; replacing one on the car has
+ * up; a pause and money come first. A new design is named; replacing one on the car has
  * no time.
  */
 export function fittingLine(
@@ -43,9 +44,11 @@ export function fittingStatus(fitting: Fitting, heldUpBy: Job["held_up_by"]): st
 /** The chip of a running job whose car can't start new trips. */
 export const TRIPS_STOPPED = "New trips stopped";
 
-/** Why a running job's car can't start new trips. */
+/** Why a running job's car can't start new trips; a pause has its own chip (D187). */
 export const tripsStoppedBy = (job: Pick<Job, "status" | "held_up_by">) =>
-  job.status === "active" && job.held_up_by ? HOLD_UPS[job.held_up_by] : undefined;
+  job.status === "active" && job.held_up_by && job.held_up_by !== "paused"
+    ? HOLD_UPS[job.held_up_by]
+    : undefined;
 
 /** The offer, its acceptance and the start share this refusal (D230). */
 export const DRIVER_WEEKLY_AMOUNT_CONFLICT =
@@ -89,7 +92,7 @@ export function jobBlocker(
   const words: Record<string, string> = {
     CAMPAIGN_NOT_ACTIVE: "Campaign not started",
     CAMPAIGN_NOT_STARTED: "Campaign not started",
-    CAMPAIGN_PAUSED: "Campaign paused",
+    CAMPAIGN_PAUSED: HOLD_UPS.paused,
     CAMPAIGN_REVIEW_APPROVAL_REQUIRED: "Campaign not approved",
     PRODUCTION_FINANCIAL_AUTHORITY_REQUIRED: "Production not started",
     ASSIGNMENT_FUNDING_REQUIRED: HOLD_UPS.driver_pay,

@@ -35,6 +35,7 @@ class NotificationType(StrEnum):
     JOB_CAMPAIGN_CANCELLED = "job_campaign_cancelled"
     JOB_STOPPED = "job_stopped"
     JOBS_NOT_CARRIED_ON = "jobs_not_carried_on"
+    DRIVER_PAY_LIMIT_LOW = "driver_pay_limit_low"
     CAMPAIGN_APPROVED = "campaign_approved"
     CAMPAIGN_REJECTED = "campaign_rejected"
     CREATIVE_APPROVED = "creative_approved"

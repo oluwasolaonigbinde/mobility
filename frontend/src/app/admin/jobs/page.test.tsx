@@ -263,8 +263,8 @@ it("shows a running job on a paused campaign as Campaign paused, keeping its sec
   const pausedCampaign = { id: "c1", name: "Cedar Bay", status: "paused" };
   lists.running = {
     items: [
-      { ...base, campaign: pausedCampaign },
-      { ...quiet, campaign: pausedCampaign },
+      { ...base, campaign: pausedCampaign, held_up_by: "paused" },
+      { ...quiet, campaign: pausedCampaign, held_up_by: "paused" },
     ],
     total: 2,
   };

@@ -1,3 +1,4 @@
+from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -90,6 +91,7 @@ from app.services.admin_authorization import require_active_admin
 from app.services.billing.authority import (
     _latest_financial_authorization,
     driver_pay_needed,
+    driver_pay_to_start,
     effective_financial_authorization,
     funding_change_outcome,
     held_up_by,
@@ -280,6 +282,8 @@ async def _campaign_commercial_state(
         accepts_payments=await cancellation_refuses_payment(session, campaign_id) is None,
         amount_owed=await amount_owed(session, terms) if terms is not None else None,
         printing_from=await printing_from(session, terms) if terms is not None else None,
+        trips_stopped=campaign_running(campaign)
+        and await held_up_by(session, campaign_id=campaign_id) is not None,
         refund=await _refund_read(session, campaign_id),
         guarantee_fits=terms is not None
         or not revisions
@@ -299,12 +303,14 @@ async def _refund_read(
 
 
 async def _held_up_by(session: SessionDependency, campaign: Campaign) -> HoldUp | None:
-    """What stops a running campaign's trips or, before it runs, its jobs from starting."""
+    """What stops the campaign's trips, or any of its accepted jobs from starting."""
     shown = campaign_display_status(campaign.status, campaign.end_at)
     if shown not in (CampaignStatus.APPROVED, CampaignStatus.ACTIVE):
         return None
-    starting = shown == CampaignStatus.APPROVED
-    return await held_up_by(session, campaign_id=campaign.id, starting=starting)
+    jobs = await driver_pay_to_start(session, campaign_id=campaign.id)
+    return await held_up_by(
+        session, campaign_id=campaign.id, to_start=sum(jobs.values(), Decimal("0.00"))
+    )
 
 
 @router.get("/advertiser/company", response_model=CompanyProfileRead)
@@ -560,11 +566,7 @@ async def advertiser_campaign_commercial(
     if context is None or campaign is None or campaign.organization_id != context[0].id:
         raise AppError("CAMPAIGN_NOT_FOUND", "Campaign was not found", status_code=404)
     state = await _campaign_commercial_state(session, campaign=campaign, settings=settings)
-    return AdvertiserCampaignCommercialRead(
-        **state.model_dump(),
-        trips_stopped=campaign_running(campaign)
-        and await held_up_by(session, campaign_id=campaign_id) is not None,
-    )
+    return AdvertiserCampaignCommercialRead(**state.model_dump())
 
 
 @router.get(

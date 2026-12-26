@@ -217,9 +217,9 @@ class CampaignAssignmentRead(AssignmentLifecycleReadMixin, BaseModel):
     # `attention=jobs_to_start` only: when the job's newest approved photos
     # were approved (the order that list uses).
     photos_approved_at: datetime | None = None
-    held_up_by: HoldUp | None = Field(
+    held_up_by: HoldUp | Literal["paused"] | None = Field(
         default=None,
-        description="The admin list only: what stops this running job's trips, or an accepted "
+        description="The admin list only: what stops this running job's trips, or this accepted "
         "job from starting",
     )
     # Only on `attention=car_approval_expired` rows: when the car's approval

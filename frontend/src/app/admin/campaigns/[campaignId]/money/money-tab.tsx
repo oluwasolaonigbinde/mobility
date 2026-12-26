@@ -272,27 +272,27 @@ export async function MoneyTab({
   });
   const owing = Number(balance) > 0;
   const noPrice = invoice?.state === "no_price";
-  // What the accepted and running jobs hold, or will once they start.
+  const authority = commercial.financial_authority;
+  const lastLimit = Number(authority?.max_driver_liability ?? 0);
+  // What the accepted and running jobs hold, or will once they start, and with the waiting
+  // change: the one figure of the page and of the pop-up.
   const jobsNeed = Number(commercial.driver_pay_needed);
-  const jobsShort =
-    commercial.funding_approved &&
-    jobsNeed > Number(commercial.financial_authority?.max_driver_liability ?? 0);
+  const neededLimit = Math.max(jobsNeed, Number(waiting?.driver_pay?.limit_needed_amount ?? 0));
+  const forChange = neededLimit > jobsNeed;
+  const limitShort = commercial.funding_approved && neededLimit > lastLimit;
   const state: MoneyState = {
     status: campaign.status,
     quotation,
     invoiced: Boolean(invoice),
     issuingAvailable: commercial.issuing_available,
     balanceDue: owing && commercial.accepts_payments,
-    fundingWaiting: !commercial.funding_approved || jobsShort || Boolean(waiting),
+    fundingWaiting: !commercial.funding_approved || limitShort || Boolean(waiting),
     paidInFull: invoice?.state === "paid",
     refundDue: Boolean(terms && refundPayments.length),
   };
   const { primary, applies } = moneyActions(can, state);
-  const authority = commercial.financial_authority;
-  // The last limit, unless it is above the money received, or the higher total the jobs or a
-  // waiting change need; empty when there is neither.
-  const lastLimit = Number(authority?.max_driver_liability ?? 0);
-  const neededLimit = Math.max(jobsNeed, Number(waiting?.driver_pay?.limit_needed_amount ?? 0));
+  // The last limit, unless it is above the money received, or the higher total needed; empty
+  // when there is neither.
   const suggestedLimit = Math.max(
     lastLimit <= Number(invoice?.funded_amount ?? 0) ? lastLimit : 0,
     neededLimit,
@@ -350,7 +350,7 @@ export async function MoneyTab({
           }
           suggested={suggestedLimit}
           needed={neededLimit}
-          forChange={neededLimit > jobsNeed}
+          forChange={forChange}
         />
         {reasonField()}
       </ActionDialog>
@@ -399,7 +399,7 @@ export async function MoneyTab({
 
       <Figures commercial={commercial} invoice={invoice} balance={balance} />
 
-      <HeldUpNote commercial={commercial} campaignStatus={campaign.status} />
+      <HeldUpNote commercial={commercial} canRaise={applies.approve_funding} />
 
       {/* An ended or cancelled campaign: what is left to settle comes first. */}
       {closed ? (
@@ -550,8 +550,8 @@ export async function MoneyTab({
           {owing && !closed && invoice ? (
             <p className="staff-note">
               {plain(invoice.funded_amount, invoice.currency)} of{" "}
-              {plain(invoice.effective_obligation_amount, invoice.currency)} paid. The rest must be
-              paid before{" "}
+              {plain(invoice.effective_obligation_amount, invoice.currency)} paid.{" "}
+              {Number(invoice.funded_amount) ? "The rest" : "The full price"} must be paid before{" "}
               {commercial.funding_approved ? "anything new can start" : "funding can be approved"}.{" "}
               {waiting ? (
                 <>
@@ -569,7 +569,9 @@ export async function MoneyTab({
             <p className="staff-note">
               {Number(waiting.driver_pay?.short_amount)
                 ? `A change needs ${driverPayNeeded(waiting.driver_pay!, terms.currency)}. Approve it`
-                : "The driver pay limit now covers a waiting change. Operations must apply it"}{" "}
+                : limitShort
+                  ? "A change is waiting for driver pay,"
+                  : "The driver pay limit now covers a waiting change. Operations must apply it"}{" "}
               {changeDeadline(waiting)}, when the campaign ends.{" "}
               {ready.length > 1
                 ? `${ready.length} changes are waiting and this one goes first. Each new total stands alone: don't add them up. `
@@ -587,10 +589,10 @@ export async function MoneyTab({
               requested. Operations must reject it. {seeChange}
             </p>
           ) : null}
-          {jobsShort && !closed && !Number(waiting?.driver_pay?.short_amount) ? (
+          {limitShort && !closed && !Number(waiting?.driver_pay?.short_amount) ? (
             <p className="staff-note">
-              The accepted and running jobs need a driver pay limit of{" "}
-              {plain(String(jobsNeed), terms.currency)} in total: it is{" "}
+              {forChange ? "The jobs and the waiting change" : "The accepted and running jobs"} need
+              a driver pay limit of {plain(String(neededLimit), terms.currency)} in total: it is{" "}
               {plain(authority?.max_driver_liability ?? "0", terms.currency)} now. Finance approves
               the new total.
             </p>
@@ -598,8 +600,8 @@ export async function MoneyTab({
           {authority && !commercial.funding_approved && !closed ? (
             <p className="staff-note">
               The approval of {shortDay(authority.effective_from)} no longer counts, because a
-              payment behind it was reversed. Finance must approve the funding again once the full
-              price is paid.
+              payment behind it was reversed. Finance must approve the funding again
+              {state.paidInFull ? "" : " once the full price is paid"}.
             </p>
           ) : authority ? (
             // The driver pay limit is in the band above.

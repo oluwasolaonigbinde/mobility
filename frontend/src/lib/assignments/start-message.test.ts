@@ -39,20 +39,23 @@ it("names a new design to fit, with a time only for the car's first wrap", () =>
 });
 
 it.each([
+  ["paused", "Campaign paused"],
   ["payment", "Waiting for the advertiser's payment"],
   ["no_price", "Campaign price is ₦0"],
   ["approval", "Waiting for funding approval"],
   ["driver_pay", "Driver pay limit too low. Finance raises it on the Money tab"],
-] as const)("says what money holds up before the time and any other wait (%s)", (held, words) => {
-  const fitting = {
-    fit_by: "2026-12-28T13:05:00Z",
-    late: true,
-    block: "not_started",
-    new_design: false,
-  } as const;
-  expect(fittingLine(fitting, held)).toBe(`${words} · Fit by Mon 28 Dec, 14:05`);
-  expect(fittingStatus(fitting, held)).toBe(`Late · ${words} · Fit by Mon 28 Dec, 14:05`);
-  expect(jobBlocker({ blocker_code: "CAMPAIGN_NOT_STARTED" }, held)).toBe(words);
-  // The limit may still cover this one job.
-  expect(jobBlocker({ ready: true }, held)).toBe("Ready to start");
-});
+] as const)(
+  "says a pause or what money holds up before the time and any other wait (%s)",
+  (held, words) => {
+    const fitting = {
+      fit_by: "2026-12-28T13:05:00Z",
+      late: true,
+      block: "not_started",
+      new_design: false,
+    } as const;
+    expect(fittingLine(fitting, held)).toBe(`${words} · Fit by Mon 28 Dec, 14:05`);
+    expect(fittingStatus(fitting, held)).toBe(`Late · ${words} · Fit by Mon 28 Dec, 14:05`);
+    expect(jobBlocker({ blocker_code: "CAMPAIGN_NOT_STARTED" }, held)).toBe(words);
+    expect(jobBlocker({ ready: true }, held)).toBe("Ready to start");
+  },
+);

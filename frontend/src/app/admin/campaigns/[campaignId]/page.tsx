@@ -558,7 +558,7 @@ async function Overview({
               : null}
           </section>
         ) : null}
-        <HeldUpNote commercial={commercial} campaignStatus={campaign.status} />
+        <HeldUpNote commercial={commercial} />
         {toDecide || toFund || outOfDate ? (
           // A decision is Operations'; funding is Finance's: counted apart.
           <section className="staff-surface staff-note">

@@ -433,6 +433,7 @@ it("lists jobs with Withdraw or Remove only on open ones, for staff who manage j
         campaign_id: "c4",
         status: "active",
         campaign: { name: "Held Run", status: "paused" },
+        held_up_by: "paused",
         vehicle: { plate_number: "GWA-824-CN" },
       },
       {

@@ -2015,7 +2015,9 @@ async def accept_driver_assignment(  # noqa: C901
         session, job=assignment, campaign=campaign, actor_user_id=user_id, now=now
     )
     from app.services.design_changes import tell_driver_of_new_design
+    from app.services.money_notices import tell_finance_of_a_low_limit
 
+    await tell_finance_of_a_low_limit(session, campaign_id=campaign.id)
     await tell_driver_of_new_design(session, assignment)
     await session.refresh(assignment)
     return assignment

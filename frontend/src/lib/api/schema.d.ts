@@ -5021,7 +5021,7 @@ export interface components {
             guarantee_fits: boolean;
             /**
              * Held Up By
-             * @description What stops the running campaign's trips or, before it runs, its jobs
+             * @description What stops the campaign's trips when `trips_stopped`; otherwise what keeps some or all of its accepted jobs from starting
              */
             held_up_by: ("payment" | "no_price" | "approval" | "driver_pay") | null;
             /** Invoices */
@@ -5047,6 +5047,11 @@ export interface components {
             /** Settlements */
             settlements: components["schemas"]["SettlementRead"][];
             terms: components["schemas"]["CommercialTermsRead"] | null;
+            /**
+             * Trips Stopped
+             * @description The running campaign's cars can't start new trips: until `amount_owed` is paid, or until Terrax Media approves the funding when nothing is owed.
+             */
+            trips_stopped: boolean;
             /**
              * Unapplied Receipts
              * @description The part of each online payment for this campaign that went to no invoice: paid after a cancellation, or more than was owed. Staff return it outside Cardvert.
@@ -7556,9 +7561,9 @@ export interface components {
             fitting?: components["schemas"]["AssignmentFittingRead"] | null;
             /**
              * Held Up By
-             * @description The admin list only: what stops this running job's trips, or an accepted job from starting
+             * @description The admin list only: what stops this running job's trips, or this accepted job from starting
              */
-            held_up_by?: ("payment" | "no_price" | "approval" | "driver_pay") | null;
+            held_up_by?: ("payment" | "no_price" | "approval" | "driver_pay") | "paused" | null;
             /**
              * Id
              * Format: uuid
@@ -12251,7 +12256,7 @@ export interface components {
          * NotificationType
          * @enum {string}
          */
-        NotificationType: "driver_id_approved" | "driver_id_rejected" | "driver_car_approved" | "driver_car_rejected" | "assignment_offered" | "assignment_accepted" | "design_changing" | "job_end_changed" | "job_campaign_cancelled" | "job_stopped" | "jobs_not_carried_on" | "campaign_approved" | "campaign_rejected" | "creative_approved" | "creative_rejected" | "quotation_ready" | "design_price_ready" | "design_printing" | "design_request_closed" | "report_ready" | "funding_confirmed" | "invoice_charge_added" | "invoice_charge_reduced" | "payment_not_received" | "refund_sent" | "budget_alert" | "budget_urgent_alert" | "campaign_budget_paused" | "campaign_budget_resumed" | "campaign_cancelled" | "payout_released" | "password_reset_requested" | "advertiser_login_invite" | "company_registration" | "driver_onboarding_access_requested" | "driver_account_setup_requested" | "fraud_hold_raised" | "fraud_review_resolved" | "fraud_dispute_replied" | "assignment_inactive" | "driver_painting_earned" | "payout_automatic_alert" | "payout_automatic_paused" | "payout_automatic_resumed" | "complaint_received" | "complaint_replied" | "complaint_resolved" | "fleet_bank_account_changed" | "fleet_bank_account_refused" | "fleet_ready" | "fleet_suspended" | "fleet_restored" | "driver_fleet_changed" | "driver_bank_account_added";
+        NotificationType: "driver_id_approved" | "driver_id_rejected" | "driver_car_approved" | "driver_car_rejected" | "assignment_offered" | "assignment_accepted" | "design_changing" | "job_end_changed" | "job_campaign_cancelled" | "job_stopped" | "jobs_not_carried_on" | "driver_pay_limit_low" | "campaign_approved" | "campaign_rejected" | "creative_approved" | "creative_rejected" | "quotation_ready" | "design_price_ready" | "design_printing" | "design_request_closed" | "report_ready" | "funding_confirmed" | "invoice_charge_added" | "invoice_charge_reduced" | "payment_not_received" | "refund_sent" | "budget_alert" | "budget_urgent_alert" | "campaign_budget_paused" | "campaign_budget_resumed" | "campaign_cancelled" | "payout_released" | "password_reset_requested" | "advertiser_login_invite" | "company_registration" | "driver_onboarding_access_requested" | "driver_account_setup_requested" | "fraud_hold_raised" | "fraud_review_resolved" | "fraud_dispute_replied" | "assignment_inactive" | "driver_painting_earned" | "payout_automatic_alert" | "payout_automatic_paused" | "payout_automatic_resumed" | "complaint_received" | "complaint_replied" | "complaint_resolved" | "fleet_bank_account_changed" | "fleet_bank_account_refused" | "fleet_ready" | "fleet_suspended" | "fleet_restored" | "driver_fleet_changed" | "driver_bank_account_added";
         /** NotificationUnreadCountRead */
         NotificationUnreadCountRead: {
             /** Unread Count */
