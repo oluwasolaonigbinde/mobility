@@ -63,8 +63,7 @@ def _escaped(term: str) -> str:
 
 
 async def refunds_due_rows(session: AsyncSession) -> list[dict[str, Any]]:
-    """Cancellations with a refund still due, or a credit settlement due and not
-    yet recorded, oldest first. Overpayments are not listed (A8)."""
+    """Cancellations with a refund still due, oldest first. Overpayments are not listed (A8)."""
     rows = (
         await session.execute(
             select(CampaignCancellation, Campaign.name, AdvertiserOrganization.name)
@@ -74,12 +73,8 @@ async def refunds_due_rows(session: AsyncSession) -> list[dict[str, Any]]:
                 AdvertiserOrganization.id == CampaignCancellation.organization_id,
             )
             .where(
-                CampaignCancellation.disposition.in_(
-                    (
-                        CampaignCancellationDisposition.CASH_REFUND_DUE.value,
-                        CampaignCancellationDisposition.CREDIT_SETTLEMENT_DUE.value,
-                    )
-                )
+                CampaignCancellation.disposition
+                == CampaignCancellationDisposition.CASH_REFUND_DUE.value
             )
             .order_by(CampaignCancellation.created_at, CampaignCancellation.id)
         )
@@ -136,31 +131,16 @@ async def refunds_due_rows(session: AsyncSession) -> list[dict[str, Any]]:
         if receipt_ids
         else set()
     )
-    settled_campaigns = set(
-        await session.scalars(
-            select(RefundSettlement.campaign_id).where(
-                RefundSettlement.campaign_id.in_({row[0].campaign_id for row in rows}),
-                RefundSettlement.disposition
-                == SettlementDisposition.CREDIT_SETTLEMENT_RECORDED.value,
-            )
-        )
-    )
     items = []
     for cancellation, campaign_name, organization_name in rows:
-        if cancellation.disposition == CampaignCancellationDisposition.CASH_REFUND_DUE.value:
-            counted = counted_by_id.get(cancellation.id)
-            if counted is None:
-                continue
-            position = refund_position_from(
-                cancellation, counted, refunds.get(cancellation.id, []), not_received
-            )
-            if position["refund_still_due"] <= 0:
-                continue
-            kind, amount = "refund", position["refund_still_due"]
-        else:
-            if cancellation.campaign_id in settled_campaigns:
-                continue
-            kind, amount = "credit_settlement", None
+        counted = counted_by_id.get(cancellation.id)
+        if counted is None:
+            continue
+        position = refund_position_from(
+            cancellation, counted, refunds.get(cancellation.id, []), not_received
+        )
+        if position["refund_still_due"] <= 0:
+            continue
         items.append(
             {
                 "campaign_id": cancellation.campaign_id,
@@ -168,9 +148,8 @@ async def refunds_due_rows(session: AsyncSession) -> list[dict[str, Any]]:
                 "organization_id": cancellation.organization_id,
                 "organization_name": organization_name,
                 "since": cancellation.created_at,
-                "amount": amount,
+                "amount": position["refund_still_due"],
                 "currency": cancellation.currency,
-                "kind": kind,
             }
         )
     return items
@@ -254,12 +233,6 @@ async def _terms_queue_rows(
     )
     items = []
     for terms, campaign_name, organization_name, waiting_since in result:
-        amount: Decimal | None = Decimal(terms.gross_amount)
-        kind = None
-        if queue == "to_fund":
-            kind = "credit" if terms.payment_class == "approved_corporate_credit" else "prepaid"
-            if kind == "prepaid":
-                amount = uncovered.get(terms.id, ZERO)
         items.append(
             {
                 "campaign_id": terms.campaign_id,
@@ -267,9 +240,8 @@ async def _terms_queue_rows(
                 "organization_id": terms.organization_id,
                 "organization_name": organization_name,
                 "since": waiting_since,
-                "amount": amount,
+                "amount": uncovered.get(terms.id, terms.gross_amount),
                 "currency": terms.currency,
-                "kind": kind,
                 "commercial_terms_id": terms.id,
                 "design_change_id": terms.design_change_id,
             }

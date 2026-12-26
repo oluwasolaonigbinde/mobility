@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 
 from app.core.errors import AppError
 from app.models.audit import AuditEvent
-from app.models.billing import AcceptanceMethod, CommercialTerms, PaymentClass, QuoteRequestSource
+from app.models.billing import AcceptanceMethod, CommercialTerms, QuoteRequestSource
 from app.models.campaign import CampaignStatus
 from app.models.organization import MembershipRole
 from app.models.user import UserRole
@@ -69,8 +69,6 @@ def test_custom_quote_acceptance_freezes_exact_commercial_snapshot(db_sessionmak
                     },
                 ],
                 production_scope={"city": "Abuja"},
-                payment_class=PaymentClass.STANDARD_PREPAID,
-                payment_terms={"due": "before_production"},
                 tax_rate="0.075",
             )
             terms = await accept_quotation_revision(
@@ -147,8 +145,6 @@ def test_only_latest_quotation_revision_can_bind_and_exact_retry_converges(
                             }
                         ],
                         production_scope={"wrap": "full"},
-                        payment_class=PaymentClass.STANDARD_PREPAID,
-                        payment_terms={},
                         tax_rate="0",
                     )
                 )
@@ -223,8 +219,6 @@ def test_concurrent_latest_quotation_acceptance_converges_on_postgresql(
                     }
                 ],
                 production_scope={"wrap": "full"},
-                payment_class=PaymentClass.STANDARD_PREPAID,
-                payment_terms={},
                 tax_rate="0",
             )
             await session.commit()
@@ -294,8 +288,6 @@ def test_external_acceptance_preserves_provenance_and_effective_time(db_sessionm
                     }
                 ],
                 production_scope={"recorded": True},
-                payment_class=PaymentClass.APPROVED_CORPORATE_CREDIT,
-                payment_terms={"due_days": 30},
                 tax_rate="0.075",
             )
             accepted_at = datetime.now(UTC) - timedelta(days=1)
@@ -380,8 +372,6 @@ def test_quote_request_and_acceptance_are_tenant_safe(db_sessionmaker) -> None:
                     {"code": "M", "description": "Media", "kind": "media", "amount": "1.00"}
                 ],
                 production_scope={"wrap": "full"},
-                payment_class=PaymentClass.STANDARD_PREPAID,
-                payment_terms={},
                 tax_rate="0",
             )
             with pytest.raises(AppError) as hidden:
@@ -441,8 +431,6 @@ def test_invalid_quotation_arithmetic_fails_closed(
                     currency="NGN",
                     line_items=line_items,
                     production_scope={"wrap": "full"},
-                    payment_class=PaymentClass.STANDARD_PREPAID,
-                    payment_terms={},
                     tax_rate=tax_rate,
                 )
             assert caught.value.code == expected_code
@@ -479,8 +467,6 @@ def test_acceptance_method_must_match_quote_request_provenance(db_sessionmaker) 
                     {"code": "M", "description": "Media", "kind": "media", "amount": "10.00"}
                 ],
                 production_scope={"wrap": "full"},
-                payment_class=PaymentClass.STANDARD_PREPAID,
-                payment_terms={},
                 tax_rate="0",
             )
             with pytest.raises(AppError) as mismatch:
@@ -511,8 +497,6 @@ def test_acceptance_method_must_match_quote_request_provenance(db_sessionmaker) 
                     {"code": "M", "description": "Media", "kind": "media", "amount": "10.00"}
                 ],
                 production_scope={"wrap": "full"},
-                payment_class=PaymentClass.STANDARD_PREPAID,
-                payment_terms={},
                 tax_rate="0",
             )
             with pytest.raises(AppError) as reverse_mismatch:

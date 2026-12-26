@@ -1,4 +1,4 @@
-"""Walk W1 (Q24): cash held for prepaid terms that never reached full funding
+"""Walk W1 (Q24): cash held for terms that were never paid in full
 is refundable in full when the campaign is cancelled, because the refund window
 never started and no production can have begun. W4: the Close-out read lists
 each payment Record refund may use, with the most the refund write accepts.
@@ -46,14 +46,14 @@ from app.services.payout_operations import campaign_money_position
 from app.services.record_activity import list_record_activity
 
 
-def _queue(client, headers, campaign_id) -> list[tuple[str, str | None]]:
+def _queue(client, headers, campaign_id) -> list[str]:
     response = client.get(
         "/api/v1/admin/money-queues",
         headers=headers,
         params={"queue": "refunds_due", "campaign_id": str(campaign_id)},
     )
     assert response.status_code == 200, response.text
-    return [(row["kind"], row["amount"]) for row in response.json()["items"]]
+    return [row["amount"] for row in response.json()["items"]]
 
 
 def _payments(client, headers, campaign_id) -> list[tuple[str, str]]:
@@ -134,7 +134,7 @@ def test_part_paid_campaign_cancelled_before_funding_refunds_the_cash_held(
 
     # Nothing more is owed on the invoice and no more payment is taken (D164).
     assert asyncio.run(invoice_facts()) == ("cancelled", Decimal("500.00"), [])
-    assert _queue(db_client, headers, campaign.id) == [("refund", "500.00")]
+    assert _queue(db_client, headers, campaign.id) == ["500.00"]
     assert _payments(db_client, headers, campaign.id) == [(str(receipt_id), "500.00")]
 
     async def more_payment():

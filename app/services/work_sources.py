@@ -41,13 +41,11 @@ from app.models.billing import (
     CampaignFinancialAuthorization,
     CommercialQuoteRequest,
     CommercialTerms,
-    FinancialAuthorityType,
     FinancialAuthorizationAllocation,
     Invoice,
     InvoiceCorrection,
     InvoiceCorrectionType,
     InvoiceStatus,
-    PaymentClass,
     ReceiptAllocation,
     ReceiptLifecycleEvent,
 )
@@ -910,43 +908,27 @@ def _paid_in_full() -> ColumnElement[bool]:
 
 
 def to_fund_clause() -> ColumnElement[bool]:
-    """Finance's funding to record (the campaign's own CommercialTerms rows), on a
-    campaign not cancelled or finished: prepaid terms with an active payment allocation the
-    authority in effect now does not include (so cash that replaced a reversed
-    payment needs a new approval), or credit terms with no credit authority in
-    effect now (an expired one does not count unless the invoice is paid in
-    full, D207). The actions that clear it are the funding approvals (REQ-346
-    round 3 A8, A13(8))."""
-    credit_in_effect = exists().where(
-        CampaignFinancialAuthorization.id == _current_authorization_id(),
-        CampaignFinancialAuthorization.authority_type
-        == FinancialAuthorityType.APPROVED_CREDIT.value,
-        or_(CampaignFinancialAuthorization.credit_due_at > func.now(), _paid_in_full()),
-    )
+    """Finance's funding to approve (the campaign's own CommercialTerms rows), on a
+    campaign not cancelled or finished: the price is paid in full, and by a payment the
+    approval in effect now does not include (so cash that replaced a reversed payment
+    needs a new approval, REQ-346 round 3 A13(8))."""
     return and_(
         CommercialTerms.design_change_id.is_(None),
         _terms_campaign_open(finished_counts=True),
-        or_(
-            and_(
-                CommercialTerms.payment_class == PaymentClass.STANDARD_PREPAID.value,
-                _uncovered_allocation().correlate(CommercialTerms).exists(),
-            ),
-            and_(
-                CommercialTerms.payment_class == PaymentClass.APPROVED_CORPORATE_CREDIT.value,
-                ~credit_in_effect,
-            ),
-        ),
+        _paid_in_full(),
+        _uncovered_allocation().correlate(CommercialTerms).exists(),
     )
 
 
 def to_fund_since() -> Any:
-    first_uncovered = (
-        _uncovered_allocation()
-        .with_only_columns(func.min(ReceiptAllocation.allocated_at))
+    """When the payment that completed the price came in: payments never add up to more
+    than the price, so it is the last one."""
+    return (
+        select(func.max(ReceiptAllocation.allocated_at))
+        .where(ReceiptAllocation.commercial_terms_id == CommercialTerms.id, _active_allocation())
         .correlate(CommercialTerms)
         .scalar_subquery()
     )
-    return func.coalesce(first_uncovered, CommercialTerms.accepted_at)
 
 
 def _active_login() -> Any:

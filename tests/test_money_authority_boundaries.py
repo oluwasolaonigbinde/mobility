@@ -238,7 +238,7 @@ def test_missing_billing_prerequisites_cannot_create_authority_or_liability(db_s
                     max_driver_liability="50",
                     reason="unfunded",
                 )
-            assert caught.value.code == "CONFIRMED_FUNDING_REQUIRED"
+            assert caught.value.code == "FULL_FUNDING_REQUIRED"
             for actor, require_admin, code in (
                 (admin.id, True, "ASSIGNMENT_NOT_FOUND"),
                 (uuid4(), False, "ACTIVE_ACTOR_REQUIRED"),

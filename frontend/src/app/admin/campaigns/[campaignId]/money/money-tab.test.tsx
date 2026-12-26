@@ -22,7 +22,8 @@ vi.mock("./actions", () => ({
 
 import type { ApiClient } from "@/lib/api/client";
 import { resolveServerTree } from "@/test/server-tree";
-import { currentPay, issuedInvoice, MoneyTab, quotationState } from "./money-tab";
+import { issuedInvoice } from "@/lib/billing/invoice-balance";
+import { currentPay, MoneyTab, quotationState } from "./money-tab";
 
 const FINANCE = [
   "quotes.manage",
@@ -68,8 +69,6 @@ const quote = {
   currency: "NGN",
   line_items: lines,
   production_scope: { campaign_start_date: "2026-12-10" },
-  payment_class: "standard_prepaid",
-  payment_terms: { notes: "Pay first" },
   net_amount: "2325581.40",
   tax_rate: "0.075",
   tax_amount: "174418.60",
@@ -204,11 +203,14 @@ describe("Money tab: the next step", () => {
     await open({ commercialOver: { revisions: [quote] } });
     expect(section("Quotation").getByText("Sent")).toBeVisible();
     expect(section("Quotation").getByText("2 × ₦1,000,000.00")).toBeVisible();
-    expect(section("Quotation").getByText("Pay in advance")).toBeVisible();
     const revise = screen.getByRole("button", { name: "Revise quotation" });
     expect(revise).toHaveClass("staff-btn-secondary");
     fireEvent.click(revise);
     const dialog = within(screen.getByRole("dialog"));
+    expect(
+      dialog.getByText(/The advertiser must pay the full price before printing starts\./),
+    ).toBeVisible();
+    expect(dialog.queryByLabelText(/pays|payment/i)).toBeNull();
     expect(dialog.getAllByLabelText("Service")[0]).toHaveValue("Car wrap campaign");
     expect(dialog.getByLabelText("What is made")).toHaveValue("Printing and fitting");
     expect(dialog.getByLabelText("Price before VAT (₦)")).toHaveValue("325581.40");
@@ -334,11 +336,9 @@ describe("Money tab: the next step", () => {
         terms,
         invoices: [invoice({ funded_amount: "2500000.00", payment_status: "paid" })],
         financial_authority: {
-          authority_type: "prepaid_cash",
           currency: "NGN",
           max_driver_liability: "100000.00",
-          credit_limit: null,
-          credit_due_at: null,
+          effective_from: "2026-12-02T09:00:00Z",
         },
       },
     });
@@ -359,8 +359,7 @@ describe("Money tab: the next step", () => {
     expect(
       screen.getByText("The new total, not the amount to add. It is ₦100,000.00 now."),
     ).toBeVisible();
-    expect(screen.queryByLabelText("Credit amount (₦)")).toBeNull();
-    expect(section("Funding").getByText("Pay in advance")).toBeVisible();
+    expect(section("Funding").getByText("Approved")).toBeVisible();
   });
 
   it("asks no money for a change that can no longer be applied, and passes over it", async () => {
@@ -376,7 +375,11 @@ describe("Money tab: the next step", () => {
         limit_needed_amount: "120000.00",
       },
     };
-    const commercialOver = { revisions: [quote], terms, invoices: [invoice()] };
+    const commercialOver = {
+      revisions: [quote],
+      terms,
+      invoices: [invoice({ funded_amount: "2500000.00" })],
+    };
     replies["/campaign-change-requests/pending"] = () => ({ items: [outdated], total: 1 });
     await open({ commercialOver });
     expect(screen.getByText(/A waiting change can no longer be applied/)).toBeVisible();
@@ -426,7 +429,6 @@ describe("Money tab: the next step", () => {
       terms,
       invoices: [invoice({ funded_amount: "2500000.00", payment_status: "paid" })],
       financial_authority: {
-        authority_type: "prepaid_cash",
         currency: "NGN",
         max_driver_liability: "100000.00",
       },
@@ -467,9 +469,7 @@ describe("Money tab: the next step", () => {
       await open({ commercialOver: { revisions: [agreed], terms: agreed } });
       return screen.getByRole("region", { name: "Quotation" });
     };
-    expect(await show(20)).toHaveTextContent(
-      /Guaranteed now10 cars for 20 days \(200 car-days\)Payment/,
-    );
+    expect(await show(20)).toHaveTextContent(/Guaranteed now10 cars for 20 days \(200 car-days\)$/);
     expect(await show(12)).toHaveTextContent(
       "Guaranteed now10 cars for 12 days (120 car-days). It was 20 days before the advertiser shortened the campaign.",
     );
@@ -492,39 +492,54 @@ describe("Money tab: the next step", () => {
     );
   });
 
-  it("asks company credit for its amount and due day, and offers a top-up any time", async () => {
-    replies["/money-queues"] = () => ({ items: [], total: 0 });
-    const credit = { ...terms, payment_class: "approved_corporate_credit" };
-    await open({
-      commercialOver: {
-        revisions: [credit],
-        terms: credit,
-        invoices: [invoice()],
-        financial_authority: {
-          authority_type: "approved_credit",
-          currency: "NGN",
-          max_driver_liability: "100000.00",
-          credit_limit: "2500000.00",
-          credit_due_at: "2027-01-31T22:59:00Z",
-        },
-      },
-    });
-    const approve = screen.getByRole("button", { name: "Approve funding" });
-    expect(approve).toHaveClass("staff-btn-secondary");
-    fireEvent.click(approve);
-    expect(screen.getByLabelText("Credit amount (₦)")).toHaveValue("2500000.00");
-    expect(screen.getByLabelText("Due on")).toHaveValue("2027-01-31");
-    expect(section("Funding").getByText("Company credit")).toBeVisible();
+  it("asks for the rest of the price instead of the approval until it is all paid", async () => {
+    const show = async (funded_amount: string) => {
+      cleanup();
+      await open({
+        commercialOver: { revisions: [quote], terms, invoices: [invoice({ funded_amount })] },
+      });
+      return screen.queryByRole("button", { name: "Approve funding" });
+    };
+    for (const [paid, words] of [
+      ["0.00", "₦0.00"],
+      ["1000000.00", "₦1,000,000.00"],
+      ["2499999.99", "₦2,499,999.99"],
+    ] as const) {
+      expect(await show(paid)).toBeNull();
+      expect(screen.getByRole("region", { name: "Funding" })).toHaveTextContent(
+        `${words} of ₦2,500,000.00 paid. The rest must be paid before funding can be approved.`,
+      );
+      expect(screen.getByRole("button", { name: "Record payment" })).toHaveClass(
+        "staff-btn-primary",
+      );
+    }
+    expect(await show("2500000.00")).toHaveClass("staff-btn-primary");
+    expect(screen.queryByText(/The rest must be paid/)).toBeNull();
   });
 
-  it("offers no prepaid approval until a confirmed payment counts under the terms", async () => {
-    await open({
-      commercialOver: {
-        revisions: [quote],
-        terms,
-        invoices: [invoice({ funded_amount: "0.00", payment_status: "unpaid" })],
-      },
+  it("never asks Finance to approve a waiting change while part of the price is owed", async () => {
+    replies["/campaign-change-requests/pending"] = () => ({
+      items: [
+        {
+          id: "ch-1",
+          status: "pending_funding",
+          classifications: ["expansion"],
+          campaign_end_at: "2027-01-10T23:00:00Z",
+          driver_pay: {
+            short_amount: "20000.00",
+            limit_amount: "100000.00",
+            limit_needed_amount: "120000.00",
+            owing: { paid_amount: "1000000.00", price_amount: "2500000.00" },
+          },
+        },
+      ],
+      total: 1,
     });
+    await open({ commercialOver: { revisions: [quote], terms, invoices: [invoice()] } });
+    expect(screen.getByRole("region", { name: "Funding" })).toHaveTextContent(
+      "₦1,000,000.00 of ₦2,500,000.00 paid. The rest must be paid before funding can be approved. A change is waiting for that, before Mon 11 Jan, 00:00, when the campaign ends. See change",
+    );
+    expect(screen.queryByText(/Approve it/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Approve funding" })).toBeNull();
   });
 
@@ -532,7 +547,7 @@ describe("Money tab: the next step", () => {
     replies["/money-queues"] = (query) =>
       query.queue === "to_fund"
         ? {
-            items: [{ campaign_id: CAMPAIGN, kind: "prepaid", amount: "1000", currency: "NGN" }],
+            items: [{ campaign_id: CAMPAIGN, amount: "1000", currency: "NGN" }],
             total: 1,
           }
         : { items: [], total: 0 };
@@ -542,7 +557,6 @@ describe("Money tab: the next step", () => {
         terms,
         invoices: [invoice({ funded_amount: "2500000.00" })],
         financial_authority: {
-          authority_type: "prepaid_cash",
           currency: "NGN",
           max_driver_liability: "1",
         },
@@ -1242,23 +1256,6 @@ describe("Money tab: a cancelled campaign", () => {
     }
   });
 
-  it("puts the credit payment first when a settlement is due", async () => {
-    replies["/money-queues"] = () => ({
-      items: [{ campaign_id: CAMPAIGN, kind: "credit_settlement", amount: null, currency: "NGN" }],
-      total: 1,
-    });
-    const credit = { ...terms, payment_class: "approved_corporate_credit" };
-    await open({
-      campaignOver: { status: "cancelled" },
-      commercialOver: { revisions: [credit], terms: credit },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Record credit payment" }));
-    expect(screen.getByRole("dialog", { name: "Record credit payment" })).toBeVisible();
-    expect(get).toHaveBeenCalledWith("/api/v1/admin/money-queues", {
-      params: { query: { queue: "refunds_due", campaign_id: CAMPAIGN, limit: 10 } },
-    });
-  });
-
   it("shows Not yet paid as the server works it out, never earnings less cash", async () => {
     // Pay recovered by an offset: earned 40,000, cash 30,000, yet nothing is left to pay.
     replies["/position"] = () => ({
@@ -1427,7 +1424,6 @@ describe("Money tab: pay terms, pauses and other logins", () => {
         revisions: [quote],
         terms,
         financial_authority: {
-          authority_type: "prepaid_cash",
           currency: "NGN",
           max_driver_liability: "150000.00",
         },
@@ -1435,7 +1431,7 @@ describe("Money tab: pay terms, pauses and other logins", () => {
     });
     // The driver pay limit is in the band, not said again under Funding.
     expect(section("Funding").queryByText("Driver pay limit")).toBeNull();
-    expect(section("Funding").getByText("Pay in advance")).toBeVisible();
+    expect(section("Funding").getByText("Approved")).toBeVisible();
   });
 
   it("approves funding with what was received, and no 0.00 limit when none is set", async () => {
@@ -1443,13 +1439,13 @@ describe("Money tab: pay terms, pauses and other logins", () => {
       commercialOver: {
         revisions: [quote],
         terms,
-        invoices: [invoice({ funded_amount: "1000000.00" })],
+        invoices: [invoice({ funded_amount: "2500000.00" })],
       },
     });
     fireEvent.click(screen.getByRole("button", { name: "Approve funding" }));
     const dialog = within(screen.getByRole("dialog", { name: "Approve funding" }));
     expect(dialog.getByText("Received")).toBeVisible();
-    expect(dialog.getByText("₦1,000,000.00")).toBeVisible();
+    expect(dialog.getByText("₦2,500,000.00")).toBeVisible();
     expect(dialog.getByLabelText("Driver pay limit (₦)")).toHaveValue("");
   });
 

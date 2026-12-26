@@ -7,6 +7,7 @@ from uuid import UUID
 import pytest
 from conftest import auth_headers, create_test_user, fetch_user_by_email
 from database_guards import lift_guards
+from invoice_helpers import approve_funding, pay, waive_wait
 from sqlalchemy import func, select
 from test_campaign_assignments import PASSWORD, create_assignment_ready_graph, post_assignment
 from test_installation_evidence import evidence_payload
@@ -14,17 +15,14 @@ from test_receipt_allocations import _accepted_terms
 
 from app.core.errors import AppError
 from app.models.audit import AuditEvent
-from app.models.billing import CampaignLiabilityReservation, PaymentClass
+from app.models.billing import CampaignLiabilityReservation
 from app.models.campaign import Campaign, CampaignCreative, CampaignStatus
 from app.models.campaign_assignment import CampaignActivationEvent, CampaignAssignment
 from app.models.driver import DriverProfile
 from app.models.installation_evidence import InstallationEvidenceSubmission
 from app.models.vehicle import Vehicle
 from app.services import installation_evidence
-from app.services.billing.authority import (
-    record_approved_credit_authorization,
-    record_production_start,
-)
+from app.services.billing.authority import record_production_start
 
 
 @pytest.mark.parametrize(
@@ -83,28 +81,23 @@ def test_photo_approval_starts_only_fully_authorized_work(
 
     async def fund():
         async with db_sessionmaker() as session:
-            await _accepted_terms(
+            terms = await _accepted_terms(
                 session,
                 campaign=campaign,
                 admin=admin,
                 owner=owner,
                 reference="PHOTO-AUTO",
                 amount="1000000.00",
-                payment_class=PaymentClass.APPROVED_CORPORATE_CREDIT,
             )
-            await record_approved_credit_authorization(
-                session,
-                campaign_id=campaign.id,
-                actor_user_id=admin.id,
-                credit_limit="1000000.00",
-                max_driver_liability="1000000.00",
-                due_at=now + timedelta(days=3),
-                credit_terms={"synthetic": True},
-                reason="Photo activation regression",
-            )
+            await pay(session, terms=terms, admin=admin)
+            await approve_funding(session, campaign_id=campaign.id, admin=admin, limit=1000000)
             if authority != "missing_production":
+                waiver = await waive_wait(session, campaign_id=campaign.id, owner_id=owner.id)
                 await record_production_start(
-                    session, campaign_id=campaign.id, actor_user_id=admin.id
+                    session,
+                    campaign_id=campaign.id,
+                    actor_user_id=admin.id,
+                    waiver_id=waiver.id,
                 )
             await session.commit()
 

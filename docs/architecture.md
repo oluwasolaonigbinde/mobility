@@ -395,15 +395,14 @@ feature is missing, add a row.
   authority, gateway, settlements, budget) is the only code that computes what
   an advertiser owes. Reports read billing facts; they never compute them.
 - **Terms.** Every campaign gets a custom quotation (Q1); accepting it freezes
-  immutable `commercial_terms` (lines, production scope, payment class
-  `standard_prepaid` or `approved_corporate_credit`). Requesting, recording
+  immutable `commercial_terms` (lines, production scope). Requesting, recording
   and accepting a quotation need an approved, active or paused campaign that
   has not finished (`campaign_lifecycle.ensure_campaign_open_for_quotation`,
   also in `quotes.open_quote_request_clause`, D220), under the
-  campaign's terms lock that cancellation also takes. Corporate credit is a
-  per-campaign amount and due date with no company cap (D166); it stops
-  covering new work after its due date unless the invoice is paid in full
-  (`authority._credit_in_force`, SQL twin `work_sources._paid_in_full`, D207).
+  campaign's terms lock that cancellation also takes.
+- **Paid in full first (D239).** Nothing starts until confirmed payments cover
+  the invoice after its notes: `authority._fully_funded_at`, SQL twin
+  `work_sources._paid_in_full`. Funding approval checks it inside the lock.
 - **Invoices.** Prices are entered before VAT; VAT is computed once on the net
   total, half-up. Issued invoices are immutable; corrections are append-only
   credit or debit notes with derived VAT. Every invoice read carries one staff

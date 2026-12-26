@@ -318,6 +318,32 @@ downgrade or production-data migration: Cardvert has no live data. Do not stamp
 an old schema as the baseline. Future revisions must document their own upgrade
 and recovery procedure before deployment.
 
+### Before releasing migration 0139 (D239)
+
+The migration stops, changing nothing, when any record is still on company
+credit. The release has stopped the web server by then, so the site would stay
+down. Count first, while the old version still runs:
+
+```bash
+docker compose exec -T db psql -U mobility -d mobility -At <<'SQL'
+SELECT 'quotations', count(*) FROM commercial_quotation_revisions
+  WHERE payment_class <> 'standard_prepaid'
+UNION ALL SELECT 'terms', count(*) FROM commercial_terms
+  WHERE payment_class <> 'standard_prepaid'
+UNION ALL SELECT 'approvals', count(*) FROM campaign_financial_authorizations
+  WHERE authority_type <> 'prepaid_cash'
+UNION ALL SELECT 'starts', count(*) FROM production_starts
+  WHERE authority_basis = 'approved_credit'
+UNION ALL SELECT 'cancellations', count(*) FROM campaign_cancellations
+  WHERE disposition = 'credit_settlement_due'
+UNION ALL SELECT 'settlements', count(*) FROM refund_settlements
+  WHERE disposition = 'credit_settlement_recorded';
+SQL
+```
+
+Every count must be 0. If one isn't, don't release: tell the owner which
+campaigns are on credit.
+
 ### One active company per advertiser login (D29)
 
 The baseline unique partial index permits at most one active advertiser

@@ -29,7 +29,6 @@ from app.models.billing import (
     CommercialQuoteRequest,
     CommercialTerms,
     ExpeditedProductionWaiver,
-    FinancialAuthorityType,
     Invoice,
     InvoiceCorrection,
     PaymentCheckoutStatus,
@@ -51,7 +50,6 @@ from app.schemas.billing import (
     CommercialTermsRead,
     CompanyProfileRead,
     CompanyProfileUpdate,
-    CreditSettlementCreate,
     FinancialAuthorityCreate,
     FinancialAuthorityRead,
     InvoiceCorrectionCreate,
@@ -91,7 +89,6 @@ from app.services.admin_authorization import require_active_admin
 from app.services.billing.authority import (
     funding_change_outcome,
     production_can_start,
-    record_approved_credit_authorization,
     record_expedited_production_waiver,
     record_prepaid_cash_authorization,
     record_production_start,
@@ -141,7 +138,6 @@ from app.services.billing.receipts import (
     reverse_payment_receipt,
 )
 from app.services.billing.settlements import (
-    record_credit_contract_settlement,
     record_invoice_correction,
     record_refund_settlement,
 )
@@ -838,31 +834,9 @@ async def admin_record_financial_authority(
     user: Annotated[User, staff(Capability.FUNDING_APPROVE)],
     session: SessionDependency,
 ) -> FinancialAuthorityRead:
-    if payload.authority_type == FinancialAuthorityType.PREPAID_CASH:
-        authority = await record_prepaid_cash_authorization(
-            session,
-            campaign_id=campaign_id,
-            actor_user_id=user.id,
-            max_driver_liability=payload.max_driver_liability,
-            reason=payload.reason,
-        )
-    elif payload.authority_type == FinancialAuthorityType.APPROVED_CREDIT:
-        if not all((payload.credit_limit, payload.due_at)):
-            raise AppError(
-                "CREDIT_APPROVAL_FIELDS_REQUIRED",
-                "Credit limit and due date are required",
-                status_code=status.HTTP_400_BAD_REQUEST,
-            )
-        authority = await record_approved_credit_authorization(
-            session,
-            campaign_id=campaign_id,
-            actor_user_id=user.id,
-            credit_limit=payload.credit_limit,
-            max_driver_liability=payload.max_driver_liability,
-            due_at=payload.due_at,
-            credit_terms=payload.credit_terms or {},
-            reason=payload.reason,
-        )
+    authority = await record_prepaid_cash_authorization(
+        session, campaign_id=campaign_id, actor_user_id=user.id, **payload.model_dump()
+    )
     applied, rejected = funding_change_outcome(session, authority)
     await session.commit()
     return FinancialAuthorityRead.model_validate(authority).model_copy(
@@ -966,19 +940,6 @@ async def admin_record_refund(
     session: SessionDependency,
 ) -> SettlementRead:
     settlement = await record_refund_settlement(
-        session, actor_user_id=user.id, **payload.model_dump()
-    )
-    await session.commit()
-    return SettlementRead.model_validate(settlement)
-
-
-@router.post("/admin/credit-settlements", response_model=SettlementRead)
-async def admin_record_credit_settlement(
-    payload: CreditSettlementCreate,
-    user: Annotated[User, staff(Capability.SETTLEMENTS_RECORD)],
-    session: SessionDependency,
-) -> SettlementRead:
-    settlement = await record_credit_contract_settlement(
         session, actor_user_id=user.id, **payload.model_dump()
     )
     await session.commit()

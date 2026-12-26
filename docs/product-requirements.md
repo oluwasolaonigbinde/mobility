@@ -147,7 +147,7 @@ live:
 
 - Advertiser self-registration or a staff invite, company profile and single sign-in.
 - Custom quotation, exact-terms acceptance, expedited-production waiver,
-  funding and credit authority, budget evaluation, cancellation and
+  funding authority, budget evaluation, cancellation and
   settlement records.
 - Campaign draft, submission and approval; artwork upload, security scan,
   review, rejection and replacement; governed mid-campaign changes with
@@ -260,9 +260,9 @@ training and handover.
 - **A-08** Before accepting, the advertiser must see the quotation reference
   and revision, every line item with its exact amount, the production cost,
   the net amount, the included tax with rate, the VAT-inclusive total, the
-  payment arrangement (standard prepaid or approved corporate credit), the
-  production scope, and the payment dates and conditions. **Implemented.**
-  Presentation of production scope and payment conditions in plain language
+  full-payment rule (the whole price before printing starts), and the
+  production scope. **Implemented.**
+  Presentation of production scope in plain language
   is a screen-quality requirement (S-02).
 - **A-09** Acceptance requires the advertiser to confirm they reviewed those
   terms for that exact revision. Accepted terms become an immutable record
@@ -282,8 +282,8 @@ training and handover.
   dedicated screen for editing general campaign details after rejection is
   **Not confirmed**.
 - **A-13** The campaign page must show a preparation summary with the next
-  action and the state of campaign review, quotation, artwork and funding or
-  credit. It must state that the summary does not authorise production,
+  action and the state of campaign review, quotation, artwork and
+  funding. It must state that the summary does not authorise production,
   assignment, installation or launch. If any input is unavailable, it must
   withhold a readiness conclusion rather than guess. **Implemented.**
 - **A-14** Approval does not launch a campaign. A campaign becomes active only
@@ -337,7 +337,7 @@ training and handover.
 
 - **A-25** Standard production waits until 24 hours have passed from the first
   confirmed payment allocation that authorises production. **Implemented.**
-- **A-26** A standard-prepaid advertiser may ask for expedited production by
+- **A-26** An advertiser may ask for expedited production by
   accepting a recorded, versioned refund waiver. Refund eligibility ends when
   waived production actually begins, not when the waiver is accepted.
   **Implemented.** Final client-approved waiver wording is not recorded in the
@@ -349,8 +349,7 @@ training and handover.
   cutoff are preserved. **Implemented.**
 - **A-28** Refund rules: before production authority and without a waiver, a
   refund settlement may be recorded; after the 24-hour boundary or after
-  waived production starts, no refund is due; corporate-credit work with no
-  cash received is settled under its credit terms, not refunded. The product
+  waived production starts, no refund is due. The product
   must never claim a refund was transferred unless a transfer is recorded.
   **Implemented · Gated (G-01)** for provider refunds.
 
@@ -598,8 +597,7 @@ training and handover.
 - **O-09** Campaign approval binds to the exact submission reviewed; artwork
   approval rechecks that the file is still clean. **Implemented.**
 - **O-10** An administrator records quotations and revisions, confirmed
-  payments, reversals, invoices and corrections, credit approvals, refunds and
-  settlements for a campaign. **Implemented · Gated (G-17, G-19).**
+  payments, reversals, invoices and corrections, and refunds for a campaign. **Implemented · Gated (G-17, G-19).**
 
 ### 6.4 Assignment, offers and activation
 
@@ -619,8 +617,8 @@ training and handover.
   defined. **Owner decision** (G-36).
 - **O-15** Final activation is administrator-only and rechecks, at the moment
   of activation: approved campaign, accepted offer and frozen pay terms,
-  approved clean artwork, funded driver liability, production authority
-  (standard wait, expedited waiver or approved credit), approved installation
+  approved clean artwork, funded driver liability, the full price paid and
+  production authority (standard wait or expedited waiver), approved installation
   evidence for that assignment, and vehicle exclusivity. If any condition
   changed after readiness looked good, activation is refused.
   **Implemented · Gated (G-29)** for real pilot campaigns, which also require
@@ -704,9 +702,9 @@ training and handover.
 
 ### 7.2 Money in
 
-- **M-04** Standard advertisers must be fully funded by confirmed payment
-  allocations before production; approved corporate advertisers may proceed
-  under recorded credit terms with an approved limit and due date.
+- **M-04** Every campaign must be paid in full by confirmed payment allocations
+  before funding approval, production, activation or a trip. There is no credit
+  and no exception (D239).
   **Implemented.**
 - **M-05** One external transfer can fund only one obligation: each receipt is
   unique, allocations are separate records, and a reversal withdraws funding
@@ -1280,7 +1278,7 @@ external prerequisite register. It is for reviewers; it adds no requirements.
 | Driver app | Proposal: native app with background GPS in the MVP | Screen-on installable web app for the pilot; native app post-pilot (D18, D23) |
 | Driver pay | Proposal and brief: mileage, traffic density and exposure quality | Fixed hourly base and premium rates with daily cap (D2, D12, D18, D21) |
 | Pricing | Working decisions: packages plus custom quotes | Custom quotation for every campaign (Q1) |
-| Payment timing | Working decisions: deposit then balance; credit post-pilot | Full payment before production; approved corporate credit allowed (Q2) |
+| Payment timing | Working decisions: deposit then balance; credit post-pilot | Full payment before anything starts, for every advertiser (Q2, D239) |
 | VAT | Working decisions: VAT-exclusive | VAT-inclusive with itemised net and VAT (Q28) |
 | Payouts | Working decisions: seven-day wait for all, manual transfers | Clean earnings join the next weekly batch; flagged earnings held; automated provider transfers (Q22, Q27) |
 | Pilot | Working decisions: Lagos, 15–25 vehicles, name "Vantage" | Abuja, 10 vehicles, 5 advertisers, 3 months; Cardvert (D18) |

@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from conftest import auth_headers, create_test_installation_evidence, fetch_user_by_email
+from invoice_helpers import pay_and_start
 from sqlalchemy import func, select
 from test_campaign_assignments import (
     PASSWORD,
@@ -17,15 +18,10 @@ from test_receipt_allocations import _accepted_terms
 
 from app.core.errors import AppError
 from app.core.staff_access import Capability
-from app.models.billing import PaymentClass
 from app.models.campaign import Campaign, CampaignStatus
 from app.models.campaign_assignment import CampaignAssignment
 from app.schemas.campaign_assignments import CampaignAssignmentTransition
 from app.services import campaign_assignments as assignments
-from app.services.billing.authority import (
-    record_approved_credit_authorization,
-    record_production_start,
-)
 from app.services.campaign_changes import request_campaign_change
 from app.services.campaign_lifecycle import assignment_window_open
 
@@ -107,28 +103,15 @@ def test_cross_campaign_activation_serializes_and_finished_job_cannot_revive(
 
         async def fund(campaign=campaign, index=index):
             async with db_sessionmaker() as session:
-                await _accepted_terms(
+                terms = await _accepted_terms(
                     session,
                     campaign=campaign,
                     admin=admin,
                     owner=owners[index],
                     reference=f"S23-EXCLUSIVITY-{index}",
                     amount="1000000.00",
-                    payment_class=PaymentClass.APPROVED_CORPORATE_CREDIT,
                 )
-                await record_approved_credit_authorization(
-                    session,
-                    campaign_id=campaign.id,
-                    actor_user_id=admin.id,
-                    credit_limit="1000000.00",
-                    max_driver_liability="1000000.00",
-                    due_at=now + timedelta(days=3),
-                    credit_terms={"synthetic": True},
-                    reason="Verify retained activation authority",
-                )
-                await record_production_start(
-                    session, campaign_id=campaign.id, actor_user_id=admin.id
-                )
+                await pay_and_start(session, terms=terms, admin=admin, owner_id=owners[index].id)
                 await session.commit()
 
         asyncio.run(fund())

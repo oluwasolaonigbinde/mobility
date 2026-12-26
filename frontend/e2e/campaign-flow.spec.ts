@@ -37,8 +37,24 @@ function cleanupE2ECampaign(campaignId: string | undefined, campaignName: string
   const sql = `
 SET session_replication_role = replica;
 DELETE FROM production_starts WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid;
+DELETE FROM expedited_production_waivers WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid;
+DELETE FROM financial_authorization_allocations
+WHERE authorization_id IN (
+  SELECT id FROM campaign_financial_authorizations
+  WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid
+);
 DELETE FROM campaign_financial_authorizations
 WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid;
+WITH paid AS (
+  DELETE FROM receipt_allocations
+  WHERE commercial_terms_id IN (
+    SELECT id FROM commercial_terms WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid
+  )
+  RETURNING receipt_id
+), events AS (
+  DELETE FROM receipt_lifecycle_events WHERE receipt_id IN (SELECT receipt_id FROM paid)
+)
+DELETE FROM payment_receipts WHERE id IN (SELECT receipt_id FROM paid);
 -- Accepting the terms issues the invoice; with the checks off above, leaving it would
 -- orphan an issued invoice that every outstanding-invoice total then fails on.
 DELETE FROM invoice_corrections
@@ -149,43 +165,82 @@ async function loginAsOperations(page: Page) {
   await page.waitForURL("**/admin/operations");
 }
 
-/** Accepted terms and approved company credit, recorded as the signed-in staff member. */
-async function fundCampaign(page: Page, campaignId: string) {
+/** The API as the person signed in on the page. */
+async function signedInApi(page: Page) {
   const session = (await page.context().cookies()).find(
     (cookie) => cookie.name === (process.env.SESSION_COOKIE_NAME ?? "mobility_session"),
   );
-  expect(session, "staff login must set the session cookie").toBeTruthy();
+  expect(session, "login must set the session cookie").toBeTruthy();
   const api = `${process.env.E2E_API_BASE_URL ?? "http://localhost:8000"}/api/v1`;
   const headers = { Authorization: `Bearer ${session!.value}` };
-  const post = async <T>(path: string, data: object) => {
-    const response = await page.request.post(`${api}${path}`, { headers, data });
-    expect(response.ok(), `funding setup must succeed: ${path}`).toBe(true);
+  return async <T>(method: "GET" | "POST", path: string, data?: object) => {
+    const response = await page.request.fetch(`${api}${path}`, { method, headers, data });
+    expect(response.ok(), `payment setup must succeed: ${path}`).toBe(true);
     return (await response.json()) as T;
   };
-  const request = await post<{ id: string }>(`/admin/campaigns/${campaignId}/quote-request`, {});
-  const quote = await post<{ id: string }>(`/admin/quote-requests/${request.id}/revisions`, {
-    quote_reference: `QUOTE-${randomUUID()}`,
-    currency: "NGN",
-    line_items: [
-      { code: "MEDIA", description: "Vehicle media", kind: "media", amount: "100000.00" },
-    ],
-    production_scope: { wrap: "full" },
-    payment_class: "approved_corporate_credit",
-    tax_rate: "0.075",
-  });
-  await post(`/admin/quotations/${quote.id}/accept-external`, {
-    acceptance_method: "external_recorded",
-    external_accepted_at: new Date(Date.now() - 60_000).toISOString(),
-    external_acceptance_reference: "Signed order",
-  });
-  await post(`/admin/campaigns/${campaignId}/financial-authority`, {
-    authority_type: "approved_credit",
-    credit_limit: "107500.00",
+}
+
+/**
+ * The whole price paid by transfer and its funding approved by staff, then the advertiser's
+ * agreement to start inside the 24-hour window.
+ */
+async function payInFull(page: Page, campaignId: string) {
+  await loginAsAdmin(page);
+  const staff = await signedInApi(page);
+  const request = await staff<{ id: string }>(
+    "POST",
+    `/admin/campaigns/${campaignId}/quote-request`,
+    {},
+  );
+  const quote = await staff<{ id: string }>(
+    "POST",
+    `/admin/quote-requests/${request.id}/revisions`,
+    {
+      quote_reference: `QUOTE-${randomUUID()}`,
+      currency: "NGN",
+      line_items: [
+        { code: "MEDIA", description: "Vehicle media", kind: "media", amount: "100000.00" },
+      ],
+      production_scope: { wrap: "full" },
+      tax_rate: "0.075",
+    },
+  );
+  const terms = await staff<components["schemas"]["CommercialTermsRead"]>(
+    "POST",
+    `/admin/quotations/${quote.id}/accept-external`,
+    {
+      acceptance_method: "external_recorded",
+      external_accepted_at: new Date(Date.now() - 60_000).toISOString(),
+      external_acceptance_reference: "Signed order",
+    },
+  );
+  const transfer = await staff<components["schemas"]["ManualTransferResult"]>(
+    "POST",
+    "/admin/billing/manual-transfers",
+    {
+      organization_id: terms.organization_id,
+      commercial_terms_id: terms.id,
+      external_transaction_id: `E2E-${randomUUID()}`,
+      observed_amount: terms.gross_amount,
+      expected_amount: terms.gross_amount,
+      currency: terms.currency,
+      payer_name: "Marula Kitchens",
+      evidence_reference: "E2E bank advice",
+      observed_at: new Date(Date.now() - 60_000).toISOString(),
+    },
+  );
+  expect(transfer.matched, "the transfer must pay the whole invoice").toBe(true);
+  await staff("POST", `/admin/campaigns/${campaignId}/financial-authority`, {
     max_driver_liability: "50000.00",
-    due_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
-    credit_terms: { days: 30 },
-    reason: "Approved company credit",
+    reason: "Paid in full",
   });
+
+  await loginAsAdvertiser(page);
+  const advertiser = await signedInApi(page);
+  const { expedited_waiver_copy: copy } = await advertiser<
+    components["schemas"]["AdvertiserCampaignCommercialRead"]
+  >("GET", `/advertiser/campaigns/${campaignId}/commercial`);
+  await advertiser("POST", `/advertiser/campaigns/${campaignId}/expedited-waiver`, copy);
 }
 
 async function openCampaignSection(page: Page, id: "details" | "manage") {
@@ -504,9 +559,8 @@ test("a campaign goes from submission through approval to Operations' production
     });
     await expect(page.getByRole("button", { name: /launch|schedule|activate/i })).not.toBeVisible();
 
-    // Finance funds the campaign; Operations then starts production from the campaign page.
-    await loginAsAdmin(page);
-    await fundCampaign(page, campaignId);
+    // Paid in full and approved; Operations then starts production from the campaign page.
+    await payInFull(page, campaignId);
     await loginAsOperations(page);
     await page.goto(`/admin/campaigns/${campaignId}`);
     await page.getByRole("button", { name: "Start production", exact: true }).click();

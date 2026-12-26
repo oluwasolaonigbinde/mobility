@@ -19,7 +19,6 @@ from app.models.billing import (
     InvoiceCorrection,
     InvoiceCorrectionType,
     InvoiceStatus,
-    PaymentClass,
     PaymentReceipt,
     ProductionStart,
     ReceiptAllocation,
@@ -267,8 +266,6 @@ async def _historical_fully_funded_at(
 async def _refund_window(
     session: AsyncSession, terms: CommercialTerms
 ) -> tuple[datetime | None, datetime | None, ProductionStart | None]:
-    if terms.payment_class == PaymentClass.APPROVED_CORPORATE_CREDIT:
-        return None, None, None
     production = await session.scalar(
         select(ProductionStart).where(ProductionStart.campaign_id == terms.campaign_id)
     )
@@ -380,12 +377,6 @@ async def record_refund_settlement(  # noqa: C901
     if receipt is None or receipt.organization_id != terms.organization_id:
         raise AppError(
             "REFUND_AUTHORITY_NOT_FOUND", "Refund authority was not found", status_code=404
-        )
-    if terms.payment_class == PaymentClass.APPROVED_CORPORATE_CREDIT:
-        raise AppError(
-            "CASH_REFUND_NOT_APPLICABLE",
-            "Corporate credit without cash uses contract settlement, not a refund",
-            status_code=status.HTTP_409_CONFLICT,
         )
     provider = settlement_provider.strip().lower()
     reference = external_reference.strip()
@@ -599,95 +590,6 @@ async def record_refund_settlement(  # noqa: C901
             "eligibility_ends_at": (
                 eligibility_ends_at.isoformat() if eligibility_ends_at is not None else None
             ),
-        },
-    )
-    return settlement
-
-
-async def record_credit_contract_settlement(
-    session: AsyncSession,
-    *,
-    commercial_terms_id: UUID,
-    actor_user_id: UUID,
-    settlement_provider: str,
-    external_reference: str,
-    reason: str,
-) -> RefundSettlement:
-    campaign_id = await session.scalar(
-        select(CommercialTerms.campaign_id).where(CommercialTerms.id == commercial_terms_id)
-    )
-    if campaign_id is not None:
-        await acquire_campaign_terms_lock(session, campaign_id)
-    await require_active_admin(session, actor_user_id, capability=Capability.SETTLEMENTS_RECORD)
-    terms = None
-    if campaign_id is not None:
-        await _campaign(session, campaign_id, lock=True)
-        terms = await session.scalar(
-            select(CommercialTerms)
-            .where(CommercialTerms.id == commercial_terms_id)
-            .with_for_update()
-        )
-    if terms is None or terms.payment_class != PaymentClass.APPROVED_CORPORATE_CREDIT:
-        raise AppError(
-            "APPROVED_CREDIT_TERMS_REQUIRED",
-            "Contract settlement requires approved corporate-credit terms",
-            status_code=status.HTTP_409_CONFLICT,
-        )
-    provider = settlement_provider.strip().lower()
-    reference = external_reference.strip()
-    normalized_reason = reason.strip()
-    if not all((provider, reference, normalized_reason)):
-        raise AppError(
-            "INVALID_CREDIT_SETTLEMENT",
-            "Settlement provider, reference and reason are required",
-            status_code=status.HTTP_400_BAD_REQUEST,
-        )
-    existing = await session.scalar(
-        select(RefundSettlement).where(
-            RefundSettlement.settlement_provider == provider,
-            RefundSettlement.external_reference == reference,
-        )
-    )
-    if existing is not None:
-        if existing.commercial_terms_id == terms.id and existing.disposition == (
-            SettlementDisposition.CREDIT_SETTLEMENT_RECORDED
-        ):
-            return existing
-        raise AppError(
-            "SETTLEMENT_REFERENCE_CONFLICT",
-            "External settlement reference belongs to different evidence",
-            status_code=status.HTTP_409_CONFLICT,
-        )
-    now = await database_clock(session)
-    settlement = RefundSettlement(
-        commercial_terms_id=terms.id,
-        campaign_id=terms.campaign_id,
-        receipt_id=None,
-        production_start_id=None,
-        waiver_id=None,
-        disposition=SettlementDisposition.CREDIT_SETTLEMENT_RECORDED,
-        amount=Decimal("0.00"),
-        currency=terms.currency,
-        funding_authorized_at=None,
-        eligibility_ends_at=None,
-        settlement_provider=provider,
-        external_reference=reference,
-        reason=normalized_reason,
-        recorded_by_user_id=actor_user_id,
-        recorded_at=now,
-    )
-    session.add(settlement)
-    await session.flush()
-    await create_audit_event(
-        session,
-        actor_user_id=actor_user_id,
-        action="billing.credit_settlement.recorded",
-        entity_type="refund_settlement",
-        entity_id=str(settlement.id),
-        metadata={
-            "commercial_terms_id": str(terms.id),
-            "campaign_id": str(terms.campaign_id),
-            "external_reference": reference,
         },
     )
     return settlement

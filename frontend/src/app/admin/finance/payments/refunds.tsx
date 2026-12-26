@@ -12,7 +12,7 @@ import { paymentsHref, type PaymentQuery } from "./query";
 
 const PAGE = 25;
 
-/** What is owed back after a cancellation: refunds, and company credit to settle. */
+/** What is owed back after a cancellation. */
 export async function Refunds({ query }: { query: PaymentQuery }) {
   const offset = offsetOf(query.offset);
   const page = await createApiClient(await getSessionToken())
@@ -31,7 +31,7 @@ export async function Refunds({ query }: { query: PaymentQuery }) {
           <DataTable
             caption="Refunds due"
             rows={page.items}
-            rowKey={(row) => `${row.campaign_id}:${row.kind}`}
+            rowKey={(row) => row.campaign_id}
             stack="rows"
             empty={<Empty>No refunds due.</Empty>}
             columns={[
@@ -66,17 +66,6 @@ export async function Refunds({ query }: { query: PaymentQuery }) {
                     </span>
                   ) : (
                     NONE
-                  ),
-              },
-              {
-                key: "kind",
-                header: "What",
-                // On a phone a refund says nothing more: the tab already says so.
-                cell: (row) =>
-                  row.kind === "credit_settlement" ? (
-                    "Credit payment due"
-                  ) : (
-                    <span className="max-sm:hidden">Refund</span>
                   ),
               },
               {

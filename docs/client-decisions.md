@@ -279,9 +279,6 @@ that some days are hidden and count too, never that the guarantee was met or
 missed; Terrax Media can confirm whether it was met, without the number. A
 shortfall left when the campaign has ended is settled by hand; the page asks the
 advertiser to contact Terrax Media.
-Previously a quotation named a number of cars without saying whether it was a
-promise.
-Built in `25658610`.
 
 **Agreed, not built yet (client, 23 December 2026; D224):** booking without a
 staff quotation waits for the client's price list ([REQ-416](requests.md)).
@@ -300,6 +297,7 @@ same rule. Invoices and payments come only from an accepted quotation, so they
 too follow approval (Owner, 13 Dec 2026; D220 / REQ-394).
 
 **History:**
+- **2026-12-25** — Client (D238 / REQ-412): a quotation promises cars and days only when the advertiser buys the guarantee, at double price. Previously a quotation named a number of cars without saying whether it was a promise. Built in `25658610`.
 - **2026-12-13** — Owner (D220 / REQ-394): quotations follow staff approval of the campaign. Previously an advertiser could request, accept and pay a quotation while the campaign was a draft or awaiting review, and a waiting quotation could still be accepted on a cancelled or finished campaign. Built in `307b7d07`.
 - **2026-11-18** — Owner (D167 / REQ-331): open quote requests appear in the staff Work queue. Previously they showed only on the admin billing page, and the advertiser's note was not displayed there.
 - **2026-08-14** — Client confirmed custom quotations (Q1, D18).
@@ -307,11 +305,14 @@ too follow approval (Owner, 13 Dec 2026; D220 / REQ-394).
 
 ### Advertiser payments
 
-**Waiting for the owner (23 December 2026; D224):** whether pay-later credit ends,
-as the client now says no campaign starts before full payment ([REQ-422](requests.md)).
-
-**Current rule:** Standard advertisers pay in full before printing or
-installation; approved corporate advertisers may use invoice/credit terms (Q2).
+**Current rule (client, 23 December 2026, and owner, 26 December 2026; D239,
+REQ-422):** Every advertiser pays the full price before anything starts. There is
+no credit, no due date and no exception for any company. Funding approval,
+printing, a car's start and trips all wait until confirmed payments cover the
+invoice after its credit and debit notes. A transfer that arrives short is still
+recorded and starts nothing; Finance sees what is still owed. If a payment is
+reversed or a debit note is added, new work stops until the price is paid in full
+again. Drivers are always paid for work they have done.
 Advertisers can pay by bank transfer reconciled by an admin or through an
 online gateway, in one payment history (Q3). The gateway is **Paystack** in
 Terrax Media's name (card and bank transfer), settling to Terrax's Moniepoint
@@ -366,28 +367,16 @@ were waiting for it, oldest first, after checking each again; a change that
 no longer fits the campaign is rejected with a fixed reason and the funding
 is still saved. A funding approval covers the payments behind it, so a
 payment that replaces a reversed one needs a new approval. Campaigns with
-money received and not yet covered by funding wait in Finance's "Funding to
-approve" list.
+their full price paid and not yet covered by funding wait in Finance's "Funding
+to approve" list (D239).
 
 **Still open:** [REQ-051](requests.md) developer admin access (activation now
 reported approved), [REQ-025](requests.md) password, two-step verification,
 turning off the per-transfer OTP, who tops up the transfer balance, and the
 support/dispute email, [REQ-027](requests.md), [REQ-035](requests.md).
 
-**Corporate credit (owner, 17 Nov 2026; D166 / REQ-328):** credit stays. An
-admin approves it per campaign with an amount and a due date; there is no
-company-wide cap. Drivers are paid for work they have done even if the company
-never pays, so Terrax carries that loss, and the campaign takes no new work
-once the due date passes unpaid. A campaign whose invoice is paid in full
-keeps running past the due date; if a payment is later reversed or a debit
-note raises the invoice above what was paid, it stops again until it is paid
-or Finance approves credit again (owner, 13 Dec 2026; D207 / REQ-389). Paying
-in full never stands in for approved credit: a credit campaign with no
-credit approved still waits in "Funding to approve". One admin may record and approve credit, and
-the person recorded as approving it is always the admin who records it
-(owner, 12 Dec 2026; D198 / REQ-380).
-
 **History:**
+- **2026-12-26** — Client and owner (D239 / REQ-422): every campaign is paid in full before anything starts, and company credit is removed. The owner: "If the client said everyone should pay first then it should be that". Previously an admin could approve credit for a trusted company, with an amount and a due date, and its campaign ran before it paid (D166, D198, D207); and Finance could approve funding on a part payment. Branch `req422/pay-in-full`.
 - **2026-12-13** — Owner (D209 / REQ-389): a payment update that keeps failing stops after 20 tries, raises a Finance alert and is resumed by a server command. Previously it was retried every five minutes without limit, and 100 such updates would have stopped newer ones from being reached. Built in `512517ed`.
 - **2026-12-13** — Owner (D208 / REQ-389): an abandoned online checkout is replaced by a new one after Paystack is asked about it. Previously a checkout left unfinished stayed open for ever: Pay returned the old link at the same amount and refused with "already active" once the amount owing changed, so only bank transfer still worked. A failed answer could also overwrite a payment already confirmed. Built in `512517ed`.
 - **2026-12-13** — Owner (D207 / REQ-389): a credit campaign whose invoice is paid in full keeps running past its credit due date. Previously every trip, job and production start was refused from the due date, even when the company had paid, until Finance approved credit again with a later date. Built in `512517ed`.
@@ -509,7 +498,7 @@ that prove it. Accepted prices never change. **Current display rule (Owner, 9 No
 REQ-411):** Once production has started, an advertiser can ask to replace one
 of the campaign's designs. Compliance reviews the new one, Finance prices its
 printing and fitting plus VAT, and the advertiser accepts and pays that invoice
-in full, also on company credit. Operations then starts printing. Each car
+in full. Operations then starts printing. Each car
 changes alone and keeps earning on its old design until photos of the new one
 are approved. Operations finishes the change when no offer or job is left on
 the old design, and only then can the advertiser ask again. Until the price is
@@ -641,8 +630,7 @@ a linked request receives a fixed reply atomically and is not auto-resolved.
   (owner, 13 Dec 2026; D206 / REQ-389). A late online payment
   is kept unassigned and shown to staff, who return it outside Cardvert and then
   mark it returned. After a cancellation once work had
-  started, or on corporate credit, the advertiser can still see and pay any
-  remaining balance.
+  started, the advertiser can still see and pay any remaining balance.
 
 **Who decides a request (client, via owner, 3 December 2026; D183, REQ-346
 round 3):** an advertiser's cancellation request belongs to Operations while
@@ -651,12 +639,12 @@ answers and closes every open request for it, or chooses Keep running, which
 closes the request with "Your campaign is still running. Reply here if you
 still want to cancel it." Customer Service can reply but cannot close it.
 Once the campaign is cancelled or finished, an unanswered request is Customer
-Service's. Refunds still due on cancelled campaigns, and credit settlements
-not yet recorded, are listed for Finance; overpayments are not (owner-todos
-C1). Money an advertiser paid on a prepaid campaign that is cancelled before it was ever paid in full is refundable in full: the 24-hour window starts at the payment that authorises production, so it had not started. Finance
+Service's. Refunds still due on cancelled campaigns are listed for Finance; overpayments are not (owner-todos
+C1). Money an advertiser paid on a campaign that is cancelled before it was ever paid in full is refundable in full: the 24-hour window starts at the payment that authorises production, so it had not started. Finance
 records a refund from the campaign's Money tab in one step.
 
 **History:**
+- **2026-12-26** — Owner (D239 / REQ-422): cancelling follows one set of rules for every campaign. Previously a cancelled campaign on company credit waited for a credit settlement that Finance recorded. Branch `req422/pay-in-full`.
 - **2026-12-13** — Owner (D206 / REQ-389): the invoice of a prepaid campaign cancelled with nothing held and production never started closes with nothing owed, including when every payment was reversed first. Previously it stayed owing and payable whenever a quotation had been accepted. Built in `512517ed`.
 - **2026-12-03** — Client, via owner (REQ-346 round 3, D183): Operations decides a cancellation request, with Keep running as the second answer, and cancelling answers every open request. Previously the request sat in Customer Service's inbox, staff cancelled from the request thread with one linked request that was not closed, refunds still due appeared in no list, and a part payment on a campaign never paid in full was recorded as not refundable on cancellation, which left it in no list. Built in `e7627c9e`.
 - **2026-11-15** — Owner, 15 Nov 2026 (D164 / REQ-325): reversals now record whether the money is being returned or never arrived. Previously every reversal looked the same, so a bounce after a cancellation still left the frozen refund due and staff could record a refund of money never received. Cancelled campaigns could also take new payments. Built in `6299ef5f`, with review fixes in `ab68f4a0`, `c2b3693a` and `ed719ef3`.
@@ -1761,7 +1749,7 @@ who may record the call, while the task may still be called; everyone else
 sees the masked number. Cars on a paused campaign are not counted or listed
 as Not driving 7+ days.
 
-**What a record offers, and going back (owner, 7 December 2026; REQ-358, D187):** A record's state decides which actions and choices staff are offered, and the server refuses the same cases: a pay correction only for a campaign with calculated trip pay, on a past or current day with such a trip; Offer a job only lists campaigns and artwork an offer can be made with, and no offer is accepted on a campaign paused by its budget; Move to To pay only while automatic payouts are paused; Approve funding on prepaid terms only once a confirmed payment is counted; Add car and Restore car not for a driver who applied; Reject change also while a change waits for funding; staff logins appear in search and the user list only for Super Admin; one invoice status everywhere, with a Cancelled filter that matches it; and a job on a paused campaign reads "Campaign paused". Every record, review and form page has one Back link to the page the person came from in that tab, as they left it; the trail lives only in the browser tab and is cleared at sign-out, and with none Back opens a page the person may open. The header shows the Nigeria date and time, every item of a menu has an icon or none does, the Overview's departments show their waiting kinds without a total or age, Administration's number opens System, and the words named in the review are made consistent (Approved, Mark followed up, Problem confirmed, Suspicious trip, Last change, Super Admin).
+**What a record offers, and going back (owner, 7 December 2026; REQ-358, D187):** A record's state decides which actions and choices staff are offered, and the server refuses the same cases: a pay correction only for a campaign with calculated trip pay, on a past or current day with such a trip; Offer a job only lists campaigns and artwork an offer can be made with, and no offer is accepted on a campaign paused by its budget; Move to To pay only while automatic payouts are paused; Approve funding only once the full price is paid (D239); Add car and Restore car not for a driver who applied; Reject change also while a change waits for funding; staff logins appear in search and the user list only for Super Admin; one invoice status everywhere, with a Cancelled filter that matches it; and a job on a paused campaign reads "Campaign paused". Every record, review and form page has one Back link to the page the person came from in that tab, as they left it; the trail lives only in the browser tab and is cleared at sign-out, and with none Back opens a page the person may open. The header shows the Nigeria date and time, every item of a menu has an icon or none does, the Overview's departments show their waiting kinds without a total or age, Administration's number opens System, and the words named in the review are made consistent (Approved, Mark followed up, Problem confirmed, Suspicious trip, Last change, Super Admin).
 
 **Current rule:** The authoritative 1 October design governs named search,
 driver/campaign/company hubs and section drawers (D48, REQ-058); its

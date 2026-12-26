@@ -14,7 +14,6 @@ from sqlalchemy import select
 from app.core.errors import AppError
 from app.models.billing import (
     AcceptanceMethod,
-    PaymentClass,
     QuoteRequestSource,
     ReceiptLifecycleEvent,
     ReceiptLifecycleStatus,
@@ -44,7 +43,6 @@ async def _accepted_terms(
     reference,
     amount="100.00",
     tax_rate="0",
-    payment_class=PaymentClass.STANDARD_PREPAID,
     issued=False,
     production_scope=None,
     guarantee=None,
@@ -67,10 +65,6 @@ async def _accepted_terms(
         currency="NGN",
         line_items=[{"code": "MEDIA", "description": "Media", "kind": "media", "amount": amount}],
         production_scope=production_scope or {"wrap": "full"},
-        payment_class=payment_class,
-        payment_terms={"net_days": 30}
-        if payment_class == PaymentClass.APPROVED_CORPORATE_CREDIT
-        else {},
         tax_rate=tax_rate,
         guarantee=guarantee,
     )

@@ -134,10 +134,6 @@ const contexts: Record<string, Record<string, string>> = {
   report: { queued: "Being prepared", processing: "Being prepared", ready: "Ready" },
   complaint: { open: "Open", answered: "Waiting on the customer", resolved: "Closed" },
   contact: { open: "Needs contact", completed: "Completed" },
-  payment_class: {
-    standard_prepaid: "Pay in advance",
-    approved_corporate_credit: "Company credit",
-  },
   acceptance_method: {
     in_platform: "Accepted in Cardvert",
     external_recorded: "Acceptance recorded by staff",
@@ -145,18 +141,15 @@ const contexts: Record<string, Record<string, string>> = {
   correction_type: { credit_note: "Credit note", debit_note: "Debit note" },
   settlement: {
     refund_recorded: "Refund recorded",
-    credit_settlement_recorded: "Credit settlement recorded",
   },
   cancellation: {
     cash_refund_due: "Cash refund due",
     cash_refund_not_due: "No cash refund due",
-    credit_settlement_due: "Credit settlement due",
     no_settlement: "No settlement due",
   },
   production_authority: {
     standard_window_elapsed: "Waiting period completed",
     advertiser_expedited_waiver: "Advertiser approved an earlier start",
-    approved_credit: "Company credit",
   },
 };
 export function adminStatus(value: string | null | undefined, context = "record"): string {

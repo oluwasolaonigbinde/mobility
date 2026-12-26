@@ -6,7 +6,6 @@ type Fitting = components["schemas"]["AssignmentFittingRead"];
 /** Why an accepted job's wrap can't be fitted yet. */
 const FITTING_BLOCKS: Record<NonNullable<Fitting["block"]>, string> = {
   payment: "Waiting for payment or funding approval",
-  credit: "Waiting for company credit approval",
   cancellation_window: "Waiting for the 24-hour cancellation window",
   not_started: "Production not started",
   photos_rejected: "Photos not approved, waiting for new ones",
@@ -52,7 +51,7 @@ export const JOB_START_REFUSALS: Readonly<Record<string, string>> = {
   DRIVER_WEEKLY_AMOUNT_CONFLICT,
   ASSIGNMENT_FUNDING_REQUIRED: "Not enough funding for this job.",
   NEW_WORK_NOT_FINANCIALLY_AUTHORIZED: "Not enough funding for this job.",
-  CREDIT_AUTHORITY_EXPIRED: "The approved company credit has expired.",
+  FULL_FUNDING_REQUIRED: "Waiting for the advertiser's payment.",
   APPROVED_INSTALLATION_EVIDENCE_REQUIRED: "Installation photos must be approved first.",
   INSTALLATION_EVIDENCE_EXPIRED: "New installation photos are needed.",
 };
@@ -71,7 +70,7 @@ export function jobBlocker(
     PRODUCTION_FINANCIAL_AUTHORITY_REQUIRED: "Production not started",
     ASSIGNMENT_FUNDING_REQUIRED: "Waiting for funding",
     NEW_WORK_NOT_FINANCIALLY_AUTHORIZED: "Waiting for funding",
-    CREDIT_AUTHORITY_EXPIRED: "Company credit expired",
+    FULL_FUNDING_REQUIRED: "Waiting for the advertiser's payment",
     INSTALLATION_EVIDENCE_EXPIRED: "Photos expired",
     APPROVED_INSTALLATION_EVIDENCE_REQUIRED: "Photos not approved",
     OFFER_CREATIVE_CHANGED: "Artwork changed",

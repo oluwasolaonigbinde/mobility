@@ -6,12 +6,12 @@ from decimal import Decimal
 from uuid import UUID, uuid4
 
 from conftest import auth_headers, create_test_campaign, create_test_organization, create_test_user
+from invoice_helpers import pay
 from sqlalchemy import func, select, update
 from test_budget_enforcement_w2_01e import (
     HALF_QUOTE,
     accepted_terms,
     correct,
-    fund,
     in_production,
     raised_budget_in_production,
 )
@@ -102,10 +102,9 @@ def test_budget_used_is_absent_from_every_advertiser_response(db_client, db_sess
             terms = await accepted_terms(
                 session, campaign=funded, admin=admin, owner=owner, line_items=HALF_QUOTE
             )
-            await fund(
+            await pay(
                 session,
                 terms=terms,
-                organization=organization,
                 admin=admin,
                 reference="USED-DEPOSIT",
                 amount="250.00",
@@ -120,12 +119,9 @@ def test_budget_used_is_absent_from_every_advertiser_response(db_client, db_sess
             )
             invoice = await in_production(
                 session,
-                campaign=produced,
                 terms=produced_terms,
-                organization=organization,
                 admin=admin,
                 owner=owner,
-                settings=settings,
             )
             # An extra charge takes the booked amount above the budget.
             await correct(
@@ -181,8 +177,6 @@ def test_cancelled_campaigns_keep_a_truthful_booked_amount_and_no_repeat_notices
                 campaign=running,
                 admin=admin,
                 owner=owner,
-                organization=organization,
-                settings=settings,
             )
             await correct(session, invoice=invoice, admin=admin, reference="CXL-X", amount="350.00")
             alert = await budget.enforce_campaign_budget(session, campaign_id=running.id)
@@ -219,10 +213,9 @@ def test_cancelled_campaigns_keep_a_truthful_booked_amount_and_no_repeat_notices
                 line_items=HALF_QUOTE,
                 quote_reference="CXL-Q2",
             )
-            await fund(
+            await pay(
                 session,
                 terms=early_terms,
-                organization=organization,
                 admin=admin,
                 reference="CXL-EARLY",
                 amount="500.00",

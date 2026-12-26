@@ -38,11 +38,6 @@ const paymentStatusLabel: Record<string, string> = {
   cancelled: CANCELLED_INVOICE_LABEL,
 };
 
-const paymentClassLabel: Record<string, string> = {
-  standard_prepaid: "Pay before production",
-  approved_corporate_credit: "Approved company credit",
-};
-
 function text(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
@@ -203,12 +198,7 @@ export function InvoiceDocument({
                 label="Campaign duration"
                 value={formatCampaignDuration(terms?.production_scope)}
               />
-              <Fact
-                label="Payment arrangement"
-                value={
-                  terms ? (paymentClassLabel[terms.payment_class] ?? terms.payment_class) : null
-                }
-              />
+              <Fact label="Payment arrangement" value="Pay the full price before printing starts" />
             </>
           )}
         </dl>

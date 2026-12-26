@@ -989,23 +989,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/credit-settlements": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Admin Record Credit Settlement */
-        post: operations["admin_record_credit_settlement_api_v1_admin_credit_settlements_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/admin/design-changes/{change_id}/close": {
         parameters: {
             query?: never;
@@ -5027,7 +5010,7 @@ export interface components {
             issuing_available: boolean;
             /**
              * Production Can Start
-             * @description True when starting production would succeed now, by the command's own rule. Send the recorded waiver_id only when the authority is prepaid_cash.
+             * @description True when starting production would succeed now, by the command's own rule. Send the waiver_id when one is recorded.
              */
             production_can_start: boolean;
             production_start: components["schemas"]["ProductionStartRead"] | null;
@@ -6570,8 +6553,6 @@ export interface components {
         };
         /** AdvertiserFinancialAuthorityRead */
         AdvertiserFinancialAuthorityRead: {
-            /** Authority Type */
-            authority_type: string;
             /** Authorized Amount */
             authorized_amount: string;
             /**
@@ -6584,10 +6565,6 @@ export interface components {
              * Format: uuid
              */
             commercial_terms_id: string;
-            /** Credit Due At */
-            credit_due_at: string | null;
-            /** Credit Limit */
-            credit_limit: string | null;
             /** Currency */
             currency: string;
             /**
@@ -6972,7 +6949,7 @@ export interface components {
          */
         AssignmentFittingRead: {
             /** Block */
-            block: ("payment" | "credit" | "cancellation_window" | "not_started" | "photos_rejected") | null;
+            block: ("payment" | "cancellation_window" | "not_started" | "photos_rejected") | null;
             /** Fit By */
             fit_by: string | null;
             /** Late */
@@ -8630,12 +8607,6 @@ export interface components {
              * Format: uuid
              */
             organization_id: string;
-            /** Payment Class */
-            payment_class: string;
-            /** Payment Terms */
-            payment_terms: {
-                [key: string]: unknown;
-            };
             /** Production Cost Amount */
             production_cost_amount: string;
             /** Production Scope */
@@ -9134,20 +9105,6 @@ export interface components {
             stored_file_id?: string | null;
             /** Width Px */
             width_px?: number | null;
-        };
-        /** CreditSettlementCreate */
-        CreditSettlementCreate: {
-            /**
-             * Commercial Terms Id
-             * Format: uuid
-             */
-            commercial_terms_id: string;
-            /** External Reference */
-            external_reference: string;
-            /** Reason */
-            reason: string;
-            /** Settlement Provider */
-            settlement_provider: string;
         };
         /** CurrentTripResponse */
         CurrentTripResponse: {
@@ -10139,13 +10096,15 @@ export interface components {
         /**
          * DriverPayNeed
          * @description What a later end needs of the campaign's driver pay limit: how much it lacks after
-         *     what is spare, the limit today, and the new total that covers it.
+         *     what is spare, the limit today, and the new total that covers it. Nothing is spare
+         *     while the advertiser still owes part of the price, which `owing` then gives.
          */
         DriverPayNeed: {
             /** Limit Amount */
             limit_amount: string;
             /** Limit Needed Amount */
             limit_needed_amount: string;
+            owing?: components["schemas"]["PriceOwing"] | null;
             /** Short Amount */
             short_amount: string;
         };
@@ -10774,15 +10733,6 @@ export interface components {
         };
         /** FinancialAuthorityCreate */
         FinancialAuthorityCreate: {
-            authority_type: components["schemas"]["FinancialAuthorityType"];
-            /** Credit Limit */
-            credit_limit?: number | string | null;
-            /** Credit Terms */
-            credit_terms?: {
-                [key: string]: unknown;
-            } | null;
-            /** Due At */
-            due_at?: string | null;
             /** Max Driver Liability */
             max_driver_liability: number | string;
             /** Reason */
@@ -10795,8 +10745,6 @@ export interface components {
              * @description Changes waiting for funding that this funding applied
              */
             applied_change_ids?: string[];
-            /** Authority Type */
-            authority_type: string;
             /** Authorized Amount */
             authorized_amount: string;
             /**
@@ -10809,10 +10757,6 @@ export interface components {
              * Format: uuid
              */
             commercial_terms_id: string;
-            /** Credit Due At */
-            credit_due_at: string | null;
-            /** Credit Limit */
-            credit_limit: string | null;
             /** Currency */
             currency: string;
             /**
@@ -10839,11 +10783,6 @@ export interface components {
             /** Revision Number */
             revision_number: number;
         };
-        /**
-         * FinancialAuthorityType
-         * @enum {string}
-         */
-        FinancialAuthorityType: "prepaid_cash" | "approved_credit";
         /** FleetBankAccountConfirm */
         FleetBankAccountConfirm: {
             /**
@@ -12145,7 +12084,7 @@ export interface components {
         /** MoneyQueueRow */
         MoneyQueueRow: {
             /** Amount */
-            amount: string | null;
+            amount: string;
             /**
              * Campaign Id
              * Format: uuid
@@ -12165,8 +12104,6 @@ export interface components {
              * @description Set when the price is for a new design
              */
             design_change_id?: string | null;
-            /** Kind */
-            kind: ("prepaid" | "credit" | "refund" | "credit_settlement") | null;
             /**
              * Organization Id
              * Format: uuid
@@ -12559,11 +12496,6 @@ export interface components {
             /** Status */
             status: string;
         };
-        /**
-         * PaymentClass
-         * @enum {string}
-         */
-        PaymentClass: "standard_prepaid" | "approved_corporate_credit";
         /** PaymentWebhookReceipt */
         PaymentWebhookReceipt: {
             /** Accepted */
@@ -13180,6 +13112,13 @@ export interface components {
             /** Url */
             url: string;
         };
+        /** PriceOwing */
+        PriceOwing: {
+            /** Paid Amount */
+            paid_amount: string;
+            /** Price Amount */
+            price_amount: string;
+        };
         /** ProductionStartCreate */
         ProductionStartCreate: {
             /** Waiver Id */
@@ -13291,11 +13230,6 @@ export interface components {
             line_items: {
                 [key: string]: unknown;
             }[];
-            payment_class: components["schemas"]["PaymentClass"];
-            /** Payment Terms */
-            payment_terms?: {
-                [key: string]: unknown;
-            };
             /** Production Scope */
             production_scope: {
                 [key: string]: unknown;
@@ -13337,12 +13271,6 @@ export interface components {
              * Format: uuid
              */
             organization_id: string;
-            /** Payment Class */
-            payment_class: string;
-            /** Payment Terms */
-            payment_terms: {
-                [key: string]: unknown;
-            };
             /** Production Cost Amount */
             production_cost_amount: string;
             /** Production Scope */
@@ -13731,8 +13659,11 @@ export interface components {
             id: string;
             /** Reason */
             reason: string;
-            /** Receipt Id */
-            receipt_id: string | null;
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
             /**
              * Recorded At
              * Format: date-time
@@ -17015,39 +16946,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CreativeReviewEventListResponse"];
-                };
-            };
-            /** @description Request validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    admin_record_credit_settlement_api_v1_admin_credit_settlements_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreditSettlementCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SettlementRead"];
                 };
             };
             /** @description Request validation failed */

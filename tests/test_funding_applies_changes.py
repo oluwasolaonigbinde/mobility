@@ -16,10 +16,11 @@ from conftest import (
     create_test_user,
     create_test_vehicle,
 )
+from invoice_helpers import approve_funding, pay
 from test_campaign_changes import _service_confirmation_payload as confirmation
 from test_campaign_changes import change_graph
 
-from app.models.billing import AcceptanceMethod, PaymentClass, QuoteRequestSource
+from app.models.billing import AcceptanceMethod, QuoteRequestSource
 from app.models.campaign import Campaign
 from app.models.campaign_assignment import CampaignAssignmentStatus
 from app.models.campaign_change import CampaignChangeRequest
@@ -30,7 +31,6 @@ from app.models.vehicle import VehicleStatus
 from app.services import campaign_changes
 from app.services.billing.authority import (
     funding_change_outcome,
-    record_approved_credit_authorization,
 )
 from app.services.billing.quotes import (
     accept_quotation_revision,
@@ -54,7 +54,6 @@ class World:
             maker, campaign_id=self.campaign.id, created_by_user_id=self.admin.id
         )
         self.jobs = 0
-        self.credit_revision = 0
 
     def add_job(self):
         """A driver accepts a job on the campaign (with its pay binding)."""
@@ -109,7 +108,7 @@ class World:
 
         asyncio.run(bind())
 
-    def accept_terms(self):
+    def pay_in_full(self):
         async def accept():
             async with self.maker() as session:
                 quote = await request_custom_quote(
@@ -134,35 +133,26 @@ class World:
                         }
                     ],
                     production_scope={"wrap": "full"},
-                    payment_class=PaymentClass.APPROVED_CORPORATE_CREDIT,
-                    payment_terms={"synthetic_test": True},
                     tax_rate="0",
                 )
-                await accept_quotation_revision(
+                terms = await accept_quotation_revision(
                     session,
                     quotation_revision_id=revision.id,
                     actor_user_id=self.advertiser.id,
                     acceptance_method=AcceptanceMethod.IN_PLATFORM,
                 )
+                await pay(session, terms=terms, admin=self.admin)
                 await session.commit()
 
         asyncio.run(accept())
 
-    def fund(self, amount: str):
-        """Record credit funding; returns (applied, rejected) change ids."""
-        self.credit_revision += 1
+    def fund(self, limit: str):
+        """Approve the driver-pay limit; returns (applied, rejected) change ids."""
 
         async def record():
             async with self.maker() as session:
-                authorization = await record_approved_credit_authorization(
-                    session,
-                    campaign_id=self.campaign.id,
-                    actor_user_id=self.admin.id,
-                    credit_limit=amount,
-                    max_driver_liability=amount,
-                    due_at=datetime.now(UTC) + timedelta(days=30),
-                    credit_terms={"synthetic_test": True, "revision": self.credit_revision},
-                    reason="Synthetic funding",
+                authorization = await approve_funding(
+                    session, campaign_id=self.campaign.id, admin=self.admin, limit=limit
                 )
                 outcome = funding_change_outcome(session, authorization)
                 await session.commit()
@@ -216,7 +206,7 @@ class World:
 def test_a_job_accepted_after_the_request_counts_when_funding_arrives(db_sessionmaker):
     world = World(db_sessionmaker, "a5-later-job")
     world.add_job()
-    world.accept_terms()
+    world.pay_in_full()
     world.fund("10000.00")
     change_id = world.waiting_change(extra_weeks=1)
     assert world.change(change_id).requested_liability_amount == WEEKLY_AMOUNT
@@ -233,7 +223,7 @@ def test_a_job_accepted_after_the_request_counts_when_funding_arrives(db_session
 def test_funding_leaves_a_finished_campaigns_waiting_change_alone(db_sessionmaker, monkeypatch):
     world = World(db_sessionmaker, "a5-finished")
     world.add_job()
-    world.accept_terms()
+    world.pay_in_full()
     world.fund("10000.00")
     change_id = world.waiting_change(extra_weeks=1)
     end_at = world.campaign.end_at
@@ -251,7 +241,7 @@ def test_a_stale_unaffordable_change_is_rejected_and_a_later_one_that_fits_appli
 ):
     world = World(db_sessionmaker, "a5-stale-then-fits")
     world.add_job()
-    world.accept_terms()
+    world.pay_in_full()
     world.fund("10000.00")
     stale_id = world.waiting_change(extra_weeks=2)  # 24,000: more than the funding below
 
@@ -273,7 +263,7 @@ def test_a_change_still_right_but_not_covered_blocks_a_cheaper_later_one(db_sess
     right but does not fit; a cheaper change asked after it keeps waiting."""
     world = World(db_sessionmaker, "b4-blocks")
     world.add_job()
-    world.accept_terms()
+    world.pay_in_full()
     world.fund("10000.00")
     first_id = world.waiting_change(extra_weeks=2)  # 24,000
     second_id = world.waiting_change(extra_weeks=1)  # 12,000: would fit on its own

@@ -86,7 +86,6 @@ const issued: Invoice = {
 };
 
 const terms = {
-  payment_class: "standard_prepaid",
   production_scope: {
     campaign_start_date: "2026-10-01",
     campaign_end_date: "2026-10-31",
@@ -126,7 +125,7 @@ describe("InvoiceDocument", () => {
     expect(screen.getByText("1 Test Road, Abuja, NG")).toBeVisible();
     expect(fact("Campaign")).toBe("October launch");
     expect(fact("Campaign duration")).toBe("1 October 2026 – 31 October 2026 (31 days)");
-    expect(fact("Payment arrangement")).toBe("Pay before production");
+    expect(fact("Payment arrangement")).toBe("Pay the full price before printing starts");
 
     const rows = within(screen.getByRole("table")).getAllByRole("row");
     expect(rows[1]).toHaveTextContent("1Mobile billboard campaign3₦100,000.00₦300,000.00");
@@ -182,7 +181,7 @@ describe("InvoiceDocument", () => {
     expect(screen.getByText("Terrax Media Company Ltd")).toBeVisible();
     expect(fact("Invoice number (serial no.)")).toBe("Not yet recorded");
     expect(fact("Campaign duration")).toBe("Not yet recorded");
-    expect(fact("Payment arrangement")).toBe("Not yet recorded");
+    expect(fact("Payment arrangement")).toBe("Pay the full price before printing starts");
     expect(screen.queryByRole("heading", { name: "Payment details" })).toBeNull();
     expect(screen.queryByText("Corrections and payments")).not.toBeInTheDocument();
     expect(screen.getByText("For Terrax Media")).toBeVisible();

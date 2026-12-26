@@ -191,21 +191,19 @@ it("says when each job must be fitted, what holds it up, and which are late", as
     items: [
       { ...waiting, id: "f1", fitting: { ...waiting.fitting, late: true, block: "payment" } },
       { ...waiting, id: "f2", fitting: { ...waiting.fitting, block: "cancellation_window" } },
-      { ...waiting, id: "f3", fitting: { ...waiting.fitting, block: "credit" } },
       { ...waiting, id: "f4", fitting: { ...waiting.fitting, block: "not_started" } },
       { ...waiting, id: "f6", fitting: { ...waiting.fitting, block: "photos_rejected" } },
       { ...waiting, id: "f7" },
       // Its photos arrived while the page was being read.
       { ...waiting, id: "f5", fitting: null },
     ],
-    total: 7,
+    total: 6,
   };
   await page({ status: "to_fit" });
-  expect(screen.getByRole("option", { name: "To fit (7)" })).toBeVisible();
+  expect(screen.getByRole("option", { name: "To fit (6)" })).toBeVisible();
   expect(rows().map((row) => cells(row)[3]!.textContent)).toEqual([
     "LateFit by Mon 28 Dec, 14:05 · Waiting for payment or funding approval",
     "To fitFit by Mon 28 Dec, 14:05 · Waiting for the 24-hour cancellation window",
-    "To fitFit by Mon 28 Dec, 14:05 · Waiting for company credit approval",
     "To fitFit by Mon 28 Dec, 14:05 · Production not started",
     "To fitFit by Mon 28 Dec, 14:05 · Photos not approved, waiting for new ones",
     "To fitFit by Mon 28 Dec, 14:05",

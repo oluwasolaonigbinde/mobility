@@ -374,8 +374,6 @@ def test_open_quote_requests_are_a_campaigns_work_source(db_client, db_sessionma
                     line_items=[{"code": "media", "kind": "media", "amount": "100.00"}],
                     production_scope={},
                     production_cost_amount=Decimal("0"),
-                    payment_class="standard_prepaid",
-                    payment_terms={},
                     standard_production_wait_hours=24,
                     net_amount=Decimal("100.00"),
                     tax_rate=Decimal("0.075"),

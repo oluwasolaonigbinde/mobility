@@ -119,9 +119,7 @@ class AssignmentFittingRead(BaseModel):
     fit_by: datetime | None
     new_design: bool
     late: bool
-    block: (
-        Literal["payment", "credit", "cancellation_window", "not_started", "photos_rejected"] | None
-    )
+    block: Literal["payment", "cancellation_window", "not_started", "photos_rejected"] | None
 
 
 class DriverFittingRead(BaseModel):

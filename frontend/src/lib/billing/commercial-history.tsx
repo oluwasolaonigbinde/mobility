@@ -24,7 +24,6 @@ const correctionLabel: Record<string, string> = {
 
 const settlementLabel: Record<string, string> = {
   refund_recorded: "Refund",
-  credit_settlement_recorded: "Closed without a refund",
 };
 
 function words(value: string) {
@@ -35,7 +34,6 @@ function words(value: string) {
         credit_note: "Credit note",
         debit_note: "Extra charge",
         refund_recorded: "Refund",
-        credit_settlement_recorded: "Closed without a refund",
       } as Record<string, string>
     )[value] ?? "Other"
   );

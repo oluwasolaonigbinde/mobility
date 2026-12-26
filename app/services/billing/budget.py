@@ -54,7 +54,7 @@ async def _campaign_billing_spend(
 ) -> tuple[Decimal, str]:
     """Return advertiser billing authority only; driver payout rows are intentionally absent.
 
-    D104: there is no daily figure. Prepaid funding and the invoice obligation are booked
+    D104: there is no daily figure. Funding and the invoice obligation are booked
     in lumps, so a daily limit would pause every normal campaign on its payment day.
     """
     terms = await _commercial_terms_for_campaign(session, campaign_id, lock=lock)

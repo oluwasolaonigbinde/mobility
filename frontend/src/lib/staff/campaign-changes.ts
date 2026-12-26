@@ -7,6 +7,12 @@ type Change = components["schemas"]["CampaignChangeRead"];
 
 const minus = (a: string, b: string | number) => Math.round((Number(a) - Number(b)) * 100) / 100;
 
+type Owing = NonNullable<NonNullable<Change["driver_pay"]>["owing"]>;
+
+/** "₦60,000 of ₦100,000 paid": a campaign whose price is not paid in full. */
+export const paidOf = (owing: Owing, currency?: string) =>
+  `${formatMoney(owing.paid_amount, currency)} of ${formatMoney(owing.price_amount, currency)} paid`;
+
 /**
  * What the change lacks after what is spare: how far the limit must rise, with the total to
  * enter, and the part of today's limit that no longer has money behind it.
@@ -19,8 +25,10 @@ export function driverPayNeeded(
   const money = (amount: string | number) => formatMoney(amount, currency);
   const limit = money(need.limit_amount);
   const rise = minus(need.limit_needed_amount, need.limit_amount);
-  const unfunded = minus(need.short_amount, rise);
+  // Nothing is spare until the price is paid, so what is short then says nothing more.
+  const unfunded = need.owing ? 0 : minus(need.short_amount, rise);
   return [
+    need.owing && `${paidOf(need.owing, currency)}: the advertiser must pay the rest first`,
     rise > 0 &&
       `${money(rise)} more driver pay limit: it is ${limit}, the new total is ${money(need.limit_needed_amount)}`,
     unfunded > 0 && `${money(unfunded)} more funding behind the ${limit} driver pay limit`,
@@ -55,7 +63,10 @@ export const isOwnDateChange = (
 /** Who must act on a change that free extra time stays behind. */
 export function whoActsNext(change: Pick<Change, "status" | "driver_pay">): string {
   if (change.status === "pending_admin") return "Operations must approve or reject it";
-  return isCovered(change) ? "Operations must apply it" : "Finance must approve the funding for it";
+  if (isCovered(change)) return "Operations must apply it";
+  return change.driver_pay?.owing
+    ? `${paidOf(change.driver_pay.owing)}: the advertiser must pay the rest, then Finance must approve the funding for it`
+    : "Finance must approve the funding for it";
 }
 
 type Dates = { start_at?: string | null; end_at?: string | null };

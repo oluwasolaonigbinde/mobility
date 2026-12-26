@@ -7,10 +7,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.billing import (
     AcceptanceMethod,
-    FinancialAuthorityType,
     InvoiceCorrectionType,
     IssuerVerificationStatus,
-    PaymentClass,
     ReceiptReversalKind,
 )
 
@@ -115,8 +113,6 @@ class QuoteRevisionCreate(BaseModel):
     currency: str
     line_items: list[dict[str, Any]]
     production_scope: dict[str, Any]
-    payment_class: PaymentClass
-    payment_terms: dict[str, Any] = Field(default_factory=dict)
     tax_rate: Decimal
     guarantee: QuotationGuarantee | None = Field(
         default=None, description="Doubles the price before VAT with one line of its own"
@@ -134,8 +130,6 @@ class QuoteRevisionRead(ORMRead):
     line_items: list[dict[str, Any]]
     production_scope: dict[str, Any]
     production_cost_amount: Decimal
-    payment_class: str
-    payment_terms: dict[str, Any]
     net_amount: Decimal
     tax_rate: Decimal
     tax_amount: Decimal
@@ -161,8 +155,6 @@ class CommercialTermsRead(ORMRead):
     line_items: list[dict[str, Any]]
     production_scope: dict[str, Any]
     production_cost_amount: Decimal
-    payment_class: str
-    payment_terms: dict[str, Any]
     standard_production_wait_hours: int
     net_amount: Decimal
     tax_rate: Decimal
@@ -338,12 +330,8 @@ class InvoiceRead(ORMRead):
 
 class FinancialAuthorityCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    authority_type: FinancialAuthorityType
     max_driver_liability: Decimal
     reason: str
-    credit_limit: Decimal | None = None
-    due_at: datetime | None = None
-    credit_terms: dict[str, Any] | None = None
 
 
 class AdvertiserFinancialAuthorityRead(ORMRead):
@@ -351,12 +339,9 @@ class AdvertiserFinancialAuthorityRead(ORMRead):
     campaign_id: UUID
     commercial_terms_id: UUID
     revision_number: int
-    authority_type: str
     currency: str
     authorized_amount: Decimal
     funded_cash_amount: Decimal
-    credit_limit: Decimal | None
-    credit_due_at: datetime | None
     effective_from: datetime
     reason: str
 
@@ -366,13 +351,10 @@ class FinancialAuthorityRead(ORMRead):
     campaign_id: UUID
     commercial_terms_id: UUID
     revision_number: int
-    authority_type: str
     currency: str
     authorized_amount: Decimal
     funded_cash_amount: Decimal
     max_driver_liability: Decimal
-    credit_limit: Decimal | None
-    credit_due_at: datetime | None
     effective_from: datetime
     reason: str
     applied_change_ids: list[UUID] = Field(
@@ -390,9 +372,8 @@ class MoneyQueueRow(BaseModel):
     organization_id: UUID
     organization_name: str
     since: datetime | None
-    amount: Decimal | None
+    amount: Decimal
     currency: str
-    kind: Literal["prepaid", "credit", "refund", "credit_settlement"] | None
     commercial_terms_id: UUID | None = Field(
         default=None, description="The accepted price; none for a refund due"
     )
@@ -552,18 +533,11 @@ class RefundCreate(BaseModel):
     reason: str
 
 
-class CreditSettlementCreate(BaseModel):
-    commercial_terms_id: UUID
-    settlement_provider: str
-    external_reference: str
-    reason: str
-
-
 class SettlementRead(ORMRead):
     id: UUID
     commercial_terms_id: UUID
     campaign_id: UUID
-    receipt_id: UUID | None
+    receipt_id: UUID
     cancellation_id: UUID | None
     disposition: str
     amount: Decimal
@@ -645,7 +619,7 @@ class AdminCampaignCommercialRead(CampaignCommercialRead):
     production_can_start: bool = Field(
         description=(
             "True when starting production would succeed now, by the command's own rule. "
-            "Send the recorded waiver_id only when the authority is prepaid_cash."
+            "Send the waiver_id when one is recorded."
         )
     )
     unapplied_receipts: list[UnappliedReceiptRead] = Field(

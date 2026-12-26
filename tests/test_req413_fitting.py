@@ -16,16 +16,13 @@ from test_campaign_assignments import (
 )
 from test_financial_authority import _funded_terms
 from test_installation_evidence import evidence_payload
-from test_receipt_allocations import _accepted_terms
 
-from app.models.billing import PaymentClass
 from app.models.campaign import Campaign
 from app.models.campaign_assignment import CampaignAssignment
 from app.services.billing import authority
 from app.services.billing.authority import (
     production_block,
     production_can_start,
-    record_approved_credit_authorization,
     record_expedited_production_waiver,
     record_production_start,
 )
@@ -328,36 +325,8 @@ def test_production_block_reads_the_start_rule(db_client, db_sessionmaker, setti
     waived = _accepted_job(client, maker, settings, tag="waived")
     _pay(maker, waived)
     assert state(waived) == ("cancellation_window", False)
-    _waive_the_window(maker, waived)
+    waiver = _waive_the_window(maker, waived)
     assert state(waived) == ("not_started", True)
 
-    # Company credit waits for its approval, not for a payment.
-    credit = _accepted_job(client, maker, settings, tag="credit")
-    _run(
-        maker,
-        lambda session: _accepted_terms(
-            session,
-            campaign=credit.campaign,
-            admin=credit.admin,
-            owner=credit.owner,
-            reference="FIT-CREDIT",
-            payment_class=PaymentClass.APPROVED_CORPORATE_CREDIT,
-        ),
-    )
-    assert state(credit) == ("credit", False)
-    _run(
-        maker,
-        lambda session: record_approved_credit_authorization(
-            session,
-            campaign_id=credit.campaign.id,
-            actor_user_id=credit.admin.id,
-            credit_limit="100.00",
-            max_driver_liability="80.00",
-            due_at=datetime.now(UTC) + timedelta(days=30),
-            credit_terms={"synthetic": True},
-            reason="Fitting",
-        ),
-    )
-    assert state(credit) == ("not_started", True)
-    _start_production(maker, credit)
-    assert state(credit) == (None, False)
+    _start_production(maker, waived, waiver_id=waiver.id)
+    assert state(waived) == (None, False)

@@ -49,7 +49,7 @@ export function GuaranteePanel({
   /** Missing when it couldn't be read. */
   count?: components["schemas"]["StaffCampaignGuaranteeRead"];
   /** Free extra time given but not applied yet. */
-  given?: Pick<Change, "campaign_end_at" | "driver_pay" | "out_of_date">[];
+  given?: Pick<Change, "campaign_end_at" | "driver_pay" | "out_of_date" | "status">[];
   /** The advertiser's own change of dates is still open, and goes first. */
   ownDateChange?: Pick<Change, "status" | "driver_pay">;
   canGive: boolean;
@@ -82,7 +82,9 @@ export function GuaranteePanel({
     waiting && !ownDateChange
       ? isCovered(waiting)
         ? `The driver pay limit covers the free extra time now. Operations must apply it on the Changes tab ${changeDeadline(waiting)}, when the campaign ends.`
-        : `Free extra time applies by itself once Finance raises the driver pay limit. Finance must do that ${changeDeadline(waiting)}, when the campaign ends.`
+        : waiting.driver_pay?.owing
+          ? `Free extra time applies by itself after this. ${whoActsNext(waiting)} ${changeDeadline(waiting)}, when the campaign ends.`
+          : `Free extra time applies by itself once Finance raises the driver pay limit. Finance must do that ${changeDeadline(waiting)}, when the campaign ends.`
       : "",
     !waiting && given.length
       ? "The free extra time given couldn't be applied, because the campaign's dates changed. Operations rejects it on the Changes tab and gives new time here."

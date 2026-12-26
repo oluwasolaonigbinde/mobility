@@ -96,8 +96,7 @@ describe("startProductionAction", () => {
   it.each([
     ["PRODUCTION_WAIT_ACTIVE", "The 24-hour wait hasn't ended yet."],
     ["PRODUCTION_FINANCIAL_AUTHORITY_REQUIRED", "Waiting for Finance's funding approval."],
-    ["FULL_FUNDING_REQUIRED", "Waiting for full funding."],
-    ["CREDIT_AUTHORITY_EXPIRED", "The company's credit has expired. Ask Finance to renew it."],
+    ["FULL_FUNDING_REQUIRED", "The advertiser must pay the full price first."],
   ])("refuses %s in plain words", async (code, error) => {
     mocks.post.mockRejectedValueOnce(new ApiError(409, { code, message: "x" }));
     expect(await startProductionAction(form({ campaign_id: id }))).toEqual({ error });

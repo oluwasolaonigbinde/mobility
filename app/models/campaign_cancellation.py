@@ -25,7 +25,6 @@ from app.db.base import Base
 class CampaignCancellationDisposition(StrEnum):
     CASH_REFUND_DUE = "cash_refund_due"
     CASH_REFUND_NOT_DUE = "cash_refund_not_due"
-    CREDIT_SETTLEMENT_DUE = "credit_settlement_due"
     NO_SETTLEMENT = "no_settlement"
 
 
@@ -37,8 +36,7 @@ class CampaignCancellation(Base):
             name="ck_campaign_cancellations_prior_status",
         ),
         CheckConstraint(
-            "disposition IN ('cash_refund_due', 'cash_refund_not_due', "
-            "'credit_settlement_due', 'no_settlement')",
+            "disposition IN ('cash_refund_due', 'cash_refund_not_due', 'no_settlement')",
             name="ck_campaign_cancellations_disposition",
         ),
         CheckConstraint(

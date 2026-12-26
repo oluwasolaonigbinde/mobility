@@ -180,8 +180,8 @@ and remind the owner of the open ones at each update. Last updated 24 Dec 2026.
   - **Finance Dashboard:** replace the two mixed lists (Money out, Money in)
     with one table of waiting work by kind: count, oldest, link. Keep the four
     figures. Small. Yours: hide kinds at zero, or show them greyed.
-  - **Overview, "Money coming up":** refunds to make, driver pay waiting for
-    a person, company credit falling due in 30 days. Small to medium.
+  - **Overview, "Money coming up":** refunds to make and driver pay waiting for
+    a person. Small to medium.
   - **Campaign Money tab:** a one-line money summary at the top, finished
     sections folded, and the driver pay table on running campaigns too. Small
     to medium.
@@ -279,7 +279,7 @@ and remind the owner of the open ones at each update. Last updated 24 Dec 2026.
     every week, so each week Finance sees a new "Couldn't be sent" row there.
 - [ ] **Round 3 follow-ups.** These don't block; decide whether any is worth
   doing.
-  - **Part-paid cancellations are now refunded.** A prepaid campaign
+  - **Part-paid cancellations are now refunded.** A campaign
     cancelled before it was paid in full used to record "no refund due" and
     leave the advertiser's money with nothing to clear it. It is now a refund
     due for everything paid (D183). Say so if the client wants otherwise.
@@ -347,7 +347,7 @@ and remind the owner of the open ones at each update. Last updated 24 Dec 2026.
   This work is on the laptop.
 - [ ] **REQ-323.** Triage of the 28 archived to-dos, and the five decisions:
   REP-007 report retention, DB-006, REL-002 secrets, REL-008 backups.
-- [ ] **Records branch for REQ-327 / REQ-328** (Moniepoint, corporate credit).
+- [ ] **Records branch for REQ-327 / REQ-328** (Moniepoint; the company credit half was replaced by D239).
   This work is on the laptop; OK to commit and merge.
 - [ ] **Delete the old Firefly Claude doc yourself.** The client has now answered
   the comparison (D224).

@@ -1,5 +1,4 @@
 import asyncio
-from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
@@ -9,23 +8,19 @@ from conftest import (
     create_test_organization,
     create_test_user,
 )
-from invoice_helpers import issue_test_invoice
+from invoice_helpers import issue_test_invoice, pay, pay_and_start
 from sqlalchemy import func, select
 
 from app.core.errors import AppError
 from app.models.billing import (
     AcceptanceMethod,
     BudgetCampaignTransition,
-    PaymentClass,
     QuoteRequestSource,
-    ReceiptMethod,
     ReceiptReversalKind,
 )
 from app.models.campaign import Campaign, CampaignStatus
 from app.models.user import UserRole
 from app.services.billing import budget as billing_budget
-from app.services.billing import common as billing_common
-from app.services.billing import invoices as billing_invoices
 from app.services.billing import settlements as billing_settlements
 from app.services.billing.budget import (
     enforce_campaign_budget,
@@ -36,9 +31,6 @@ from app.services.billing.quotes import (
     request_custom_quote,
 )
 from app.services.billing.receipts import (
-    allocate_payment_receipt,
-    confirm_payment_receipt,
-    record_payment_receipt,
     reverse_payment_receipt,
 )
 
@@ -70,8 +62,6 @@ async def accepted_terms(
             }
         ],
         production_scope={"synthetic_test": True},
-        payment_class=PaymentClass.STANDARD_PREPAID,
-        payment_terms={"synthetic_test": True},
         tax_rate=tax_rate,
     )
     return await accept_quotation_revision(
@@ -82,93 +72,10 @@ async def accepted_terms(
     )
 
 
-async def fund(session, *, terms, organization, admin, reference, amount):
-    receipt = await record_payment_receipt(
-        session,
-        organization_id=organization.id,
-        actor_user_id=admin.id,
-        method=ReceiptMethod.MANUAL_TRANSFER,
-        provider="synthetic-test-bank",
-        external_transaction_id=reference,
-        amount=amount,
-        currency="NGN",
-        payer_name="Synthetic Advertiser",
-        evidence_reference=f"synthetic:{reference}",
-        observed_at=datetime.now(UTC),
-    )
-    await confirm_payment_receipt(
-        session,
-        receipt_id=receipt.id,
-        actor_user_id=admin.id,
-        expected_amount=amount,
-        expected_currency="NGN",
-    )
-    await issue_test_invoice(session, terms=terms, admin=admin)
-    await allocate_payment_receipt(
-        session,
-        receipt_id=receipt.id,
-        commercial_terms_id=terms.id,
-        actor_user_id=admin.id,
-        amount=amount,
-    )
-    return receipt
-
-
-async def in_production(session, *, campaign, terms, organization, admin, owner, settings):
-    """Fully fund, start production and issue the invoice, as a normal campaign does."""
-    from test_invoices import _issuer
-
-    from app.models.billing import IssuerVerificationStatus
-    from app.services.billing.authority import (
-        record_expedited_production_waiver,
-        record_prepaid_cash_authorization,
-        record_production_start,
-    )
-
-    await fund(
-        session,
-        terms=terms,
-        organization=organization,
-        admin=admin,
-        reference=f"FULL-{campaign.id.hex[:8]}",
-        amount=str(terms.gross_amount),
-    )
-    await record_prepaid_cash_authorization(
-        session,
-        campaign_id=campaign.id,
-        actor_user_id=admin.id,
-        max_driver_liability="100.00",
-        reason="synthetic authority",
-    )
-    waiver = await record_expedited_production_waiver(
-        session,
-        campaign_id=campaign.id,
-        actor_user_id=owner.id,
-        wording_version=billing_common.EXPEDITED_WAIVER_WORDING_VERSION,
-        accepted_wording=billing_common.EXPEDITED_WAIVER_WORDING,
-        accepted_wording_hash=billing_common.EXPEDITED_WAIVER_WORDING_HASH,
-    )
-    await record_production_start(
-        session, campaign_id=campaign.id, actor_user_id=admin.id, waiver_id=waiver.id
-    )
-    invoice = await billing_invoices.create_invoice_draft(
-        session, commercial_terms_id=terms.id, actor_user_id=admin.id
-    )
-    issuer = await _issuer(
-        session,
-        admin,
-        IssuerVerificationStatus.SYNTHETIC,
-        f"ISSUER-{campaign.id.hex[:8]}",
-        settings,
-    )
-    await billing_invoices.issue_invoice(
-        session,
-        invoice_id=invoice.id,
-        issuer_profile_id=issuer.id,
-        actor_user_id=admin.id,
-        settings=settings,
-    )
-    return invoice
+async def in_production(session, *, terms, admin, owner):
+    """Fully fund and start production, as a normal campaign does; returns its invoice."""
+    await pay_and_start(session, terms=terms, admin=admin, owner_id=owner.id, limit="100.00")
+    return await issue_test_invoice(session, terms=terms, admin=admin)
 
 
 async def correct(session, *, invoice, admin, reference, amount, credit=False):
@@ -191,7 +98,7 @@ async def correct(session, *, invoice, admin, reference, amount, credit=False):
 HALF_QUOTE = [{"code": "MEDIA", "description": "Media", "kind": "media", "amount": "500.00"}]
 
 
-async def raised_budget_in_production(session, *, campaign, admin, owner, organization, settings):
+async def raised_budget_in_production(session, *, campaign, admin, owner):
     """A 500 agreed total under the advertiser's larger budget, so extra charges have headroom."""
     budget_before = (await session.get(Campaign, campaign.id)).budget_amount
     terms = await accepted_terms(
@@ -201,12 +108,9 @@ async def raised_budget_in_production(session, *, campaign, admin, owner, organi
     assert (await session.get(Campaign, campaign.id)).budget_amount == budget_before
     invoice = await in_production(
         session,
-        campaign=campaign,
         terms=terms,
-        organization=organization,
         admin=admin,
         owner=owner,
-        settings=settings,
     )
     return terms, invoice
 
@@ -237,8 +141,6 @@ def test_concurrent_extra_charge_and_budget_worker_converge_to_one_pause(
                 campaign=campaign,
                 admin=admin,
                 owner=owner,
-                organization=organization,
-                settings=settings,
             )
             await session.commit()
             return invoice
@@ -342,10 +244,9 @@ def test_all_fixed_lines_count_once_in_funding_and_never_warn_within_agreed_tota
                 ]
             ):
                 receipts.append(
-                    await fund(
+                    await pay(
                         session,
                         terms=terms,
-                        organization=organization,
                         admin=admin,
                         reference=f"FIXED-FUND-{index}",
                         amount=increment,
@@ -419,12 +320,9 @@ def test_production_obligation_raises_a_media_budget_and_only_extra_charges_paus
             )
             invoice = await in_production(
                 session,
-                campaign=campaign,
                 terms=terms,
-                organization=organization,
                 admin=admin,
                 owner=owner,
-                settings=settings,
             )
             # The full accepted obligation already includes fixed charges and VAT.
             assert await billing_budget._campaign_billing_spend(

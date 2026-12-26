@@ -92,12 +92,12 @@ const job = {
 function setup({
   status = "approved",
   commercial = {
+    invoices: [] as unknown[],
     financial_authority: { id: "fa" } as { id: string } | null,
     production_can_start: true,
     production_start: null,
     waiver: null,
     revisions: [] as unknown[],
-    invoices: [] as unknown[],
     terms: null,
   },
   caps = [] as string[],
@@ -246,16 +246,13 @@ it("makes production start Operations' main action when the server says it can",
   );
 });
 
-it.each([
-  ["prepaid_cash", "waiver-1"],
-  // The server refuses a waiver on approved credit.
-  ["approved_credit", ""],
-])("starts production on %s with the right early-start agreement", async (authority, waiver) => {
+it("starts production with the advertiser's early-start agreement", async () => {
   mocks.start.mockResolvedValue({ done: "Production started" });
   setup({
     caps: ["campaigns.operate"],
     commercial: {
-      financial_authority: { authority_type: authority },
+      invoices: [],
+      financial_authority: { id: "fa" },
       production_can_start: true,
       production_start: null,
       waiver: { id: "waiver-1" },
@@ -266,7 +263,7 @@ it.each([
   const dialog = within(screen.getByRole("dialog", { name: "Start production?" }));
   fireEvent.click(dialog.getByRole("button", { name: "Start production" }));
   await waitFor(() => expect(mocks.start).toHaveBeenCalledOnce());
-  expect(mocks.start.mock.calls[0]![0].get("waiver_id")).toBe(waiver);
+  expect(mocks.start.mock.calls[0]![0].get("waiver_id")).toBe("waiver-1");
 });
 
 it("does not offer production start to Finance or before funding", async () => {
@@ -277,6 +274,7 @@ it("does not offer production start to Finance or before funding", async () => {
   setup({
     caps: ["campaigns.operate"],
     commercial: {
+      invoices: [],
       financial_authority: null,
       production_can_start: false,
       production_start: null,

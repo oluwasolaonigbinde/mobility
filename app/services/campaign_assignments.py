@@ -1048,8 +1048,7 @@ ACTIVATION_BLOCKER_MESSAGES = {
     "ASSIGNMENT_FUNDING_REQUIRED": "Not enough funding for this job. Finance must add funding.",
     "NEW_WORK_NOT_FINANCIALLY_AUTHORIZED": "Not enough funding for this job. "
     "Finance must add funding.",
-    "CREDIT_AUTHORITY_EXPIRED": "The campaign's credit approval has expired. "
-    "Finance must renew it.",
+    "FULL_FUNDING_REQUIRED": "Waiting for the advertiser's payment.",
     "CAMPAIGN_FINANCIAL_CUTOFF": "The campaign is past its funding cut-off for new work.",
     "PRODUCTION_FINANCIAL_AUTHORITY_REQUIRED": "Production has not started on this campaign.",
     "APPROVED_INSTALLATION_EVIDENCE_REQUIRED": "The installation photos are not approved yet.",
@@ -2325,6 +2324,7 @@ async def _activate_assignment(  # noqa: C901
             window_end_at=await job_end_at(session, binding) or binding.campaign_window_end_at,
             now=now,
         )
+    authorization = await assert_campaign_production_authorized(session, campaign_id=campaign.id)
     if advisory_only:
         from app.services.billing.authority import assignment_liability_readiness
 
@@ -2358,7 +2358,6 @@ async def _activate_assignment(  # noqa: C901
             "Campaign funding must reserve this assignment before activation",
             status_code=status.HTTP_409_CONFLICT,
         )
-    authorization = await assert_campaign_production_authorized(session, campaign_id=campaign.id)
     if not advisory_only:
         await assert_new_work_authorized(
             session, campaign_id=campaign.id, assignment_id=assignment.id

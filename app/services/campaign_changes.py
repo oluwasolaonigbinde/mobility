@@ -32,6 +32,7 @@ from app.schemas.campaign_changes import (
     CampaignChangeRead,
     DriverPayNeed,
     FreeExtensionCreate,
+    PriceOwing,
 )
 from app.services.admin_authorization import require_active_admin
 from app.services.assignment_extensions import (
@@ -45,6 +46,7 @@ from app.services.assignment_extensions import (
 from app.services.audit import create_audit_event
 from app.services.billing.authority import (
     available_driver_pay,
+    price_owing,
     reserved_campaign_liability_total,
 )
 from app.services.campaign_guarantees import current_promise, guarantee_count
@@ -1025,8 +1027,10 @@ async def _driver_pay_need(
     held = await reserved_campaign_liability_total(session, campaign_id=request.campaign_id)
     authorization = carrying_on.authorization
     limit = Decimal(authorization.max_driver_liability) if authorization else Decimal("0.00")
+    owing = await price_owing(session, campaign_id=request.campaign_id)
     return DriverPayNeed(
         short_amount=carrying_on.short,
         limit_amount=limit,
         limit_needed_amount=max(limit, held + carrying_on.held_amount),
+        owing=PriceOwing(paid_amount=owing[0], price_amount=owing[1]) if owing else None,
     )

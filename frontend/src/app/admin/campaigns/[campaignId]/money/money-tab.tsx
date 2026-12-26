@@ -15,7 +15,7 @@ import { Empty, Unavailable } from "@/components/staff/states";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import type { ApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
-import { invoiceBalance } from "@/lib/billing/invoice-balance";
+import { invoiceBalance, issuedInvoice } from "@/lib/billing/invoice-balance";
 import { InvoiceDocument, watCalendarDate } from "@/lib/billing/invoice-document";
 import { carDays, guaranteeWords, quotedGuarantee } from "@/lib/campaigns/guarantee";
 import { vatRateToPercentage } from "@/lib/billing/vat-percentage";
@@ -32,7 +32,6 @@ import { moneyActions, type MoneyAction, type MoneyState } from "@/lib/staff/rec
 import {
   approveFundingAction,
   changePayTermsAction,
-  creditSettlementAction,
   notReceivedAction,
   quotationAction,
   recordRefundAction,
@@ -75,14 +74,10 @@ export type ReceiptRow = Pick<
   /** The campaign's own price or a new design's; missing while it is not applied. */
   paidFor?: string;
 };
-type QueueRow = components["schemas"]["MoneyQueueRow"];
 
 const paymentState = (status: ReceiptRow["status"]): { label: string; tone?: ChipTone } =>
   status === "unapplied" ? { label: "Not applied", tone: "gold" } : receiptState(status);
-const PAYMENT_CLASS: Record<string, string> = {
-  standard_prepaid: "Pay in advance",
-  approved_corporate_credit: "Company credit",
-};
+
 /**
  * The cancellation's own list of payments a refund may come from; none when it is missing.
  * A payment split with another campaign is left out: refunding it here would take that
@@ -107,13 +102,6 @@ export function quotationState(commercial: Commercial): MoneyState["quotation"] 
   if (commercial.terms) return "accepted";
   if (commercial.revisions.length) return "sent";
   return commercial.quote_request ? "requested" : "none";
-}
-
-/** The campaign's own newest invoice staff may see: never a draft, nor a new design's. */
-export function issuedInvoice(commercial: Commercial): Invoice | undefined {
-  return commercial.invoices
-    .filter((invoice) => invoice.status !== "draft" && !invoice.design_change_id)
-    .at(-1);
 }
 
 /**
@@ -145,7 +133,7 @@ export async function MoneyTab({
   const cancelled = campaign.status === "cancelled";
   const closed = cancelled || campaign.status === "finished";
 
-  const [receipts, picked, changes, count, toFund, dueBack, position, revisions, designs] =
+  const [receipts, picked, changes, count, toFund, position, revisions, designs] =
     await Promise.all([
       attempt(() =>
         api.GET("/api/v1/admin/receipts", {
@@ -176,13 +164,6 @@ export async function MoneyTab({
         ? attempt(() =>
             api.GET("/api/v1/admin/money-queues", {
               params: { query: { queue: "to_fund", campaign_id: campaign.id, limit: 10 } },
-            }),
-          )
-        : undefined,
-      cancelled
-        ? attempt(() =>
-            api.GET("/api/v1/admin/money-queues", {
-              params: { query: { queue: "refunds_due", campaign_id: campaign.id, limit: 10 } },
             }),
           )
         : undefined,
@@ -220,7 +201,7 @@ export async function MoneyTab({
   const linked = invoiceId
     ? commercial.invoices.find((item) => item.id === invoiceId && item.status !== "draft")
     : undefined;
-  const balance = invoice ? invoiceBalance(invoice) : undefined;
+  const balance = invoiceBalance(invoice);
   // Free extra time needs no money while the advertiser's change of dates is still to be decided.
   const undecided = changes?.items.find(
     (item) =>
@@ -241,8 +222,6 @@ export async function MoneyTab({
     </Link>
   );
   const terms = commercial.terms;
-  const latest = commercial.revisions.at(-1);
-  const credit = (terms?.payment_class ?? latest?.payment_class) === "approved_corporate_credit";
   const marked = picked?.items.find((row) => row.id === paymentId);
   const leftOver = new Map(
     commercial.unapplied_receipts
@@ -297,31 +276,19 @@ export async function MoneyTab({
       reversed: row?.status === "reversed",
     };
   });
-  const owed = (kind: QueueRow["kind"]) =>
-    dueBack?.items.find((row) => row.campaign_id === campaign.id && row.kind === kind);
-  const settlementDue = owed("credit_settlement");
+  const owing = Number(balance) > 0;
   const state: MoneyState = {
     status: campaign.status,
     quotation,
     invoiced: Boolean(invoice),
     issuingAvailable: commercial.issuing_available,
-    balanceDue: Boolean(balance && Number(balance) > 0 && commercial.accepts_payments),
+    balanceDue: owing && commercial.accepts_payments,
     fundingWaiting:
       !commercial.financial_authority ||
       Boolean(waiting) ||
       Boolean(toFund?.items.some((row) => row.campaign_id === campaign.id)),
-    // Every invoice under the current terms reports the same confirmed, unreversed funding.
-    fundingUsable:
-      credit ||
-      commercial.invoices.some(
-        (item) =>
-          item.status !== "draft" &&
-          item.commercial_terms_id === terms?.id &&
-          Number(item.funded_amount) > 0,
-      ),
-    creditSettlementDue: Boolean(settlementDue),
-    // Company credit is settled, never refunded in cash.
-    refundDue: Boolean(terms && !credit && refundPayments.length),
+    paidInFull: Boolean(invoice && balance) && !owing && Number(invoice?.funded_amount) > 0,
+    refundDue: Boolean(terms && refundPayments.length),
   };
   const { primary, applies } = moneyActions(can, state);
   const authority = commercial.financial_authority;
@@ -366,10 +333,7 @@ export async function MoneyTab({
         }
         confirmLabel="Approve"
         action={approveFundingAction}
-        hidden={{
-          campaign_id: campaign.id,
-          payment_class: credit ? "approved_corporate_credit" : "standard_prepaid",
-        }}
+        hidden={{ campaign_id: campaign.id }}
       >
         <DialogField
           label="Driver pay limit (₦)"
@@ -389,29 +353,6 @@ export async function MoneyTab({
             }
           />
         </DialogField>
-        {credit ? (
-          <>
-            <DialogField label="Credit amount (₦)">
-              <input
-                name="credit_limit"
-                inputMode="decimal"
-                required
-                defaultValue={String(authority?.credit_limit ?? terms?.gross_amount ?? "")}
-              />
-            </DialogField>
-            <DialogField label="Due on">
-              <input
-                name="due_on"
-                type="date"
-                required
-                defaultValue={watCalendarDate(authority?.credit_due_at)}
-              />
-            </DialogField>
-            <DialogField label="Credit terms">
-              <textarea name="credit_terms" required maxLength={2000} />
-            </DialogField>
-          </>
-        ) : null}
         {reasonField()}
       </ActionDialog>
     ),
@@ -430,22 +371,6 @@ export async function MoneyTab({
             <input name="external_reference" required maxLength={255} />
           </DialogField>
           {reasonField(SEES)}
-        </ActionDialog>
-      ) : null,
-    credit_settlement: (variant) =>
-      terms ? (
-        <ActionDialog
-          label="Record credit payment"
-          variant={variant}
-          title="Record credit payment"
-          confirmLabel="Record"
-          action={creditSettlementAction}
-          hidden={{ campaign_id: campaign.id, commercial_terms_id: terms.id }}
-        >
-          <DialogField label="Bank reference">
-            <input name="external_reference" required maxLength={255} />
-          </DialogField>
-          {reasonField()}
         </ActionDialog>
       ) : null,
   };
@@ -620,9 +545,20 @@ export async function MoneyTab({
         <section className="staff-surface" aria-labelledby="money-funding">
           <SectionHead id="money-funding" title="Funding">
             {action("approve_funding")}
-            {action("credit_settlement")}
           </SectionHead>
-          {waiting ? (
+          {owing && !closed && invoice ? (
+            <p className="staff-note">
+              {plain(invoice.funded_amount, invoice.currency)} of{" "}
+              {plain(invoice.effective_obligation_amount, invoice.currency)} paid. The rest must be
+              paid before funding can be approved.{" "}
+              {waiting ? (
+                <>
+                  A change is waiting for that, {changeDeadline(waiting)}, when the campaign ends.{" "}
+                  {seeChange}
+                </>
+              ) : null}
+            </p>
+          ) : waiting ? (
             <p className="staff-note">
               {Number(waiting.driver_pay?.short_amount)
                 ? `A change needs ${driverPayNeeded(waiting.driver_pay!, terms.currency)}. Approve it`
@@ -645,21 +581,8 @@ export async function MoneyTab({
             </p>
           ) : null}
           {authority ? (
-            <Facts
-              items={[
-                {
-                  label: "Funding",
-                  value:
-                    authority.authority_type === "approved_credit"
-                      ? "Company credit"
-                      : "Pay in advance",
-                },
-                // The driver pay limit is in the band above.
-                ...(authority.authority_type === "approved_credit"
-                  ? [{ label: "Credit due", value: shortDay(authority.credit_due_at) }]
-                  : []),
-              ]}
-            />
+            // The driver pay limit is in the band above.
+            <Facts items={[{ label: "Approved", value: shortDay(authority.effective_from) }]} />
           ) : (
             <Empty>No funding approved yet.</Empty>
           )}
@@ -768,7 +691,6 @@ function QuotationFacts({
           ? [
               ...priceFacts(quote),
               ...(agreed ? [{ label: "Guaranteed now", value: guaranteedNow(agreed, count) }] : []),
-              { label: "Payment", value: PAYMENT_CLASS[quote.payment_class] ?? "—" },
             ]
           : []),
       ]}
@@ -823,9 +745,12 @@ function QuotationDialog({
       variant={variant}
       title={`Quotation for ${campaign.name}`}
       description={
-        note ? (
-          <span className="whitespace-pre-line">Advertiser&apos;s note: {note}</span>
-        ) : undefined
+        <>
+          The advertiser must pay the full price before printing starts.
+          {note ? (
+            <span className="mt-2 block whitespace-pre-line">Advertiser&apos;s note: {note}</span>
+          ) : null}
+        </>
       }
       confirmLabel="Send quotation"
       action={quotationAction}
@@ -834,7 +759,6 @@ function QuotationDialog({
         quote_request_id: request.id,
         currency: latest?.currency ?? campaign.currency,
         previous_production_scope: JSON.stringify(scope),
-        previous_payment_terms: JSON.stringify(latest?.payment_terms ?? {}),
       }}
     >
       <DialogField label="Quote reference">
@@ -917,24 +841,6 @@ function QuotationDialog({
         asked={latest ? Boolean(guarantee) : request.request_details.guarantee === true}
         guarantee={guarantee}
       />
-      <DialogField label="How the advertiser pays">
-        <select
-          name="payment_class"
-          required
-          defaultValue={latest?.payment_class ?? "standard_prepaid"}
-        >
-          <option value="standard_prepaid">Pay in advance</option>
-          <option value="approved_corporate_credit">Company credit</option>
-        </select>
-      </DialogField>
-      <DialogField label="Payment terms">
-        <textarea
-          name="payment_terms"
-          required
-          maxLength={2000}
-          defaultValue={latest ? String(latest.payment_terms.notes ?? "") : undefined}
-        />
-      </DialogField>
     </ActionDialog>
   );
 }
@@ -1269,14 +1175,6 @@ function CloseOut({
                     key: "date",
                     header: "Date",
                     cell: (row) => <span className="staff-num">{shortDay(row.recorded_at)}</span>,
-                  },
-                  {
-                    key: "kind",
-                    header: "Kind",
-                    cell: (row) =>
-                      row.disposition === "credit_settlement_recorded"
-                        ? "Credit payment"
-                        : "Refund",
                   },
                   {
                     key: "reference",

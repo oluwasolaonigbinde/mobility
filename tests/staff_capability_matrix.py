@@ -63,7 +63,6 @@ STAFF_ROUTE_CAPABILITIES: dict[tuple[str, str], frozenset[str]] = {
     ("POST", P + "/receipts/{receipt_id}/not-received"): frozenset({"receipts.manage"}),
     ("POST", P + "/invoices/{invoice_id}/corrections"): frozenset({"invoices.manage"}),
     ("POST", P + "/refunds"): frozenset({"settlements.record"}),
-    ("POST", P + "/credit-settlements"): frozenset({"settlements.record"}),
     ("POST", P + "/campaigns/{campaign_id}/budget-policy-resume"): frozenset({"budget.resume"}),
     ("POST", P + "/campaign-assignments"): frozenset({"assignments.manage"}),
     ("GET", P + "/campaign-assignments"): frozenset({"staff.read"}),

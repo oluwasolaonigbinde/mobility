@@ -15,10 +15,11 @@ from conftest import (
     fetch_audit_events,
 )
 from database_guards import lift_guards
+from invoice_helpers import approve_funding, pay
 from sqlalchemy import func, select
 
 from app.models.audit import AuditEvent
-from app.models.billing import AcceptanceMethod, PaymentClass, QuoteRequestSource
+from app.models.billing import AcceptanceMethod, QuoteRequestSource
 from app.models.campaign import Campaign, CampaignStatus
 from app.models.campaign_assignment import CampaignAssignmentStatus
 from app.models.campaign_change import CampaignChangeRequest, CampaignChangeRevision
@@ -28,7 +29,6 @@ from app.models.user import UserRole
 from app.models.vehicle import VehicleStatus
 from app.schemas.campaign_changes import CampaignChangeCreate, CampaignChangePreviewCreate
 from app.services.billing.authority import (
-    record_approved_credit_authorization,
     reserved_campaign_liability_total,
 )
 from app.services.billing.quotes import (
@@ -620,26 +620,16 @@ def test_funding_and_change_approval_serialize_without_overauthorization_pg(
                     }
                 ],
                 production_scope={"wrap": "full"},
-                payment_class=PaymentClass.APPROVED_CORPORATE_CREDIT,
-                payment_terms={"synthetic_test": True},
                 tax_rate="0",
             )
-            await accept_quotation_revision(
+            terms = await accept_quotation_revision(
                 session,
                 quotation_revision_id=revision.id,
                 actor_user_id=advertiser.id,
                 acceptance_method=AcceptanceMethod.IN_PLATFORM,
             )
-            await record_approved_credit_authorization(
-                session,
-                campaign_id=campaign.id,
-                actor_user_id=admin.id,
-                credit_limit="10000.00",
-                max_driver_liability="10000.00",
-                due_at=datetime.now(UTC) + timedelta(days=30),
-                credit_terms={"synthetic_test": True, "revision": 1},
-                reason="Initial synthetic authority",
-            )
+            await pay(session, terms=terms, admin=admin)
+            await approve_funding(session, campaign_id=campaign.id, admin=admin, limit=10000)
             await session.commit()
 
     asyncio.run(seed_authority())
@@ -713,16 +703,7 @@ def test_funding_and_change_approval_serialize_without_overauthorization_pg(
     async def fund() -> None:
         await start.wait()
         async with postgis_db_sessionmaker() as session:
-            await record_approved_credit_authorization(
-                session,
-                campaign_id=campaign.id,
-                actor_user_id=admin.id,
-                credit_limit="20000.00",
-                max_driver_liability="20000.00",
-                due_at=datetime.now(UTC) + timedelta(days=30),
-                credit_terms={"synthetic_test": True, "revision": 2},
-                reason="Fund the additional week",
-            )
+            await approve_funding(session, campaign_id=campaign.id, admin=admin, limit=20000)
             await session.commit()
 
     async def approve() -> None:

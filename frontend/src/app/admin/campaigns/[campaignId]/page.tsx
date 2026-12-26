@@ -58,6 +58,7 @@ import {
   restartCampaignAction,
   startProductionAction,
 } from "../actions";
+import { invoiceBalance, issuedInvoice } from "@/lib/billing/invoice-balance";
 import { ArtworkImage } from "../../compliance/auto-evidence";
 import { readPayoutRules } from "../pay-terms-read";
 import { DesignChangePanel } from "./design-change-panel";
@@ -241,11 +242,7 @@ export default async function CampaignPage({
       action: startProductionAction,
       hidden: {
         campaign_id: campaignId,
-        // The server refuses a waiver on approved credit, which has no wait to waive.
-        waiver_id:
-          commercial?.financial_authority?.authority_type === "prepaid_cash"
-            ? (commercial.waiver?.id ?? "")
-            : "",
+        waiver_id: commercial?.waiver?.id ?? "",
       },
     },
     restart: {
@@ -525,9 +522,11 @@ async function Overview({
         ? "Unavailable"
         : commercial.production_start
           ? `Started ${shortDay(commercial.production_start.started_at) ?? ""}`.trim()
-          : commercial.financial_authority
-            ? "Not started"
-            : "Waiting for funding",
+          : Number(invoiceBalance(issuedInvoice(commercial))) > 0
+            ? "Waiting for the advertiser's payment"
+            : commercial.financial_authority
+              ? "Not started"
+              : "Waiting for funding",
     },
   ];
   return (
@@ -1167,7 +1166,7 @@ async function ChangesTab({
                     ? `The advertiser's own change of dates goes first: ${whoActsNext(behind)}. After that, this must be applied`
                     : isCovered(change)
                       ? "The driver pay limit covers this now. Operations must apply it"
-                      : "Finance must approve the funding"}{" "}
+                      : whoActsNext(change)}{" "}
                   {changeDeadline(change)}, when the campaign ends. After that this change
                   can&apos;t be applied.
                 </p>

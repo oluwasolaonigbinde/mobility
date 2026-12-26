@@ -12,7 +12,6 @@ from app.core.staff_access import Capability
 from app.models.billing import (
     CampaignLiabilityReservation,
     CommercialTerms,
-    PaymentClass,
     ReceiptAllocation,
 )
 from app.models.campaign import Campaign, CampaignStatus
@@ -179,8 +178,6 @@ async def request_campaign_cancellation(
     counted_allocations: list[ReceiptAllocation] = []
     if terms is None:
         disposition = CampaignCancellationDisposition.NO_SETTLEMENT
-    elif terms.payment_class == PaymentClass.APPROVED_CORPORATE_CREDIT.value:
-        disposition = CampaignCancellationDisposition.CREDIT_SETTLEMENT_DUE
     else:
         funding_authorized_at, eligibility_ends_at, production = await _refund_window(
             session, terms

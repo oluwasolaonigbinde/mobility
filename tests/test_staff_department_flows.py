@@ -595,7 +595,7 @@ PRICE = "1000000.00"
 
 
 def _paid_campaign(client, maker, staff, boundaries, company, name: str) -> SimpleNamespace:
-    """One prepaid campaign created, reviewed, priced, accepted (which issues
+    """One campaign created, reviewed, priced, accepted (which issues
     its invoice) and paid in full, each step by the department that owns it."""
     storage, scanner = boundaries
     owner = company.owner
@@ -657,8 +657,6 @@ def _paid_campaign(client, maker, staff, boundaries, company, name: str) -> Simp
         "currency": "NGN",
         "line_items": [{"code": "MEDIA", "description": "Media", "kind": "media", "amount": PRICE}],
         "production_scope": {"wrap": "full"},
-        "payment_class": "standard_prepaid",
-        "payment_terms": {},
         "tax_rate": "0",
     }
     quote_path = f"/admin/quote-requests/{request['id']}/revisions"
@@ -723,7 +721,6 @@ def _running_campaign(client, maker, settings, staff, boundaries) -> SimpleNames
     _refused(_fund(client, staff["operations"], result.id, "100000.00"))
     funded = _fund(client, staff["finance"], result.id, "100000.00")
     assert funded.status_code == 200, funded.text
-    assert funded.json()["authority_type"] == "prepaid_cash"
     # Paid and funded, but the standard 24-hour wait has not passed.
     assert can_start() is False
     waiting = client.post(production, headers=staff["operations"], json={})
@@ -749,13 +746,12 @@ def _running_campaign(client, maker, settings, staff, boundaries) -> SimpleNames
 
 
 def _fund(client, headers, campaign_id, liability: str):
-    """Finance's funding approval for a prepaid campaign, through its route:
+    """Finance's funding approval, through its route:
     the confirmed payments, with the driver pay they may cover."""
     return client.post(
         f"/api/v1/admin/campaigns/{campaign_id}/financial-authority",
         headers=headers,
         json={
-            "authority_type": "prepaid_cash",
             "max_driver_liability": liability,
             "reason": "Payment confirmed for this campaign",
         },
@@ -1275,7 +1271,7 @@ def test_one_company_from_creation_to_a_funded_change_and_cancellation(
         headers=staff["finance"],
         params={"queue": "refunds_due", "campaign_id": str(other.id)},
     ).json()
-    assert [(row["kind"], row["amount"]) for row in due["items"]] == [("refund", PRICE)]
+    assert [row["amount"] for row in due["items"]] == [PRICE]
 
     # Operations cancels the first campaign with a change still waiting on it.
     late = change(end_at=(campaign.end_at + timedelta(days=5)).isoformat())

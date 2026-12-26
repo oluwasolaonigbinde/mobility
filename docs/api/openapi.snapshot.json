@@ -234,7 +234,7 @@
             "type": "boolean"
           },
           "production_can_start": {
-            "description": "True when starting production would succeed now, by the command's own rule. Send the recorded waiver_id only when the authority is prepaid_cash.",
+            "description": "True when starting production would succeed now, by the command's own rule. Send the waiver_id when one is recorded.",
             "title": "Production Can Start",
             "type": "boolean"
           },
@@ -4672,10 +4672,6 @@
       },
       "AdvertiserFinancialAuthorityRead": {
         "properties": {
-          "authority_type": {
-            "title": "Authority Type",
-            "type": "string"
-          },
           "authorized_amount": {
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Authorized Amount",
@@ -4690,30 +4686,6 @@
             "format": "uuid",
             "title": "Commercial Terms Id",
             "type": "string"
-          },
-          "credit_due_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Credit Due At"
-          },
-          "credit_limit": {
-            "anyOf": [
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Credit Limit"
           },
           "currency": {
             "title": "Currency",
@@ -4748,12 +4720,9 @@
           "campaign_id",
           "commercial_terms_id",
           "revision_number",
-          "authority_type",
           "currency",
           "authorized_amount",
           "funded_cash_amount",
-          "credit_limit",
-          "credit_due_at",
           "effective_from",
           "reason"
         ],
@@ -5563,7 +5532,6 @@
               {
                 "enum": [
                   "payment",
-                  "credit",
                   "cancellation_window",
                   "not_started",
                   "photos_rejected"
@@ -9985,15 +9953,6 @@
             "title": "Organization Id",
             "type": "string"
           },
-          "payment_class": {
-            "title": "Payment Class",
-            "type": "string"
-          },
-          "payment_terms": {
-            "additionalProperties": true,
-            "title": "Payment Terms",
-            "type": "object"
-          },
           "production_cost_amount": {
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Production Cost Amount",
@@ -10043,8 +10002,6 @@
           "line_items",
           "production_scope",
           "production_cost_amount",
-          "payment_class",
-          "payment_terms",
           "standard_production_wait_hours",
           "net_amount",
           "tax_rate",
@@ -11558,35 +11515,6 @@
           }
         },
         "title": "CreativeUpdate",
-        "type": "object"
-      },
-      "CreditSettlementCreate": {
-        "properties": {
-          "commercial_terms_id": {
-            "format": "uuid",
-            "title": "Commercial Terms Id",
-            "type": "string"
-          },
-          "external_reference": {
-            "title": "External Reference",
-            "type": "string"
-          },
-          "reason": {
-            "title": "Reason",
-            "type": "string"
-          },
-          "settlement_provider": {
-            "title": "Settlement Provider",
-            "type": "string"
-          }
-        },
-        "required": [
-          "commercial_terms_id",
-          "settlement_provider",
-          "external_reference",
-          "reason"
-        ],
-        "title": "CreditSettlementCreate",
         "type": "object"
       },
       "CurrentTripResponse": {
@@ -14260,7 +14188,7 @@
         "type": "object"
       },
       "DriverPayNeed": {
-        "description": "What a later end needs of the campaign's driver pay limit: how much it lacks after\nwhat is spare, the limit today, and the new total that covers it.",
+        "description": "What a later end needs of the campaign's driver pay limit: how much it lacks after\nwhat is spare, the limit today, and the new total that covers it. Nothing is spare\nwhile the advertiser still owes part of the price, which `owing` then gives.",
         "properties": {
           "limit_amount": {
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
@@ -14271,6 +14199,16 @@
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Limit Needed Amount",
             "type": "string"
+          },
+          "owing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PriceOwing"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "short_amount": {
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
@@ -15955,48 +15893,6 @@
       "FinancialAuthorityCreate": {
         "additionalProperties": false,
         "properties": {
-          "authority_type": {
-            "$ref": "#/components/schemas/FinancialAuthorityType"
-          },
-          "credit_limit": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Credit Limit"
-          },
-          "credit_terms": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Credit Terms"
-          },
-          "due_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Due At"
-          },
           "max_driver_liability": {
             "anyOf": [
               {
@@ -16015,7 +15911,6 @@
           }
         },
         "required": [
-          "authority_type",
           "max_driver_liability",
           "reason"
         ],
@@ -16033,10 +15928,6 @@
             "title": "Applied Change Ids",
             "type": "array"
           },
-          "authority_type": {
-            "title": "Authority Type",
-            "type": "string"
-          },
           "authorized_amount": {
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Authorized Amount",
@@ -16051,30 +15942,6 @@
             "format": "uuid",
             "title": "Commercial Terms Id",
             "type": "string"
-          },
-          "credit_due_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Credit Due At"
-          },
-          "credit_limit": {
-            "anyOf": [
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Credit Limit"
           },
           "currency": {
             "title": "Currency",
@@ -16123,26 +15990,15 @@
           "campaign_id",
           "commercial_terms_id",
           "revision_number",
-          "authority_type",
           "currency",
           "authorized_amount",
           "funded_cash_amount",
           "max_driver_liability",
-          "credit_limit",
-          "credit_due_at",
           "effective_from",
           "reason"
         ],
         "title": "FinancialAuthorityRead",
         "type": "object"
-      },
-      "FinancialAuthorityType": {
-        "enum": [
-          "prepaid_cash",
-          "approved_credit"
-        ],
-        "title": "FinancialAuthorityType",
-        "type": "string"
       },
       "FleetBankAccountConfirm": {
         "additionalProperties": false,
@@ -19312,16 +19168,9 @@
       "MoneyQueueRow": {
         "properties": {
           "amount": {
-            "anyOf": [
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Amount"
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount",
+            "type": "string"
           },
           "campaign_id": {
             "format": "uuid",
@@ -19362,23 +19211,6 @@
             "description": "Set when the price is for a new design",
             "title": "Design Change Id"
           },
-          "kind": {
-            "anyOf": [
-              {
-                "enum": [
-                  "prepaid",
-                  "credit",
-                  "refund",
-                  "credit_settlement"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Kind"
-          },
           "organization_id": {
             "format": "uuid",
             "title": "Organization Id",
@@ -19408,8 +19240,7 @@
           "organization_name",
           "since",
           "amount",
-          "currency",
-          "kind"
+          "currency"
         ],
         "title": "MoneyQueueRow",
         "type": "object"
@@ -20482,14 +20313,6 @@
         ],
         "title": "PaymentCheckoutRead",
         "type": "object"
-      },
-      "PaymentClass": {
-        "enum": [
-          "standard_prepaid",
-          "approved_corporate_credit"
-        ],
-        "title": "PaymentClass",
-        "type": "string"
       },
       "PaymentWebhookReceipt": {
         "properties": {
@@ -22042,6 +21865,26 @@
         "title": "PresignedPostRead",
         "type": "object"
       },
+      "PriceOwing": {
+        "properties": {
+          "paid_amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Paid Amount",
+            "type": "string"
+          },
+          "price_amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Price Amount",
+            "type": "string"
+          }
+        },
+        "required": [
+          "paid_amount",
+          "price_amount"
+        ],
+        "title": "PriceOwing",
+        "type": "object"
+      },
       "ProductionStartCreate": {
         "properties": {
           "waiver_id": {
@@ -22272,14 +22115,6 @@
             "title": "Line Items",
             "type": "array"
           },
-          "payment_class": {
-            "$ref": "#/components/schemas/PaymentClass"
-          },
-          "payment_terms": {
-            "additionalProperties": true,
-            "title": "Payment Terms",
-            "type": "object"
-          },
           "production_scope": {
             "additionalProperties": true,
             "title": "Production Scope",
@@ -22307,7 +22142,6 @@
           "currency",
           "line_items",
           "production_scope",
-          "payment_class",
           "tax_rate"
         ],
         "title": "QuoteRevisionCreate",
@@ -22357,15 +22191,6 @@
             "title": "Organization Id",
             "type": "string"
           },
-          "payment_class": {
-            "title": "Payment Class",
-            "type": "string"
-          },
-          "payment_terms": {
-            "additionalProperties": true,
-            "title": "Payment Terms",
-            "type": "object"
-          },
           "production_cost_amount": {
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Production Cost Amount",
@@ -22411,8 +22236,6 @@
           "line_items",
           "production_scope",
           "production_cost_amount",
-          "payment_class",
-          "payment_terms",
           "net_amount",
           "tax_rate",
           "tax_amount",
@@ -23252,16 +23075,9 @@
             "type": "string"
           },
           "receipt_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Receipt Id"
+            "format": "uuid",
+            "title": "Receipt Id",
+            "type": "string"
           },
           "recorded_at": {
             "format": "date-time",
@@ -30723,52 +30539,6 @@
         "summary": "List managed-creative review history",
         "tags": [
           "Campaigns"
-        ]
-      }
-    },
-    "/api/v1/admin/credit-settlements": {
-      "post": {
-        "operationId": "admin_record_credit_settlement_api_v1_admin_credit_settlements_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreditSettlementCreate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SettlementRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Admin Record Credit Settlement",
-        "tags": [
-          "Commercial billing"
         ]
       }
     },
