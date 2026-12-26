@@ -111,6 +111,7 @@ const commercial = (over: Record<string, unknown> = {}) => ({
   settlements: [],
   budget_check: null,
   accepts_payments: true,
+  guarantee_fits: true,
   issuing_available: true,
   unapplied_receipts: [],
   production_can_start: false,
@@ -381,6 +382,30 @@ describe("Money tab: the next step", () => {
     await open({ commercialOver });
     expect(screen.getByText(/A change needs ₦20,000.00/)).toBeVisible();
     expect(screen.queryByText(/can no longer be applied/)).toBeNull();
+    expect(screen.queryByText(/changes are waiting/)).toBeNull();
+    cleanup();
+    replies["/campaign-change-requests/pending"] = () => ({
+      items: [outdated, next, { ...next, id: "ch-3" }],
+      total: 3,
+    });
+    await open({ commercialOver });
+    expect(
+      screen.getByText(
+        /2 changes are waiting and this one goes first\. Each new total stands alone: don't add them up\./,
+      ),
+    ).toBeVisible();
+  });
+
+  it("shows the advertiser's note in the quotation form, and when a new one is needed", async () => {
+    await open({ commercialOver: { revisions: [quote] } });
+    expect(screen.queryByText(/can't accept this quotation/)).toBeNull();
+    cleanup();
+    await open({ commercialOver: { revisions: [quote], guarantee_fits: false } });
+    expect(screen.getByText(/can't accept this quotation any more.*send a new one/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Revise quotation" }));
+    expect(screen.getByRole("dialog", { name: /^Quotation for/ })).toHaveTextContent(
+      "Advertiser's note: Ten cars on the island",
+    );
   });
 
   it("asks company credit for its amount and due day, and offers a top-up any time", async () => {

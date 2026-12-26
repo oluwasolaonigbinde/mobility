@@ -25,6 +25,7 @@ function commercial(overrides: Partial<Commercial> = {}): Commercial {
       wording_version: "v1",
     },
     financial_authority: null,
+    guarantee_fits: true,
     invoices: [],
     production_start: null,
     quote_request: null,
@@ -440,11 +441,34 @@ describe("CommercialPanel guarantee", () => {
       name: "Guarantee the number of cars and days. At least 3 cars. This doubles the price.",
     });
     expect(tick).not.toBeChecked();
+    const notes = screen.getByRole("textbox", { name: "Quotation notes" });
+    expect(notes).toHaveAttribute("placeholder", "Timing or production notes");
     await user.click(tick);
+    expect(notes).toHaveAttribute("placeholder", "How many cars and days do you have in mind?");
     await user.click(screen.getByRole("button", { name: "Request custom quotation" }));
     expect(vi.mocked(requestQuoteAction).mock.calls[0]?.[1].get("guarantee")).toBe("on");
     await screen.findByRole("alert");
     expect(tick).toBeChecked();
+  });
+
+  it.each([true, false])("says after the request whether a guarantee was asked for", (yes) => {
+    show({ commercial: commercial({ quote_request: asked(yes) }) });
+    const said = screen.queryByText("You asked us to guarantee the number of cars and days.");
+    expect(Boolean(said)).toBe(yes);
+  });
+
+  it("offers no quotation whose guaranteed days no longer fit", () => {
+    const revisions = [guaranteed()];
+    const accept = () => screen.queryByRole("button", { name: "Accept these exact terms" });
+    show({ commercial: commercial({ revisions }) });
+    expect(accept()).toBeVisible();
+    expect(contact()).toBeNull();
+    cleanup();
+    show({ commercial: commercial({ revisions, guarantee_fits: false }) });
+    expect(accept()).toBeNull();
+    expect(contact()!.closest("p")).toHaveTextContent(
+      "You can't accept this quotation any more: it guarantees more days than your campaign has left. Contact Terrax Media for a new quotation.",
+    );
   });
 
   it("says when a quotation promises no cars or days", () => {
@@ -481,26 +505,49 @@ describe("CommercialPanel guarantee", () => {
     expect(screen.queryByText("Guarantee")).toBeNull();
   });
 
-  it.each([
-    [false, "180 of 200 car-days so far."],
-    [true, "180 of 200 car-days so far. Some days hidden."],
-  ])("counts what has run once accepted, hidden days %s", (some_days_hidden, text) => {
-    show({ guarantee: { ...count, some_days_hidden } });
-    expect(screen.getByText(text)).toBeVisible();
-    const hidden = screen.queryByText(/Hidden days still count towards the guarantee\./);
-    expect(Boolean(hidden)).toBe(some_days_hidden);
+  it("counts what has run once accepted", () => {
+    show({ guarantee: count });
+    expect(screen.getByText("180 of 200 car-days so far.")).toBeVisible();
     expect(contact()).toBeNull();
-    expect(document.body).not.toHaveTextContent(/You shortened/);
+    expect(document.body).not.toHaveTextContent(/hidden|shortened|met/);
+    cleanup();
+    show({ guarantee: { ...count, delivered_car_days: 200 } });
+    expect(screen.getByText("The guarantee has been met.")).toBeVisible();
   });
 
-  it("says what a shortened campaign is still guaranteed", () => {
-    show({ guarantee: { ...count, days: 1, promised_car_days: 10, delivered_car_days: 3 } });
+  it.each([
+    ["active", 34],
+    ["finished", 34],
+    ["finished", 200],
+    ["cancelled", 34],
+  ])("on %s with %i shown, never says or suggests how hidden days end", (campaignStatus, shown) => {
+    show({
+      campaignStatus,
+      guarantee: { ...count, delivered_car_days: shown, some_days_hidden: true },
+    });
+    const soFar = campaignStatus === "active" ? " so far." : ".";
+    expect(screen.getByText(`${shown} car-days shown${soFar}`)).toBeVisible();
     expect(
-      screen.getByText(
-        "You shortened the campaign, so the guarantee became 10 cars for 1 day (10 car-days).",
-      ),
+      screen.getByText(/^Some days are hidden, and they count towards the guarantee too/),
     ).toBeVisible();
-    expect(screen.getByText("3 of 10 car-days so far.")).toBeVisible();
+    expect(document.body).not.toHaveTextContent(
+      /of 200|less than|settle|The guarantee (was|has been) met/,
+    );
+    if (campaignStatus !== "finished") return expect(contact()).toBeNull();
+    expect(contact()).toHaveAttribute("href", "/advertiser/help");
+    expect(contact()!.closest("p")).toHaveTextContent(
+      "Contact Terrax Media to confirm whether the guarantee was met.",
+    );
+  });
+
+  it("says the guarantee once as it stands after the campaign was shortened", () => {
+    show({ guarantee: { ...count, days: 17, promised_car_days: 170, delivered_car_days: 3 } });
+    expect(
+      screen.getByText(/^We guarantee 10 cars for 17 days \(170 car-days\)\. If fewer run/),
+    ).toBeVisible();
+    expect(screen.getByText("It was 20 days before you shortened the campaign.")).toBeVisible();
+    expect(screen.getByText("3 of 170 car-days so far.")).toBeVisible();
+    expect(document.body).not.toHaveTextContent(/for 20 days/);
   });
 
   it("promises nothing more once the campaign has ended", () => {
@@ -511,16 +558,14 @@ describe("CommercialPanel guarantee", () => {
   });
 
   it.each([
-    ["finished", 199, false, /^That is less than we guaranteed\. Contact Terrax Media to settle/],
-    ["finished", 150, true, /^The days shown come to less than we guaranteed\. Contact Terrax/],
-    ["finished", 200, false, null],
-    ["cancelled", 150, false, null],
-  ])("once %s with %i car-days shown, says what to do", (campaignStatus, shown, hidden, text) => {
-    const guarantee = { ...count, delivered_car_days: shown, some_days_hidden: hidden };
-    show({ campaignStatus, guarantee });
-    if (!text) return expect(contact()).toBeNull();
-    expect(contact()).toHaveAttribute("href", "/advertiser/help");
-    expect(contact()!.closest("p")).toHaveTextContent(text);
+    ["finished", 199, "That is less than we guaranteed. Contact Terrax Media to settle this."],
+    ["finished", 200, "The guarantee was met."],
+    ["cancelled", 150, undefined],
+  ])("once %s with %i car-days and none hidden, says how it ended", (campaignStatus, ran, text) => {
+    show({ campaignStatus, guarantee: { ...count, delivered_car_days: ran } });
+    expect(Boolean(contact())).toBe(ran === 199);
+    if (text) expect(document.body).toHaveTextContent(text);
+    else expect(document.body).not.toHaveTextContent(/less than|was met/);
   });
 
   it.each(["finished", "cancelled"])(

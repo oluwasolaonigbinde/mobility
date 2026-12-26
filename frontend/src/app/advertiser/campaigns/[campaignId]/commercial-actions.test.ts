@@ -108,7 +108,7 @@ describe("commercial advertiser feedback", () => {
     );
     expect(await acceptQuoteAction({}, quotationForm({ confirmed: true }))).toEqual({
       error:
-        "Your campaign's dates changed, so it is now shorter than the days this quotation guarantees. Ask Terrax Media for a new quotation.",
+        "This quotation guarantees more days than your campaign has left. Ask Terrax Media for a new quotation.",
     });
 
     mocks.post.mockRejectedValueOnce(

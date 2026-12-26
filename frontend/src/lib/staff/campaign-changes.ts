@@ -28,6 +28,29 @@ export function driverPayNeeded(
     .join("; and ");
 }
 
+/** The same need for a list: totals that stand alone, never amounts to add up. */
+export function driverPayTotal(need: NonNullable<Change["driver_pay"]>, currency?: string): string {
+  const total = formatMoney(need.limit_needed_amount, currency);
+  return minus(need.limit_needed_amount, need.limit_amount) > 0
+    ? `needs a driver pay limit of ${total} in total`
+    : `needs more funding behind the ${total} driver pay limit`;
+}
+
+/** Whether approved driver pay covers a waiting change, so that Operations can apply it. */
+export const isCovered = (change: Pick<Change, "driver_pay">) =>
+  !Number(change.driver_pay?.short_amount);
+
+export const isFreeExtension = (change: Pick<Change, "classifications">) =>
+  change.classifications.includes("free_extension");
+
+/** The advertiser's own change of dates that can still apply: free extra time stays behind it. */
+export const isOwnDateChange = (
+  change: Pick<Change, "classifications" | "out_of_date" | "proposed_changes">,
+) =>
+  !isFreeExtension(change) &&
+  !change.out_of_date &&
+  ("start_at" in change.proposed_changes || "end_at" in change.proposed_changes);
+
 /** "before Mon 11 Jan, 00:00": a change still waiting then can never apply. */
 export function changeDeadline(change: Pick<Change, "campaign_end_at">): string {
   return change.campaign_end_at

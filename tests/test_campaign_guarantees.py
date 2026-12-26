@@ -71,8 +71,8 @@ def quote(db_client, db_sessionmaker) -> SimpleNamespace:
         organization_id=organization.id,
         created_by_user_id=admin.id,
         campaign_status=CampaignStatus.APPROVED,
-        start_at=monday(0),
-        end_at=monday(4),
+        start_at=monday(1),
+        end_at=monday(5),
     )
     headers = auth_headers(db_client, owner.email, PASSWORD)
     asked = db_client.post(
@@ -104,7 +104,26 @@ def quote(db_client, db_sessionmaker) -> SimpleNamespace:
         url = f"{API}/advertiser/quotations/{revision['id']}/accept"
         return db_client.post(url, headers=headers, json={})
 
-    return SimpleNamespace(send=send, accept=accept, campaign=campaign)
+    def move(start_at, end_at):
+        async def save():
+            async with db_sessionmaker() as session:
+                moved = await session.get(Campaign, campaign.id)
+                moved.start_at, moved.end_at = start_at, end_at
+                await session.commit()
+
+        asyncio.run(save())
+
+    def fits() -> bool:
+        """What the advertiser's page and Finance's both read of the quotation to accept."""
+        [answer] = {
+            db_client.get(f"{API}/{who}/campaigns/{campaign.id}/commercial", headers=login).json()[
+                "guarantee_fits"
+            ]
+            for who, login in (("advertiser", headers), ("admin", finance))
+        }
+        return answer
+
+    return SimpleNamespace(send=send, accept=accept, move=move, fits=fits)
 
 
 def line(code: str, amount: str, kind: str = "media", **values) -> dict:
@@ -200,24 +219,36 @@ def test_what_can_be_guaranteed(quote, guarantee, scope, status) -> None:
         assert code_of(sent) == "INVALID_GUARANTEE_DAYS"
 
 
-def test_a_guarantee_longer_than_a_shortened_campaign_is_not_accepted(
-    quote, db_sessionmaker
-) -> None:
+def _begun(days_left: int) -> tuple[datetime, datetime]:
+    """Dates of a campaign that began ten days ago and has this many days left with today."""
+    last = today() + timedelta(days=days_left - 1)
+    return monday(0) - timedelta(days=10), datetime.combine(last, time(23, 59), LAGOS_TZ)
+
+
+@pytest.mark.parametrize(
+    "dates",
+    [
+        lambda days: (monday(1), monday(1) + timedelta(days=days)),  # not begun yet
+        _begun,
+    ],
+)
+def test_the_guaranteed_days_must_fit_in_the_days_left(quote, dates) -> None:
+    assert quote.fits()  # nothing to accept yet
+    quote.move(*dates(11))
+    assert code_of(quote.send({"cars": 3, "days": 12})) == "INVALID_GUARANTEE_DAYS"
     sent = quote.send({"cars": 3, "days": 11}).json()
+    assert quote.fits()
 
-    async def shorten():
-        async with db_sessionmaker() as session:
-            campaign = await session.get(Campaign, quote.campaign.id)
-            campaign.end_at = monday(0) + timedelta(days=10)
-            await session.commit()
-
-    asyncio.run(shorten())
+    quote.move(*dates(10))
+    assert not quote.fits()
     refused = quote.accept(sent)
     assert (refused.status_code, code_of(refused)) == (409, "GUARANTEE_NO_LONGER_FITS")
-    assert "dates changed" in refused.text and "new quotation" in refused.text
-    assert code_of(quote.send({"cars": 3, "days": 11})) == "INVALID_GUARANTEE_DAYS"
+    assert "fewer days left" in refused.text and "new quotation" in refused.text
+    assert quote.send(None).status_code == 201 and quote.fits()
     accepted = quote.accept(quote.send({"cars": 3, "days": 10}).json())
     assert accepted.status_code == 200, accepted.text
+    quote.move(*dates(9))
+    assert quote.fits()  # accepted: nothing left to accept
 
 
 # --- a running campaign with a guarantee -----------------------------------------------
@@ -505,6 +536,29 @@ def test_a_shorter_campaign_promises_fewer_days_for_good(world) -> None:
     assert world.promised() == (2, 6)
 
 
+def test_a_change_says_what_the_guarantee_becomes(world) -> None:
+    shorter, longer = _last_day(world, 2), _last_day(world, 25)
+
+    def previewed(end_at: datetime):
+        url = f"{API}/advertiser/campaigns/{world.campaign.id}/change-preview"
+        body = {"end_at": end_at.isoformat(), "reason": "New dates"}
+        sent = world.client.post(url, headers=world.owner, json=body)
+        return world.ok(sent)["guarantee_after"]
+
+    two_days = {"cars": CARS, "days": 2}
+    assert [previewed(end) for end in (shorter, _last_day(world, 20), longer)] == [
+        two_days,
+        None,
+        None,
+    ]
+    own = world.ask_end(shorter)
+    [row] = _waiting(world)
+    assert row["guarantee_after"] == two_days and world.promised() == (DAYS, 12)
+    assert "guarantee_after" not in world.owner_changes()[0]
+    world.approve(own)
+    assert world.promised() == (2, 6) and previewed(longer) is None
+
+
 def test_dates_changed_before_the_quotation_was_accepted_promise_nothing_less(
     world,
 ) -> None:
@@ -633,9 +687,9 @@ SHOWN = {
 def test_the_advertiser_reads_only_their_own_changes_while_free_time_waits(world) -> None:
     world.leave_driver_pay(WEEK)
     limit = world.held() + WEEK
-    own = world.ask_end(monday(6))
     free = world.ok(world.give(monday(7).astimezone(LAGOS_TZ).date()), 201)
-    # Staff see both in the order they were asked for, by when, and what Finance must add.
+    own = world.ask_end(monday(6))
+    # Staff see the advertiser's own first, by when, and what Finance must add.
     first, second = _waiting(world)
     assert [first["id"], second["id"]] == [own, free["id"]]
     assert datetime.fromisoformat(second["campaign_end_at"]) == monday(4)
@@ -652,7 +706,14 @@ def test_the_advertiser_reads_only_their_own_changes_while_free_time_waits(world
     assert (seen["id"], set(seen)) == (own, SHOWN)
     assert WHY not in str(seen) and str(world.admin.id) not in str(seen)
 
+    # Covered now, but free time stays behind the advertiser's own change of dates.
     world.run(world.raising_driver_pay(str(limit + weeks - WEEK)))
+    assert [row["id"] for row in _waiting(world)] == [own, free["id"]]
+    url = f"{API}/admin/campaign-change-requests/{free['id']}/approve"
+    early = world.client.post(url, headers=world.operations, json={"reason": "Now"})
+    assert (early.status_code, code_of(early)) == (409, "ADVERTISER_DATE_CHANGE_OPEN")
+    _take_back(world, {"id": own})
+    assert world.approve(free["id"])["status"] == "applied"
     later = world.ask_end(monday(8))
     seen = world.owner_changes()
     # Free time is dated the moment it applied, so nothing tells how long it waited.
@@ -715,6 +776,38 @@ def test_free_time_can_be_given_again_once_the_dates_changed(world) -> None:
     world.run(world.raising_driver_pay(str(world.held() + 2 * WEEK)))
     assert world.end_at() == datetime.combine(monday(7).date(), time(23, 59), LAGOS_TZ)
     assert [change["id"] for change in world.owner_changes()] == [again["id"], own["id"]]
+
+
+def test_the_advertisers_own_longer_time_goes_before_free_time(world) -> None:
+    world.leave_driver_pay(Decimal("0.01"))
+    free = world.ok(world.give(monday(5).date()), 201)
+    own = world.move_end(monday(7))  # asked and approved later
+    assert own["status"] == "pending_funding"
+    assert [row["id"] for row in _waiting(world)] == [own["id"], free["id"]]
+    world.run(world.raising_driver_pay(str(world.held() + 9 * WEEK)))
+    assert world.end_at() == monday(7) and _waiting(world) == []
+    assert [change["id"] for change in world.owner_changes()] == [own["id"]]
+
+
+@pytest.mark.parametrize("approved", [False, True])
+def test_no_free_time_while_the_advertisers_change_of_dates_is_open(world, approved) -> None:
+    world.leave_driver_pay(Decimal("0.01"))
+    _budget_change(world)  # moves no dates
+    own = world.ask_end(monday(6))
+    if approved:
+        assert world.approve(own)["status"] == "pending_funding"
+    refused = world.give(monday(5).date())
+    assert (refused.status_code, code_of(refused)) == (409, "ADVERTISER_DATE_CHANGE_OPEN")
+    assert "Finish that change" in refused.text
+    _take_back(world, {"id": own})
+    world.ok(world.give(monday(5).date()), 201)
+
+
+def test_a_change_of_dates_that_can_no_longer_apply_holds_nothing_up(world) -> None:
+    world.ask_end(monday(7))
+    world.move_end(monday(5))
+    assert [row["out_of_date"] for row in _waiting(world)] == [True]
+    world.ok(world.give(monday(6).date()), 201)
 
 
 def _take_back(world, given: dict) -> None:

@@ -5016,6 +5016,11 @@ export interface components {
             budget_check: components["schemas"]["BudgetCheckRead"] | null;
             expedited_waiver_copy: components["schemas"]["WaiverCopyRead"];
             financial_authority: components["schemas"]["FinancialAuthorityRead"] | null;
+            /**
+             * Guarantee Fits
+             * @description False while the quotation to accept guarantees more days than the campaign has left: it can't be accepted, so staff send a new one.
+             */
+            guarantee_fits: boolean;
             /** Invoices */
             invoices: components["schemas"]["InvoiceRead"][];
             /** Issuing Available */
@@ -6348,6 +6353,8 @@ export interface components {
             classifications: string[];
             /** Currency */
             currency: string;
+            /** @description What the accepted guarantee becomes; null when it stays */
+            guarantee_after?: components["schemas"]["QuotationGuarantee"] | null;
             /** Outcome */
             outcome: string;
             /** Preview Sha256 */
@@ -6416,6 +6423,11 @@ export interface components {
             budget_check: components["schemas"]["BudgetCheckRead"] | null;
             expedited_waiver_copy: components["schemas"]["WaiverCopyRead"];
             financial_authority: components["schemas"]["AdvertiserFinancialAuthorityRead"] | null;
+            /**
+             * Guarantee Fits
+             * @description False while the quotation to accept guarantees more days than the campaign has left: it can't be accepted, so staff send a new one.
+             */
+            guarantee_fits: boolean;
             /** Invoices */
             invoices: components["schemas"]["InvoiceRead"][];
             production_start: components["schemas"]["ProductionStartRead"] | null;
@@ -7807,6 +7819,7 @@ export interface components {
              */
             created_at: string;
             driver_pay?: components["schemas"]["DriverPayNeed"] | null;
+            guarantee_after?: components["schemas"]["QuotationGuarantee"] | null;
             /**
              * Id
              * Format: uuid

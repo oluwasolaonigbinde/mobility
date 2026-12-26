@@ -1,6 +1,6 @@
 """The cars and days a quotation guarantees, and how many were delivered (D238)."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from uuid import UUID
 
@@ -39,6 +39,12 @@ class Promise:
     def car_days(self) -> int:
         return self.cars * self.days
 
+    def after(self, change: dict) -> "Promise":
+        """The promise once the advertiser's change applies (its `before` and `after` dates):
+        a shorter campaign leaves no more days than it runs, and a longer one adds none."""
+        before, after = (_period_days(change[side]) for side in ("before", "after"))
+        return replace(self, days=min(self.days, after)) if after < before else self
+
 
 @dataclass(frozen=True)
 class GuaranteeCount:
@@ -56,18 +62,14 @@ def _period_days(dates: dict) -> int:
     return campaign_days(*(datetime.fromisoformat(dates[name]) for name in ("start_at", "end_at")))
 
 
-async def _promise(session: AsyncSession, campaign_id: UUID) -> Promise:
-    """What the accepted terms guarantee. An advertiser who has since shortened the campaign
-    is promised only the days of the shortest period they asked for; no later end raises that
-    again."""
+async def current_promise(session: AsyncSession, campaign_id: UUID) -> Promise | None:
+    """What the accepted terms guarantee, if they do. An advertiser who has since shortened
+    the campaign is promised only the days of the shortest period they asked for; no later end
+    raises that again."""
     terms = await _commercial_terms_for_campaign(session, campaign_id)
     agreed = terms.production_scope.get("guarantee") if terms is not None else None
     if terms is None or agreed is None:
-        raise AppError(
-            "GUARANTEE_NOT_FOUND",
-            "This campaign's quotation has no guarantee",
-            status_code=status.HTTP_404_NOT_FOUND,
-        )
+        return None
     changes = await session.scalars(
         select(CampaignChangeRequest).where(
             CampaignChangeRequest.campaign_id == campaign_id,
@@ -75,18 +77,22 @@ async def _promise(session: AsyncSession, campaign_id: UUID) -> Promise:
             CampaignChangeRequest.applied_at > terms.accepted_at,
         )
     )
-    shortened = []
+    promise = Promise(cars=agreed["cars"], days=agreed["days"])
     for change in changes:
-        before, after = (_period_days(change.impact_preview[side]) for side in ("before", "after"))
-        if after < before:
-            shortened.append(after)
-    return Promise(cars=agreed["cars"], days=min([agreed["days"], *shortened]))
+        promise = promise.after(change.impact_preview)
+    return promise
 
 
 async def guarantee_count(
     session: AsyncSession, *, campaign_id: UUID, settings: Settings, now: datetime
 ) -> GuaranteeCount:
-    promise = await _promise(session, campaign_id)
+    promise = await current_promise(session, campaign_id)
+    if promise is None:
+        raise AppError(
+            "GUARANTEE_NOT_FOUND",
+            "This campaign's quotation has no guarantee",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
     first = await session.scalar(
         select(func.min(TripSession.ended_at)).where(TripSession.campaign_id == campaign_id)
     )

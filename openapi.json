@@ -217,6 +217,11 @@
               }
             ]
           },
+          "guarantee_fits": {
+            "description": "False while the quotation to accept guarantees more days than the campaign has left: it can't be accepted, so staff send a new one.",
+            "title": "Guarantee Fits",
+            "type": "boolean"
+          },
           "invoices": {
             "items": {
               "$ref": "#/components/schemas/InvoiceRead"
@@ -308,6 +313,7 @@
           "settlements",
           "budget_check",
           "accepts_payments",
+          "guarantee_fits",
           "issuing_available",
           "production_can_start",
           "unapplied_receipts"
@@ -4020,6 +4026,17 @@
             "title": "Currency",
             "type": "string"
           },
+          "guarantee_after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuotationGuarantee"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the accepted guarantee becomes; null when it stays"
+          },
           "outcome": {
             "title": "Outcome",
             "type": "string"
@@ -4199,6 +4216,11 @@
               }
             ]
           },
+          "guarantee_fits": {
+            "description": "False while the quotation to accept guarantees more days than the campaign has left: it can't be accepted, so staff send a new one.",
+            "title": "Guarantee Fits",
+            "type": "boolean"
+          },
           "invoices": {
             "items": {
               "$ref": "#/components/schemas/InvoiceRead"
@@ -4272,7 +4294,8 @@
           "production_start",
           "settlements",
           "budget_check",
-          "accepts_payments"
+          "accepts_payments",
+          "guarantee_fits"
         ],
         "title": "AdvertiserCampaignCommercialRead",
         "type": "object"
@@ -7977,6 +8000,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/DriverPayNeed"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "guarantee_after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuotationGuarantee"
               },
               {
                 "type": "null"

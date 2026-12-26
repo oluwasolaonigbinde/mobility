@@ -5,6 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.schemas.billing import QuotationGuarantee
 from app.schemas.campaigns import ensure_timezone_aware
 
 
@@ -61,6 +62,9 @@ class AdvertiserCampaignChangePreviewRead(BaseModel):
     classifications: list[str]
     currency: str
     outcome: str
+    guarantee_after: QuotationGuarantee | None = Field(
+        default=None, description="What the accepted guarantee becomes; null when it stays"
+    )
 
 
 class CampaignChangePreviewRead(AdvertiserCampaignChangePreviewRead):
@@ -120,6 +124,8 @@ class CampaignChangeRead(AdvertiserCampaignChangeRead):
     out_of_date: bool = False
     # For a change that holds more driver pay; the list of changes to decide leaves it out.
     driver_pay: DriverPayNeed | None = None
+    # What the accepted guarantee becomes if it applies; null when it stays, and in that list.
+    guarantee_after: QuotationGuarantee | None = None
 
 
 class AdvertiserCampaignChangeList(BaseModel):

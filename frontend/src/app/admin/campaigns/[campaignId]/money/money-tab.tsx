@@ -209,7 +209,8 @@ export async function MoneyTab({
     : undefined;
   const balance = invoice ? invoiceBalance(invoice) : undefined;
   // Funding tries them in this order and passes over any that can no longer apply.
-  const waiting = change?.items.find((item) => !item.out_of_date);
+  const canApply = change?.items.filter((item) => !item.out_of_date) ?? [];
+  const waiting = canApply[0];
   const outOfDate = !waiting && Boolean(change?.items.length);
   const seeChange = (
     <Link href={`/admin/campaigns/${campaign.id}?tab=changes`} className="staff-link">
@@ -476,6 +477,12 @@ export async function MoneyTab({
           {action("write_quotation")}
           {action("revise_quotation")}
         </SectionHead>
+        {!commercial.guarantee_fits && !closed ? (
+          <p className="staff-note">
+            The advertiser can&apos;t accept this quotation any more: it guarantees more days than
+            the campaign has left. Finance must send a new one.
+          </p>
+        ) : null}
         <QuotationFacts commercial={commercial} />
       </section>
 
@@ -597,7 +604,11 @@ export async function MoneyTab({
               {Number(waiting.driver_pay?.short_amount)
                 ? `A change needs ${driverPayNeeded(waiting.driver_pay!, terms.currency)}. Approve it`
                 : "The driver pay limit now covers a waiting change. Operations must apply it"}{" "}
-              {changeDeadline(waiting)}, when the campaign ends. {seeChange}
+              {changeDeadline(waiting)}, when the campaign ends.{" "}
+              {canApply.length > 1
+                ? `${canApply.length} changes are waiting and this one goes first. Each new total stands alone: don't add them up. `
+                : null}
+              {seeChange}
             </p>
           ) : outOfDate ? (
             <p className="staff-note">
@@ -686,10 +697,14 @@ function Figures({
   );
 }
 
+function advertiserNote({ quote_request }: Commercial): string | undefined {
+  const note = quote_request?.request_details?.notes;
+  return typeof note === "string" && note.trim() ? note.trim() : undefined;
+}
+
 function QuotationFacts({ commercial }: { commercial: Commercial }) {
   const quote = commercial.terms ?? commercial.revisions.at(-1);
-  const note = commercial.quote_request?.request_details?.notes;
-  const asked = typeof note === "string" && note.trim() ? note.trim() : undefined;
+  const asked = advertiserNote(commercial);
   const guarantee = commercial.quote_request?.request_details?.guarantee === true;
   if (!quote && !asked && !guarantee)
     return (
@@ -752,11 +767,17 @@ function QuotationDialog({
     });
   const scope = latest?.production_scope ?? {};
   const guarantee = quotedGuarantee(latest);
+  const note = advertiserNote(commercial);
   return (
     <ActionDialog
       label={label}
       variant={variant}
       title={`Quotation for ${campaign.name}`}
+      description={
+        note ? (
+          <span className="whitespace-pre-line">Advertiser&apos;s note: {note}</span>
+        ) : undefined
+      }
       confirmLabel="Send quotation"
       action={quotationAction}
       hidden={{

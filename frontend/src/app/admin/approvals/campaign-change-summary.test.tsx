@@ -7,6 +7,7 @@ it("shows the reason, only what changes, and the funding effect", () => {
     <CampaignChangeSummary
       currency="NGN"
       change={{
+        guarantee_after: { cars: 5, days: 17 },
         driver_pay: {
           short_amount: "176000.00",
           limit_amount: "400000.00",
@@ -40,5 +41,7 @@ it("shows the reason, only what changes, and the funding effect", () => {
       "₦176,000.00 more driver pay limit: it is ₦400,000.00, the new total is ₦576,000.00",
     ),
   ).toBeVisible();
+  expect(screen.getByText("Guarantee becomes")).toBeVisible();
+  expect(screen.getByText("5 cars for 17 days (85 car-days)")).toBeVisible();
   expect(document.body).not.toHaveTextContent(/car count|vehicles/i);
 });
