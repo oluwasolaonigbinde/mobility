@@ -6,12 +6,12 @@
   },
   "critical": {
     "backend": {
-      "branch_covered": 7469,
-      "branch_percent": 87.788,
-      "branch_total": 8508,
-      "line_covered": 35277,
-      "line_percent": 96.175,
-      "line_total": 36680,
+      "branch_covered": 7436,
+      "branch_percent": 87.8337,
+      "branch_total": 8466,
+      "line_covered": 35343,
+      "line_percent": 96.2107,
+      "line_total": 36735,
       "paths": [
         "app/__init__.py",
         "app/adapters/banks.py",
@@ -306,6 +306,7 @@
         "app/services/installation_evidence.py",
         "app/services/kyc.py",
         "app/services/list_counts.py",
+        "app/services/money_notices.py",
         "app/services/navigation.py",
         "app/services/near_districts.py",
         "app/services/notifications.py",
@@ -358,12 +359,12 @@
       ]
     },
     "frontend": {
-      "branch_covered": 11971,
-      "branch_percent": 90.4018,
-      "branch_total": 13242,
-      "line_covered": 11332,
-      "line_percent": 95.4595,
-      "line_total": 11871,
+      "branch_covered": 12092,
+      "branch_percent": 90.6243,
+      "branch_total": 13343,
+      "line_covered": 11363,
+      "line_percent": 95.4633,
+      "line_total": 11903,
       "paths": [
         "frontend/src/app/.well-known/assetlinks.json/route.ts",
         "frontend/src/app/admin/administration/access.ts",
@@ -389,6 +390,7 @@
         "frontend/src/app/admin/campaigns/[campaignId]/money/design-money.tsx",
         "frontend/src/app/admin/campaigns/[campaignId]/money/errors.ts",
         "frontend/src/app/admin/campaigns/[campaignId]/money/guarantee-fields.tsx",
+        "frontend/src/app/admin/campaigns/[campaignId]/money/limit-field.tsx",
         "frontend/src/app/admin/campaigns/[campaignId]/money/money-tab.tsx",
         "frontend/src/app/admin/campaigns/[campaignId]/money/parts.tsx",
         "frontend/src/app/admin/campaigns/[campaignId]/money/refund-fields.tsx",
@@ -726,6 +728,7 @@
         "frontend/src/components/staff/data-table.tsx",
         "frontend/src/components/staff/evidence-viewer.tsx",
         "frontend/src/components/staff/figures-band.tsx",
+        "frontend/src/components/staff/held-up-note.tsx",
         "frontend/src/components/staff/info-dialog.tsx",
         "frontend/src/components/staff/menu-button.tsx",
         "frontend/src/components/staff/new-design-mark.tsx",
@@ -907,32 +910,29 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "3a08278cdcf38536b8a321c2bc9fb714223b9976a55e30ff7f6bbf9e00a6b04b",
+  "eligible_inventory_sha256": "79b0c7eb6cf581656f81fd53b9d15a3b9e09e0a85167fbea73b4fa9255d30a2d",
   "global": {
-    "branch_covered": 19440,
-    "branch_percent": 89.3793,
-    "branch_total": 21750,
-    "line_covered": 46609,
-    "line_percent": 96.0001,
-    "line_total": 48551
+    "branch_covered": 19528,
+    "branch_percent": 89.541,
+    "branch_total": 21809,
+    "line_covered": 46706,
+    "line_percent": 96.0278,
+    "line_total": 48638
   },
   "policy_sha256": "eb581ab9abe0f9a4b4a7f8c249de642d5a6ea7a5429ca5cc3847da216ca80f8a",
   "refresh": {
     "inventory_changes": {
       "added": [
-        "app/api/v1/campaign_guarantees.py",
-        "app/schemas/campaign_guarantees.py",
-        "app/services/campaign_guarantees.py",
-        "frontend/src/app/admin/campaigns/[campaignId]/guarantee-panel.tsx",
-        "frontend/src/app/admin/campaigns/[campaignId]/money/guarantee-fields.tsx",
-        "frontend/src/lib/campaigns/guarantee.ts"
+        "app/services/money_notices.py",
+        "frontend/src/app/admin/campaigns/[campaignId]/money/limit-field.tsx",
+        "frontend/src/components/staff/held-up-note.tsx"
       ],
       "removed": []
     },
-    "previous_baseline_sha256": "2f67f91cd4b9858ae83faba8fbef893dfebb3f450cae1d2b9bff09e58eca317d",
-    "reason": "REQ-412: guaranteed cars and days"
+    "previous_baseline_sha256": "9412eca61ffef0dc0e891f829e9a3d9fa48be14f63d6d24a777638155e180713",
+    "reason": "REQ-422: company credit removed; every campaign is paid in full first"
   },
-  "source_parent_sha": "b6a380c86aeec6d534db0017be5a4a949e3af5cf",
-  "source_sha256": "9b826d25287d40facc0dde33e09f394aac5060bbb1ab089c3f320bd504a1719f",
+  "source_parent_sha": "ae7f6f29d6b9e38fe7148b54873fef32c74c3dbb",
+  "source_sha256": "5fb108c1c6a9f66640c88dacbaa61040fce21a5d3a27119a9995a70462424e97",
   "version": 3
 }
