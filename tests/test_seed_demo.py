@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, Mock
 from uuid import UUID, uuid4
 
 import pytest
+from database_guards import lift_guards
 from database_helpers import (
     configured_postgres_url,
     create_database_from_url,
@@ -2808,6 +2809,7 @@ def test_demo_seed_preserves_existing_payout_metadata(
                 ).all()
             )
             assert len(calculations) == 2
+            await lift_guards(session, PayoutCalculation)
             expected_metadata = {}
             for calculation in calculations:
                 calculation.payout_metadata = {

@@ -14,6 +14,7 @@ from conftest import (
     create_test_vehicle,
     fetch_audit_events,
 )
+from database_guards import lift_guards
 from sqlalchemy import func, select
 
 from app.models.audit import AuditEvent
@@ -413,6 +414,7 @@ def test_approving_a_change_whose_end_has_passed_is_refused(db_client, db_sessio
     async def let_the_end_pass() -> None:
         # As if staff decided after the asked-for end; still after the start.
         async with db_sessionmaker() as session:
+            await lift_guards(session, CampaignChangeRequest)
             request = await session.get(CampaignChangeRequest, request_id)
             assert request is not None
             passed = (datetime.now(UTC) - timedelta(minutes=1)).isoformat()

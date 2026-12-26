@@ -15,6 +15,7 @@ from conftest import (
     create_test_trip_session,
     create_test_vehicle,
 )
+from database_guards import lift_guards
 from sqlalchemy import select, update
 from test_campaign_assignments import create_assignment_ready_graph, create_postgres_offer
 
@@ -122,6 +123,7 @@ class Driver:
     def change(self, statement) -> None:
         async def run():
             async with self.db() as session:
+                await lift_guards(session, statement.table)
                 await session.execute(statement)
                 await session.commit()
 

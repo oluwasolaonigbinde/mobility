@@ -8,6 +8,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
+from database_guards import lift_guards
 from payout_fixtures import (
     TRIP_START,
     add_flag,
@@ -242,6 +243,7 @@ def separate_people(db, payment) -> dict:
         await session.execute(
             update(PayoutBatch).values({role: people[role] for role in ROLES[:2]})
         )
+        await lift_guards(session, PayoutSubmissionIntent)
         await session.execute(
             update(PayoutSubmissionIntent).values(requested_by_user_id=people[ROLES[2]])
         )

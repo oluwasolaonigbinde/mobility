@@ -17,6 +17,7 @@ from conftest import (
     create_test_user,
     create_test_vehicle,
 )
+from database_guards import lift_guards
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -378,6 +379,7 @@ def create_report_fixture(
 
     async def bind_proof() -> None:
         async with db_sessionmaker() as session:
+            await lift_guards(session, CampaignActivationEvent)
             event = await session.scalar(
                 select(CampaignActivationEvent).where(
                     CampaignActivationEvent.assignment_id == assignment.id

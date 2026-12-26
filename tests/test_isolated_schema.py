@@ -1,8 +1,9 @@
-"""REQ-426: the scripted test schema equals what `metadata.create_all` builds."""
+"""REQ-426: the scripted test schema equals what `metadata.create_all` builds, plus the guards."""
 
 import asyncio
 from uuid import uuid4
 
+from database_guards import guards_sql, read_guards
 from sqlalchemy import text
 
 from app.db.base import Base
@@ -20,13 +21,9 @@ CATALOG = {
     "constraints": """
         SELECT conrelid::regclass::text, conname, contype::text, pg_get_constraintdef(oid)
         FROM pg_constraint WHERE connamespace = CAST(:schema AS regnamespace)
+          AND contype <> 't'
     """,
     "indexes": "SELECT tablename, indexname, indexdef FROM pg_indexes WHERE schemaname = :schema",
-    "triggers": """
-        SELECT c.relname, t.tgname, pg_get_triggerdef(t.oid)
-        FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
-        WHERE c.relnamespace = CAST(:schema AS regnamespace) AND NOT t.tgisinternal
-    """,
     "relations": """
         SELECT relname, relkind::text FROM pg_class
         WHERE relnamespace = CAST(:schema AS regnamespace)
@@ -50,6 +47,7 @@ def test_scripted_schema_is_identical_to_metadata_create_all(postgis_db_sessionm
         async with engine.connect() as connection:
             scripted = await connection.scalar(text("SELECT current_schema()"))
             actual = await _catalog(connection, scripted)
+            guards = await read_guards(connection, scripted)
             await connection.execute(text(f"CREATE SCHEMA {reference}"))
             await connection.execute(text(f"SET LOCAL search_path TO {reference}, public"))
             await connection.execution_options(schema_translate_map={None: reference})
@@ -59,5 +57,6 @@ def test_scripted_schema_is_identical_to_metadata_create_all(postgis_db_sessionm
         assert len(expected["columns"]) > len(Base.metadata.tables)
         for name in CATALOG:
             assert actual[name] == expected[name], name
+        assert guards == guards_sql()
 
     asyncio.run(compare())

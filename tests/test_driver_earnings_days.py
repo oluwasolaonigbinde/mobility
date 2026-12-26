@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from conftest import auth_headers, create_test_driver_profile, create_test_user
+from database_guards import lift_guards
 from payout_fixtures import PASSWORD, build_payout_graph, drive
 from sqlalchemy import delete
 
@@ -387,6 +388,7 @@ def test_endpoint_matches_the_ledger_and_summary(db_client, db_sessionmaker, set
     # Hours wait for their pay, or they would read as unpaid.
     async def unpost():
         async with db_sessionmaker() as session:
+            await lift_guards(session, EarningsLedgerEntry)
             await session.execute(delete(EarningsLedgerEntry))
             await session.commit()
 

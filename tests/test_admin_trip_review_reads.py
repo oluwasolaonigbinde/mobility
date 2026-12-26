@@ -11,6 +11,7 @@ from conftest import (
     fetch_audit_events,
     fetch_earnings_ledger_entries,
 )
+from database_guards import lift_guards
 from sqlalchemy import select
 from test_admin_hub_reads import bearer
 from test_fraud_assessments import create_flag
@@ -48,6 +49,7 @@ def test_held_money_is_trip_level_pending_net_without_writes(db_client, db_sessi
     async def reverse():
         async with db_sessionmaker() as session:
             entry = await session.get(EarningsLedgerEntry, reversal.id)
+            await lift_guards(session, EarningsLedgerEntry)
             entry.entry_type = "reversal"
             await session.commit()
 
@@ -102,6 +104,7 @@ def test_mixed_pending_currencies_fail_closed(db_sessionmaker):
 
     async def read():
         async with db_sessionmaker() as session:
+            await lift_guards(session, EarningsLedgerEntry)
             entry = await session.get(EarningsLedgerEntry, other.id)
             entry.currency = "USD"
             await session.commit()
@@ -261,6 +264,7 @@ def test_active_review_holds_and_nonpositive_net(db_sessionmaker, state, reversa
             current.reviewed_at = NOW if state == "confirmed" else None
             current.resolution_note = "Problem confirmed" if state == "confirmed" else None
             entry = await session.get(EarningsLedgerEntry, reversal.id)
+            await lift_guards(session, EarningsLedgerEntry)
             entry.entry_type = "reversal"
             await session.commit()
             return await read_held_trip_pay(session, trip_id=graph.trip.id)

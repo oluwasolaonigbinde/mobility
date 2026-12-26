@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
+from database_guards import lift_guards
 from sqlalchemy import delete, update
 from starlette import status as http_status
 from test_campaign_assignments import (
@@ -30,6 +31,7 @@ FUTURE_END = datetime.now(UTC) + timedelta(days=40)
 def run(db, statement) -> None:
     async def go() -> None:
         async with db() as session:
+            await lift_guards(session, statement.table)
             await session.execute(statement)
             await session.commit()
 

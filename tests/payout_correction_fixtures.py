@@ -4,6 +4,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 from conftest import fetch_earnings_ledger_entries
+from database_guards import lift_guards
 from payout_fixtures import TRIP_START, moving_points
 from sqlalchemy import delete, select
 from test_trip_processing import add_pings
@@ -35,6 +36,16 @@ def service(db_sessionmaker, coro_factory):
             return result
 
     return asyncio.run(run())
+
+
+def rewrite(db_sessionmaker, statement) -> None:
+    """Change what is stored directly, past the database's own protection."""
+
+    async def write(session):
+        await lift_guards(session, statement.table)
+        await session.execute(statement)
+
+    service(db_sessionmaker, write)
 
 
 def graph_week(graph) -> date:
@@ -93,12 +104,12 @@ def reload_order(db_sessionmaker, order_id) -> PayoutCorrectionOrder:
 def seed_misposted_amount(db_sessionmaker, trip_id, amount) -> None:
     """Model a historical posting defect without changing accepted pay terms.
 
-    These metadata-created test tables omit the production immutability trigger;
-    direct fixture mutation is setup only, never an application correction path.
+    Setup only, never an application correction path.
     """
 
     async def run() -> None:
         async with db_sessionmaker() as session:
+            await lift_guards(session, EarningsLedgerEntry)
             entry = await session.scalar(
                 select(EarningsLedgerEntry).where(
                     EarningsLedgerEntry.trip_session_id == trip_id,
@@ -116,6 +127,7 @@ def drop_pings(db_sessionmaker, trip, first_second: int, last_second: int) -> No
 
     async def run() -> None:
         async with db_sessionmaker() as session:
+            await lift_guards(session, LocationPing)
             await session.execute(
                 delete(LocationPing).where(
                     LocationPing.trip_session_id == trip.id,
@@ -137,6 +149,7 @@ def void_trip_payout(db_sessionmaker, trip_id) -> None:
 def set_trip_payout_status(db_sessionmaker, trip_id, status_value: str) -> None:
     async def run() -> None:
         async with db_sessionmaker() as session:
+            await lift_guards(session, EarningsLedgerEntry)
             entry = await session.scalar(
                 select(EarningsLedgerEntry).where(
                     EarningsLedgerEntry.trip_session_id == trip_id,
@@ -171,6 +184,7 @@ def correction_entries(db_sessionmaker) -> list[EarningsLedgerEntry]:
 def mark_binding_unresolved(db_sessionmaker, assignment_id) -> None:
     async def run() -> None:
         async with db_sessionmaker() as session:
+            await lift_guards(session, AssignmentRuleBinding)
             binding = await session.scalar(
                 select(AssignmentRuleBinding).where(
                     AssignmentRuleBinding.assignment_id == assignment_id

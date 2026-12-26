@@ -16,6 +16,7 @@ import pytest
 from conftest import (
     create_test_payout_rule,
 )
+from database_guards import lift_guards
 from report_fixtures import create_report_fixture
 from sqlalchemy import delete, select
 from test_advertiser_reports import DAY_1, add_payout_calculation, create_report_graph
@@ -183,6 +184,7 @@ def test_postgres_cohort_orders_trips_and_selects_one_replacement_payout(
                 select(EarningsLedgerEntry).where(EarningsLedgerEntry.trip_session_id == trip.id)
             )
             assert analytics is not None and estimate is not None and ledger is not None
+            await lift_guards(session, EarningsLedgerEntry)
             await session.execute(
                 delete(EarningsLedgerEntry).where(EarningsLedgerEntry.trip_session_id == trip.id)
             )

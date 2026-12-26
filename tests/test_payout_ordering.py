@@ -6,6 +6,7 @@ from decimal import Decimal
 
 import pytest
 from conftest import fetch_payout_calculations
+from database_guards import lift_guards
 from payout_fixtures import (
     TRIP_START,
     add_trip,
@@ -124,6 +125,7 @@ def test_a_trip_that_can_never_earn_holds_nobody(postgis_db_sessionmaker, settin
 
         async def judge() -> None:
             async with db() as session:
+                await lift_guards(session, TripSession)
                 trip = await session.get(TripSession, earlier.id)
                 trip.status, trip.sealed_at, trip.seal_reason = "ended", None, None
                 trip.evidence_manifest_complete = False
@@ -141,6 +143,7 @@ def test_a_trip_that_can_never_earn_holds_nobody(postgis_db_sessionmaker, settin
 
         async def drop_binding() -> None:
             async with db() as session:
+                await lift_guards(session, AssignmentRuleBinding)
                 await session.execute(
                     delete(AssignmentRuleBinding).where(
                         AssignmentRuleBinding.assignment_id == graph.assignment.id

@@ -8,6 +8,7 @@ import pytest
 from conftest import (
     fetch_activation_events,
 )
+from database_guards import lift_guards
 from payout_fixtures import (
     FUTURE,
     accept_assignment,
@@ -248,6 +249,7 @@ def test_accept_rejects_legacy_offer_currency_that_disagrees_with_revision(
 
     async def drift_revision_currency() -> None:
         async with postgis_db_sessionmaker() as session:
+            await lift_guards(session, CampaignPayoutRuleRevision)
             stored_revision = await session.get(CampaignPayoutRuleRevision, revision.id)
             stored_revision.currency = "USD"
             await session.commit()
@@ -424,6 +426,7 @@ def test_offer_creation_after_revision_publication_freezes_new_revision_postgres
 
     async def remove_fixture_offer() -> None:
         async with postgis_db_sessionmaker() as session:
+            await lift_guards(session, CampaignAssignment)
             await session.execute(
                 delete(CampaignAssignment).where(CampaignAssignment.id == graph.assignment.id)
             )

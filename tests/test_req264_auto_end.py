@@ -7,6 +7,7 @@ from uuid import UUID
 
 import pytest
 from asyncpg.exceptions import LockNotAvailableError
+from database_guards import lift_guards
 from sqlalchemy import select, update
 from sqlalchemy.exc import DBAPIError
 from starlette import status as http_status
@@ -228,6 +229,7 @@ def test_recheck_under_lock_skips_a_trip_that_just_received_location(
             candidates = await find_trips_to_auto_end(session, now=now, limit=10)
         # A batch lands between the unlocked scan and the locked re-check.
         async with db_sessionmaker() as session:
+            await lift_guards(session, LocationPingBatch)
             await session.execute(
                 update(LocationPingBatch)
                 .where(LocationPingBatch.trip_session_id == UUID(trip_id))

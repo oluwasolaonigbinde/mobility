@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from conftest import auth_headers
+from database_guards import lift_guards
 from sqlalchemy import select, update
 from test_driver_person_payee_onboarding import (
     PASSWORD,
@@ -62,6 +63,7 @@ def _record_reviews(maker, decision_model, reviews: dict, **ended) -> None:
 
     async def record() -> None:
         async with maker() as session:
+            await lift_guards(session, decision_model)
             decision = await session.scalar(select(decision_model))
             decision.document_reviews = reviews
             for field, value in ended.items():
@@ -115,6 +117,7 @@ async def _purge_payload(db_sessionmaker, submission_id: str) -> None:
             for column in VehicleEvidenceSubmission.__table__.columns
             if column.name.endswith("_snapshot")
         }
+        await lift_guards(session, VehicleEvidenceSubmission)
         await session.execute(
             update(VehicleEvidenceSubmission)
             .where(VehicleEvidenceSubmission.id == UUID(submission_id))

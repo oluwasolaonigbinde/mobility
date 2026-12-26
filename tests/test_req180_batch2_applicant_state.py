@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 from conftest import auth_headers
+from database_guards import lift_guards
 from sqlalchemy import select
 from test_driver_person_payee_onboarding import (
     PASSWORD,
@@ -51,6 +52,7 @@ def _step(client, token):
 def _update(maker, model, where, **values):
     async def run():
         async with maker() as session:
+            await lift_guards(session, model)
             row = await session.scalar(select(model).where(where))
             for key, value in values.items():
                 setattr(row, key, value)

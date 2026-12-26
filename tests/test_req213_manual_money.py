@@ -8,6 +8,7 @@ from uuid import uuid4
 
 import pytest
 from conftest import auth_headers, create_test_trip_session, create_test_user
+from database_guards import guards_lifted, lift_guards
 from payout_fixtures import (
     fetch,
     in_session,
@@ -121,7 +122,8 @@ def test_a_deduction_is_add_only_audited_and_repeats_safely(db_client, db_sessio
 
     async def exercise(session):
         original = await seed_released_pay(session, graph)
-        original.ledger_metadata = {"lagos_day": "2026-08-21"}
+        async with guards_lifted(session, EarningsLedgerEntry):
+            original.ledger_metadata = {"lagos_day": "2026-08-21"}
         args = {
             "source_entry_id": original.id,
             "request_id": uuid4(),
@@ -318,6 +320,7 @@ def test_confirmed_flag_holds_without_money_rewrite_and_driver_earnings_stay_rea
     async def seed():
         async with db_sessionmaker() as session:
             source = await seed_released_pay(session, graph)
+            await lift_guards(session, EarningsLedgerEntry)
             source.ledger_metadata = {"lagos_day": "2026-08-21"}
             if cross_midnight:
                 trip = await session.get(TripSession, graph.trip.id)

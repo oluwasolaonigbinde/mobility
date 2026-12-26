@@ -12,6 +12,7 @@ from datetime import timedelta
 
 import pytest
 from arq import Retry
+from database_guards import lift_guards
 from payout_fixtures import install_automatic
 from sqlalchemy import event, select, update
 from test_req252_lock_scopes import Holder
@@ -109,6 +110,7 @@ def test_lock_busy_items_are_counted_busy_then_processed_after_release(
 
     async def make_releasable():
         async with db() as session:
+            await lift_guards(session, EarningsLedgerEntry)
             await session.execute(
                 update(EarningsLedgerEntry)
                 .where(EarningsLedgerEntry.trip_session_id == graph.trip.id)

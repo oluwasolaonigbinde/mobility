@@ -833,7 +833,7 @@ def test_the_advertisers_report_leaves_out_cars_whose_job_ended(
     assert deployed(monday(0) - SECOND) == 4
     assert deployed(monday(0)) is None  # one car is left: too few to show
     world.set_job_end(world.job, monday(0))
-    world.run(lambda session: session.execute(delete(AssignmentExtension)))
+    world.rewrite(delete(AssignmentExtension))
     assert deployed(monday(0)) == 0
 
 

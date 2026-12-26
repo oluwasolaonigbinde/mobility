@@ -17,6 +17,7 @@ from conftest import (
     fetch_earnings_ledger_entries,
     fetch_payout_calculations,
 )
+from database_guards import lift_guards
 from payout_fixtures import (
     BASE_LAT,
     BASE_LON,
@@ -517,6 +518,7 @@ def test_frozen_input_drift_is_flagged_never_requeued_or_repriced(
 
     async def drift():
         async with db() as session:
+            await lift_guards(session, AssignmentRuleBinding)
             binding = await session.get(AssignmentRuleBinding, graph.binding.id)
             binding.weekly_amount_naira = Decimal("9000.00")  # test-only tampering
             await session.commit()

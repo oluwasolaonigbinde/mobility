@@ -19,6 +19,7 @@ from conftest import (
     create_test_user,
     fetch_user_by_email,
 )
+from database_guards import lift_guards
 from payout_fixtures import sent_rows
 from sqlalchemy import select, update
 from test_campaign_assignments import PASSWORD
@@ -1052,6 +1053,7 @@ def test_one_driver_from_application_to_a_first_trip_and_a_cancelled_job(
             await session.execute(
                 update(TripSession).where(TripSession.id == trip_id).values(started_at=hour_ago)
             )
+            await lift_guards(session, LocationPingBatch)
             await session.execute(
                 update(LocationPingBatch)
                 .where(LocationPingBatch.trip_session_id == trip_id)

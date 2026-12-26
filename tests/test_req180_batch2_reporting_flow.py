@@ -6,6 +6,7 @@ from decimal import Decimal
 from uuid import UUID, uuid4
 
 from conftest import auth_headers, create_test_installation_evidence
+from database_guards import lift_guards
 from report_fixtures import create_report_fixture
 from sqlalchemy import select
 from test_advertiser_reports import DAY_1, PASSWORD, create_report_graph
@@ -48,6 +49,7 @@ def three_car_run(db_client, maker, *, vehicle_count=3, dominant=False):
                 creative = await session.scalar(
                     select(CampaignCreative).where(CampaignCreative.campaign_id == campaign.id)
                 )
+                await lift_guards(session, CampaignActivationEvent)
                 event = await session.scalar(
                     select(CampaignActivationEvent).where(
                         CampaignActivationEvent.assignment_id == assignment.id

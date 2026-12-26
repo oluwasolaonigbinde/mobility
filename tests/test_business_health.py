@@ -5,6 +5,7 @@ from uuid import uuid4
 
 import pytest
 from conftest import create_test_user
+from database_guards import guards_lifted
 from sqlalchemy import select, update
 from test_campaign_ingestion_locks import setup_trip
 
@@ -604,20 +605,22 @@ def test_stuck_payouts_use_latest_progress_and_ignore_terminal_intents(db_sessio
 
     async def intent_is(session, state, updated_at):
         await session.flush()
-        await session.execute(
-            update(PayoutSubmissionIntent).values(
-                state=state,
-                resolved_at=NOW if state == "cancelled" else None,
-                updated_at=updated_at,
+        async with guards_lifted(session, PayoutSubmissionIntent):
+            await session.execute(
+                update(PayoutSubmissionIntent).values(
+                    state=state,
+                    resolved_at=NOW if state == "cancelled" else None,
+                    updated_at=updated_at,
+                )
             )
-        )
 
     async def run():
         async with db_sessionmaker() as session:
             line = await session.get(PayoutBatchLine, queued.line_ids[0])
-            line.created_at = NOW - timedelta(hours=1)
-            line.status = "submitted"
-            line.provider_transfer_reference = "synthetic-health-transfer"
+            async with guards_lifted(session, PayoutBatchLine):
+                line.created_at = NOW - timedelta(hours=1)
+                line.status = "submitted"
+                line.provider_transfer_reference = "synthetic-health-transfer"
             await intent_is(session, "cancelled", NOW - timedelta(hours=1))
             assert await health.stuck_payouts(session, NOW) == 0
             assert await health.stuck_payouts(session, NOW + timedelta(seconds=1)) == 1

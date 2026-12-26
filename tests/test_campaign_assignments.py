@@ -25,6 +25,7 @@ from conftest import (
     fetch_audit_events,
     fetch_user_by_email,
 )
+from database_guards import lift_guards
 from sqlalchemy import delete, func, select, update
 from sqlalchemy import event as sqlalchemy_event
 from sqlalchemy.exc import DBAPIError
@@ -199,6 +200,7 @@ def create_postgres_offer(sessionmaker, settings, admin, campaign, profile, vehi
 def set_offer_due(sessionmaker, assignment_id) -> None:
     async def update_expiry() -> None:
         async with sessionmaker() as session:
+            await lift_guards(session, CampaignAssignment)
             await session.execute(
                 update(CampaignAssignment)
                 .where(CampaignAssignment.id == assignment_id)
@@ -264,6 +266,7 @@ def update_creative_status(db_sessionmaker, creative_id, creative_status: Creati
 def delete_assignment_binding(db_sessionmaker, assignment_id) -> None:
     async def delete_binding() -> None:
         async with db_sessionmaker() as session:
+            await lift_guards(session, AssignmentRuleBinding)
             await session.execute(
                 delete(AssignmentRuleBinding).where(
                     AssignmentRuleBinding.assignment_id == assignment_id
@@ -1419,6 +1422,7 @@ def test_direct_driver_decisions_reject_opposite_state_and_expire_due_offer(
     async def set_offer(status: CampaignAssignmentStatus, *, expires_at=FUTURE) -> None:
         decided_at = datetime.now(UTC)
         async with db_sessionmaker() as session:
+            await lift_guards(session, CampaignAssignment)
             await session.execute(
                 update(CampaignAssignment)
                 .where(CampaignAssignment.id == assignment_id)
@@ -1517,6 +1521,7 @@ def test_offer_expiry_materializes_before_post_expiry_decision(
 
     async def expire() -> None:
         async with db_sessionmaker() as session:
+            await lift_guards(session, CampaignAssignment)
             assignment = await session.get(CampaignAssignment, UUID(assignment_id))
             assignment.expires_at = datetime.now(UTC) - timedelta(seconds=1)
             await session.commit()
@@ -2267,6 +2272,7 @@ def test_postgres_list_uses_wall_clock_after_transaction_start(
             transaction_started_at = await session.scalar(select(func.now()))
             expires_at = transaction_started_at + timedelta(microseconds=1)
             async with postgis_db_sessionmaker() as setup_session:
+                await lift_guards(setup_session, CampaignAssignment)
                 await setup_session.execute(
                     update(CampaignAssignment)
                     .where(CampaignAssignment.id == assignment_id)

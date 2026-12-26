@@ -5,6 +5,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
+from database_guards import guards_lifted
 from payout_fixtures import (
     _copy,
     copy_check,
@@ -82,8 +83,8 @@ def test_debt_carries_forward_and_returns_if_the_pay_that_settled_it_is_void(
         await seed_released_pay(session, graph, amount="60.00")
         assert (await pay_ready(session, graph))["queued"] is False
         assert (await position(session, source.trip_session_id)).debt == 0
-        funding.status = "voided"
-        await session.flush()
+        async with guards_lifted(session, EarningsLedgerEntry):
+            funding.status = "voided"
         assert (await position(session, source.trip_session_id)).debt == Decimal("40.00")
 
     in_session(db_sessionmaker, exercise)
@@ -129,9 +130,9 @@ def test_a_reversed_transfer_is_owed_again_with_what_was_taken_for_it(db_session
         line = await session.scalar(
             select(PayoutBatchLine).where(PayoutBatchLine.status == "succeeded")
         )
-        line.status = "failed"
-        source.status = "available"
-        await session.flush()
+        async with guards_lifted(session, PayoutBatchLine):
+            line.status = "failed"
+            source.status = "available"
         back = await position(session, source.trip_session_id)
         assert (back.settled, back.batch_payable, back.debt) == (
             Decimal("-100.00"),
@@ -197,6 +198,7 @@ def test_offset_migration_rejects_database_mutation(postgis_db_sessionmaker):
 
             def migrate(sync):
                 sync.execute(text("DROP TABLE payout_recovery_offsets"))
+                sync.execute(text("DROP FUNCTION reject_payout_recovery_mutation()"))
                 with Operations.context(MigrationContext.configure(sync)):
                     migration.upgrade()
                     migration.downgrade()
@@ -239,16 +241,19 @@ def test_debt_is_cash_above_trip_worth_not_a_fine(db_sessionmaker, cause, expect
                 deduction="200.00" if cause == "void" else "100.00",
             )
             if cause == "void":
-                source.status = "voided"
+                async with guards_lifted(session, EarningsLedgerEntry):
+                    source.status = "voided"
             elif cause == "duplicate":
-                source.amount = Decimal("9900.00")
+                async with guards_lifted(session, EarningsLedgerEntry):
+                    source.amount = Decimal("9900.00")
                 deduction = await session.scalar(
                     select(EarningsLedgerEntry).where(
                         EarningsLedgerEntry.trip_session_id == source.trip_session_id,
                         EarningsLedgerEntry.entry_type == "reversal",
                     )
                 )
-                deduction.status = "voided"
+                async with guards_lifted(session, EarningsLedgerEntry):
+                    deduction.status = "voided"
             elif cause == "correction":
                 deduction = await session.scalar(
                     select(EarningsLedgerEntry).where(
@@ -256,7 +261,8 @@ def test_debt_is_cash_above_trip_worth_not_a_fine(db_sessionmaker, cause, expect
                         EarningsLedgerEntry.entry_type == "reversal",
                     )
                 )
-                deduction.ledger_metadata = {"correction_order_id": str(uuid4())}
+                async with guards_lifted(session, EarningsLedgerEntry):
+                    deduction.ledger_metadata = {"correction_order_id": str(uuid4())}
             await session.flush()
             position = await trip_money_position(
                 session, trip_session_id=source.trip_session_id, currency="NGN"
@@ -289,10 +295,10 @@ def test_debt_stays_settled_when_the_rest_of_the_pay_does_not_arrive(
                 actor_user_id=graph.admin.id,
             )
         else:
-            line.status = "failed"
-            line.reservation_active = False
-            line.provider_transfer_reference = f"failed-{uuid4()}"
-            await session.flush()
+            async with guards_lifted(session, PayoutBatchLine):
+                line.status = "failed"
+                line.reservation_active = False
+                line.provider_transfer_reference = f"failed-{uuid4()}"
         after = await position(session, funding.trip_session_id)
         assert after.unpaid_authority == after.batch_payable == Decimal("9900.00")
         await pay_ready(session, graph, expected=Decimal("9900.00"))

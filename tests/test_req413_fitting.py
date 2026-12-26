@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from conftest import auth_headers, create_test_user, fetch_user_by_email
+from database_guards import lift_guards
 from sqlalchemy import update
 from test_campaign_assignments import (
     PASSWORD,
@@ -74,6 +75,7 @@ def _accepted_job(client, maker, settings, *, tag: str = "a", accept: bool = Tru
 def _set(maker, model, row_id: UUID, **values) -> None:
     async def write() -> None:
         async with maker() as session:
+            await lift_guards(session, model)
             await session.execute(update(model).where(model.id == row_id).values(**values))
             await session.commit()
 

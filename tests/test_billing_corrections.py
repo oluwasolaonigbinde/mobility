@@ -10,6 +10,7 @@ from conftest import (
     create_test_organization,
     create_test_user,
 )
+from database_guards import guards_lifted
 from test_financial_authority import _funded_terms
 from test_invoices import _issuer
 from test_receipt_allocations import _accepted_terms
@@ -26,6 +27,7 @@ from app.models.billing import (
     ReceiptReversalKind,
 )
 from app.models.campaign import Campaign, CampaignStatus
+from app.models.campaign_cancellation import CampaignCancellation
 from app.models.user import UserRole
 from app.schemas.campaign_cancellations import CampaignCancellationCreate
 from app.services import campaign_cancellations
@@ -574,7 +576,8 @@ def test_refund_rejects_missing_and_mismatched_cancellation_authority(
                 monkeypatch=monkeypatch,
                 reason="create matching immutable authority",
             )
-            cancellation.currency = "USD"
+            async with guards_lifted(session, CampaignCancellation):
+                cancellation.currency = "USD"
             with pytest.raises(AppError) as mismatched:
                 await record_refund_settlement(session, **kwargs)
             assert mismatched.value.code == "REFUND_CANCELLATION_MISMATCH"

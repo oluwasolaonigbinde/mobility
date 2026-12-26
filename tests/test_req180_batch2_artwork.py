@@ -10,6 +10,7 @@ from conftest import (
     create_test_organization,
     create_test_user,
 )
+from database_guards import lift_guards
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 from test_campaign_assignments import PASSWORD, create_assignment_ready_graph, create_postgres_offer
@@ -65,6 +66,7 @@ def test_driver_sees_only_frozen_artwork_for_live_job(db_client, db_sessionmaker
 
     async def prepare():
         async with db_sessionmaker() as session:
+            await lift_guards(session, CampaignAssignment)
             assignment = await session.get(CampaignAssignment, identity)
             assignment.status = state
             if state != "offered":
@@ -223,6 +225,7 @@ def test_frozen_authority_and_current_safety_fail_closed(
 
     async def corrupt():
         async with db_sessionmaker() as session:
+            await lift_guards(session, CampaignAssignment)
             assignment = await session.get(CampaignAssignment, identity)
             creative = await session.get(
                 CampaignCreative, UUID(assignment.offer_terms["creative"]["id"])
@@ -324,6 +327,7 @@ def test_offer_deadline_is_rechecked_after_storage_and_signing(
 
     async def deadline():
         async with db_sessionmaker() as session:
+            await lift_guards(session, CampaignAssignment)
             (await session.get(CampaignAssignment, identity)).expires_at = now + timedelta(
                 seconds=10
             )

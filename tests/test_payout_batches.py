@@ -8,6 +8,7 @@ from uuid import uuid4
 
 import pytest
 from payout_fixtures import (
+    execute,
     fetch,
     in_session,
     lines,
@@ -146,7 +147,7 @@ def test_a_changed_payment_is_never_sent(db_sessionmaker) -> None:
         keys = [key == getattr(row, key.name) for key in model.__table__.primary_key]
 
         def write(new, *, model=model, keys=keys, column=column):
-            in_session(db, lambda s: s.execute(update(model).where(*keys).values(**{column: new})))
+            execute(db, update(model).where(*keys).values(**{column: new}))
 
         write(value)
         with pytest.raises(AppError) as refused:

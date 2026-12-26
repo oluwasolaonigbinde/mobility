@@ -19,6 +19,7 @@ from conftest import (
     fetch_location_pings,
     fetch_trip_sessions,
 )
+from database_guards import lift_guards
 from payout_fixtures import create_payout_revision, create_payout_rule
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -547,6 +548,7 @@ def test_trip_start_fails_closed_on_unusable_frozen_payout_window_before_downstr
         if binding_state == "missing":
             return
         async with db_sessionmaker() as session:
+            await lift_guards(session, AssignmentRuleBinding)
             binding = await session.scalar(
                 select(AssignmentRuleBinding).where(
                     AssignmentRuleBinding.assignment_id == assignment.id
@@ -608,6 +610,7 @@ def test_trip_start_fails_closed_without_immutable_activation_snapshot(
 
     async def remove_snapshot() -> None:
         async with db_sessionmaker() as session:
+            await lift_guards(session, CampaignActivationEvent)
             await session.execute(
                 delete(CampaignActivationEvent).where(
                     CampaignActivationEvent.assignment_id == assignment.id,

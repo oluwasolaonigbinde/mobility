@@ -14,6 +14,7 @@ from conftest import (
     create_test_campaign_zone,
     create_test_vehicle,
 )
+from database_guards import lift_guards
 from design_change_fixtures import API
 from design_change_fixtures import World as DesignWorld
 from sqlalchemy import select, update
@@ -105,6 +106,7 @@ class World(DesignWorld):
         """That much time passes: every date of the campaign and its jobs moves back."""
 
         async def shift(session):
+            await lift_guards(session, AssignmentRuleBinding, AssignmentExtension)
             for model, names in (
                 (Campaign, ("start_at", "end_at")),
                 (AssignmentRuleBinding, ("campaign_window_start_at", "campaign_window_end_at")),
@@ -123,12 +125,10 @@ class World(DesignWorld):
 
     def set_job_end(self, job, end_at: datetime) -> None:
         """The job was accepted with this end."""
-        self.run(
-            lambda session: session.execute(
-                update(AssignmentRuleBinding)
-                .where(AssignmentRuleBinding.assignment_id == job.id)
-                .values(campaign_window_end_at=end_at)
-            )
+        self.rewrite(
+            update(AssignmentRuleBinding)
+            .where(AssignmentRuleBinding.assignment_id == job.id)
+            .values(campaign_window_end_at=end_at)
         )
 
     def stop(self, job, stops_at: datetime | None, *, headers=None):
@@ -265,12 +265,10 @@ class World(DesignWorld):
     def leave_driver_pay(self, amount: Decimal) -> None:
         """Approved driver pay leaves exactly this much after what the jobs hold."""
         limit = self.held() + amount
-        self.run(
-            lambda session: session.execute(
-                update(CampaignFinancialAuthorization)
-                .where(CampaignFinancialAuthorization.campaign_id == self.campaign.id)
-                .values(max_driver_liability=limit)
-            )
+        self.rewrite(
+            update(CampaignFinancialAuthorization)
+            .where(CampaignFinancialAuthorization.campaign_id == self.campaign.id)
+            .values(max_driver_liability=limit)
         )
 
     def raising_driver_pay(self, limit: str):

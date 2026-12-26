@@ -391,7 +391,11 @@ Plain host tests use SQLite for speed and skip PostGIS-specific checks unless
 `TEST_DATABASE_URL` names a PostGIS database. Tests never read the app's
 `DATABASE_URL`: they create extensions, schemas and throwaway databases, so point
 `TEST_DATABASE_URL` at a dedicated test database, never the development
-`mobility` database. To run the PostGIS-backed trip and analytics verification:
+`mobility` database. Test tables carry the migrations' guard triggers: after a migration
+changes one, regenerate them as `tests/database_guards.py` says, and use its `lift_guards`
+only in a test's setup, for a past the app itself could never write.
+
+To run the PostGIS-backed trip and analytics verification:
 
 ```powershell
 docker compose exec db createdb -U mobility mobility_test

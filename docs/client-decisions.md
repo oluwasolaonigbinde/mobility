@@ -281,6 +281,7 @@ shortfall left when the campaign has ended is settled by hand; the page asks the
 advertiser to contact Terrax Media.
 Previously a quotation named a number of cars without saying whether it was a
 promise.
+Built in `25658610`.
 
 **Agreed, not built yet (client, 23 December 2026; D224):** booking without a
 staff quotation waits for the client's price list ([REQ-416](requests.md)).
