@@ -12,10 +12,11 @@ import { FiguresBand } from "@/components/staff/figures-band";
 import { InfoDialog } from "@/components/staff/info-dialog";
 import { Facts } from "@/components/staff/review-layout";
 import { Empty, Unavailable } from "@/components/staff/states";
+import { HeldUpNote } from "@/components/staff/held-up-note";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import type { ApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
-import { invoiceBalance } from "@/lib/billing/invoice-balance";
+import { invoiceBalance, issuedInvoice } from "@/lib/billing/invoice-balance";
 import { InvoiceDocument, watCalendarDate } from "@/lib/billing/invoice-document";
 import { carDays, guaranteeWords, quotedGuarantee } from "@/lib/campaigns/guarantee";
 import { vatRateToPercentage } from "@/lib/billing/vat-percentage";
@@ -32,7 +33,6 @@ import { moneyActions, type MoneyAction, type MoneyState } from "@/lib/staff/rec
 import {
   approveFundingAction,
   changePayTermsAction,
-  creditSettlementAction,
   notReceivedAction,
   quotationAction,
   recordRefundAction,
@@ -41,6 +41,7 @@ import {
 import { chargedFor, invoiceState, receiptState } from "../../../finance/payments/query";
 import { DesignMoney } from "./design-money";
 import { GuaranteeFields } from "./guarantee-fields";
+import { LimitField } from "./limit-field";
 import {
   IssueInvoice,
   money,
@@ -75,14 +76,10 @@ export type ReceiptRow = Pick<
   /** The campaign's own price or a new design's; missing while it is not applied. */
   paidFor?: string;
 };
-type QueueRow = components["schemas"]["MoneyQueueRow"];
 
 const paymentState = (status: ReceiptRow["status"]): { label: string; tone?: ChipTone } =>
   status === "unapplied" ? { label: "Not applied", tone: "gold" } : receiptState(status);
-const PAYMENT_CLASS: Record<string, string> = {
-  standard_prepaid: "Pay in advance",
-  approved_corporate_credit: "Company credit",
-};
+
 /**
  * The cancellation's own list of payments a refund may come from; none when it is missing.
  * A payment split with another campaign is left out: refunding it here would take that
@@ -107,13 +104,6 @@ export function quotationState(commercial: Commercial): MoneyState["quotation"] 
   if (commercial.terms) return "accepted";
   if (commercial.revisions.length) return "sent";
   return commercial.quote_request ? "requested" : "none";
-}
-
-/** The campaign's own newest invoice staff may see: never a draft, nor a new design's. */
-export function issuedInvoice(commercial: Commercial): Invoice | undefined {
-  return commercial.invoices
-    .filter((invoice) => invoice.status !== "draft" && !invoice.design_change_id)
-    .at(-1);
 }
 
 /**
@@ -145,66 +135,51 @@ export async function MoneyTab({
   const cancelled = campaign.status === "cancelled";
   const closed = cancelled || campaign.status === "finished";
 
-  const [receipts, picked, changes, count, toFund, dueBack, position, revisions, designs] =
-    await Promise.all([
-      attempt(() =>
-        api.GET("/api/v1/admin/receipts", {
-          params: { query: { campaign_id: campaign.id, limit: 100 } },
-        }),
+  const [receipts, picked, changes, count, position, revisions, designs] = await Promise.all([
+    attempt(() =>
+      api.GET("/api/v1/admin/receipts", {
+        params: { query: { campaign_id: campaign.id, limit: 100 } },
+      }),
+    ),
+    // The server returns it only when it is allocated to this campaign, even past the first 100.
+    paymentId
+      ? attempt(() =>
+          api.GET("/api/v1/admin/receipts", {
+            params: { query: { campaign_id: campaign.id, receipt_id: paymentId, limit: 1 } },
+          }),
+        )
+      : undefined,
+    attempt(() =>
+      api.GET("/api/v1/admin/campaign-change-requests/pending", {
+        params: { query: { campaign_id: campaign.id, limit: 25 } },
+      }),
+    ),
+    quotedGuarantee(commercial?.terms)
+      ? attempt(() =>
+          api.GET("/api/v1/admin/campaigns/{campaign_id}/guarantee", {
+            params: { path: { campaign_id: campaign.id } },
+          }),
+        )
+      : undefined,
+    closed
+      ? attempt(() =>
+          api.GET("/api/v1/admin/payout-batches/campaigns/{campaign_id}/position", {
+            params: { path: { campaign_id: campaign.id }, query: { limit: 100 } },
+          }),
+        )
+      : undefined,
+    payTermsHistory(api, campaign.id, rules),
+    attempt(() =>
+      api.GET("/api/v1/admin/campaigns/{campaign_id}/design-changes", {
+        params: { path: { campaign_id: campaign.id } },
+      }),
+    ).then((page) =>
+      // Finance's part starts once the design is approved, and ends with an unpriced close.
+      page?.items.filter((item) =>
+        item.step === "closed" ? item.commercial_terms_id : item.quote_request_id,
       ),
-      // The server returns it only when it is allocated to this campaign, even past the first 100.
-      paymentId
-        ? attempt(() =>
-            api.GET("/api/v1/admin/receipts", {
-              params: { query: { campaign_id: campaign.id, receipt_id: paymentId, limit: 1 } },
-            }),
-          )
-        : undefined,
-      attempt(() =>
-        api.GET("/api/v1/admin/campaign-change-requests/pending", {
-          params: { query: { campaign_id: campaign.id, limit: 25 } },
-        }),
-      ),
-      quotedGuarantee(commercial?.terms)
-        ? attempt(() =>
-            api.GET("/api/v1/admin/campaigns/{campaign_id}/guarantee", {
-              params: { path: { campaign_id: campaign.id } },
-            }),
-          )
-        : undefined,
-      commercial?.terms && !closed && can("funding.approve")
-        ? attempt(() =>
-            api.GET("/api/v1/admin/money-queues", {
-              params: { query: { queue: "to_fund", campaign_id: campaign.id, limit: 10 } },
-            }),
-          )
-        : undefined,
-      cancelled
-        ? attempt(() =>
-            api.GET("/api/v1/admin/money-queues", {
-              params: { query: { queue: "refunds_due", campaign_id: campaign.id, limit: 10 } },
-            }),
-          )
-        : undefined,
-      closed
-        ? attempt(() =>
-            api.GET("/api/v1/admin/payout-batches/campaigns/{campaign_id}/position", {
-              params: { path: { campaign_id: campaign.id }, query: { limit: 100 } },
-            }),
-          )
-        : undefined,
-      payTermsHistory(api, campaign.id, rules),
-      attempt(() =>
-        api.GET("/api/v1/admin/campaigns/{campaign_id}/design-changes", {
-          params: { path: { campaign_id: campaign.id } },
-        }),
-      ).then((page) =>
-        // Finance's part starts once the design is approved, and ends with an unpriced close.
-        page?.items.filter((item) =>
-          item.step === "closed" ? item.commercial_terms_id : item.quote_request_id,
-        ),
-      ),
-    ]);
+    ),
+  ]);
 
   if (!commercial)
     return (
@@ -220,7 +195,7 @@ export async function MoneyTab({
   const linked = invoiceId
     ? commercial.invoices.find((item) => item.id === invoiceId && item.status !== "draft")
     : undefined;
-  const balance = invoice ? invoiceBalance(invoice) : undefined;
+  const balance = invoiceBalance(invoice);
   // Free extra time needs no money while the advertiser's change of dates is still to be decided.
   const undecided = changes?.items.find(
     (item) =>
@@ -241,8 +216,6 @@ export async function MoneyTab({
     </Link>
   );
   const terms = commercial.terms;
-  const latest = commercial.revisions.at(-1);
-  const credit = (terms?.payment_class ?? latest?.payment_class) === "approved_corporate_credit";
   const marked = picked?.items.find((row) => row.id === paymentId);
   const leftOver = new Map(
     commercial.unapplied_receipts
@@ -297,34 +270,33 @@ export async function MoneyTab({
       reversed: row?.status === "reversed",
     };
   });
-  const owed = (kind: QueueRow["kind"]) =>
-    dueBack?.items.find((row) => row.campaign_id === campaign.id && row.kind === kind);
-  const settlementDue = owed("credit_settlement");
+  const owing = Number(balance) > 0;
+  const noPrice = invoice?.state === "no_price";
+  const authority = commercial.financial_authority;
+  const lastLimit = Number(authority?.max_driver_liability ?? 0);
+  // What the accepted and running jobs hold, or will once they start, and with the waiting
+  // change: the one figure of the page and of the pop-up.
+  const jobsNeed = Number(commercial.driver_pay_needed);
+  const neededLimit = Math.max(jobsNeed, Number(waiting?.driver_pay?.limit_needed_amount ?? 0));
+  const forChange = neededLimit > jobsNeed;
+  const limitShort = commercial.funding_approved && neededLimit > lastLimit;
   const state: MoneyState = {
     status: campaign.status,
     quotation,
     invoiced: Boolean(invoice),
     issuingAvailable: commercial.issuing_available,
-    balanceDue: Boolean(balance && Number(balance) > 0 && commercial.accepts_payments),
-    fundingWaiting:
-      !commercial.financial_authority ||
-      Boolean(waiting) ||
-      Boolean(toFund?.items.some((row) => row.campaign_id === campaign.id)),
-    // Every invoice under the current terms reports the same confirmed, unreversed funding.
-    fundingUsable:
-      credit ||
-      commercial.invoices.some(
-        (item) =>
-          item.status !== "draft" &&
-          item.commercial_terms_id === terms?.id &&
-          Number(item.funded_amount) > 0,
-      ),
-    creditSettlementDue: Boolean(settlementDue),
-    // Company credit is settled, never refunded in cash.
-    refundDue: Boolean(terms && !credit && refundPayments.length),
+    balanceDue: owing && commercial.accepts_payments,
+    fundingWaiting: !commercial.funding_approved || limitShort || Boolean(waiting),
+    paidInFull: invoice?.state === "paid",
+    refundDue: Boolean(terms && refundPayments.length),
   };
   const { primary, applies } = moneyActions(can, state);
-  const authority = commercial.financial_authority;
+  // The last limit, unless it is above the money received, or the higher total needed; empty
+  // when there is neither.
+  const suggestedLimit = Math.max(
+    lastLimit <= Number(invoice?.funded_amount ?? 0) ? lastLimit : 0,
+    neededLimit,
+  );
 
   type Look = "primary" | "secondary";
   const dialogs: Record<MoneyAction, (variant: Look) => ReactNode> = {
@@ -366,52 +338,20 @@ export async function MoneyTab({
         }
         confirmLabel="Approve"
         action={approveFundingAction}
-        hidden={{
-          campaign_id: campaign.id,
-          payment_class: credit ? "approved_corporate_credit" : "standard_prepaid",
-        }}
+        hidden={{ campaign_id: campaign.id }}
       >
-        <DialogField
-          label="Driver pay limit (₦)"
+        <LimitField
           hint={
             authority
-              ? `The new total, not the amount to add. It is ${plain(authority.max_driver_liability, terms?.currency)} now.`
+              ? commercial.funding_approved
+                ? `The new total, not the amount to add. It is ${plain(authority.max_driver_liability, terms?.currency)} now.`
+                : `It was ${plain(authority.max_driver_liability, terms?.currency)} in the approval that no longer counts. It can be lower now, but not below the driver pay the campaign's jobs already hold.`
               : undefined
           }
-        >
-          <input
-            name="max_driver_liability"
-            inputMode="decimal"
-            required
-            // The total a waiting change needs, else the current limit, or empty: never 0.00.
-            defaultValue={
-              waiting?.driver_pay?.limit_needed_amount ?? authority?.max_driver_liability ?? ""
-            }
-          />
-        </DialogField>
-        {credit ? (
-          <>
-            <DialogField label="Credit amount (₦)">
-              <input
-                name="credit_limit"
-                inputMode="decimal"
-                required
-                defaultValue={String(authority?.credit_limit ?? terms?.gross_amount ?? "")}
-              />
-            </DialogField>
-            <DialogField label="Due on">
-              <input
-                name="due_on"
-                type="date"
-                required
-                defaultValue={watCalendarDate(authority?.credit_due_at)}
-              />
-            </DialogField>
-            <DialogField label="Credit terms">
-              <textarea name="credit_terms" required maxLength={2000} />
-            </DialogField>
-          </>
-        ) : null}
+          suggested={suggestedLimit}
+          needed={neededLimit}
+          forChange={forChange}
+        />
         {reasonField()}
       </ActionDialog>
     ),
@@ -430,22 +370,6 @@ export async function MoneyTab({
             <input name="external_reference" required maxLength={255} />
           </DialogField>
           {reasonField(SEES)}
-        </ActionDialog>
-      ) : null,
-    credit_settlement: (variant) =>
-      terms ? (
-        <ActionDialog
-          label="Record credit payment"
-          variant={variant}
-          title="Record credit payment"
-          confirmLabel="Record"
-          action={creditSettlementAction}
-          hidden={{ campaign_id: campaign.id, commercial_terms_id: terms.id }}
-        >
-          <DialogField label="Bank reference">
-            <input name="external_reference" required maxLength={255} />
-          </DialogField>
-          {reasonField()}
         </ActionDialog>
       ) : null,
   };
@@ -474,6 +398,8 @@ export async function MoneyTab({
       ) : null}
 
       <Figures commercial={commercial} invoice={invoice} balance={balance} />
+
+      <HeldUpNote commercial={commercial} canRaise={applies.approve_funding} />
 
       {/* An ended or cancelled campaign: what is left to settle comes first. */}
       {closed ? (
@@ -620,13 +546,32 @@ export async function MoneyTab({
         <section className="staff-surface" aria-labelledby="money-funding">
           <SectionHead id="money-funding" title="Funding">
             {action("approve_funding")}
-            {action("credit_settlement")}
           </SectionHead>
-          {waiting ? (
+          {owing && !closed && invoice ? (
+            <p className="staff-note">
+              {plain(invoice.funded_amount, invoice.currency)} of{" "}
+              {plain(invoice.effective_obligation_amount, invoice.currency)} paid.{" "}
+              {Number(invoice.funded_amount) ? "The rest" : "The full price"} must be paid before{" "}
+              {commercial.funding_approved ? "anything new can start" : "funding can be approved"}.{" "}
+              {waiting ? (
+                <>
+                  A change is waiting for that, {changeDeadline(waiting)}, when the campaign ends.{" "}
+                  {seeChange}
+                </>
+              ) : null}
+            </p>
+          ) : noPrice && !closed ? (
+            <p className="staff-note">
+              The price is {plain("0", invoice.currency)}, so funding can&apos;t be approved and
+              nothing can start. Finance must add a debit note, and the advertiser must pay it.
+            </p>
+          ) : waiting ? (
             <p className="staff-note">
               {Number(waiting.driver_pay?.short_amount)
                 ? `A change needs ${driverPayNeeded(waiting.driver_pay!, terms.currency)}. Approve it`
-                : "The driver pay limit now covers a waiting change. Operations must apply it"}{" "}
+                : limitShort
+                  ? "A change is waiting for driver pay,"
+                  : "The driver pay limit now covers a waiting change. Operations must apply it"}{" "}
               {changeDeadline(waiting)}, when the campaign ends.{" "}
               {ready.length > 1
                 ? `${ready.length} changes are waiting and this one goes first. Each new total stands alone: don't add them up. `
@@ -644,22 +589,23 @@ export async function MoneyTab({
               requested. Operations must reject it. {seeChange}
             </p>
           ) : null}
-          {authority ? (
-            <Facts
-              items={[
-                {
-                  label: "Funding",
-                  value:
-                    authority.authority_type === "approved_credit"
-                      ? "Company credit"
-                      : "Pay in advance",
-                },
-                // The driver pay limit is in the band above.
-                ...(authority.authority_type === "approved_credit"
-                  ? [{ label: "Credit due", value: shortDay(authority.credit_due_at) }]
-                  : []),
-              ]}
-            />
+          {limitShort && !closed && !Number(waiting?.driver_pay?.short_amount) ? (
+            <p className="staff-note">
+              {forChange ? "The jobs and the waiting change" : "The accepted and running jobs"} need
+              a driver pay limit of {plain(String(neededLimit), terms.currency)} in total: it is{" "}
+              {plain(authority?.max_driver_liability ?? "0", terms.currency)} now. Finance approves
+              the new total.
+            </p>
+          ) : null}
+          {authority && !commercial.funding_approved && !closed ? (
+            <p className="staff-note">
+              The approval of {shortDay(authority.effective_from)} no longer counts, because a
+              payment behind it was reversed. Finance must approve the funding again
+              {state.paidInFull ? "" : " once the full price is paid"}.
+            </p>
+          ) : authority ? (
+            // The driver pay limit is in the band above.
+            <Facts items={[{ label: "Approved", value: shortDay(authority.effective_from) }]} />
           ) : (
             <Empty>No funding approved yet.</Empty>
           )}
@@ -718,7 +664,11 @@ function Figures({
                 commercial.financial_authority.currency,
               )
             : dash,
-          note: commercial?.financial_authority ? "Most that drivers can be owed" : undefined,
+          note: commercial?.financial_authority
+            ? commercial.funding_approved
+              ? "Most that drivers can be owed"
+              : "From the approval that no longer counts"
+            : undefined,
         },
       ]}
     />
@@ -768,7 +718,6 @@ function QuotationFacts({
           ? [
               ...priceFacts(quote),
               ...(agreed ? [{ label: "Guaranteed now", value: guaranteedNow(agreed, count) }] : []),
-              { label: "Payment", value: PAYMENT_CLASS[quote.payment_class] ?? "—" },
             ]
           : []),
       ]}
@@ -823,9 +772,12 @@ function QuotationDialog({
       variant={variant}
       title={`Quotation for ${campaign.name}`}
       description={
-        note ? (
-          <span className="whitespace-pre-line">Advertiser&apos;s note: {note}</span>
-        ) : undefined
+        <>
+          The advertiser must pay the full price before printing starts.
+          {note ? (
+            <span className="mt-2 block whitespace-pre-line">Advertiser&apos;s note: {note}</span>
+          ) : null}
+        </>
       }
       confirmLabel="Send quotation"
       action={quotationAction}
@@ -834,7 +786,6 @@ function QuotationDialog({
         quote_request_id: request.id,
         currency: latest?.currency ?? campaign.currency,
         previous_production_scope: JSON.stringify(scope),
-        previous_payment_terms: JSON.stringify(latest?.payment_terms ?? {}),
       }}
     >
       <DialogField label="Quote reference">
@@ -917,24 +868,6 @@ function QuotationDialog({
         asked={latest ? Boolean(guarantee) : request.request_details.guarantee === true}
         guarantee={guarantee}
       />
-      <DialogField label="How the advertiser pays">
-        <select
-          name="payment_class"
-          required
-          defaultValue={latest?.payment_class ?? "standard_prepaid"}
-        >
-          <option value="standard_prepaid">Pay in advance</option>
-          <option value="approved_corporate_credit">Company credit</option>
-        </select>
-      </DialogField>
-      <DialogField label="Payment terms">
-        <textarea
-          name="payment_terms"
-          required
-          maxLength={2000}
-          defaultValue={latest ? String(latest.payment_terms.notes ?? "") : undefined}
-        />
-      </DialogField>
     </ActionDialog>
   );
 }
@@ -1269,14 +1202,6 @@ function CloseOut({
                     key: "date",
                     header: "Date",
                     cell: (row) => <span className="staff-num">{shortDay(row.recorded_at)}</span>,
-                  },
-                  {
-                    key: "kind",
-                    header: "Kind",
-                    cell: (row) =>
-                      row.disposition === "credit_settlement_recorded"
-                        ? "Credit payment"
-                        : "Refund",
                   },
                   {
                     key: "reference",

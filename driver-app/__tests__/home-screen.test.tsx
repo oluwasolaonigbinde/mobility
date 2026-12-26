@@ -507,3 +507,33 @@ it("signed out mid-trip: reads nothing and points at the recording trip", async 
   await fireEvent.press(screen.getByRole("link", { name: "View live trip" }));
   expect(await screen.findByText("route:Portal/Track")).toBeTruthy();
 });
+
+it("says new trips are paused instead of offering one, and keeps the driver's own step", async () => {
+  const paused = {
+    ...ready,
+    trackerAssignment: null,
+    tripsPaused: true,
+    journey: {
+      canStart: false,
+      steps: [
+        {
+          id: "activation",
+          state: "pending",
+          title: "New trips are paused for now. This page will show when you can drive again.",
+          detail: "Abuja launch is running on ABC-123.",
+          href: "/driver/assignments",
+        },
+      ],
+    },
+  };
+  journey.mockResolvedValue(paused);
+  await open();
+  // Read first on a phone, not under the job areas.
+  const shown = screen.getAllByText(/^New trips are paused|^Where to drive$/);
+  expect(shown.map((text) => text.props.children)).toEqual([
+    "New trips are paused for now. This page will show when you can drive again.",
+    "Where to drive",
+  ]);
+  expect(screen.queryByRole("button", { name: "Start trip" })).toBeNull();
+  expect(screen.queryByRole("link", { name: /paused/ })).toBeNull();
+});

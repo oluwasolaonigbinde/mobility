@@ -212,7 +212,7 @@ describe("installation review", () => {
       },
     });
     expect(await decideInstallationAction(install)).toEqual({
-      done: "Installation approved · job not started: waiting for funding",
+      done: "Installation approved · job not started. Driver pay limit too low. Finance raises it on the Money tab",
     });
   });
 
@@ -228,7 +228,7 @@ describe("installation review", () => {
       },
     });
     expect(await decideInstallationAction(install)).toEqual({
-      done: "Installation approved · job not started: job no longer accepted",
+      done: "Installation approved · job not started. Job no longer accepted",
     });
   });
 });

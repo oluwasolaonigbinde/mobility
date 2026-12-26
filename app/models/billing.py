@@ -29,11 +29,6 @@ class QuoteRequestSource(StrEnum):
     EXTERNAL_RECORDED = "external_recorded"
 
 
-class PaymentClass(StrEnum):
-    STANDARD_PREPAID = "standard_prepaid"
-    APPROVED_CORPORATE_CREDIT = "approved_corporate_credit"
-
-
 class PaymentCheckoutStatus(StrEnum):
     PENDING = "pending"
     INITIALIZED = "initialized"
@@ -76,15 +71,9 @@ class InvoiceStatus(StrEnum):
     VOID = "void"
 
 
-class FinancialAuthorityType(StrEnum):
-    PREPAID_CASH = "prepaid_cash"
-    APPROVED_CREDIT = "approved_credit"
-
-
 class ProductionAuthorityBasis(StrEnum):
     STANDARD_WINDOW_ELAPSED = "standard_window_elapsed"
     ADVERTISER_EXPEDITED_WAIVER = "advertiser_expedited_waiver"
-    APPROVED_CREDIT = "approved_credit"
 
 
 class InvoiceCorrectionType(StrEnum):
@@ -94,7 +83,6 @@ class InvoiceCorrectionType(StrEnum):
 
 class SettlementDisposition(StrEnum):
     REFUND_RECORDED = "refund_recorded"
-    CREDIT_SETTLEMENT_RECORDED = "credit_settlement_recorded"
 
 
 class CommercialQuoteRequest(Base):
@@ -152,10 +140,6 @@ class CommercialQuotationRevision(Base):
         CheckConstraint("revision_number > 0", name="ck_commercial_quote_revision_positive"),
         CheckConstraint("length(currency) = 3", name="ck_commercial_quote_currency"),
         CheckConstraint(
-            "payment_class IN ('standard_prepaid', 'approved_corporate_credit')",
-            name="ck_commercial_quote_payment_class",
-        ),
-        CheckConstraint(
             "net_amount >= 0 AND tax_rate >= 0 AND tax_rate <= 1 "
             "AND tax_amount >= 0 AND gross_amount >= 0 "
             "AND production_cost_amount >= 0",
@@ -202,13 +186,6 @@ class CommercialQuotationRevision(Base):
         JSON().with_variant(postgresql.JSONB(), "postgresql"), nullable=False
     )
     production_cost_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
-    payment_class: Mapped[str] = mapped_column(String(40), nullable=False)
-    payment_terms: Mapped[dict[str, Any]] = mapped_column(
-        JSON().with_variant(postgresql.JSONB(), "postgresql"),
-        default=dict,
-        server_default=text("'{}'"),
-        nullable=False,
-    )
     standard_production_wait_hours: Mapped[int] = mapped_column(
         Integer, default=24, server_default=text("24"), nullable=False
     )
@@ -232,10 +209,6 @@ class CommercialTerms(Base):
             name="ck_commercial_terms_acceptance_method",
         ),
         CheckConstraint("length(currency) = 3", name="ck_commercial_terms_currency"),
-        CheckConstraint(
-            "payment_class IN ('standard_prepaid', 'approved_corporate_credit')",
-            name="ck_commercial_terms_payment_class",
-        ),
         CheckConstraint(
             "net_amount >= 0 AND tax_rate >= 0 AND tax_rate <= 1 "
             "AND tax_amount >= 0 AND gross_amount >= 0 "
@@ -296,10 +269,6 @@ class CommercialTerms(Base):
         JSON().with_variant(postgresql.JSONB(), "postgresql"), nullable=False
     )
     production_cost_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
-    payment_class: Mapped[str] = mapped_column(String(40), nullable=False)
-    payment_terms: Mapped[dict[str, Any]] = mapped_column(
-        JSON().with_variant(postgresql.JSONB(), "postgresql"), nullable=False
-    )
     standard_production_wait_hours: Mapped[int] = mapped_column(Integer, nullable=False)
     net_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     tax_rate: Mapped[Decimal] = mapped_column(Numeric(7, 6), nullable=False)
@@ -624,10 +593,6 @@ class CampaignFinancialAuthorization(Base):
             "revision_number > 0", name="ck_campaign_financial_authorizations_revision"
         ),
         CheckConstraint(
-            "authority_type IN ('prepaid_cash', 'approved_credit')",
-            name="ck_campaign_financial_authorizations_type",
-        ),
-        CheckConstraint(
             "length(currency) = 3", name="ck_campaign_financial_authorizations_currency"
         ),
         CheckConstraint(
@@ -636,12 +601,7 @@ class CampaignFinancialAuthorization(Base):
             name="ck_campaign_financial_authorizations_amounts",
         ),
         CheckConstraint(
-            "(authority_type = 'prepaid_cash' AND funded_cash_amount = authorized_amount "
-            "AND credit_limit IS NULL AND credit_due_at IS NULL AND "
-            "credit_approved_by_user_id IS NULL AND credit_terms IS NULL) OR "
-            "(authority_type = 'approved_credit' AND funded_cash_amount = 0 "
-            "AND credit_limit = authorized_amount AND credit_due_at IS NOT NULL AND "
-            "credit_approved_by_user_id IS NOT NULL AND credit_terms IS NOT NULL)",
+            "funded_cash_amount = authorized_amount",
             name="ck_campaign_financial_authorizations_evidence",
         ),
         UniqueConstraint(
@@ -657,19 +617,12 @@ class CampaignFinancialAuthorization(Base):
         ForeignKey("commercial_terms.id", ondelete="RESTRICT"), nullable=False
     )
     revision_number: Mapped[int] = mapped_column(Integer, nullable=False)
-    authority_type: Mapped[str] = mapped_column(String(32), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
     authorized_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     funded_cash_amount: Mapped[Decimal] = mapped_column(
         Numeric(14, 2), default=Decimal("0"), server_default=text("0"), nullable=False
     )
     max_driver_liability: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
-    credit_limit: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
-    credit_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    credit_approved_by_user_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("users.id", ondelete="RESTRICT")
-    )
-    credit_terms: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
     effective_from: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_by_user_id: Mapped[UUID] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
@@ -791,20 +744,13 @@ class ProductionStart(Base):
     __tablename__ = "production_starts"
     __table_args__ = (
         CheckConstraint(
-            "authority_basis IN ('standard_window_elapsed', "
-            "'advertiser_expedited_waiver', 'approved_credit')",
+            "authority_basis IN ('standard_window_elapsed', 'advertiser_expedited_waiver')",
             name="ck_production_starts_authority_basis",
         ),
         CheckConstraint(
             "(authority_basis = 'advertiser_expedited_waiver' AND waiver_id IS NOT NULL) OR "
             "(authority_basis <> 'advertiser_expedited_waiver' AND waiver_id IS NULL)",
             name="ck_production_starts_waiver_basis",
-        ),
-        CheckConstraint(
-            "(authority_basis IN ('standard_window_elapsed', 'advertiser_expedited_waiver') "
-            "AND fully_funded_at IS NOT NULL) OR "
-            "(authority_basis = 'approved_credit' AND fully_funded_at IS NULL)",
-            name="ck_production_starts_funding_basis",
         ),
         CheckConstraint(
             "fully_funded_at IS NULL OR started_at >= fully_funded_at",
@@ -824,7 +770,7 @@ class ProductionStart(Base):
     waiver_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("expedited_production_waivers.id", ondelete="RESTRICT")
     )
-    fully_funded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    fully_funded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     started_by_user_id: Mapped[UUID] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
     )
@@ -953,18 +899,13 @@ class RefundSettlement(Base):
     __tablename__ = "refund_settlements"
     __table_args__ = (
         CheckConstraint(
-            "disposition IN ('refund_recorded', 'credit_settlement_recorded')",
-            name="ck_refund_settlements_disposition",
+            "disposition = 'refund_recorded'", name="ck_refund_settlements_disposition"
         ),
         CheckConstraint("length(currency) = 3", name="ck_refund_settlements_currency"),
         CheckConstraint(
-            "(disposition = 'refund_recorded' AND receipt_id IS NOT NULL AND amount > 0 "
-            "AND ((funding_authorized_at IS NOT NULL AND eligibility_ends_at IS NOT NULL) OR "
-            "(funding_authorized_at IS NULL AND eligibility_ends_at IS NULL "
-            "AND cancellation_id IS NOT NULL))) OR "
-            "(disposition = 'credit_settlement_recorded' AND receipt_id IS NULL "
-            "AND amount = 0 AND funding_authorized_at IS NULL AND eligibility_ends_at IS NULL "
-            "AND cancellation_id IS NULL AND eligibility_evaluated_at IS NULL)",
+            "amount > 0 AND ((funding_authorized_at IS NOT NULL "
+            "AND eligibility_ends_at IS NOT NULL) OR (funding_authorized_at IS NULL "
+            "AND eligibility_ends_at IS NULL AND cancellation_id IS NOT NULL))",
             name="ck_refund_settlements_authority",
         ),
         CheckConstraint(
@@ -991,8 +932,8 @@ class RefundSettlement(Base):
     campaign_id: Mapped[UUID] = mapped_column(
         ForeignKey("campaigns.id", ondelete="RESTRICT"), nullable=False, index=True
     )
-    receipt_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("payment_receipts.id", ondelete="RESTRICT")
+    receipt_id: Mapped[UUID] = mapped_column(
+        ForeignKey("payment_receipts.id", ondelete="RESTRICT"), nullable=False
     )
     production_start_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("production_starts.id", ondelete="RESTRICT")

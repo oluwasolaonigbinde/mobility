@@ -30,7 +30,6 @@ from app.models.billing import (
     InvoiceStatus,
     PaymentCheckoutIntent,
     PaymentCheckoutStatus,
-    PaymentClass,
     PaymentGatewayEvent,
     PaymentGatewayProcessingAttempt,
 )
@@ -75,12 +74,6 @@ async def prepare_invoice_payment_checkout(  # noqa: C901
         raise AppError(
             "INVOICE_TERMS_MISMATCH",
             "Invoice terms do not belong to this advertiser",
-            status_code=status.HTTP_409_CONFLICT,
-        )
-    if terms.payment_class != PaymentClass.STANDARD_PREPAID.value:
-        raise AppError(
-            "INVOICE_NOT_PAYABLE_ONLINE",
-            "Corporate credit invoices are settled under their agreed credit terms",
             status_code=status.HTTP_409_CONFLICT,
         )
     await refuse_payment_after_cancellation(session, terms.campaign_id)

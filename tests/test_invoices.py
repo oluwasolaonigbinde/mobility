@@ -14,7 +14,6 @@ from app.models.billing import (
     AcceptanceMethod,
     InvoiceIssuerProfile,
     IssuerVerificationStatus,
-    PaymentClass,
     QuoteRequestSource,
     ReceiptMethod,
 )
@@ -592,8 +591,6 @@ def test_quotation_lines_accept_quantity_and_unit_price_and_campaign_dates(
                     currency="NGN",
                     line_items=line_items,
                     production_scope=production_scope or {"wrap": "full"},
-                    payment_class=PaymentClass.STANDARD_PREPAID,
-                    payment_terms={},
                     tax_rate="0.075",
                 )
 
@@ -729,8 +726,6 @@ def test_commercial_validation_paths_fail_closed(db_sessionmaker, settings) -> N
                     "currency": "NGN",
                     "line_items": [line],
                     "production_scope": {"wrap": "full"},
-                    "payment_class": PaymentClass.STANDARD_PREPAID,
-                    "payment_terms": {},
                     "tax_rate": "0.075",
                 } | changes
                 return record_quotation_revision(
@@ -740,7 +735,6 @@ def test_commercial_validation_paths_fail_closed(db_sessionmaker, settings) -> N
             await refused("QUOTE_REQUEST_NOT_FOUND", revise(quote_request_id=uuid4()))
             await refused("INVALID_QUOTATION_IDENTITY", revise(currency="NG"))
             await refused("PRODUCTION_SCOPE_REQUIRED", revise(production_scope={}))
-            await refused("INVALID_PAYMENT_TERMS", revise(payment_terms=["notes"]))
             await refused("INVALID_TAX_RATE", revise(tax_rate="seven"))
             await refused("INVALID_COMMERCIAL_AMOUNT", revise(line_items=[{**line, "amount": "x"}]))
             await refused("INVALID_COMMERCIAL_LINE_ITEM", revise(line_items=["media"]))

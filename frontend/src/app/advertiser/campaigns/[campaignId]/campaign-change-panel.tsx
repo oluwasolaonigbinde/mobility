@@ -45,6 +45,7 @@ export function CampaignChangePanel({
   requests,
   guarantee,
   editable = true,
+  amountOwed,
 }: {
   campaignId: string;
   clientRequestId: string;
@@ -54,7 +55,13 @@ export function CampaignChangePanel({
   guarantee?: Guarantee;
   /** False outside approved/active/paused, where the server refuses new changes. */
   editable?: boolean;
+  /** What is still to pay of the campaign's price; missing when it couldn't be read. */
+  amountOwed?: string;
 }) {
+  const waitsForPayment =
+    Number(amountOwed ?? 0) > 0
+      ? `This change can go ahead once your campaign is paid in full. ${formatMoney(amountOwed, currency)} is still to pay.`
+      : null;
   const [commandId, setCommandId] = useState(clientRequestId);
   const [formRevision, setFormRevision] = useState(0);
   const [clearedPreviewCommandId, setClearedPreviewCommandId] = useState<string>();
@@ -206,7 +213,8 @@ export function CampaignChangePanel({
             <div>
               <h3 className="font-medium">Review before confirming</h3>
               <p className="text-muted mt-1 text-sm">
-                {outcomeCopy[preview.outcome as keyof typeof outcomeCopy] ??
+                {(preview.outcome === "await_funding" ? waitsForPayment : null) ??
+                  outcomeCopy[preview.outcome as keyof typeof outcomeCopy] ??
                   "Cardvert will recheck this change when you confirm."}
               </p>
             </div>
@@ -308,7 +316,8 @@ export function CampaignChangePanel({
                 </p>
               ) : request.status === "pending_funding" ? (
                 <p className="mt-1 text-sm">
-                  Terrax Media is finishing this change. There is nothing you need to do.
+                  {waitsForPayment ??
+                    `Terrax Media is finishing this change.${amountOwed === undefined ? "" : " There is nothing you need to do."}`}
                 </p>
               ) : null}
               {request.review_reason ? (

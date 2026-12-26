@@ -48,7 +48,6 @@ const queued = (over: Record<string, unknown> = {}) => ({
   since: "2026-11-28T09:00:00Z",
   amount: "2500000.00",
   currency: "NGN",
-  kind: null,
   ...over,
 });
 
@@ -416,7 +415,7 @@ describe("Advertiser payments", () => {
 
   it("lists the three kinds of funding work, one per view, each count its own rows", async () => {
     mocks.counts = { to_fund: 1, budget_paused: 1, changes_funding: 0 };
-    replies["/money-queues"] = () => list([queued({ kind: "credit", amount: "300000.00" })]);
+    replies["/money-queues"] = () => list([queued({ amount: "300000.00" })]);
     replies["/admin/campaigns"] = () =>
       list([
         {
@@ -440,9 +439,7 @@ describe("Advertiser payments", () => {
     );
     const row = screen.getByRole("row", { name: /Marula Kitchens/ });
     // The chip names the kind once; the row says only what follows it.
-    expect(within(row).getAllByRole("cell")[1]).toHaveTextContent(
-      /^Company credit · Marula Foods$/,
-    );
+    expect(within(row).getAllByRole("cell")[1]).toHaveTextContent(/^Marula Foods$/);
     expect(row).not.toHaveTextContent("Funding to approve");
     expect(row).toHaveTextContent("₦300,000.00");
     expect(within(row).getByRole("link", { name: "Marula Kitchens" })).toHaveAttribute(
@@ -490,15 +487,10 @@ describe("Advertiser payments", () => {
     );
   });
 
-  it("lists refunds and credit payments due", async () => {
-    replies["/money-queues"] = () =>
-      list([
-        queued({ kind: "refund", amount: "900000.00" }),
-        queued({ campaign_id: "c2", kind: "credit_settlement" }),
-      ]);
+  it("lists refunds due", async () => {
+    replies["/money-queues"] = () => list([queued({ amount: "900000.00" })]);
     await open({ tab: "refunds" });
-    expect(screen.getByRole("row", { name: /Refund/ })).toHaveTextContent("₦900,000.00");
-    expect(screen.getByText("Credit payment due")).toBeVisible();
+    expect(screen.getByRole("row", { name: /Marula Kitchens/ })).toHaveTextContent("₦900,000.00");
   });
 
   it("says when payments or funding can't be read, retrying the same view", async () => {
@@ -575,11 +567,11 @@ describe("Advertiser payments", () => {
     expect(screen.getByRole("dialog", { name: "Issue invoice for this campaign?" })).toBeVisible();
   });
 
-  it("dashes a refund's missing date and amount", async () => {
-    replies["/money-queues"] = () => list([queued({ kind: "refund", since: null, amount: null })]);
+  it("dashes a refund's missing date", async () => {
+    replies["/money-queues"] = () => list([queued({ since: null })]);
     await open({ tab: "refunds" });
-    const row = screen.getByRole("row", { name: /Refund/ });
-    expect(row.textContent?.match(/—/g)).toHaveLength(2);
+    const row = screen.getByRole("row", { name: /Marula Kitchens/ });
+    expect(row.textContent?.match(/—/g)).toHaveLength(1);
   });
 
   it("says no refunds due, and when they can't be read", async () => {

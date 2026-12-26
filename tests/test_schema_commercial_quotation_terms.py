@@ -43,8 +43,8 @@ def test_commercial_authority_is_database_immutable(monkeypatch) -> None:
                         INSERT INTO commercial_quotation_revisions
                           (id, quote_request_id, campaign_id, organization_id,
                            revision_number, quote_reference, currency, line_items,
-                           production_scope, production_cost_amount, payment_class,
-                           payment_terms, standard_production_wait_hours, net_amount,
+                           production_scope, production_cost_amount,
+                           standard_production_wait_hours, net_amount,
                            tax_rate, tax_amount, gross_amount, created_by_user_id)
                         VALUES
                           ('32000000-0000-0000-0000-000000000005',
@@ -52,7 +52,7 @@ def test_commercial_authority_is_database_immutable(monkeypatch) -> None:
                            '32000000-0000-0000-0000-000000000002',
                            '32000000-0000-0000-0000-000000000003',
                            1, 'Q-1', 'NGN', '[]'::jsonb, '{}'::jsonb, 0,
-                           'standard_prepaid', '{}'::jsonb, 24, 100, 0.075,
+                           24, 100, 0.075,
                            7.50, 107.50,
                            '32000000-0000-0000-0000-000000000004')
                         """

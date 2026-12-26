@@ -51,7 +51,7 @@ const FUNDING_LEAD: Record<string, string> = {
   budget_paused: "Paused by budget",
   changes_funding: "Change waiting for funding",
 };
-/** A funding row's reason after its kind: "Pay in advance", a company, or nothing. */
+/** A funding row's reason after its kind: a company, or nothing. */
 const fundingDetail = (row: Row) => {
   const lead = FUNDING_LEAD[row.source];
   if (!lead || !row.reason.startsWith(lead)) return row.reason;
@@ -60,7 +60,7 @@ const fundingDetail = (row: Row) => {
 
 /**
  * The Funding tab's ledger: the chosen chip names the kind, so each row says only what
- * follows it ("Pay in advance"), and the column goes when no row has anything more to say.
+ * follows it (a company), and the column goes when no row has anything more to say.
  */
 export function fundingLedger(rows: Row[]): Column<Row>[] {
   const details = rows.some((row) => fundingDetail(row));

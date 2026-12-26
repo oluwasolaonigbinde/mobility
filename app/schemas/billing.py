@@ -7,12 +7,11 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.billing import (
     AcceptanceMethod,
-    FinancialAuthorityType,
     InvoiceCorrectionType,
     IssuerVerificationStatus,
-    PaymentClass,
     ReceiptReversalKind,
 )
+from app.schemas.campaign_assignments import HoldUp
 
 
 class ORMRead(BaseModel):
@@ -115,8 +114,6 @@ class QuoteRevisionCreate(BaseModel):
     currency: str
     line_items: list[dict[str, Any]]
     production_scope: dict[str, Any]
-    payment_class: PaymentClass
-    payment_terms: dict[str, Any] = Field(default_factory=dict)
     tax_rate: Decimal
     guarantee: QuotationGuarantee | None = Field(
         default=None, description="Doubles the price before VAT with one line of its own"
@@ -134,8 +131,6 @@ class QuoteRevisionRead(ORMRead):
     line_items: list[dict[str, Any]]
     production_scope: dict[str, Any]
     production_cost_amount: Decimal
-    payment_class: str
-    payment_terms: dict[str, Any]
     net_amount: Decimal
     tax_rate: Decimal
     tax_amount: Decimal
@@ -161,8 +156,6 @@ class CommercialTermsRead(ORMRead):
     line_items: list[dict[str, Any]]
     production_scope: dict[str, Any]
     production_cost_amount: Decimal
-    payment_class: str
-    payment_terms: dict[str, Any]
     standard_production_wait_hours: int
     net_amount: Decimal
     tax_rate: Decimal
@@ -338,12 +331,8 @@ class InvoiceRead(ORMRead):
 
 class FinancialAuthorityCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    authority_type: FinancialAuthorityType
     max_driver_liability: Decimal
     reason: str
-    credit_limit: Decimal | None = None
-    due_at: datetime | None = None
-    credit_terms: dict[str, Any] | None = None
 
 
 class AdvertiserFinancialAuthorityRead(ORMRead):
@@ -351,12 +340,9 @@ class AdvertiserFinancialAuthorityRead(ORMRead):
     campaign_id: UUID
     commercial_terms_id: UUID
     revision_number: int
-    authority_type: str
     currency: str
     authorized_amount: Decimal
     funded_cash_amount: Decimal
-    credit_limit: Decimal | None
-    credit_due_at: datetime | None
     effective_from: datetime
     reason: str
 
@@ -366,13 +352,10 @@ class FinancialAuthorityRead(ORMRead):
     campaign_id: UUID
     commercial_terms_id: UUID
     revision_number: int
-    authority_type: str
     currency: str
     authorized_amount: Decimal
     funded_cash_amount: Decimal
     max_driver_liability: Decimal
-    credit_limit: Decimal | None
-    credit_due_at: datetime | None
     effective_from: datetime
     reason: str
     applied_change_ids: list[UUID] = Field(
@@ -390,9 +373,8 @@ class MoneyQueueRow(BaseModel):
     organization_id: UUID
     organization_name: str
     since: datetime | None
-    amount: Decimal | None
+    amount: Decimal
     currency: str
-    kind: Literal["prepaid", "credit", "refund", "credit_settlement"] | None
     commercial_terms_id: UUID | None = Field(
         default=None, description="The accepted price; none for a refund due"
     )
@@ -430,7 +412,7 @@ class InvoiceListRow(BaseModel):
     issued_at: datetime | None
     paid_amount: Decimal
     outstanding_amount: Decimal
-    state: Literal["owing", "part_paid", "paid", "cancelled", "void"]
+    state: Literal["owing", "part_paid", "paid", "no_price", "cancelled", "void"]
 
 
 class InvoiceListPage(BaseModel):
@@ -552,18 +534,11 @@ class RefundCreate(BaseModel):
     reason: str
 
 
-class CreditSettlementCreate(BaseModel):
-    commercial_terms_id: UUID
-    settlement_provider: str
-    external_reference: str
-    reason: str
-
-
 class SettlementRead(ORMRead):
     id: UUID
     commercial_terms_id: UUID
     campaign_id: UUID
-    receipt_id: UUID | None
+    receipt_id: UUID
     cancellation_id: UUID | None
     disposition: str
     amount: Decimal
@@ -604,6 +579,11 @@ class BudgetTransitionRead(ORMRead):
     created_at: datetime
 
 
+class CancellationRefundRead(BaseModel):
+    still_due: Decimal
+    returned: Decimal
+
+
 class CampaignCommercialRead(BaseModel):
     quote_request: QuoteRequestRead | None
     revisions: list[QuoteRevisionRead]
@@ -620,6 +600,28 @@ class CampaignCommercialRead(BaseModel):
             "False once a cancellation leaves nothing more to owe; a cancelled campaign "
             "with remaining debts still accepts payment."
         )
+    )
+    amount_owed: Decimal | None = Field(
+        description=(
+            "What is still to pay of the campaign's own price, never a new design's; null "
+            "before the quotation is accepted."
+        )
+    )
+    printing_from: datetime | None = Field(
+        description=(
+            "When printing may start by itself, and until when cancelling gives a refund and the "
+            "advertiser can agree to an earlier start: only between the full payment and then, "
+            "and null once printing started or an earlier start is agreed."
+        )
+    )
+    trips_stopped: bool = Field(
+        description=(
+            "The running campaign's cars can't start new trips: until `amount_owed` is paid, "
+            "or until Terrax Media approves the funding when nothing is owed."
+        )
+    )
+    refund: CancellationRefundRead | None = Field(
+        description="A cancelled campaign's refund; null when the cancellation left none due."
     )
     guarantee_fits: bool = Field(
         description=(
@@ -642,10 +644,26 @@ class UnappliedReceiptRead(BaseModel):
 
 class AdminCampaignCommercialRead(CampaignCommercialRead):
     issuing_available: bool
+    funding_approved: bool = Field(
+        description=(
+            "Whether `financial_authority`, the last approval, is in force: false once one of "
+            "its payments is reversed, until Finance approves again."
+        )
+    )
+    held_up_by: HoldUp | None = Field(
+        description="What stops the campaign's trips when `trips_stopped`; otherwise what "
+        "keeps some or all of its accepted jobs from starting"
+    )
+    driver_pay_needed: Decimal = Field(
+        description=(
+            "What the driver pay limit must cover: what the jobs hold, and what the accepted "
+            "ones will hold once they start."
+        )
+    )
     production_can_start: bool = Field(
         description=(
             "True when starting production would succeed now, by the command's own rule. "
-            "Send the recorded waiver_id only when the authority is prepaid_cash."
+            "Send the waiver_id when one is recorded."
         )
     )
     unapplied_receipts: list[UnappliedReceiptRead] = Field(

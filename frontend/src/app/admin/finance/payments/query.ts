@@ -1,4 +1,5 @@
 import type { ChipTone } from "@/components/staff/chips";
+import { NO_PRICE_INVOICE_LABEL } from "@/lib/billing/invoice-document";
 import { hrefWith } from "@/lib/staff/query";
 import { FUNDING_SOURCES } from "@/lib/staff/workspaces";
 
@@ -38,6 +39,7 @@ const INVOICE_STATES: Record<string, { label: string; tone?: ChipTone }> = {
   owing: { label: "Owing", tone: "gold" },
   part_paid: { label: "Part paid", tone: "gold" },
   paid: { label: "Paid", tone: "green" },
+  no_price: { label: NO_PRICE_INVOICE_LABEL },
   cancelled: { label: "Cancelled" },
   // Void and cancelled are one thing to staff.
   void: { label: "Cancelled" },

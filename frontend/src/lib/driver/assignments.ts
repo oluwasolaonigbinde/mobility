@@ -6,6 +6,7 @@
  */
 import type { components } from "@/lib/api/schema";
 import { installationViewLabel } from "@/lib/assignments/installation-views";
+import { TRIPS_PAUSED } from "@/lib/driver/campaign-journey";
 import { frozenJob } from "@/lib/driver/frozen-job";
 import { weeklyPayText } from "@/lib/driver/weekly-pay";
 import { endClock, formatDate, formatDateRange, formatDayTime, formatEnd } from "@/lib/format";
@@ -137,6 +138,7 @@ export function jobCardState({
   evidence,
   activeId,
   photoStatus,
+  tripsPaused,
   now,
 }: {
   a: DriverAssignment;
@@ -144,6 +146,8 @@ export function jobCardState({
   evidence: DriverInstallationEvidence | undefined;
   activeId?: string;
   photoStatus?: string;
+  /** No new trip can start on the running job for now. */
+  tripsPaused?: boolean;
   now: number;
 }): { sentence: string; readyToDrive: boolean } {
   const installationApproved =
@@ -154,7 +158,8 @@ export function jobCardState({
     ((!installationApproved && evidence?.status !== "pending_review") ||
       (a.id === activeId && photoStatus === "installation_required"));
   // The server's word: photos approved earlier still count while newer ones are checked.
-  const readyToDrive = a.status === "active" && a.id === activeId && photoStatus === "ready";
+  const mayDrive = a.status === "active" && a.id === activeId && photoStatus === "ready";
+  const readyToDrive = mayDrive && !tripsPaused;
   const fitting = a.fitting ? `${fittingSentence(a.fitting, Boolean(a.new_design))} ` : "";
   const count = `${policy.required_views.length} photos`;
   const photos = `${count} of the advert on your car.`;
@@ -168,9 +173,9 @@ export function jobCardState({
     sentence = fitting ? `${fitting}After the fitting, send ${photos}` : `Next, send ${photos}`;
   else if (a.status === "accepted")
     sentence = "Your photos are approved. Terrax Media will confirm when to start.";
-  else if (readyToDrive) sentence = `You’re ready to drive. ${DRIVE_NOW}`;
-  if (readyToDrive && (evidence?.status === "pending_review" || evidence?.status === "rejected"))
-    sentence = `${sentence} You can still drive and earn. ${DRIVE_NOW}`;
+  else if (mayDrive) sentence = tripsPaused ? TRIPS_PAUSED : `You’re ready to drive. ${DRIVE_NOW}`;
+  if (mayDrive && (evidence?.status === "pending_review" || evidence?.status === "rejected"))
+    sentence = `${sentence} ${tripsPaused ? TRIPS_PAUSED : `You can still drive and earn. ${DRIVE_NOW}`}`;
   if (
     a.new_design &&
     ["accepted", "active"].includes(a.status) &&

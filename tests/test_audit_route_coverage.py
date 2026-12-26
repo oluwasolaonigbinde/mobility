@@ -354,7 +354,6 @@ AUDITED = {
     ("POST", "/api/v1/admin/receipts/{receipt_id}/not-received"): ("billing.receipt.not_received"),
     ("POST", "/api/v1/admin/invoices/{invoice_id}/corrections"): ("billing.invoice.corrected"),
     ("POST", "/api/v1/admin/refunds"): "billing.refund.recorded",
-    ("POST", "/api/v1/admin/credit-settlements"): ("billing.credit_settlement.recorded"),
     ("POST", "/api/v1/admin/campaigns/{campaign_id}/budget-policy-resume"): (
         "billing.budget_policy.resumed"
     ),

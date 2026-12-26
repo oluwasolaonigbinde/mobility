@@ -8,24 +8,22 @@ from uuid import UUID, uuid4
 import pytest
 from conftest import auth_headers, create_test_user, fetch_user_by_email
 from database_guards import lift_guards
+from invoice_helpers import approve_funding, pay
 from sqlalchemy import update
 from test_campaign_assignments import (
     PASSWORD,
     create_assignment_ready_graph,
     create_postgres_offer,
 )
-from test_financial_authority import _funded_terms
 from test_installation_evidence import evidence_payload
 from test_receipt_allocations import _accepted_terms
 
-from app.models.billing import PaymentClass
 from app.models.campaign import Campaign
 from app.models.campaign_assignment import CampaignAssignment
 from app.services.billing import authority
 from app.services.billing.authority import (
     production_block,
     production_can_start,
-    record_approved_credit_authorization,
     record_expedited_production_waiver,
     record_production_start,
 )
@@ -93,17 +91,23 @@ def _run(maker, work):
 
 
 def _pay(maker, job):
-    return _run(
-        maker,
-        lambda session: _funded_terms(
+    """The whole price, and an approval that covers the job."""
+
+    async def work(session):
+        terms = await _accepted_terms(
             session,
+            campaign=job.campaign,
             admin=job.admin,
             owner=job.owner,
-            organization=SimpleNamespace(id=job.campaign.organization_id),
-            campaign=job.campaign,
             reference=f"FIT-{uuid4().hex[:6]}",
-        ),
-    )
+            amount="1000000000.00",
+        )
+        await pay(session, terms=terms, admin=job.admin)
+        await approve_funding(
+            session, campaign_id=job.campaign.id, admin=job.admin, limit="900000000.00"
+        )
+
+    return _run(maker, work)
 
 
 def _waive_the_window(maker, job):
@@ -169,7 +173,7 @@ def test_the_time_is_fixed_and_the_block_is_shown_beside_it(
         (row,) = _to_fit(client, operations)
         # Never moved by a payment, the window, production or a new end date.
         assert datetime.fromisoformat(row["fitting"]["fit_by"]) == fit_by
-        return row["fitting"]["late"], row["fitting"]["block"]
+        return row["fitting"]["late"], row["held_up_by"] or row["fitting"]["block"]
 
     # Accepted before the advertiser paid: the driver hears nothing about money.
     assert staff_view() == (False, "payment")
@@ -228,9 +232,12 @@ def test_a_blocked_job_can_be_late_and_the_late_ones_come_first(
         accepted_at=datetime.now(UTC) - timedelta(hours=72, seconds=1),
     )
     rows = _to_fit(client, operations)
-    assert [(row["id"], row["fitting"]["late"], row["fitting"]["block"]) for row in rows] == [
-        (str(late.id), True, "payment"),
-        (str(paid.id), False, "cancellation_window"),
+    assert [
+        (row["id"], row["fitting"]["late"], row["held_up_by"], row["fitting"]["block"])
+        for row in rows
+    ] == [
+        (str(late.id), True, "payment", None),
+        (str(paid.id), False, None, "cancellation_window"),
     ]
     # Blocked and late: the driver is told only that the campaign isn't ready.
     assert _driver_view(client, late) == {"state": "not_ready", "fit_by": None}
@@ -260,6 +267,7 @@ def test_sent_photos_take_the_job_out_and_only_a_rejection_brings_it_back(
     review(first, "reject")
     (back,) = _to_fit(client, operations)
     assert back["fitting"] == before["fitting"]  # the payment comes first
+    assert back["held_up_by"] == "payment"
     _pay(maker, job)
     waiver = _waive_the_window(maker, job)
     (back,) = _to_fit(client, operations)
@@ -328,36 +336,8 @@ def test_production_block_reads_the_start_rule(db_client, db_sessionmaker, setti
     waived = _accepted_job(client, maker, settings, tag="waived")
     _pay(maker, waived)
     assert state(waived) == ("cancellation_window", False)
-    _waive_the_window(maker, waived)
+    waiver = _waive_the_window(maker, waived)
     assert state(waived) == ("not_started", True)
 
-    # Company credit waits for its approval, not for a payment.
-    credit = _accepted_job(client, maker, settings, tag="credit")
-    _run(
-        maker,
-        lambda session: _accepted_terms(
-            session,
-            campaign=credit.campaign,
-            admin=credit.admin,
-            owner=credit.owner,
-            reference="FIT-CREDIT",
-            payment_class=PaymentClass.APPROVED_CORPORATE_CREDIT,
-        ),
-    )
-    assert state(credit) == ("credit", False)
-    _run(
-        maker,
-        lambda session: record_approved_credit_authorization(
-            session,
-            campaign_id=credit.campaign.id,
-            actor_user_id=credit.admin.id,
-            credit_limit="100.00",
-            max_driver_liability="80.00",
-            due_at=datetime.now(UTC) + timedelta(days=30),
-            credit_terms={"synthetic": True},
-            reason="Fitting",
-        ),
-    )
-    assert state(credit) == ("not_started", True)
-    _start_production(maker, credit)
-    assert state(credit) == (None, False)
+    _start_production(maker, waived, waiver_id=waiver.id)
+    assert state(waived) == (None, False)

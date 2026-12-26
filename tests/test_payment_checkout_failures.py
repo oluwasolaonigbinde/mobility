@@ -18,7 +18,7 @@ from app.adapters.payments.paystack import (
 )
 from app.api.v1 import billing as billing_api
 from app.core.errors import AppError
-from app.models.billing import InvoiceStatus, PaymentCheckoutStatus, PaymentClass
+from app.models.billing import InvoiceStatus, PaymentCheckoutStatus
 from app.services.billing import checkout as billing_checkout
 
 
@@ -89,14 +89,13 @@ class Adapter:
         raise PaystackOutcomeUnknownError("synthetic ambiguous reference")
 
 
-def payable_graph(*, invoice_status=InvoiceStatus.ISSUED.value, payment_class=None, currency="NGN"):
+def payable_graph(*, invoice_status=InvoiceStatus.ISSUED.value, currency="NGN"):
     organization = SimpleNamespace(id=uuid4(), billing_email="billing@example.test")
     terms = SimpleNamespace(
         id=uuid4(),
         organization_id=organization.id,
         campaign_id=uuid4(),
         design_change_id=None,
-        payment_class=payment_class or PaymentClass.STANDARD_PREPAID.value,
         currency=currency,
     )
     invoice = SimpleNamespace(
@@ -150,7 +149,6 @@ async def install_prepare_dependencies(
         ("draft_invoice", "INVOICE_NOT_PAYABLE"),
         ("missing_terms", "INVOICE_TERMS_MISMATCH"),
         ("wrong_terms_tenant", "INVOICE_TERMS_MISMATCH"),
-        ("credit_terms", "INVOICE_NOT_PAYABLE_ONLINE"),
         ("already_paid", "INVOICE_ALREADY_PAID"),
         ("unsupported_currency", "PAYMENT_CURRENCY_UNSUPPORTED"),
         ("disabled_provider", "PAYMENT_PROVIDER_NOT_CONFIGURED"),
@@ -178,9 +176,6 @@ def test_prepare_checkout_fails_closed_without_contacting_paystack(monkeypatch, 
         scalars, gets = [invoice], [None]
     elif case == "wrong_terms_tenant":
         terms.organization_id = uuid4()
-        scalars, gets = [invoice], [terms]
-    elif case == "credit_terms":
-        terms.payment_class = PaymentClass.APPROVED_CORPORATE_CREDIT.value
         scalars, gets = [invoice], [terms]
     elif case == "already_paid":
         funded = obligation = "100.00"

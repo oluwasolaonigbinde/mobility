@@ -55,8 +55,6 @@ function revision(overrides: Partial<Commercial["revisions"][number]> = {}) {
     ],
     production_scope: { door_panels: 4, available_from: "2026-10-01" },
     production_cost_amount: "100000.00",
-    payment_class: "standard_prepaid",
-    payment_terms: { due: "before production", available_date: "2026-10-01" },
     net_amount: "100000.00",
     tax_rate: "0.0750",
     tax_amount: "7500.00",
@@ -285,14 +283,16 @@ describe("CommercialPanel copy", () => {
     expect(screen.getAllByText("₦100,000.00")).toHaveLength(3);
     expect(screen.getByText(/VAT 7.5% · ₦7,500.00/)).toBeInTheDocument();
     expect(screen.getByText("₦107,500.00")).toBeInTheDocument();
-    expect(screen.getByText("before production", { exact: true })).toBeInTheDocument();
-    expect(screen.getAllByText(/2026-10-01/)).toHaveLength(2);
+    expect(screen.getByText("Pay the full price before printing starts.")).toBeInTheDocument();
+    expect(screen.getByText(/2026-10-01/)).toBeInTheDocument();
     expect(
-      screen.getByText(/I reviewed the scope, every line item, production cost, tax, exact total/),
+      screen.getByText(
+        /I reviewed the scope, dates, every line item, production cost, tax, exact total/,
+      ),
     ).toBeInTheDocument();
   });
 
-  it("shows every recorded scope and payment term as readable text, not JSON", () => {
+  it("shows the whole recorded scope as readable text, not JSON", () => {
     render(
       <CommercialPanel
         campaignId={CAMPAIGN_ID}
@@ -306,8 +306,8 @@ describe("CommercialPanel copy", () => {
                 wrap: { finish: "matte", sides: ["left", "right"] },
                 removal_included: false,
                 notes: null,
+                extras: [],
               },
-              payment_terms: { due: "before production", instalments: [] },
             }),
           ],
         })}
@@ -320,7 +320,7 @@ describe("CommercialPanel copy", () => {
     expect(screen.getByText("Removal included")).toBeInTheDocument();
     expect(screen.getByText("No")).toBeInTheDocument();
     expect(screen.getByText("Not specified")).toBeInTheDocument();
-    expect(screen.getByText("Instalments")).toBeInTheDocument();
+    expect(screen.getByText("Extras")).toBeInTheDocument();
     expect(screen.getByText("None")).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/[{}"]/);
   });
@@ -371,9 +371,8 @@ describe("CommercialPanel copy", () => {
         campaignId={CAMPAIGN_ID}
         campaignStatus="approved"
         commercial={commercial({
-          terms: { ...accepted, payment_class: "approved_credit" } as Commercial["terms"],
+          terms: accepted,
           financial_authority: {
-            authority_type: "approved_credit",
             authorized_amount: "50000.00",
             currency: "NGN",
           } as Commercial["financial_authority"],
@@ -587,4 +586,50 @@ describe("CommercialPanel guarantee", () => {
       screen.getByText("We couldn't load how many have run. Refresh the page to try again."),
     ).toBeVisible();
   });
+});
+
+describe("The offer of an earlier production start", () => {
+  const show = (status: string, overrides: Partial<Commercial>) =>
+    render(
+      <CommercialPanel
+        campaignId={CAMPAIGN_ID}
+        campaignStatus={status}
+        commercial={commercial(overrides)}
+      />,
+    );
+  const offer = () =>
+    screen.queryByRole("button", { name: "Agree to an earlier production start" });
+
+  it("says when printing can start and until when a refund is given", () => {
+    show("approved", { printing_from: "2026-12-27T14:05:00Z" });
+    expect(
+      screen.getByText(
+        "Printing can start after 27 Dec 2026, 15:05. You can cancel for a refund until then.",
+      ),
+    ).toBeVisible();
+    expect(offer()).toBeVisible();
+  });
+
+  it.each([
+    ["cancelled", "2026-12-27T14:05:00Z"],
+    ["finished", "2026-12-27T14:05:00Z"],
+    ["approved", null],
+  ])("is not made on a %s campaign when printing starts by itself %s", (status, printing_from) => {
+    show(status, { printing_from });
+    expect(offer()).toBeNull();
+  });
+});
+
+it.each([
+  ["approved", "Not started yet"],
+  ["cancelled", "Cancelled"],
+])("says what became of production on a campaign that is %s", (status, words) => {
+  render(
+    <CommercialPanel
+      campaignId={CAMPAIGN_ID}
+      campaignStatus={status}
+      commercial={commercial({ terms: revision() as never })}
+    />,
+  );
+  expect(screen.getByText("Production").nextElementSibling).toHaveTextContent(words);
 });

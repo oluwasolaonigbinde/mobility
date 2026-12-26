@@ -43,15 +43,13 @@ MIGRATED_CALL_SITES: dict[str, tuple[str, ...]] = {
         "issue_terms_invoice",
     ),
     "billing.authority": (
-        "_append_financial_authorization",
-        "record_approved_credit_authorization",
+        "record_prepaid_cash_authorization",
         "reserve_assignment_liability",
         "record_production_start",
     ),
     "billing.settlements": (
         "record_invoice_correction",
         "record_refund_settlement",
-        "record_credit_contract_settlement",
     ),
     "campaign_assignments": (
         "create_campaign_assignment",
@@ -103,7 +101,7 @@ def _canonical_calls(
 
 
 def test_all_retained_sites_import_and_call_only_the_canonical_authority() -> None:
-    assert sum(map(len, MIGRATED_CALL_SITES.values())) == 36
+    assert sum(map(len, MIGRATED_CALL_SITES.values())) == 34
     for service_name, expected_functions in MIGRATED_CALL_SITES.items():
         tree = _service_tree(service_name)
         functions = _named_functions(tree)
@@ -180,9 +178,9 @@ def test_named_admin_branches_authorize_before_protected_domain_access() -> None
         < _first_call_line(functions["accept_quotation_revision"], {"get"})
     )
     assert _first_call_line(
-        functions["record_approved_credit_authorization"], {"require_active_admin"}
+        functions["record_prepaid_cash_authorization"], {"require_active_admin"}
     ) < _first_call_line(
-        functions["record_approved_credit_authorization"],
+        functions["record_prepaid_cash_authorization"],
         {"_commercial_terms_for_campaign"},
     )
 

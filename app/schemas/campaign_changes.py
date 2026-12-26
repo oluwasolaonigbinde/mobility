@@ -102,13 +102,21 @@ class AdvertiserCampaignChangeRead(BaseModel):
     campaign_ended_first: bool = False
 
 
+class PriceOwing(BaseModel):
+    paid_amount: Decimal
+    price_amount: Decimal
+
+
 class DriverPayNeed(BaseModel):
     """What a later end needs of the campaign's driver pay limit: how much it lacks after
-    what is spare, the limit today, and the new total that covers it."""
+    what is spare, the limit in force (zero without one), and the total that covers it.
+    Nothing is spare while the advertiser still owes part of the price, which `owing`
+    then gives."""
 
     short_amount: Decimal
     limit_amount: Decimal
     limit_needed_amount: Decimal
+    owing: PriceOwing | None = None
 
 
 class CampaignChangeRead(AdvertiserCampaignChangeRead):

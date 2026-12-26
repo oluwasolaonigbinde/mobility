@@ -1,5 +1,7 @@
+import type { ApiError } from "@/lib/api/errors";
 import { STALE } from "@/lib/api/form-problem";
 import { VAT_PERCENTAGE_ERROR } from "@/lib/billing/vat-percentage";
+import { formatMoney } from "@/lib/format";
 
 /** Money refusals in Finance's words; backend text never reaches a person. */
 export const MONEY_REFUSALS: Record<string, string> = {
@@ -12,9 +14,6 @@ export const MONEY_REFUSALS: Record<string, string> = {
     "Enter a refund no larger than what this payment counted towards the refund.",
   REVERSED_RECEIPT_REQUIRED: "Reverse this payment before recording a refund.",
   REFUND_REFERENCE_CONFLICT: "That bank reference is already used for another refund.",
-  SETTLEMENT_REFERENCE_CONFLICT: "That bank reference is already used for another settlement.",
-  CASH_REFUND_NOT_APPLICABLE: "Company credit is settled, not refunded.",
-  APPROVED_CREDIT_TERMS_REQUIRED: "Only company credit is settled this way.",
   RECEIPT_NOT_REVERSED: "Reverse this payment before marking it as not received.",
   NOT_RECEIVED_REASON_REQUIRED: "Say why the payment was not received.",
   RECEIPT_ALREADY_REVERSED: "This payment was already reversed. Reload the page.",
@@ -24,8 +23,11 @@ export const MONEY_REFUSALS: Record<string, string> = {
   INVOICE_NOT_DUE: "This campaign has no invoice to issue.",
   VERIFIED_ISSUER_FACTS_REQUIRED: "Terrax's invoice details are missing.",
   QUOTE_REFERENCE_CONFLICT: "This quote reference is already used. Enter a different one.",
-  FINANCIAL_AUTHORITY_REDUCTION_REQUIRES_GOVERNANCE:
-    "Funding can't go below the current approval. Enter at least the current driver pay limit.",
+  FULL_FUNDING_REQUIRED: "The advertiser must pay the full price before funding can be approved.",
+  CAMPAIGN_PRICE_ZERO:
+    "The price is ₦0, so there is nothing to approve. Add a debit note, which the advertiser must pay.",
+  DRIVER_PAY_LIMIT_LOWERED:
+    "The driver pay limit can't be lowered while its approval is in force. Enter at least the current limit.",
   DRIVER_LIABILITY_EXCEEDS_AUTHORITY: "The driver pay limit can't be more than the funding.",
   INVALID_FINANCIAL_AUTHORITY_AMOUNT: "Enter amounts greater than zero.",
   INVOICE_CREDIT_EXCEEDS_OBLIGATION:
@@ -62,10 +64,6 @@ export const MONEY_REFUSALS: Record<string, string> = {
     "This request for a new design was closed, so nothing more can be charged for it. A new design needs a new request.",
   INVALID_TAX_RATE: VAT_PERCENTAGE_ERROR,
   INVALID_CAMPAIGN_WINDOW: "The end date must be after the start date.",
-  CREDIT_APPROVAL_FIELDS_REQUIRED: "Enter the credit amount, due date and terms.",
-  INVALID_CREDIT_APPROVAL: "Enter the credit amount, due date and terms.",
-  CREDIT_AUTHORITY_EXPIRED: "The company credit has expired. Approve funding again.",
-  PREPAID_AUTHORITY_NOT_PERMITTED: STALE,
   FINANCIAL_AUTHORITY_REASON_REQUIRED: "Enter a reason.",
   REVERSAL_REASON_REQUIRED: "Enter a reason.",
   REFUND_CANCELLATION_REQUIRED: "No refund is due on this campaign.",
@@ -74,6 +72,14 @@ export const MONEY_REFUSALS: Record<string, string> = {
   REFUND_EXCEEDS_CASH_AUTHORITY: "Enter a refund no larger than the refund still due.",
   REFUND_EXCEEDS_CANCELLATION_AUTHORITY: "Enter a refund no larger than the refund still due.",
   INVALID_REFUND_SETTLEMENT: STALE,
-  INVALID_CREDIT_SETTLEMENT: STALE,
   CAMPAIGN_FINANCIAL_CUTOFF: "This campaign's money is closed.",
 };
+
+/** Why a driver pay limit is refused for what the campaign's jobs already hold. */
+export function heldPayRefusal({ code, details }: ApiError): string | undefined {
+  const money = (amount: unknown) => formatMoney(String(amount));
+  if (code === "DRIVER_PAY_LIMIT_BELOW_HELD")
+    return `The campaign's jobs already hold ${money(details?.held_amount)} of driver pay. Enter at least that.`;
+  if (code === "JOBS_HOLD_MORE_THAN_PAID")
+    return `The campaign's jobs hold ${money(details?.held_amount)} of driver pay, more than the ${money(details?.paid_amount)} paid, so no limit can be approved. Add a debit note and record its payment, or ask Operations to remove a job from the campaign.`;
+}

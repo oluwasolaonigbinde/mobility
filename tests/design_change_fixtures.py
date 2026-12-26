@@ -14,6 +14,7 @@ from conftest import (
 )
 from database_guards import lift_guards
 from fleet_fixtures import staff
+from invoice_helpers import approve_funding, waive_wait
 from sqlalchemy import func, select, update
 from test_campaign_assignments import (
     PASSWORD,
@@ -32,7 +33,6 @@ from app.models.billing import (
     Invoice,
     IssuerVerificationStatus,
     PaymentCheckoutIntent,
-    PaymentClass,
     PaymentReceipt,
 )
 from app.models.campaign import Campaign, CampaignCreative, CampaignStatus, CreativeStatus
@@ -47,17 +47,7 @@ from app.models.stored_file import (
 )
 from app.models.user import UserRole
 from app.models.vehicle import VehicleStatus
-from app.services.billing.authority import (
-    record_approved_credit_authorization,
-    record_expedited_production_waiver,
-    record_prepaid_cash_authorization,
-    record_production_start,
-)
-from app.services.billing.common import (
-    EXPEDITED_WAIVER_WORDING,
-    EXPEDITED_WAIVER_WORDING_HASH,
-    EXPEDITED_WAIVER_WORDING_VERSION,
-)
+from app.services.billing.authority import record_production_start
 
 API = "/api/v1"
 PRICE = [
@@ -75,7 +65,7 @@ class World:
         maker,
         settings,
         *,
-        credit: bool = False,
+        paid: bool = True,
         produced: bool = True,
         end_at: datetime | None = None,
         quotation: dict | None = None,
@@ -100,8 +90,9 @@ class World:
         self.ok(client.post(own, headers=self.owner))
         approve = f"{API}/admin/campaigns/{self.campaign.id}/approve"
         self.ok(client.post(approve, headers=self.operations))
-        self.run(self._fund(credit, quotation or {}))
-        if produced:
+        self.waiver = None
+        self.run(self._fund(quotation or {}, paid=paid))
+        if paid and produced:
             self.start_production()
         self.job = self._job(driver, profile, vehicle)
 
@@ -126,8 +117,8 @@ class World:
     def set(self, model, row_id, **values) -> None:
         self.rewrite(update(model).where(model.id == row_id).values(**values))
 
-    def _fund(self, credit: bool, quotation: dict):
-        """The campaign's own price, paid, or on company credit; and driver pay approved."""
+    def _fund(self, quotation: dict, *, paid: bool):
+        """The campaign's own price, and once paid its approved driver pay and early start."""
 
         async def work(session):
             await _issuer(
@@ -138,7 +129,6 @@ class World:
                 self.settings,
             )
             self.settings.invoice_issuer_external_input_reference = "DESIGN-TEST"
-            limits = {"campaign_id": self.campaign.id, "actor_user_id": self.admin.id}
             terms = await _accepted_terms(
                 session,
                 campaign=self.campaign,
@@ -146,47 +136,28 @@ class World:
                 owner=SimpleNamespace(id=self.owner_id),
                 reference="CAMPAIGN-PRICE",
                 amount="1000000.00",
-                payment_class=PaymentClass.APPROVED_CORPORATE_CREDIT
-                if credit
-                else PaymentClass.STANDARD_PREPAID,
                 issued=True,
                 **quotation,
             )
             self.campaign_terms = terms.id
-            if credit:
-                await record_approved_credit_authorization(
-                    session,
-                    credit_limit="1000000.00",
-                    max_driver_liability="900000.00",
-                    due_at=datetime.now(UTC) + timedelta(days=30),
-                    credit_terms={"synthetic": True},
-                    reason="Company credit",
-                    **limits,
+            if paid:
+                await self._transfer(session, terms, str(terms.gross_amount))
+                await approve_funding(
+                    session, campaign_id=self.campaign.id, admin=self.admin, limit=900000
                 )
-                return
-            await self._transfer(session, terms, str(terms.gross_amount))
-            await record_prepaid_cash_authorization(
-                session, max_driver_liability="900000.00", reason="Driver pay", **limits
-            )
-            self.waiver = await record_expedited_production_waiver(
-                session,
-                campaign_id=self.campaign.id,
-                actor_user_id=self.owner_id,
-                wording_version=EXPEDITED_WAIVER_WORDING_VERSION,
-                accepted_wording=EXPEDITED_WAIVER_WORDING,
-                accepted_wording_hash=EXPEDITED_WAIVER_WORDING_HASH,
-            )
+                self.waiver = await waive_wait(
+                    session, campaign_id=self.campaign.id, owner_id=self.owner_id
+                )
 
         return work
 
     def start_production(self) -> None:
-        waiver = getattr(self, "waiver", None)
         self.run(
             lambda session: record_production_start(
                 session,
                 campaign_id=self.campaign.id,
                 actor_user_id=self.admin.id,
-                waiver_id=waiver.id if waiver else None,
+                waiver_id=self.waiver.id,
             )
         )
 
@@ -365,7 +336,6 @@ class World:
                 "currency": "NGN",
                 "line_items": PRICE,
                 "production_scope": {},
-                "payment_class": "standard_prepaid",
                 "tax_rate": "0.075",
                 **values,
             },

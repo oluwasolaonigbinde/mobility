@@ -44,8 +44,9 @@ from app.services.payouts.common import lagos_day_for
 from app.services.staff_overview import lagos_month_utc_range, received_in_month_clause
 from app.services.work_sources import (
     designs_not_printed_clause,
+    paid_in_full_at,
+    paid_total,
     to_fund_clause,
-    to_fund_since,
     to_invoice_clause,
 )
 
@@ -63,8 +64,7 @@ def _escaped(term: str) -> str:
 
 
 async def refunds_due_rows(session: AsyncSession) -> list[dict[str, Any]]:
-    """Cancellations with a refund still due, or a credit settlement due and not
-    yet recorded, oldest first. Overpayments are not listed (A8)."""
+    """Cancellations with a refund still due, oldest first. Overpayments are not listed (A8)."""
     rows = (
         await session.execute(
             select(CampaignCancellation, Campaign.name, AdvertiserOrganization.name)
@@ -74,12 +74,8 @@ async def refunds_due_rows(session: AsyncSession) -> list[dict[str, Any]]:
                 AdvertiserOrganization.id == CampaignCancellation.organization_id,
             )
             .where(
-                CampaignCancellation.disposition.in_(
-                    (
-                        CampaignCancellationDisposition.CASH_REFUND_DUE.value,
-                        CampaignCancellationDisposition.CREDIT_SETTLEMENT_DUE.value,
-                    )
-                )
+                CampaignCancellation.disposition
+                == CampaignCancellationDisposition.CASH_REFUND_DUE.value
             )
             .order_by(CampaignCancellation.created_at, CampaignCancellation.id)
         )
@@ -136,31 +132,16 @@ async def refunds_due_rows(session: AsyncSession) -> list[dict[str, Any]]:
         if receipt_ids
         else set()
     )
-    settled_campaigns = set(
-        await session.scalars(
-            select(RefundSettlement.campaign_id).where(
-                RefundSettlement.campaign_id.in_({row[0].campaign_id for row in rows}),
-                RefundSettlement.disposition
-                == SettlementDisposition.CREDIT_SETTLEMENT_RECORDED.value,
-            )
-        )
-    )
     items = []
     for cancellation, campaign_name, organization_name in rows:
-        if cancellation.disposition == CampaignCancellationDisposition.CASH_REFUND_DUE.value:
-            counted = counted_by_id.get(cancellation.id)
-            if counted is None:
-                continue
-            position = refund_position_from(
-                cancellation, counted, refunds.get(cancellation.id, []), not_received
-            )
-            if position["refund_still_due"] <= 0:
-                continue
-            kind, amount = "refund", position["refund_still_due"]
-        else:
-            if cancellation.campaign_id in settled_campaigns:
-                continue
-            kind, amount = "credit_settlement", None
+        counted = counted_by_id.get(cancellation.id)
+        if counted is None:
+            continue
+        position = refund_position_from(
+            cancellation, counted, refunds.get(cancellation.id, []), not_received
+        )
+        if position["refund_still_due"] <= 0:
+            continue
         items.append(
             {
                 "campaign_id": cancellation.campaign_id,
@@ -168,9 +149,8 @@ async def refunds_due_rows(session: AsyncSession) -> list[dict[str, Any]]:
                 "organization_id": cancellation.organization_id,
                 "organization_name": organization_name,
                 "since": cancellation.created_at,
-                "amount": amount,
+                "amount": position["refund_still_due"],
                 "currency": cancellation.currency,
-                "kind": kind,
             }
         )
     return items
@@ -225,10 +205,10 @@ async def _terms_queue_rows(
     offset: int,
 ) -> tuple[list[dict[str, Any]], int]:
     """`to_invoice` or `to_fund` rows (CommercialTerms), oldest first."""
-    clause, since = (
-        (to_invoice_clause(), CommercialTerms.accepted_at)
+    clause, since, amount = (
+        (to_invoice_clause(), CommercialTerms.accepted_at, CommercialTerms.gross_amount)
         if queue == "to_invoice"
-        else (to_fund_clause(), to_fund_since())
+        else (to_fund_clause(), paid_in_full_at(), paid_total())
     )
     query = (
         select(
@@ -236,6 +216,7 @@ async def _terms_queue_rows(
             Campaign.name,
             AdvertiserOrganization.name,
             since.label("since"),
+            amount.label("amount"),
         )
         .join(Campaign, Campaign.id == CommercialTerms.campaign_id)
         .join(AdvertiserOrganization, AdvertiserOrganization.id == CommercialTerms.organization_id)
@@ -249,17 +230,8 @@ async def _terms_queue_rows(
     result = (
         await session.execute(query.order_by(since, CommercialTerms.id).limit(limit).offset(offset))
     ).all()
-    uncovered = (
-        await _uncovered_cash(session, [row[0].id for row in result]) if queue == "to_fund" else {}
-    )
     items = []
-    for terms, campaign_name, organization_name, waiting_since in result:
-        amount: Decimal | None = Decimal(terms.gross_amount)
-        kind = None
-        if queue == "to_fund":
-            kind = "credit" if terms.payment_class == "approved_corporate_credit" else "prepaid"
-            if kind == "prepaid":
-                amount = uncovered.get(terms.id, ZERO)
+    for terms, campaign_name, organization_name, waiting_since, waiting_amount in result:
         items.append(
             {
                 "campaign_id": terms.campaign_id,
@@ -267,30 +239,13 @@ async def _terms_queue_rows(
                 "organization_id": terms.organization_id,
                 "organization_name": organization_name,
                 "since": waiting_since,
-                "amount": amount,
+                "amount": waiting_amount,
                 "currency": terms.currency,
-                "kind": kind,
                 "commercial_terms_id": terms.id,
                 "design_change_id": terms.design_change_id,
             }
         )
     return items, total
-
-
-async def _uncovered_cash(session: AsyncSession, terms_ids: list[UUID]) -> dict[UUID, Decimal]:
-    """Each page row's active payment not yet covered by its authority, in one read."""
-    from app.services.work_sources import _uncovered_allocation
-
-    if not terms_ids:
-        return {}
-    rows = await session.execute(
-        _uncovered_allocation()
-        .with_only_columns(CommercialTerms.id, func.coalesce(func.sum(ReceiptAllocation.amount), 0))
-        .where(CommercialTerms.id.in_(terms_ids))
-        .select_from(CommercialTerms)
-        .group_by(CommercialTerms.id)
-    )
-    return {terms_id: Decimal(total or 0) for terms_id, total in rows.tuples()}
 
 
 def invoice_state(invoice_status: str, payment_status: str) -> str:
@@ -300,6 +255,7 @@ def invoice_state(invoice_status: str, payment_status: str) -> str:
         return "void"
     return {
         "paid": "paid",
+        "no_price": "no_price",
         "partially_paid": "part_paid",
         "unpaid": "owing",
         "cancelled": "cancelled",

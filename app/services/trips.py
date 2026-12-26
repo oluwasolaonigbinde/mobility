@@ -40,7 +40,7 @@ from app.schemas.trips import (
     TripStartRequest,
 )
 from app.services.audit import create_audit_event
-from app.services.billing.authority import assert_new_work_authorized
+from app.services.billing.authority import assert_new_work_authorized, held_up_by
 from app.services.campaign_assignments import (
     as_aware_utc,
     ensure_active_driver_profile,
@@ -136,13 +136,16 @@ def trip_not_found() -> AppError:
     )
 
 
-def ensure_campaign_active_for_trip(campaign: Campaign, now: datetime) -> None:
-    if campaign.status != CampaignStatus.ACTIVE.value:
-        raise AppError(
-            "CAMPAIGN_NOT_ACTIVE",
-            "Campaign must be active for trip tracking",
-            status_code=status.HTTP_400_BAD_REQUEST,
-        )
+async def new_trips_paused(session: AsyncSession, campaign_id: UUID) -> bool:
+    """Whether a driver whose own papers and photos are in order still can't start a trip."""
+    campaign = await session.get_one(Campaign, campaign_id)
+    return (
+        campaign.status != CampaignStatus.ACTIVE.value
+        or await held_up_by(session, campaign_id=campaign_id) is not None
+    )
+
+
+def ensure_campaign_dates_open(campaign: Campaign, now: datetime) -> None:
     if campaign.start_at is not None and as_aware_utc(campaign.start_at) > now:
         raise AppError(
             "CAMPAIGN_NOT_STARTED",
@@ -337,7 +340,7 @@ async def start_driver_trip(
     now = await database_clock(session)
 
     ensure_assignment_active(assignment)
-    ensure_campaign_active_for_trip(campaign, now)
+    ensure_campaign_dates_open(campaign, now)
     await ensure_assignment_payout_window_open(
         session,
         assignment=assignment,
@@ -353,7 +356,18 @@ async def start_driver_trip(
         now=now,
         lock=True,
     )
-    await assert_new_work_authorized(session, campaign_id=campaign.id, assignment_id=assignment.id)
+    # One answer for a pause and for the money: the driver never learns which.
+    paused = AppError(
+        "TRIPS_PAUSED", "New trips are paused for now", status_code=status.HTTP_409_CONFLICT
+    )
+    if campaign.status != CampaignStatus.ACTIVE.value:
+        raise paused
+    try:
+        await assert_new_work_authorized(
+            session, campaign_id=campaign.id, assignment_id=assignment.id
+        )
+    except AppError as exc:
+        raise paused from exc
     await ensure_current_activation_snapshot(session, assignment=assignment, lock=True)
     await ensure_no_active_trip_for_driver_or_vehicle(
         session,

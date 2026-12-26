@@ -5,12 +5,13 @@ trips earned (net of corrections, voided entries excluded, never below zero
 per trip), capped at what was reserved. No reservation row changes."""
 
 import asyncio
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
 from conftest import create_test_impression_estimate
 from database_guards import lift_guards
+from invoice_helpers import pay
 from sqlalchemy import select
 from test_financial_authority import _funded_terms
 from test_mny03a_earnings_release import build_graph
@@ -291,16 +292,10 @@ def _freed_headroom_then_correction(db_sessionmaker, monkeypatch):
     asyncio.run(run(cancel_and_post))
 
     async def headroom(session) -> Decimal:
-        now = await billing_authority.database_clock(session)
-        authorization = await billing_authority.effective_financial_authorization(
-            session, campaign_id=graph.campaign.id, effective_at=now
-        )
-        usable = await billing_authority._authorization_usable_liability(
-            session, authorization, effective_at=now
-        )
-        return usable - await billing_authority.reserved_campaign_liability_total(
+        _, available = await billing_authority.available_driver_pay(
             session, campaign_id=graph.campaign.id
         )
+        return available
 
     # Only what the trip earned (1.00) is still held, so the job freed full - 1.00.
     freed = asyncio.run(run(headroom))
@@ -382,26 +377,24 @@ def test_replacement_funding_never_covers_less_than_the_driver_pay_held(
     db_sessionmaker, monkeypatch
 ):
     """Money re-check correction B: the campaign holds ₦81 of driver pay over
-    an ₦80 approved limit (₦100 funded). The ₦100 payment bounces and ₦80.50
-    replacement cash arrives: approving it is refused (it would leave ₦0.50 of
-    driver pay uncovered) and the campaign stays in Funding to record. Once
-    ₦81 is in, approving ₦81 for drivers clears it."""
+    an ₦80 approved limit (₦100 funded). The ₦100 payment bounces, a credit
+    note lowers the price to ₦80.50 and that is paid: no limit can be approved (every one
+    would leave ₦0.50 of driver pay uncovered), the refusal says what is held and paid, and
+    the campaign stays in Funding to approve. Once the price is ₦81 and paid, approving
+    ₦81 for drivers clears it."""
     import pytest
 
     from app.core.config import get_settings
     from app.core.errors import AppError
     from app.models.billing import (
         CommercialTerms,
+        Invoice,
+        InvoiceCorrectionType,
         ReceiptAllocation,
-        ReceiptMethod,
         ReceiptReversalKind,
     )
-    from app.services.billing.receipts import (
-        allocate_payment_receipt,
-        confirm_payment_receipt,
-        record_payment_receipt,
-        reverse_payment_receipt,
-    )
+    from app.services.billing.receipts import reverse_payment_receipt
+    from app.services.billing.settlements import record_invoice_correction
     from app.services.finance_reads import money_queue_rows
 
     graph, run = _freed_headroom_then_correction(db_sessionmaker, monkeypatch)
@@ -413,37 +406,23 @@ def test_replacement_funding_never_covers_less_than_the_driver_pay_held(
 
     assert asyncio.run(run(held)) == Decimal("81.00")
 
-    async def pay(session, amount: str, reference: str) -> None:
+    async def reprice_and_pay(session, note: InvoiceCorrectionType, change: str, amount: str):
         terms = await session.scalar(
             select(CommercialTerms).where(CommercialTerms.campaign_id == graph.campaign.id)
         )
-        receipt = await record_payment_receipt(
+        await record_invoice_correction(
             session,
-            organization_id=graph.organization.id,
+            invoice_id=await session.scalar(
+                select(Invoice.id).where(Invoice.commercial_terms_id == terms.id)
+            ),
             actor_user_id=graph.admin.id,
-            method=ReceiptMethod.MANUAL_TRANSFER,
-            provider="bank",
-            external_transaction_id=reference,
-            amount=amount,
-            currency="NGN",
-            payer_name="Advertiser",
-            evidence_reference=f"{reference}-evidence",
-            observed_at=datetime.now(UTC),
+            correction_reference=f"REPRICE-{uuid4().hex[:8]}",
+            correction_type=note,
+            net_amount=change,
+            reason="Price agreed again",
         )
-        await confirm_payment_receipt(
-            session,
-            receipt_id=receipt.id,
-            actor_user_id=graph.admin.id,
-            expected_amount=amount,
-            expected_currency="NGN",
-        )
-        await allocate_payment_receipt(
-            session,
-            receipt_id=receipt.id,
-            commercial_terms_id=terms.id,
-            actor_user_id=graph.admin.id,
-            amount=amount,
-        )
+        await pay(session, terms=terms, admin=graph.admin, amount=amount)
+        await session.commit()
 
     async def bounce_and_replace(session) -> None:
         first = await session.scalar(
@@ -458,8 +437,7 @@ def test_replacement_funding_never_covers_less_than_the_driver_pay_held(
             kind=ReceiptReversalKind.NOT_RECEIVED,
             reason="The transfer bounced",
         )
-        await pay(session, "80.50", f"REPLACE-{uuid4().hex[:8]}")
-        await session.commit()
+        await reprice_and_pay(session, InvoiceCorrectionType.CREDIT_NOTE, "19.50", "80.50")
 
     asyncio.run(run(bounce_and_replace))
 
@@ -480,14 +458,15 @@ def test_replacement_funding_never_covers_less_than_the_driver_pay_held(
         )
         return rows["total"]
 
-    with pytest.raises(AppError) as refused:
-        asyncio.run(run(lambda session: approve(session, "80.00")))
-    assert refused.value.code == "FINANCIAL_AUTHORITY_REDUCTION_REQUIRES_GOVERNANCE"
+    for limit in ("80.00", "81.00"):
+        with pytest.raises(AppError) as refused:
+            asyncio.run(run(lambda session, limit=limit: approve(session, limit)))
+        assert refused.value.code == "JOBS_HOLD_MORE_THAN_PAID"
+        assert refused.value.details == {"held_amount": "81.00", "paid_amount": "80.50"}
     assert asyncio.run(run(to_fund)) == 1
 
     async def top_up(session) -> None:
-        await pay(session, "0.50", f"TOPUP-{uuid4().hex[:8]}")
-        await session.commit()
+        await reprice_and_pay(session, InvoiceCorrectionType.DEBIT_NOTE, "0.50", "0.50")
 
     asyncio.run(run(top_up))
     assert asyncio.run(run(lambda session: approve(session, "81.00"))) == (

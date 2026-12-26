@@ -230,7 +230,7 @@ def test_concurrent_activation_is_exclusive_and_deactivation_is_terminal(
     async def production_start_passes(*_args, **_kwargs):
         return SimpleNamespace(
             id=UUID("00000000-0000-0000-0000-000000000015"),
-            authority_basis="approved_credit",
+            authority_basis="standard_window_elapsed",
             waiver_id=None,
         )
 

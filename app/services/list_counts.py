@@ -12,6 +12,7 @@ from app.models.campaign_assignment import CampaignAssignment
 from app.models.campaign_zone import CampaignZone
 from app.models.organization import OrganizationMembership
 from app.models.stored_file import FileScanStatus, StoredFile
+from app.services.billing.queries import approval_in_force_clause
 from app.services.campaign_lifecycle import assignment_window_open, campaign_status_expression
 from app.services.offer_eligibility import current_design_clause, unprinted_design_clause
 
@@ -57,7 +58,7 @@ async def campaign_matching_facts(session: AsyncSession, identities: list[UUID])
     """Matching readiness and job counts for a page of campaigns (staff only).
 
     Readiness reads existing rows only: approved artwork, a pay rule in effect,
-    a financial authorization in effect (funded) and a recorded production
+    a funding approval in force (funded) and a recorded production
     start. Offered jobs count only offers not yet expired; `running` counts
     running jobs (REQ-359 K3: Active on an Active campaign not past its end)."""
     from app.models.billing import CampaignFinancialAuthorization, ProductionStart
@@ -100,7 +101,7 @@ async def campaign_matching_facts(session: AsyncSession, identities: list[UUID])
         session,
         CampaignFinancialAuthorization.campaign_id,
         identities,
-        CampaignFinancialAuthorization.effective_from <= now,
+        approval_in_force_clause(),
     )
     started = await _present(session, ProductionStart.campaign_id, identities)
     return {

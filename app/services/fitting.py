@@ -1,6 +1,6 @@
 """The wraps to put on cars, when, and what holds them back (D233, D236)."""
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
 from uuid import UUID
@@ -14,7 +14,7 @@ from app.services.billing.authority import ProductionBlock, production_block
 from app.services.design_changes import new_design
 from app.services.work_sources import FITTING_HOURS, first_fitting_clause, jobs_to_fit_clause
 
-FittingBlock = ProductionBlock | Literal["photos_rejected"]
+FittingBlock = Literal["cancellation_window", "not_started", "photos_rejected"]
 
 
 @dataclass(frozen=True)
@@ -24,11 +24,8 @@ class Fitting:
     late: bool
     block: FittingBlock | None
     new_design: bool
-
-    @property
-    def campaign_ready(self) -> bool:
-        """Whether production may start, or has."""
-        return self.block in (None, "not_started", "photos_rejected")
+    # Whether production may start, or has.
+    campaign_ready: bool
 
 
 async def jobs_fitting(session: AsyncSession, assignment_ids: list[UUID]) -> dict[UUID, Fitting]:
@@ -66,8 +63,14 @@ async def jobs_fitting(session: AsyncSession, assignment_ids: list[UUID]) -> dic
     }
     fittings = {}
     for assignment_id, campaign_id, due, late, rejected, changing in rows:
-        fitting = Fitting(due, late, blocks[campaign_id], changing)
-        if rejected and fitting.block is None:
-            fitting = replace(fitting, block="photos_rejected")
-        fittings[assignment_id] = fitting
+        production = blocks[campaign_id]
+        block = "photos_rejected" if rejected and production is None else production
+        fittings[assignment_id] = Fitting(
+            fit_by=due,
+            late=late,
+            # What the payment or its approval holds up is `held_up_by`'s to say.
+            block=block if block != "payment" else None,
+            new_design=changing,
+            campaign_ready=production in (None, "not_started"),
+        )
     return fittings

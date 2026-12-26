@@ -489,3 +489,41 @@ it("redirects an expired earnings session", async () => {
   mocks.earnings.mockResolvedValue({ state: "auth" });
   await expect(Home()).rejects.toThrow("redirect:/login");
 });
+
+it("says new trips are paused instead of offering one, and keeps the driver's own step", async () => {
+  const paused = {
+    ...ready,
+    trackerAssignment: null,
+    tripsPaused: true,
+    journey: {
+      canStart: false,
+      steps: [
+        {
+          id: "activation",
+          state: "pending",
+          title: "New trips are paused for now. This page will show when you can drive again.",
+          detail: "Abuja launch is running on ABC-123.",
+          href: "/driver/assignments",
+        },
+      ],
+    },
+  };
+  mocks.journey.mockResolvedValue(paused);
+  const { unmount } = render(await Home());
+  const paragraph = screen.getByText(
+    "New trips are paused for now. This page will show when you can drive again.",
+  );
+  expect(paragraph).toBeVisible();
+  // Read first on a phone, not under the design and the map.
+  expect(
+    paragraph.compareDocumentPosition(screen.getByRole("heading", { name: "Where to drive" })) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Start trip" })).toBeNull();
+  expect(screen.queryByRole("link", { name: /paused/ })).toBeNull();
+  unmount();
+
+  mocks.journey.mockResolvedValue({ ...paused, photoStatus: "installation_required" });
+  render(await Home());
+  expect(screen.getByRole("link", { name: /installation photos/i })).toBeVisible();
+});

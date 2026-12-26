@@ -4,11 +4,11 @@ from decimal import Decimal
 import pytest
 from conftest import create_test_campaign, create_test_organization, create_test_user
 from database_guards import guards_lifted
+from invoice_helpers import pay
 from sqlalchemy import func, select
 from test_budget_enforcement_w2_01e import (
     accepted_terms,
     correct,
-    fund,
     in_production,
     raised_budget_in_production,
 )
@@ -93,10 +93,9 @@ def test_normal_fixed_price_campaign_never_warns_or_pauses(
             # Staged deposit then the balance, as a normal advertiser pays.
             deposit = (terms.gross_amount / 2).quantize(Decimal("0.01"))
             for reference, amount in (("DEP", deposit), ("BAL", terms.gross_amount - deposit)):
-                await fund(
+                await pay(
                     session,
                     terms=terms,
-                    organization=organization,
                     admin=admin,
                     reference=f"D104-{reference}",
                     amount=str(amount),
@@ -124,8 +123,6 @@ def test_extra_charges_warn_then_pause_and_resume_after_a_budget_increase(
                 campaign=campaign,
                 admin=admin,
                 owner=owner,
-                organization=organization,
-                settings=settings,
             )
             notice_counts = []
             for index, (amount, state) in enumerate(
@@ -219,12 +216,9 @@ def test_budget_above_the_quote_warns_only_when_extra_charges_exceed_the_agreed_
             assert (await session.get(Campaign, campaign.id)).budget_amount == Decimal("1500000.00")
             invoice = await in_production(
                 session,
-                campaign=campaign,
                 terms=terms,
-                organization=organization,
                 admin=admin,
                 owner=owner,
-                settings=settings,
             )
             within = await budget.enforce_campaign_budget(session, campaign_id=campaign.id)
             assert within.state == "within_budget" and await budget_notices(session) == 0
@@ -282,8 +276,6 @@ def test_enforcement_rechecks_new_scheduling_and_ignores_stored_daily_budgets(
                 campaign=campaign,
                 admin=admin,
                 owner=owner,
-                organization=organization,
-                settings=settings,
             )
             await correct(session, invoice=invoice, admin=admin, reference="SCHED", amount="500.01")
             row = await session.get(Campaign, campaign.id)

@@ -149,8 +149,6 @@ def test_commercial_api_journey_is_tenant_scoped_and_uses_canonical_cash(
                 }
             ],
             "production_scope": {"wrap": "full"},
-            "payment_class": "standard_prepaid",
-            "payment_terms": {},
             "tax_rate": "0.00",
         },
     )
@@ -171,8 +169,6 @@ def test_commercial_api_journey_is_tenant_scoped_and_uses_canonical_cash(
                 }
             ],
             "production_scope": {"wrap": "full"},
-            "payment_class": "standard_prepaid",
-            "payment_terms": {},
             "tax_rate": "0.00",
         },
     )
@@ -207,7 +203,7 @@ def test_commercial_api_journey_is_tenant_scoped_and_uses_canonical_cash(
         json={},
     )
     assert premature.status_code == 409
-    assert premature.json()["error"]["code"] == "PRODUCTION_FINANCIAL_AUTHORITY_REQUIRED"
+    assert premature.json()["error"]["code"] == "FULL_FUNDING_REQUIRED"
 
     transfer_body = {
         "organization_id": str(organization.id),
@@ -386,8 +382,6 @@ def test_payment_webhook_commits_then_enqueues_and_duplicate_reenqueues(
                 {"code": "MEDIA", "description": "Media", "kind": "media", "amount": "100.00"}
             ],
             "production_scope": {"wrap": "full"},
-            "payment_class": "standard_prepaid",
-            "payment_terms": {},
             "tax_rate": "0.00",
         },
     )
@@ -618,8 +612,6 @@ def test_duplicate_quote_reference_returns_conflict_without_losing_saved_revisio
             {"code": "MEDIA", "description": "Media campaign", "kind": "media", "amount": "100.00"}
         ],
         "production_scope": {"wrap": "full"},
-        "payment_class": "standard_prepaid",
-        "payment_terms": {},
         "tax_rate": "0.075",
     }
     paths = []

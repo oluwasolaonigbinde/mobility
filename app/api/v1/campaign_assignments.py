@@ -1,3 +1,4 @@
+from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -46,12 +47,14 @@ from app.schemas.campaign_assignments import (
     DriverFittingRead,
     DriverJobStop,
     DriverStopOption,
+    HoldUp,
     JobDesignRead,
 )
 from app.schemas.stored_files import FileDownloadRead
 from app.services.assignment_activity import list_assignment_activity_flags
 from app.services.assignment_extensions import early_end, job_end, stop_driver_job
 from app.services.audit import create_audit_event
+from app.services.billing.authority import driver_pay_to_start, held_up_by
 from app.services.campaign_assignments import (
     OfferExpiredError,
     accept_driver_assignment,
@@ -72,10 +75,12 @@ from app.services.campaign_assignments import (
     list_assignment_recommendations,
     list_driver_assignments,
 )
+from app.services.campaign_lifecycle import OPEN_CAMPAIGN_STATUSES, campaign_display_status
 from app.services.design_changes import job_designs
 from app.services.drivers import job_fleet_name
 from app.services.fitting import jobs_fitting
 from app.services.payout_rule_serialization import database_clock
+from app.services.trips import new_trips_paused
 
 
 async def assignment_readiness(
@@ -260,6 +265,31 @@ async def assignment_response(
     )
 
 
+async def _say_what_holds_up(
+    session: SessionDependency, items: list[CampaignAssignmentRead]
+) -> None:
+    """On running jobs what stops their trips, on accepted ones what keeps that job from
+    starting: the campaign's pause first, then money."""
+    to_start: dict[UUID, dict[UUID, Decimal]] = {}
+    held: dict[tuple[UUID, Decimal], HoldUp | None] = {}
+    for item in items:
+        campaign, campaign_id = item.campaign, item.campaign_id
+        shown = campaign and campaign_display_status(campaign.status, campaign.end_at)
+        if item.status not in ("accepted", "active") or shown not in OPEN_CAMPAIGN_STATUSES:
+            continue
+        if shown == "paused":
+            item.held_up_by = "paused"
+            continue
+        if campaign_id not in to_start:
+            to_start[campaign_id] = await driver_pay_to_start(session, campaign_id=campaign_id)
+        own = to_start[campaign_id].get(item.id, Decimal("0.00"))
+        if (campaign_id, own) not in held:
+            held[campaign_id, own] = await held_up_by(
+                session, campaign_id=campaign_id, to_start=own
+            )
+        item.held_up_by = held[campaign_id, own]
+
+
 async def driver_assignment_response(
     session: SessionDependency,
     assignment: CampaignAssignment,
@@ -417,6 +447,7 @@ async def admin_list_campaign_assignments(
     for item in items:
         if (fitting := fittings.get(item.id)) is not None:
             item.fitting = AssignmentFittingRead.model_validate(fitting)
+    await _say_what_holds_up(session, items)
     if attention == "jobs_to_start":
         from app.services.work_sources import jobs_to_start_since
 
@@ -624,6 +655,7 @@ async def driver_get_active_campaign_assignment(
     return DriverActiveCampaignAssignment(
         assignment=await driver_assignment_response(session, assignment),
         photo_status=photo_status,
+        trips_paused=await new_trips_paused(session, assignment.campaign_id),
     )
 
 

@@ -171,8 +171,6 @@ def _accepted_terms(db_client, db_sessionmaker, suffix: str, settings) -> str:
                 {"code": "MEDIA", "description": "Media", "kind": "media", "amount": "100.00"}
             ],
             "production_scope": {"wrap": "full"},
-            "payment_class": "standard_prepaid",
-            "payment_terms": {},
             "tax_rate": "0.00",
         },
     )

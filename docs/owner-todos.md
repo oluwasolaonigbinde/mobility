@@ -180,8 +180,8 @@ and remind the owner of the open ones at each update. Last updated 24 Dec 2026.
   - **Finance Dashboard:** replace the two mixed lists (Money out, Money in)
     with one table of waiting work by kind: count, oldest, link. Keep the four
     figures. Small. Yours: hide kinds at zero, or show them greyed.
-  - **Overview, "Money coming up":** refunds to make, driver pay waiting for
-    a person, company credit falling due in 30 days. Small to medium.
+  - **Overview, "Money coming up":** refunds to make and driver pay waiting for
+    a person. Small to medium.
   - **Campaign Money tab:** a one-line money summary at the top, finished
     sections folded, and the driver pay table on running campaigns too. Small
     to medium.
@@ -279,7 +279,7 @@ and remind the owner of the open ones at each update. Last updated 24 Dec 2026.
     every week, so each week Finance sees a new "Couldn't be sent" row there.
 - [ ] **Round 3 follow-ups.** These don't block; decide whether any is worth
   doing.
-  - **Part-paid cancellations are now refunded.** A prepaid campaign
+  - **Part-paid cancellations are now refunded.** A campaign
     cancelled before it was paid in full used to record "no refund due" and
     leave the advertiser's money with nothing to clear it. It is now a refund
     due for everything paid (D183). Say so if the client wants otherwise.
@@ -336,8 +336,6 @@ and remind the owner of the open ones at each update. Last updated 24 Dec 2026.
   [the points file](../issues/planning/client-firefly-answers-2026-12-23.md), under "Message for the client". It asks for the
   weekly driver amount, the price list and the GetSeen link, and for his
   answers on trackers, viewer data and refunds (REQ-415 to REQ-421).
-- [ ] **Must big companies also pay in full first?** (REQ-422). Recommended:
-  yes, as the client says. Until you decide, pay-later stays.
 - [ ] **REQ-337 / REQ-339 (PR #50).** Browser check on Hetzner first, or merge
   now.
 - [ ] **REQ-341 copy fixes (PR #51).** Approve the payment-mismatch wording
@@ -347,7 +345,7 @@ and remind the owner of the open ones at each update. Last updated 24 Dec 2026.
   This work is on the laptop.
 - [ ] **REQ-323.** Triage of the 28 archived to-dos, and the five decisions:
   REP-007 report retention, DB-006, REL-002 secrets, REL-008 backups.
-- [ ] **Records branch for REQ-327 / REQ-328** (Moniepoint, corporate credit).
+- [ ] **Records branch for REQ-327 / REQ-328** (Moniepoint; the company credit half was replaced by D239).
   This work is on the laptop; OK to commit and merge.
 - [ ] **Delete the old Firefly Claude doc yourself.** The client has now answered
   the comparison (D224).
@@ -363,18 +361,16 @@ and remind the owner of the open ones at each update. Last updated 24 Dec 2026.
     What caused the hold can be missing.
   - **Wrong information:** an enquiry's contact name and phone are lost when it
     is added as a company, so the invoice says "Not yet recorded". Staff can't
-    see a trip under way: Tracking lists only trips that stopped reporting. The
-    Jobs page says "Waiting for funding" when production has not started.
+    see a trip under way: Tracking lists only trips that stopped reporting.
   - **Missing notices and reasons:** the driver is not told when new photos are
     needed. Operations sees no reason when Find cars or Start production is
     missing. A refused payment of two trips names no driver. The notice for a
     refused hand-made payment calls it automatic.
   - **Confusing wording:** "Pay invoice" on a campaign opens a page where it
     can't be paid online. The advertiser's page does not say that an early
-    start was agreed, that a quotation is ready, or what a past change was. The
+    start was agreed, or what a past change was. The
     driver's trip page does not explain miles outside the area.
-  - **Small:** the payments search is ignored unless a tab is chosen, and a
-    cancelled campaign still says "Waiting for funding".
+  - **Small:** the payments search is ignored unless a tab is chosen.
 - [ ] **Two older faults of the REQ-402 kind.** The check that decides whether a
   trip needs its repeated-route test again can be satisfied by another trip
   (`app/services/trip_processing.py`), and a company's login state can read

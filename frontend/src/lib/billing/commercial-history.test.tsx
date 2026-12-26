@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { components } from "@/lib/api/schema";
-import { CommercialHistory, InvoicePayForm } from "./commercial-history";
+import { CommercialHistory, InvoicePayForm, refundWords } from "./commercial-history";
 
 type Invoice = components["schemas"]["InvoiceRead"];
 type Settlement = components["schemas"]["SettlementRead"];
@@ -98,7 +98,9 @@ describe("CommercialHistory", () => {
     expect(screen.getByText("INV-2026-0001")).toBeInTheDocument();
     expect(screen.getByText("Part paid")).toBeInTheDocument();
     expect(
-      screen.getByText("₦96.75 total (was ₦107.50 before corrections) · ₦50.00 paid"),
+      screen.getByText(
+        "₦96.75 total (was ₦107.50 before corrections) · ₦50.00 paid · ₦46.75 left to pay",
+      ),
     ).toBeInTheDocument();
     expect(
       screen.getByText(
@@ -145,15 +147,32 @@ describe("CommercialHistory", () => {
     expect(screen.queryByRole("button", { name: "Pay invoice online" })).not.toBeInTheDocument();
   });
 
-  it("shows a cancelled campaign's invoice as closed, with nothing to pay", () => {
+  it("says that a cancelled campaign's money is coming back, beside its paid invoice", () => {
     render(
       <CommercialHistory
-        invoices={[{ ...invoice, payment_status: "cancelled", funded_amount: "0.00" }]}
+        campaign={{ id: "campaign-9", name: "Lunch Routes" }}
+        invoices={[{ ...invoice, payment_status: "paid" }]}
+        settlements={[]}
+        refund={refundWords({ still_due: "96.75", returned: "0.00" }, "NGN")}
+      />,
+    );
+    expect(screen.getByText("Terrax Media will return ₦96.75 to you.")).toBeInTheDocument();
+    expect(refundWords(null, "NGN")).toBe("");
+  });
+
+  it.each([
+    ["cancelled", "Cancelled – nothing to pay", {}],
+    ["no_price", "Nothing to pay", { effective_obligation_amount: "0.00" }],
+  ])("shows a %s invoice as closed, with nothing to pay", (payment_status, words, price) => {
+    render(
+      <CommercialHistory
+        invoices={[{ ...invoice, ...price, payment_status, funded_amount: "0.00" }]}
         settlements={[]}
         showPayment
       />,
     );
-    expect(screen.getByText("Cancelled – nothing to pay")).toBeInTheDocument();
+    expect(screen.getByText(words)).toBeInTheDocument();
+    expect(screen.queryByText("Paid")).not.toBeInTheDocument();
     expect(screen.queryByText("Not paid")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Pay invoice online" })).not.toBeInTheDocument();
     expect(screen.queryByText(/bank transfer/)).not.toBeInTheDocument();

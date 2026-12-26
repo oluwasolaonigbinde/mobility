@@ -17,7 +17,7 @@ from test_commercial_terms import _commercial_fixture
 from test_creative_reviews import _managed_draft
 from test_file_scanning import confirm_png, file_boundaries, scan_file
 
-from app.models.billing import PaymentClass, QuoteRequestSource
+from app.models.billing import QuoteRequestSource
 from app.models.campaign import CampaignStatus, CreativeStatus
 from app.models.notification import Notification, NotificationChannel, NotificationType
 from app.models.organization import MembershipRole
@@ -271,8 +271,6 @@ def test_only_in_platform_quotations_ask_the_advertiser_to_review(db_sessionmake
                     }
                 ],
                 production_scope={"wrap": "full"},
-                payment_class=PaymentClass.STANDARD_PREPAID,
-                payment_terms={},
                 tax_rate="0.075",
             )
             await session.commit()

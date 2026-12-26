@@ -1022,6 +1022,10 @@ async def ensure_recommendation_context_current(
         raise stale_recommendation_error()
 
 
+DRIVER_PAY_LIMIT_TOO_LOW = (
+    "The driver pay limit is too low for this job. Finance raises it on the Money tab."
+)
+
 # A job's start blockers in words the screen shows (walk fault 3). A code not
 # listed falls back to a general sentence, never the technical message.
 ACTIVATION_BLOCKER_MESSAGES = {
@@ -1045,11 +1049,11 @@ ACTIVATION_BLOCKER_MESSAGES = {
     "Send a new offer.",
     "APPROVED_CAMPAIGN_CREATIVE_REQUIRED": "The campaign artwork for this job is not approved.",
     "OFFER_CREATIVE_CHANGED": "The artwork changed after the driver accepted. Send a new offer.",
-    "ASSIGNMENT_FUNDING_REQUIRED": "Not enough funding for this job. Finance must add funding.",
-    "NEW_WORK_NOT_FINANCIALLY_AUTHORIZED": "Not enough funding for this job. "
-    "Finance must add funding.",
-    "CREDIT_AUTHORITY_EXPIRED": "The campaign's credit approval has expired. "
-    "Finance must renew it.",
+    "ASSIGNMENT_FUNDING_REQUIRED": DRIVER_PAY_LIMIT_TOO_LOW,
+    "NEW_WORK_NOT_FINANCIALLY_AUTHORIZED": DRIVER_PAY_LIMIT_TOO_LOW,
+    "FULL_FUNDING_REQUIRED": "Waiting for the advertiser's payment.",
+    "CAMPAIGN_PRICE_ZERO": "The campaign's price is zero. Finance must add a debit note.",
+    "FUNDING_APPROVAL_REQUIRED": "Waiting for Finance to approve the campaign's funding.",
     "CAMPAIGN_FINANCIAL_CUTOFF": "The campaign is past its funding cut-off for new work.",
     "PRODUCTION_FINANCIAL_AUTHORITY_REQUIRED": "Production has not started on this campaign.",
     "APPROVED_INSTALLATION_EVIDENCE_REQUIRED": "The installation photos are not approved yet.",
@@ -2011,7 +2015,9 @@ async def accept_driver_assignment(  # noqa: C901
         session, job=assignment, campaign=campaign, actor_user_id=user_id, now=now
     )
     from app.services.design_changes import tell_driver_of_new_design
+    from app.services.money_notices import tell_finance_of_a_low_limit
 
+    await tell_finance_of_a_low_limit(session, campaign_id=campaign.id)
     await tell_driver_of_new_design(session, assignment)
     await session.refresh(assignment)
     return assignment
@@ -2325,6 +2331,7 @@ async def _activate_assignment(  # noqa: C901
             window_end_at=await job_end_at(session, binding) or binding.campaign_window_end_at,
             now=now,
         )
+    authorization = await assert_campaign_production_authorized(session, campaign_id=campaign.id)
     if advisory_only:
         from app.services.billing.authority import assignment_liability_readiness
 
@@ -2358,7 +2365,6 @@ async def _activate_assignment(  # noqa: C901
             "Campaign funding must reserve this assignment before activation",
             status_code=status.HTTP_409_CONFLICT,
         )
-    authorization = await assert_campaign_production_authorized(session, campaign_id=campaign.id)
     if not advisory_only:
         await assert_new_work_authorized(
             session, campaign_id=campaign.id, assignment_id=assignment.id

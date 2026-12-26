@@ -2,31 +2,53 @@ import type { components } from "@/lib/api/schema";
 import { formatDayTime } from "@/lib/format";
 
 type Fitting = components["schemas"]["AssignmentFittingRead"];
+type Job = components["schemas"]["CampaignAssignmentRead"];
+type HoldUp = NonNullable<Job["held_up_by"]>;
 
-/** Why an accepted job's wrap can't be fitted yet. */
+/** What money holds up: a running job's trips, an accepted one's fitting and start. */
+export const HOLD_UPS: Record<HoldUp, string> = {
+  paused: "Campaign paused",
+  payment: "Waiting for the advertiser's payment",
+  no_price: "Campaign price is ₦0",
+  approval: "Waiting for funding approval",
+  driver_pay: "Driver pay limit too low. Finance raises it on the Money tab",
+};
+
+/** Why else an accepted job's wrap can't be fitted yet. */
 const FITTING_BLOCKS: Record<NonNullable<Fitting["block"]>, string> = {
-  payment: "Waiting for payment or funding approval",
-  credit: "Waiting for company credit approval",
   cancellation_window: "Waiting for the 24-hour cancellation window",
   not_started: "Production not started",
   photos_rejected: "Photos not approved, waiting for new ones",
 };
 
 /**
- * "Fit by Mon 28 Dec, 14:05 · Waiting for payment or funding approval": the time, and what
- * holds the fitting up. A new design is named; replacing one on the car has no time.
+ * "Fit by Mon 28 Dec, 14:05 · Production not started": the time, and what holds the fitting
+ * up; a pause and money come first. A new design is named; replacing one on the car has
+ * no time.
  */
-export function fittingLine({ fit_by, block, new_design }: Fitting): string {
-  const fit = new_design ? "Fit the new design" : "Fit";
-  return [fit_by ? `${fit} by ${formatDayTime(fit_by)}` : fit, block && FITTING_BLOCKS[block]]
-    .filter(Boolean)
-    .join(" · ");
+export function fittingLine(
+  { fit_by, block, new_design }: Fitting,
+  heldUpBy: Job["held_up_by"],
+): string {
+  const design = new_design ? "Fit the new design" : "Fit";
+  const fit = fit_by ? `${design} by ${formatDayTime(fit_by)}` : design;
+  if (heldUpBy) return `${HOLD_UPS[heldUpBy]} · ${fit}`;
+  return block ? `${fit} · ${FITTING_BLOCKS[block]}` : fit;
 }
 
 /** The same, led by "Late" where no chip beside it says so. */
-export function fittingStatus(fitting: Fitting): string {
-  return `${fitting.late ? "Late · " : ""}${fittingLine(fitting)}`;
+export function fittingStatus(fitting: Fitting, heldUpBy: Job["held_up_by"]): string {
+  return `${fitting.late ? "Late · " : ""}${fittingLine(fitting, heldUpBy)}`;
 }
+
+/** The chip of a running job whose car can't start new trips. */
+export const TRIPS_STOPPED = "New trips stopped";
+
+/** Why a running job's car can't start new trips; a pause has its own chip (D187). */
+export const tripsStoppedBy = (job: Pick<Job, "status" | "held_up_by">) =>
+  job.status === "active" && job.held_up_by && job.held_up_by !== "paused"
+    ? HOLD_UPS[job.held_up_by]
+    : undefined;
 
 /** The offer, its acceptance and the start share this refusal (D230). */
 export const DRIVER_WEEKLY_AMOUNT_CONFLICT =
@@ -50,28 +72,34 @@ export const JOB_START_REFUSALS: Readonly<Record<string, string>> = {
   OFFER_CREATIVE_CHANGED: "Artwork has changed. Send a new offer.",
   FROZEN_PAYOUT_BINDING_REQUIRED: "Pay terms are missing. Send a new offer.",
   DRIVER_WEEKLY_AMOUNT_CONFLICT,
-  ASSIGNMENT_FUNDING_REQUIRED: "Not enough funding for this job.",
-  NEW_WORK_NOT_FINANCIALLY_AUTHORIZED: "Not enough funding for this job.",
-  CREDIT_AUTHORITY_EXPIRED: "The approved company credit has expired.",
+  ASSIGNMENT_FUNDING_REQUIRED: `${HOLD_UPS.driver_pay}.`,
+  NEW_WORK_NOT_FINANCIALLY_AUTHORIZED: `${HOLD_UPS.driver_pay}.`,
+  FULL_FUNDING_REQUIRED: "Waiting for the advertiser's payment.",
+  CAMPAIGN_PRICE_ZERO: "The campaign's price is ₦0. Finance must add a debit note.",
+  FUNDING_APPROVAL_REQUIRED: "Waiting for Finance's funding approval.",
   APPROVED_INSTALLATION_EVIDENCE_REQUIRED: "Installation photos must be approved first.",
   INSTALLATION_EVIDENCE_EXPIRED: "New installation photos are needed.",
 };
 
-/** Why a job waiting to start has not started, in a list's few words. */
+/** Why a job waiting to start has not started, in a list's few words: money first. */
 export function jobBlocker(
   result:
     { ready?: boolean; blocker_code?: string | null; message?: string | null } | null | undefined,
+  heldUpBy?: Job["held_up_by"],
 ): string {
   if (result?.ready) return "Ready to start";
+  if (heldUpBy) return HOLD_UPS[heldUpBy];
   const words: Record<string, string> = {
     CAMPAIGN_NOT_ACTIVE: "Campaign not started",
     CAMPAIGN_NOT_STARTED: "Campaign not started",
-    CAMPAIGN_PAUSED: "Campaign paused",
+    CAMPAIGN_PAUSED: HOLD_UPS.paused,
     CAMPAIGN_REVIEW_APPROVAL_REQUIRED: "Campaign not approved",
     PRODUCTION_FINANCIAL_AUTHORITY_REQUIRED: "Production not started",
-    ASSIGNMENT_FUNDING_REQUIRED: "Waiting for funding",
-    NEW_WORK_NOT_FINANCIALLY_AUTHORIZED: "Waiting for funding",
-    CREDIT_AUTHORITY_EXPIRED: "Company credit expired",
+    ASSIGNMENT_FUNDING_REQUIRED: HOLD_UPS.driver_pay,
+    NEW_WORK_NOT_FINANCIALLY_AUTHORIZED: HOLD_UPS.driver_pay,
+    FULL_FUNDING_REQUIRED: HOLD_UPS.payment,
+    CAMPAIGN_PRICE_ZERO: HOLD_UPS.no_price,
+    FUNDING_APPROVAL_REQUIRED: HOLD_UPS.approval,
     INSTALLATION_EVIDENCE_EXPIRED: "Photos expired",
     APPROVED_INSTALLATION_EVIDENCE_REQUIRED: "Photos not approved",
     OFFER_CREATIVE_CHANGED: "Artwork changed",

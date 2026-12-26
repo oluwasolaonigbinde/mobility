@@ -342,9 +342,7 @@ def test_lists_filter_search_and_follow_a_cancelled_part_paid_campaign(
             refunds = await money_queue_rows(
                 session, queue="refunds_due", settings=settings, organization_id=organization.id
             )
-            assert [(row["kind"], row["amount"]) for row in refunds["items"]] == [
-                ("refund", Decimal("40.00"))
-            ]
+            assert [row["amount"] for row in refunds["items"]] == [Decimal("40.00")]
             other = await money_queue_rows(
                 session, queue="refunds_due", settings=settings, organization_id=uuid4()
             )

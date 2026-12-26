@@ -5,7 +5,7 @@ import { getSessionToken } from "@/lib/auth/session";
 import { STAFF_TOPIC } from "@/lib/complaints/labels";
 import { fittingStatus, jobBlocker } from "@/lib/assignments/start-message";
 import { alertDetail, alertLabel } from "@/lib/payouts/automatic";
-import { changeDeadline, driverPayTotal, isCovered } from "@/lib/staff/campaign-changes";
+import { changeDeadline, driverPayTotal, isCovered, priceWait } from "@/lib/staff/campaign-changes";
 import { plural } from "@/lib/staff/format";
 import { financeAlertWords, paidTo, payReason } from "@/lib/staff/payouts";
 
@@ -406,7 +406,9 @@ export const sources: Source[] = [
             ? "can no longer be applied"
             : isCovered(r)
               ? `covered now, Operations applies it ${changeDeadline(r)}`
-              : `${driverPayTotal(r.driver_pay!, "NGN")}, approve ${changeDeadline(r)}`
+              : r.driver_pay!.owing
+                ? `${priceWait(r.driver_pay!.owing, "NGN")} ${changeDeadline(r)}`
+                : `${driverPayTotal(r.driver_pay!, "NGN")}, approve ${changeDeadline(r)}`
         }`,
         `/admin/campaigns/${r.campaign_id}?tab=money`,
       ),
@@ -452,7 +454,7 @@ export const sources: Source[] = [
         r.accepted_at,
         "Accepted",
         `${present(r.driver_profile?.full_name)} · ${present(r.campaign?.name)}`,
-        r.fitting ? fittingStatus(r.fitting) : "",
+        r.fitting ? fittingStatus(r.fitting, r.held_up_by) : "",
         `/admin/campaigns/${r.campaign_id}?tab=cars`,
       ),
   ),
@@ -468,7 +470,7 @@ export const sources: Source[] = [
         r.photos_approved_at ?? r.accepted_at ?? r.updated_at,
         r.photos_approved_at ? "Photos approved" : "Accepted",
         `${present(r.driver_profile?.full_name)} · ${present(r.campaign?.name)}`,
-        jobBlocker(r.readiness),
+        jobBlocker(r.readiness, r.held_up_by),
         `/admin/campaigns/${r.campaign_id}?tab=cars`,
       ),
   ),
@@ -517,7 +519,7 @@ export const sources: Source[] = [
       (api, limit, offset) =>
         keyed(
           api.GET("/api/v1/admin/money-queues", { params: { query: { queue, limit, offset } } }),
-          (r) => `${r.commercial_terms_id ?? r.campaign_id}:${r.kind ?? ""}`,
+          (r) => r.commercial_terms_id ?? r.campaign_id,
         ),
       (r) =>
         task(
@@ -525,16 +527,7 @@ export const sources: Source[] = [
           r.since,
           "Since",
           r.campaign_name,
-          forCompany(
-            r.kind === "credit_settlement"
-              ? "Credit payment due"
-              : queue === "to_fund"
-                ? // How the campaign pays decides what the approval is: credit, or money in hand.
-                  `${reason} · ${r.kind === "credit" ? "Company credit" : "Pay in advance"}`
-                : reason,
-            r.campaign_name,
-            r.organization_name,
-          ),
+          forCompany(reason, r.campaign_name, r.organization_name),
           `/admin/campaigns/${r.campaign_id}?tab=money`,
           { value: r.amount, currency: r.currency },
         ),

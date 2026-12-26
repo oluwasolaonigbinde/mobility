@@ -26,6 +26,7 @@ from conftest import (
     fetch_user_by_email,
 )
 from database_guards import lift_guards
+from invoice_helpers import pay_and_start
 from sqlalchemy import delete, func, select, update
 from sqlalchemy import event as sqlalchemy_event
 from sqlalchemy.exc import DBAPIError
@@ -41,7 +42,6 @@ from app.models.audit import AuditEvent
 from app.models.billing import (
     AcceptanceMethod,
     CampaignLiabilityReservation,
-    PaymentClass,
     QuoteRequestSource,
 )
 from app.models.campaign import (
@@ -64,8 +64,6 @@ from app.schemas.campaign_assignments import (
     CampaignAssignmentTransition,
 )
 from app.services.billing.authority import (
-    record_approved_credit_authorization,
-    record_production_start,
     reserve_assignment_liability,
 )
 from app.services.billing.quotes import (
@@ -2497,6 +2495,9 @@ def test_admin_activation_rejects_each_built_and_unavailable_gate(
     elif gate == "binding":
         delete_assignment_binding(db_sessionmaker, UUID(assignment_id))
     elif gate == "funding":
+        monkeypatch.setattr(
+            assignments_service, "assert_campaign_production_authorized", production_passes
+        )
         monkeypatch.setattr(assignments_service, "reserve_assignment_liability", reserve_pending)
     else:
         monkeypatch.setattr(assignments_service, "reserve_assignment_liability", reserve_success)
@@ -2595,7 +2596,7 @@ def test_admin_activation_commits_one_immutable_snapshot_and_replay_converges(
     async def production_start_passes(*args, **kwargs):
         return SimpleNamespace(
             id=UUID("00000000-0000-0000-0000-000000000014"),
-            authority_basis="approved_credit",
+            authority_basis="standard_window_elapsed",
             waiver_id=None,
         )
 
@@ -2777,31 +2778,15 @@ def test_admin_activation_then_driver_trip_uses_real_synthetic_authorities(
                     }
                 ],
                 production_scope={"wrap": "full"},
-                payment_class=PaymentClass.APPROVED_CORPORATE_CREDIT,
-                payment_terms={"synthetic_test": True},
                 tax_rate="0",
             )
-            await accept_quotation_revision(
+            terms = await accept_quotation_revision(
                 session,
                 quotation_revision_id=revision.id,
                 actor_user_id=advertiser.id,
                 acceptance_method=AcceptanceMethod.IN_PLATFORM,
             )
-            await record_approved_credit_authorization(
-                session,
-                campaign_id=campaign.id,
-                actor_user_id=admin.id,
-                credit_limit="1000000.00",
-                max_driver_liability="1000000.00",
-                due_at=datetime(2100, 1, 1, tzinfo=UTC),
-                credit_terms={"synthetic_test": True},
-                reason="Synthetic activation integration authority",
-            )
-            await record_production_start(
-                session,
-                campaign_id=campaign.id,
-                actor_user_id=admin.id,
-            )
+            await pay_and_start(session, terms=terms, admin=admin, owner_id=advertiser.id)
             await reserve_assignment_liability(
                 session,
                 assignment_id=assignment_id,

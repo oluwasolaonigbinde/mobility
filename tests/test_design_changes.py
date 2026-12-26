@@ -24,7 +24,7 @@ from app.models.stored_file import StoredFile
 from app.models.user import UserRole
 from app.services import design_changes
 from app.services.billing.budget import campaign_budget_check
-from app.services.billing.settlements import _refund_window
+from app.services.billing.settlements import refund_window
 from app.services.email_templates import render_email_template
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock
 
@@ -159,12 +159,11 @@ def test_a_request_can_be_dropped_until_its_price_is_accepted(world, step, by) -
 @pytest.mark.parametrize(
     "values",
     [
-        {"payment_class": "approved_corporate_credit", "payment_terms": {"net_days": 30}},
         {"line_items": [{**PRICE[0], "amount": "0.00"}]},
         {"line_items": [*PRICE, {**PRICE[0], "code": "MEDIA"}]},
         {"line_items": [{**PRICE[0], "kind": "media"}]},
     ],
-    ids=["credit", "zero", "other-line", "not-production"],
+    ids=["zero", "other-line", "not-production"],
 )
 def test_a_new_design_is_priced_for_printing_and_fitting_only(world, values) -> None:
     change = world.approved()
@@ -219,11 +218,7 @@ def test_ordinary_artwork_is_locked_once_production_has_started(
 # --- the money -------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("credit", [False, True], ids=["prepaid", "company-credit"])
-def test_the_design_charge_never_touches_the_campaigns_own_money(
-    db_client, db_sessionmaker, settings, credit
-) -> None:
-    world = World(db_client, db_sessionmaker, settings, credit=credit)
+def test_the_design_charge_never_touches_the_campaigns_own_money(world) -> None:
     world.fit(world.job)
     commercial = f"{API}/advertiser/campaigns/{world.campaign.id}/commercial"
 
@@ -232,7 +227,7 @@ def test_the_design_charge_never_touches_the_campaigns_own_money(
             campaign = await session.get_one(Campaign, world.campaign.id)
             check = await campaign_budget_check(session, campaign=campaign)
             terms = await session.get_one(CommercialTerms, world.campaign_terms)
-            window = [str(part) for part in (await _refund_window(session, terms))[:2]]
+            window = [str(part) for part in (await refund_window(session, terms))[:2]]
             return campaign.budget_amount, replace(check, evaluated_at=None), window
 
         view = world.ok(world.client.get(commercial, headers=world.owner))
@@ -247,13 +242,11 @@ def test_the_design_charge_never_touches_the_campaigns_own_money(
 
     before = own_money()
     assert before["funding to approve"] == 0
-    funding_notices = _notices(world, "funding_confirmed")
     change = world.accepted()
 
     def untouched() -> None:
         now = own_money()
         assert [key for key in before if now[key] != before[key]] == []
-        assert _notices(world, "funding_confirmed") == funding_notices
         world.drive(world.job)
 
     untouched()  # unpaid

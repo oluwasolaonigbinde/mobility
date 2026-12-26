@@ -18,7 +18,7 @@ import { loadCampaignVisuals } from "@/lib/advertiser/campaign-visuals";
 import { loadLivePositions } from "@/lib/advertiser/engagement";
 import { loadPerformance } from "@/lib/advertiser/performance";
 import { campaignDay } from "@/lib/campaigns/day-progress";
-import { isOutstandingInvoice } from "@/lib/billing/commercial-history";
+import { isOutstandingInvoice, refundWords } from "@/lib/billing/commercial-history";
 import { readCampaignCancellationRequests } from "@/lib/api/audit-batch2";
 import { isCancellableCampaign } from "@/lib/campaigns/cancellation";
 import { quotedGuarantee } from "@/lib/campaigns/guarantee";
@@ -32,12 +32,13 @@ export const metadata: Metadata = { title: "Campaign" };
 const sentences: Record<string, string> = {
   draft: "Finish setting up your campaign.",
   rejected: "Terrax Media has asked for a few changes.",
-  approved: "Your campaign is approved. Terrax Media is arranging the next steps.",
   active: "Your campaign is running.",
   paused: "Your campaign is paused. Contact Terrax Media about the next steps.",
   finished: "Your campaign has finished.",
   cancelled: "This campaign has been cancelled.",
 };
+const tripsWaitForTerrax =
+  "Your campaign is running, but cars can’t start new trips until Terrax Media finishes its checks. There is nothing you need to do.";
 const pauseSentences = {
   budget: "Your campaign is paused for a budget check. Contact Terrax Media about the next steps.",
   operational:
@@ -196,6 +197,14 @@ export default async function CampaignDetailPage({
   const invoice = commercial.available
     ? commercial.data.invoices?.find((item) => !item.design_change_id && isOutstandingInvoice(item))
     : undefined;
+  const owed = Number((commercial.available && commercial.data.amount_owed) || 0);
+  const stillToPay = owed > 0 ? `${formatMoney(owed, campaign.currency)} is still to pay.` : "";
+  const payInvoice = invoice && {
+    label: "Pay invoice",
+    href: `/advertiser/billing/${campaignId}/invoices/${invoice.id}`,
+  };
+  /** What an approved campaign waits for besides the money. */
+  let waitsFor = "";
   let next = { label: "See results", href: `${base}/report` };
   if (campaign.status === "cancelled")
     next = { label: "View invoices", href: `/advertiser/billing#campaign-${campaignId}` };
@@ -206,14 +215,19 @@ export default async function CampaignDetailPage({
       next = { label: "Add campaign details", href: `${base}/edit` };
     else if (editable && areas.available && areas.data.total === 0)
       next = { label: "Choose your area", href: `${base}/map` };
-    else if (!commercial.available || !artwork.available || (editable && !areas.available))
+    else if (!commercial.available || !artwork.available || (editable && !areas.available)) {
       next = { label: "Try again", href: base };
-    else if (!creativeItems.length)
+      waitsFor = "We couldn’t load the next step.";
+    } else if (!creativeItems.length) {
       next = {
         label: "Add your artwork",
         href: `/advertiser/campaigns/new?campaignId=${campaignId}`,
       };
-    else if (editable && creativeItems.some((item) => ["draft", "rejected"].includes(item.status)))
+      waitsFor = "Add your artwork to continue.";
+    } else if (
+      editable &&
+      creativeItems.some((item) => ["draft", "rejected"].includes(item.status))
+    )
       next = {
         label: "Add or update artwork",
         href: `/advertiser/campaigns/new?campaignId=${campaignId}`,
@@ -222,31 +236,62 @@ export default async function CampaignDetailPage({
     // D220: the quotation and payment come once Terrax Media has approved the campaign.
     else if (campaign.status !== "approved")
       next = { label: "View campaign details", href: `${base}?details=quotation#quotation` };
-    else if (!commercial.data.terms && commercial.data.revisions?.length)
+    else if (!commercial.data.terms && commercial.data.revisions?.length) {
       next = {
         label: "Review your quotation",
         href: `${base}?details=quotation#quotation`,
       };
-    else if (!commercial.data.terms)
+      waitsFor = "Review your quotation to continue.";
+    } else if (!commercial.data.terms) {
+      const requested = Boolean(commercial.data.quote_request);
       next = {
-        label: commercial.data.quote_request ? "View campaign details" : "Request a quotation",
+        label: requested ? "View campaign details" : "Request a quotation",
         href: `${base}?details=quotation#quotation`,
       };
-    else if (
+      waitsFor = requested
+        ? "Terrax Media is preparing your quotation."
+        : "Request your quotation to continue.";
+    } else if (
       !artworkLocked &&
       creativeItems.some((item) => ["draft", "rejected"].includes(item.status))
-    )
+    ) {
       next = {
         label: "Add or update artwork",
         href: `/advertiser/campaigns/new?campaignId=${campaignId}`,
       };
-    else if (invoice)
-      next = {
-        label: "Pay invoice",
-        href: `/advertiser/billing/${campaignId}/invoices/${invoice.id}`,
-      };
-    else next = { label: "View campaign details", href: `${base}?details=quotation#quotation` };
+      waitsFor = "Add or update your artwork to continue.";
+    } else if (payInvoice) next = payInvoice;
+    else {
+      next = { label: "View campaign details", href: `${base}?details=quotation#quotation` };
+      waitsFor = owed
+        ? "Terrax Media is preparing your invoice."
+        : "Terrax Media is arranging the next steps.";
+    }
   }
+  if (payInvoice && !["draft", "rejected", "pending_review", "approved"].includes(campaign.status))
+    next = payInvoice;
+  const tripsStopped = commercial.available && commercial.data.trips_stopped;
+  const status =
+    campaign.status === "approved"
+      ? [
+          "Your campaign is approved.",
+          waitsFor,
+          stillToPay && `${stillToPay} Your campaign can’t start until it is paid in full.`,
+        ]
+      : campaign.status === "active" && tripsStopped
+        ? stillToPay
+          ? [stillToPay, "Cars can’t start new trips until it is paid."]
+          : [tripsWaitForTerrax]
+        : [
+            campaign.status === "paused"
+              ? pauseSentences[campaign.pause_kind ?? "unknown"]
+              : sentences[campaign.status],
+            stillToPay,
+            commercial.available
+              ? refundWords(commercial.data.refund, campaign.currency)
+              : campaign.status === "active" &&
+                "We couldn’t check whether anything is left to pay. Refresh the page to try again.",
+          ];
   return (
     <div className="animate-rise">
       <section className="portal-hero mb-6" aria-label="Next step">
@@ -264,15 +309,7 @@ export default async function CampaignDetailPage({
             {campaignDay(campaign.start_at, campaign.end_at, campaign.status)}
           </p>
           {campaign.status !== "pending_review" ? (
-            <p className="mt-4 text-sm text-[#e4f0df]">
-              {campaign.status === "paused"
-                ? pauseSentences[campaign.pause_kind ?? "unknown"]
-                : campaign.status === "approved" &&
-                    commercial.available &&
-                    !commercial.data.quote_request
-                  ? "Your campaign is approved. Request your quotation to continue."
-                  : sentences[campaign.status]}
-            </p>
+            <p className="mt-4 text-sm text-[#e4f0df]">{status.filter(Boolean).join(" ")}</p>
           ) : null}
           <Link href={next.href} className="brand-action mt-5">
             {next.label} <span aria-hidden="true">→</span>
@@ -444,6 +481,9 @@ export default async function CampaignDetailPage({
                     requests={changes.data.items}
                     guarantee={guarantee ?? promised}
                     editable={changeable}
+                    amountOwed={
+                      commercial.available ? (commercial.data.amount_owed ?? "0") : undefined
+                    }
                   />
                 ) : null
               ) : (

@@ -433,6 +433,7 @@ it("lists jobs with Withdraw or Remove only on open ones, for staff who manage j
         campaign_id: "c4",
         status: "active",
         campaign: { name: "Held Run", status: "paused" },
+        held_up_by: "paused",
         vehicle: { plate_number: "GWA-824-CN" },
       },
       {
@@ -449,8 +450,22 @@ it("lists jobs with Withdraw or Remove only on open ones, for staff who manage j
         ends_at: "2027-01-10T23:00:00Z",
         early_end: "stopped",
       },
+      {
+        id: "j7",
+        campaign_id: "c7",
+        status: "active",
+        campaign: { name: "Owing Run", status: "active" },
+        held_up_by: "payment",
+      },
+      {
+        id: "j8",
+        campaign_id: "c8",
+        status: "accepted",
+        campaign: { name: "Next Run", status: "approved" },
+        held_up_by: "approval",
+      },
     ],
-    total: 6,
+    total: 8,
   };
   await page({ tab: "jobs" });
   const table = within(screen.getByRole("table", { name: "Jobs" }));
@@ -471,6 +486,10 @@ it("lists jobs with Withdraw or Remove only on open ones, for staff who manage j
   // A plate never wraps.
   expect(within(rows[3]!).getByText("GWA-824-CN")).toHaveClass("whitespace-nowrap");
   expect(within(rows[4]!).getByText("Running")).toBeVisible();
+  expect(within(rows[6]!).getByText("New trips stopped")).toBeVisible();
+  expect(within(rows[6]!).getByText("Waiting for the advertiser's payment")).toBeVisible();
+  expect(within(rows[7]!).getByText("Accepted")).toBeVisible();
+  expect(within(rows[7]!).getByText("Waiting for funding approval")).toBeVisible();
   // When a job ended: the same line as on the campaign when that was before it.
   expect(within(rows[2]!).getByText("Sun 15 Nov")).toBeVisible();
   expect(within(rows[5]!).getByText("Ended Mon 11 Jan · Stopped by driver")).toBeVisible();

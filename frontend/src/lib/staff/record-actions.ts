@@ -136,7 +136,6 @@ export type MoneyAction =
   | "issue_invoice"
   | "record_payment"
   | "approve_funding"
-  | "credit_settlement"
   | "record_refund";
 
 export interface MoneyState {
@@ -151,13 +150,8 @@ export interface MoneyState {
   balanceDue: boolean;
   /** Finance's funding approval is what waits (none yet, new money, or a change). */
   fundingWaiting: boolean;
-  /**
-   * An approval could be recorded: company credit terms, or prepaid terms with a confirmed,
-   * unreversed payment counted under them (the server refuses prepaid approval without one).
-   */
-  fundingUsable: boolean;
-  /** A cancelled credit campaign whose settlement is not recorded yet. */
-  creditSettlementDue: boolean;
+  /** Payments cover the whole invoice: funding can't be approved before. */
+  paidInFull: boolean;
   /** A cancelled campaign with a counted payment that still has refund due. */
   refundDue: boolean;
 }
@@ -167,7 +161,6 @@ const MONEY_MAIN: MoneyAction[] = [
   "issue_invoice",
   "record_payment",
   "approve_funding",
-  "credit_settlement",
 ];
 
 /**
@@ -190,8 +183,7 @@ export function moneyActions(can: Can, state: MoneyState) {
     // Never while money is owed back: a cancelled campaign then waits for its refund.
     record_payment:
       state.invoiced && state.balanceDue && !state.refundDue && can("receipts.manage"),
-    approve_funding: accepted && open && state.fundingUsable && can("funding.approve"),
-    credit_settlement: state.creditSettlementDue && can("settlements.record"),
+    approve_funding: accepted && open && state.paidInFull && can("funding.approve"),
     // One act: marks the payment as returned (receipts) and records the refund (settlements).
     record_refund: state.refundDue && can("receipts.manage") && can("settlements.record"),
   };

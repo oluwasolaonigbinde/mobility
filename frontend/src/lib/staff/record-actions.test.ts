@@ -273,8 +273,7 @@ describe("moneyActions", () => {
     issuingAvailable: true,
     balanceDue: false,
     fundingWaiting: false,
-    fundingUsable: true,
-    creditSettlementDue: false,
+    paidInFull: true,
     refundDue: false,
     ...over,
   });
@@ -286,7 +285,6 @@ describe("moneyActions", () => {
     expect(main({ invoiced: false })).toBe("issue_invoice");
     expect(main({ balanceDue: true, fundingWaiting: true })).toBe("record_payment");
     expect(main({ fundingWaiting: true })).toBe("approve_funding");
-    expect(main({ status: "cancelled", creditSettlementDue: true })).toBe("credit_settlement");
     expect(main({ status: "cancelled", refundDue: true })).toBe("record_refund");
     expect(main({})).toBeUndefined();
   });
@@ -305,10 +303,10 @@ describe("moneyActions", () => {
   });
 
   it("offers Approve funding only when there is funding the approval can use", () => {
-    expect(main({ fundingWaiting: true, fundingUsable: true })).toBe("approve_funding");
+    expect(main({ fundingWaiting: true, paidInFull: true })).toBe("approve_funding");
     const { primary, applies } = moneyActions(
       holding(...FINANCE),
-      state({ fundingWaiting: true, fundingUsable: false }),
+      state({ fundingWaiting: true, paidInFull: false }),
     );
     expect(applies.approve_funding).toBe(false);
     expect(primary).toBeUndefined();

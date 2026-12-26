@@ -3130,9 +3130,6 @@ a.staff-tile-body {
   .invoice-document th:nth-child(5) {
     width: 22%;
   }
-  .invoice-document .overflow-x-auto {
-    overflow: visible;
-  }
   .invoice-document .invoice-signatures {
     break-inside: avoid;
     padding-top: 6px;

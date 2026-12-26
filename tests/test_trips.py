@@ -20,6 +20,7 @@ from conftest import (
     fetch_trip_sessions,
 )
 from database_guards import lift_guards
+from invoice_helpers import pay_and_start
 from payout_fixtures import create_payout_revision, create_payout_rule
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -28,7 +29,7 @@ from starlette import status as http_status
 import app.services.trips as trips_service
 from app.core.config import Settings
 from app.models.audit import AuditEvent
-from app.models.billing import AcceptanceMethod, PaymentClass, QuoteRequestSource
+from app.models.billing import AcceptanceMethod, QuoteRequestSource
 from app.models.campaign import Campaign, CampaignStatus
 from app.models.campaign_assignment import (
     CampaignActivationEvent,
@@ -45,8 +46,6 @@ from app.schemas.trips import (
     TripEvidenceManifestEntryCreate,
 )
 from app.services.billing.authority import (
-    record_approved_credit_authorization,
-    record_production_start,
     reserve_assignment_liability,
 )
 from app.services.billing.quotes import (
@@ -188,31 +187,15 @@ def create_trip_ready_graph(
                     }
                 ],
                 production_scope={"wrap": "full"},
-                payment_class=PaymentClass.APPROVED_CORPORATE_CREDIT,
-                payment_terms={"test_only": True},
                 tax_rate="0",
             )
-            await accept_quotation_revision(
+            terms = await accept_quotation_revision(
                 session,
                 quotation_revision_id=quote_revision.id,
                 actor_user_id=advertiser.id,
                 acceptance_method=AcceptanceMethod.IN_PLATFORM,
             )
-            await record_approved_credit_authorization(
-                session,
-                campaign_id=campaign.id,
-                actor_user_id=admin.id,
-                credit_limit="1000000.00",
-                max_driver_liability="1000000.00",
-                due_at=datetime(2100, 1, 1, tzinfo=UTC),
-                credit_terms={"test_only": True},
-                reason="synthetic trip test authority",
-            )
-            await record_production_start(
-                session,
-                campaign_id=campaign.id,
-                actor_user_id=admin.id,
-            )
+            await pay_and_start(session, terms=terms, admin=admin, owner_id=advertiser.id)
             await reserve_assignment_liability(
                 session,
                 assignment_id=assignment.id,
@@ -662,7 +645,7 @@ def test_trip_start_validates_assignment_campaign_driver_vehicle_and_uniqueness(
             {"assignment_status": CampaignAssignmentStatus.ACCEPTED},
             "CAMPAIGN_ASSIGNMENT_NOT_ACTIVE",
         ),
-        ({"campaign_status": CampaignStatus.PAUSED}, "CAMPAIGN_NOT_ACTIVE"),
+        ({"campaign_status": CampaignStatus.PAUSED}, "TRIPS_PAUSED"),
         ({"start_at": FUTURE, "end_at": None}, "CAMPAIGN_NOT_STARTED"),
         ({"start_at": None, "end_at": PAST}, "CAMPAIGN_EXPIRED"),
         ({"driver_status": DriverOnboardingStatus.SUSPENDED}, "DRIVER_PROFILE_NOT_ACTIVE"),
@@ -682,7 +665,7 @@ def test_trip_start_validates_assignment_campaign_driver_vehicle_and_uniqueness(
             rejected_assignment.id,
             email=f"driver-{index}@example.com",
         )
-        assert response.status_code == http_status.HTTP_400_BAD_REQUEST
+        assert response.status_code == (409 if expected_code == "TRIPS_PAUSED" else 400)
         assert response.json()["error"]["code"] == expected_code
 
     create_test_user(

@@ -94,7 +94,6 @@ def quote(db_client, db_sessionmaker) -> SimpleNamespace:
                 "currency": "NGN",
                 "line_items": lines or [line("MEDIA", "100.00")],
                 "production_scope": PERIOD,
-                "payment_class": "standard_prepaid",
                 "tax_rate": "0.075",
                 "guarantee": guarantee,
                 **values,
@@ -695,13 +694,16 @@ def test_the_advertiser_reads_only_their_own_changes_while_free_time_waits(world
     first, second = _waiting(world)
     assert [first["id"], second["id"]] == [own, free["id"]]
     assert datetime.fromisoformat(second["campaign_end_at"]) == monday(4)
-    need = {name: Decimal(value) for name, value in second["driver_pay"].items()}
+    need = dict(second["driver_pay"])
+    assert need.pop("owing") is None
+    need = {name: Decimal(value) for name, value in need.items()}
     weeks = Decimal(free["requested_liability_amount"])
     assert weeks > 2 * WEEK
     assert need == {
         "short_amount": weeks - WEEK,
         "limit_amount": limit,
-        "limit_needed_amount": limit + weeks - WEEK,
+        # With the four weeks the accepted job holds once it starts.
+        "limit_needed_amount": limit + weeks - WEEK + 4 * WEEK,
     }
 
     [seen] = world.owner_changes()

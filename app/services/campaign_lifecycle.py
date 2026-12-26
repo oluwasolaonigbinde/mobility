@@ -23,6 +23,10 @@ def campaign_display_status(status, end_at, *, now=None):
     return "finished" if status in OPEN_CAMPAIGN_STATUSES and end and end <= now else status
 
 
+def campaign_running(campaign: Campaign) -> bool:
+    return campaign_display_status(campaign.status, campaign.end_at) == "active"
+
+
 def campaign_status_expression():
     return case(
         (

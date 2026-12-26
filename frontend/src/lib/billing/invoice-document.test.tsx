@@ -86,7 +86,6 @@ const issued: Invoice = {
 };
 
 const terms = {
-  payment_class: "standard_prepaid",
   production_scope: {
     campaign_start_date: "2026-10-01",
     campaign_end_date: "2026-10-31",
@@ -112,6 +111,19 @@ describe("InvoiceDocument", () => {
     expect(screen.queryByText("Campaign duration")).toBeNull();
   });
 
+  it("names every value of a price line, for a phone where the columns are stacked", () => {
+    render(<InvoiceDocument invoice={issued} terms={terms} campaignName="October launch" />);
+    const [headings, line] = screen.getAllByRole("row");
+    const columns = within(headings!).getAllByRole("columnheader");
+    const named = within(line!)
+      .getAllByRole("cell")
+      .map((cell) => cell.dataset.label);
+    // The service names itself; every other value carries its column's own heading.
+    expect(named).toEqual(
+      columns.map((column, index) => (index === 1 ? undefined : column.textContent)),
+    );
+  });
+
   it("lays out an issued invoice with every field the client asked for", () => {
     render(<InvoiceDocument invoice={issued} terms={terms} campaignName="October launch" />);
 
@@ -126,7 +138,7 @@ describe("InvoiceDocument", () => {
     expect(screen.getByText("1 Test Road, Abuja, NG")).toBeVisible();
     expect(fact("Campaign")).toBe("October launch");
     expect(fact("Campaign duration")).toBe("1 October 2026 – 31 October 2026 (31 days)");
-    expect(fact("Payment arrangement")).toBe("Pay before production");
+    expect(fact("Payment arrangement")).toBe("Pay the full price before printing starts");
 
     const rows = within(screen.getByRole("table")).getAllByRole("row");
     expect(rows[1]).toHaveTextContent("1Mobile billboard campaign3₦100,000.00₦300,000.00");
@@ -141,6 +153,7 @@ describe("InvoiceDocument", () => {
     );
     expect(fact("Amount after corrections (VAT inclusive)")).toBe("₦386,998.58");
     expect(fact("Paid so far")).toBe("₦50,000.00");
+    expect(fact("Left to pay")).toBe("₦336,998.58");
     expect(fact("Payment status")).toBe("Part paid");
     expect(fact("Account number")).toBe("TEST-ACCOUNT");
     expect(screen.getByText("Prices include 7.5% VAT.")).toBeVisible();
@@ -153,7 +166,7 @@ describe("InvoiceDocument", () => {
     expect(document.body).not.toHaveTextContent("internal-correction-reference");
   });
 
-  it.each(["paid", "cancelled"] as const)(
+  it.each(["paid", "no_price", "cancelled"] as const)(
     "hides transfer details for an issued %s invoice",
     (payment_status) => {
       render(
@@ -182,7 +195,7 @@ describe("InvoiceDocument", () => {
     expect(screen.getByText("Terrax Media Company Ltd")).toBeVisible();
     expect(fact("Invoice number (serial no.)")).toBe("Not yet recorded");
     expect(fact("Campaign duration")).toBe("Not yet recorded");
-    expect(fact("Payment arrangement")).toBe("Not yet recorded");
+    expect(fact("Payment arrangement")).toBe("Pay the full price before printing starts");
     expect(screen.queryByRole("heading", { name: "Payment details" })).toBeNull();
     expect(screen.queryByText("Corrections and payments")).not.toBeInTheDocument();
     expect(screen.getByText("For Terrax Media")).toBeVisible();

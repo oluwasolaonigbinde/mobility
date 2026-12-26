@@ -17,6 +17,10 @@ from app.schemas.campaign_lifecycle import AssignmentLifecycleReadMixin, Campaig
 from app.schemas.drivers import normalize_optional_text
 
 MatchingVersion = Literal["matching_v2"]
+# What money keeps a campaign's cars from new trips, or its jobs from starting: part of the
+# price is unpaid or no price is accepted, credit notes took the price to zero, no approval
+# is in force, or the jobs need more driver pay than the limit.
+HoldUp = Literal["payment", "no_price", "approval", "driver_pay"]
 
 
 class CampaignAssignmentRecommendationContext(BaseModel):
@@ -88,12 +92,20 @@ class CampaignAssignmentCancel(BaseModel):
         return normalized
 
 
-class AssignmentCampaignSummary(CampaignLifecycleReadMixin, BaseModel):
+class DriverCampaignSummary(BaseModel):
+    """The campaign as its driver sees it: never its status, which would say why trips are
+    paused."""
+
+    model_config = ConfigDict(from_attributes=True)
+
     id: UUID
     name: str
-    status: CampaignStatus | Literal["finished"]
     start_at: datetime | None
     end_at: datetime | None
+
+
+class AssignmentCampaignSummary(CampaignLifecycleReadMixin, DriverCampaignSummary):
+    status: CampaignStatus | Literal["finished"]
 
 
 class AssignmentDriverProfileSummary(BaseModel):
@@ -111,17 +123,15 @@ class AssignmentReadinessRead(BaseModel):
 
 
 class AssignmentFittingRead(BaseModel):
-    """When the wrap is due on the car, and what the fitting waits for, if anything.
-    A car changing to a new design has no promised time."""
+    """When the wrap is due on the car, and what the fitting waits for besides the money
+    that `held_up_by` names. A car changing to a new design has no promised time."""
 
     model_config = ConfigDict(from_attributes=True)
 
     fit_by: datetime | None
     new_design: bool
     late: bool
-    block: (
-        Literal["payment", "credit", "cancellation_window", "not_started", "photos_rejected"] | None
-    )
+    block: Literal["cancellation_window", "not_started", "photos_rejected"] | None
 
 
 class DriverFittingRead(BaseModel):
@@ -207,6 +217,11 @@ class CampaignAssignmentRead(AssignmentLifecycleReadMixin, BaseModel):
     # `attention=jobs_to_start` only: when the job's newest approved photos
     # were approved (the order that list uses).
     photos_approved_at: datetime | None = None
+    held_up_by: HoldUp | Literal["paused"] | None = Field(
+        default=None,
+        description="The admin list only: what stops this running job's trips, or this accepted "
+        "job from starting",
+    )
     # Only on `attention=car_approval_expired` rows: when the car's approval
     # ended (the value the expiry predicate reads).
     car_approval_valid_until: datetime | None = None
@@ -265,7 +280,7 @@ class DriverCampaignAssignmentRead(BaseModel):
     offer_terms_sha256: str | None
     created_at: datetime
     updated_at: datetime
-    campaign: AssignmentCampaignSummary | None = None
+    campaign: DriverCampaignSummary | None = None
     driver_profile: AssignmentDriverProfileSummary | None = None
     vehicle: AssignmentVehicleSummary | None = None
     events: list[DriverCampaignActivationEventRead] | None = None
@@ -354,3 +369,6 @@ class DriverCampaignAssignmentListResponse(BaseModel):
 class DriverActiveCampaignAssignment(BaseModel):
     assignment: DriverCampaignAssignmentRead | None
     photo_status: Literal["ready", "installation_required", "unavailable"] = "unavailable"
+    trips_paused: bool = Field(
+        default=False, description="No new trip can start for now; never says why"
+    )

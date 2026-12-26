@@ -488,3 +488,93 @@ it("reads the guarantee only when the accepted quotation has one", async () => {
   expect(screen.queryByText(/delivered/)).toBeNull();
   expect(screen.getByText("Request campaign change from 20 days")).toBeInTheDocument();
 });
+
+const owedInvoice = {
+  id: "invoice",
+  design_change_id: null,
+  status: "issued",
+  payment_status: "partially_paid",
+  effective_obligation_amount: "1000.00",
+  funded_amount: "400.00",
+};
+const accepted = { terms: { production_scope: {} }, quote_request: {}, trips_stopped: false };
+const nextStep = () => within(screen.getByRole("region", { name: "Next step" }));
+
+it.each([
+  [
+    "approved",
+    false,
+    "Your campaign is approved. ₦600.00 is still to pay. Your campaign can’t start until it is paid in full.",
+  ],
+  ["active", true, "₦600.00 is still to pay. Cars can’t start new trips until it is paid."],
+  ["finished", false, "Your campaign has finished. ₦600.00 is still to pay."],
+])("says what is owed on a %s campaign, with the way to pay", async (status, stopped, line) => {
+  readyCampaign(status, {
+    ...accepted,
+    invoices: [owedInvoice],
+    amount_owed: "600.00",
+    trips_stopped: stopped,
+  });
+  render(await Page(input));
+  expect(nextStep().getByText(line)).toBeVisible();
+  expect(nextStep().getByRole("link", { name: /Pay invoice/ })).toHaveAttribute(
+    "href",
+    "/advertiser/billing/one/invoices/invoice",
+  );
+  expect(document.body).not.toHaveTextContent(/arranging the next steps|campaign is running/);
+});
+
+it("asks nothing of a paid advertiser whose cars wait for Terrax Media", async () => {
+  readyCampaign("active", { ...accepted, amount_owed: "0.00", trips_stopped: true });
+  render(await Page(input));
+  expect(
+    nextStep().getByText(
+      "Your campaign is running, but cars can’t start new trips until Terrax Media finishes its checks. There is nothing you need to do.",
+    ),
+  ).toBeVisible();
+  expect(document.body).not.toHaveTextContent(/still to pay|driver pay|funding/i);
+});
+
+it("says Terrax Media is arranging the next steps only once nothing is owed", async () => {
+  readyCampaign("approved", { ...accepted, amount_owed: "0.00" });
+  render(await Page(input));
+  expect(
+    nextStep().getByText("Your campaign is approved. Terrax Media is arranging the next steps."),
+  ).toBeVisible();
+});
+
+it("says the invoice is on its way while the price is owed without one", async () => {
+  readyCampaign("approved", { ...accepted, amount_owed: "1000.00" });
+  render(await Page(input));
+  expect(
+    nextStep().getByText(/preparing your invoice\. ₦1,000\.00 is still to pay\./),
+  ).toBeVisible();
+});
+
+it.each([
+  [{ still_due: "500.00", returned: "0.00" }, "Terrax Media will return ₦500.00 to you."],
+  [{ still_due: "0.00", returned: "500.00" }, "Terrax Media has returned ₦500.00 to you."],
+  [
+    { still_due: "100.00", returned: "400.00" },
+    "Terrax Media has returned ₦400.00 to you. Terrax Media will return the other ₦100.00.",
+  ],
+  [null, ""],
+])("says what goes back to the advertiser of a cancelled campaign (%j)", async (refund, line) => {
+  readyCampaign("cancelled", { ...accepted, amount_owed: "0.00", refund });
+  render(await Page(input));
+  expect(
+    nextStep().getByText(`This campaign has been cancelled.${line ? ` ${line}` : ""}`),
+  ).toBeVisible();
+});
+
+it("doesn't pass a running campaign off as paid when its money can't be read", async () => {
+  mocks.get.mockImplementation(async (path: string) => {
+    if (path.endsWith("/commercial"))
+      throw new ApiError(503, { code: "DOWN", message: "Unavailable" });
+    return ready(path);
+  });
+  render(await Page(input));
+  expect(
+    nextStep().getByText(/running\. We couldn’t check whether anything is left/),
+  ).toBeVisible();
+});

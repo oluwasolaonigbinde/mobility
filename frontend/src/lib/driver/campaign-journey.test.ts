@@ -30,11 +30,27 @@ function readyFacts(): DriverJourneyFacts {
     vehicle: { state: "available", value: { plateNumber: "ABC-123", block: null } },
     offers: { state: "available", value: { ...emptyOffers, active: 1 } },
     activation: { state: "available", value: assignment },
+    tripsPaused: false,
     trip: { state: "available", value: null },
   };
 }
 
 describe("driver campaign journey authority projection", () => {
+  it("never claims readiness while no new trip can start, and gives no reason", () => {
+    const journey = projectDriverCampaignJourney({ ...readyFacts(), tripsPaused: true });
+
+    expect(journey.canStart).toBe(false);
+    expect(journey.standing).not.toBe("READY");
+    const step = journey.steps.find(({ id }) => id === "activation");
+    expect(step).toMatchObject({
+      state: "pending",
+      title: "New trips are paused for now. This page will show when you can drive again.",
+    });
+    expect(JSON.stringify([journey.summary, step, journey.steps.at(-1)])).not.toMatch(
+      /pay |paid|owed|approv|advertiser/i,
+    );
+  });
+
   it("claims readiness only when every current authority agrees", () => {
     const journey = projectDriverCampaignJourney(readyFacts());
 

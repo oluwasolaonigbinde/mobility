@@ -18,7 +18,6 @@ from app.models.billing import (
     CommercialQuotationRevision,
     CommercialQuoteRequest,
     CommercialTerms,
-    PaymentClass,
     QuoteRequestSource,
 )
 from app.models.campaign import Campaign
@@ -115,20 +114,14 @@ async def _ensure_quotable(
     await _refuse_closed_design_change(session, design_change_id)
 
 
-def _check_design_change_price(
-    payment_class: PaymentClass, lines: list[dict], gross_amount: Decimal
-) -> None:
-    if (
-        payment_class != PaymentClass.STANDARD_PREPAID
-        or gross_amount <= 0
-        or any(
-            line["code"] not in DESIGN_CHANGE_LINE_CODES or line["kind"] != "production"
-            for line in lines
-        )
+def _check_design_change_price(lines: list[dict], gross_amount: Decimal) -> None:
+    if gross_amount <= 0 or any(
+        line["code"] not in DESIGN_CHANGE_LINE_CODES or line["kind"] != "production"
+        for line in lines
     ):
         raise AppError(
             "INVALID_DESIGN_CHANGE_PRICE",
-            "A new design is priced for printing and fitting only, above zero and paid first",
+            "A new design is priced for printing and fitting only, above zero",
             status_code=status.HTTP_400_BAD_REQUEST,
         )
 
@@ -310,8 +303,6 @@ async def record_quotation_revision(
     currency: str,
     line_items: list[dict],
     production_scope: dict,
-    payment_class: PaymentClass,
-    payment_terms: dict,
     tax_rate: Decimal | str,
     guarantee: dict | None = None,
 ) -> CommercialQuotationRevision:
@@ -347,12 +338,6 @@ async def record_quotation_revision(
             status_code=status.HTTP_400_BAD_REQUEST,
         )
     period_days = _campaign_period(production_scope)
-    if not isinstance(payment_terms, dict):
-        raise AppError(
-            "INVALID_PAYMENT_TERMS",
-            "payment_terms must be a structured object",
-            status_code=status.HTTP_400_BAD_REQUEST,
-        )
     canonical_lines, net_amount, production_cost = _canonical_line_items(line_items)
     guarantee_line = _guarantee_line(
         guarantee,
@@ -368,7 +353,7 @@ async def record_quotation_revision(
     rate = _tax_rate(tax_rate)
     tax_amount = vat_half_up(net_amount, rate)
     if design_change_id is not None:
-        _check_design_change_price(payment_class, canonical_lines, net_amount + tax_amount)
+        _check_design_change_price(canonical_lines, net_amount + tax_amount)
     revision_number = (
         int(
             await session.scalar(
@@ -391,8 +376,6 @@ async def record_quotation_revision(
         production_scope=deepcopy(production_scope)
         | ({"guarantee": guarantee} if guarantee else {}),
         production_cost_amount=production_cost,
-        payment_class=payment_class,
-        payment_terms=deepcopy(payment_terms),
         net_amount=net_amount,
         tax_rate=rate,
         tax_amount=tax_amount,
@@ -582,8 +565,6 @@ async def accept_quotation_revision(  # noqa: C901
         line_items=deepcopy(revision.line_items),
         production_scope=deepcopy(revision.production_scope),
         production_cost_amount=revision.production_cost_amount,
-        payment_class=revision.payment_class,
-        payment_terms=deepcopy(revision.payment_terms),
         standard_production_wait_hours=revision.standard_production_wait_hours,
         net_amount=revision.net_amount,
         tax_rate=revision.tax_rate,

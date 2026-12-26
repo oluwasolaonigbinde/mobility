@@ -19,7 +19,6 @@ from app.models.billing import (
     InvoiceCorrection,
     InvoiceCorrectionType,
     InvoiceStatus,
-    PaymentClass,
     PaymentReceipt,
     ProductionStart,
     ReceiptAllocation,
@@ -32,16 +31,24 @@ from app.models.campaign_cancellation import (
     CampaignCancellationDisposition,
 )
 from app.models.campaign_design_change import CampaignDesignChange
+from app.models.notification import NotificationType
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
-from app.services.billing.common import _campaign, _money, _stored_aware_utc, vat_half_up
+from app.services.billing.common import (
+    _campaign,
+    _money,
+    _stored_aware_utc,
+    signed_note,
+    vat_half_up,
+)
 from app.services.billing.queries import (
-    _active_cash_allocations,
     _receipt_status,
+    amount_owed,
     cancellation_counted_allocations,
     cancellation_refund_position,
-    effective_invoice_obligation,
+    last_paid_in_full,
     not_received_receipt_ids,
+    paid_amount,
 )
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock, database_clock
 
@@ -136,6 +143,8 @@ async def record_invoice_correction(
     tax, gross = await _derived_correction_amounts(
         session, invoice=invoice, rows=rows, correction_type=correction_type, net=net
     )
+    terms = await session.get_one(CommercialTerms, invoice.commercial_terms_id)
+    owed_before = await amount_owed(session, terms)
     sequence = len(rows) + 1
     now = await database_clock(session)
     correction = InvoiceCorrection(
@@ -168,11 +177,32 @@ async def record_invoice_correction(
             "currency": invoice.currency,
         },
     )
+    await _tell_advertiser_of_note(session, terms, invoice, correction, owed_before)
     return correction
 
 
-def _signed(row_type: InvoiceCorrectionType | str, amount: Decimal) -> Decimal:
-    return -amount if row_type == InvoiceCorrectionType.CREDIT_NOTE else amount
+async def _tell_advertiser_of_note(
+    session: AsyncSession,
+    terms: CommercialTerms,
+    invoice: Invoice,
+    note: InvoiceCorrection,
+    owed_before: Decimal,
+) -> None:
+    """Only when it changes what is owed: not once the campaign takes no more payment."""
+    from app.services.money_notices import tell_advertiser_what_is_owed
+
+    if invoice.status != InvoiceStatus.ISSUED or await amount_owed(session, terms) == owed_before:
+        return
+    added = note.correction_type == InvoiceCorrectionType.DEBIT_NOTE
+    await tell_advertiser_what_is_owed(
+        session,
+        terms=terms,
+        type_key=NotificationType.INVOICE_CHARGE_ADDED
+        if added
+        else NotificationType.INVOICE_CHARGE_REDUCED,
+        event_id=note.id,
+        amount=Decimal(note.gross_amount),
+    )
 
 
 async def _derived_correction_amounts(
@@ -185,18 +215,20 @@ async def _derived_correction_amounts(
 ) -> tuple[Decimal, Decimal]:
     """Return the (tax, gross) of a new correction after the REQ-314 F2/F3 checks."""
     net_before = Decimal(invoice.net_amount) + sum(
-        (_signed(row.correction_type, Decimal(row.net_amount)) for row in rows), Decimal("0.00")
+        (signed_note(row.correction_type, Decimal(row.net_amount)) for row in rows), Decimal("0.00")
     )
     tax_before = Decimal(invoice.tax_amount) + sum(
-        (_signed(row.correction_type, Decimal(row.tax_amount)) for row in rows), Decimal("0.00")
+        (signed_note(row.correction_type, Decimal(row.tax_amount)) for row in rows), Decimal("0.00")
     )
     owed_before = Decimal(invoice.gross_amount) + sum(
-        (_signed(row.correction_type, Decimal(row.gross_amount)) for row in rows),
+        (signed_note(row.correction_type, Decimal(row.gross_amount)) for row in rows),
         Decimal("0.00"),
     )
     # F3: the corrected VAT line is always exactly the invoice rate x corrected net.
-    tax_after = vat_half_up(net_before + _signed(correction_type, net), Decimal(invoice.tax_rate))
-    tax = _signed(correction_type, tax_after - tax_before)
+    tax_after = vat_half_up(
+        net_before + signed_note(correction_type, net), Decimal(invoice.tax_rate)
+    )
+    tax = signed_note(correction_type, tax_after - tax_before)
     if tax < 0:
         raise AppError(
             "INVOICE_CORRECTION_VAT_INCONSISTENT",
@@ -214,14 +246,7 @@ async def _derived_correction_amounts(
             status_code=status.HTTP_409_CONFLICT,
         )
     # F2: never below the confirmed cash already applied to these terms.
-    funded = sum(
-        (
-            Decimal(row.amount)
-            for row in await _active_cash_allocations(session, invoice.commercial_terms_id)
-        ),
-        Decimal("0.00"),
-    )
-    if owed_after < funded:
+    if owed_after < await paid_amount(session, invoice.commercial_terms_id):
         raise AppError(
             "INVOICE_CREDIT_BELOW_FUNDED",
             "Credit corrections cannot reduce the invoice below the cash already received",
@@ -230,52 +255,18 @@ async def _derived_correction_amounts(
     return tax, gross
 
 
-async def _historical_fully_funded_at(
-    session: AsyncSession, terms: CommercialTerms
-) -> datetime | None:
-    obligation = await effective_invoice_obligation(session, commercial_terms_id=terms.id)
-    if obligation == 0:
-        return terms.accepted_at
-    # The obligation as it stood at a moment: the invoice gross plus the signed
-    # corrections created at or before it. A later debit note does not undo a
-    # window that already opened (and may have closed).
-    invoice = await session.scalar(select(Invoice).where(Invoice.commercial_terms_id == terms.id))
-    corrections: list[tuple[datetime, Decimal]] = []
-    if invoice is not None:
-        for row in await session.scalars(
-            select(InvoiceCorrection).where(InvoiceCorrection.invoice_id == invoice.id)
-        ):
-            signed = Decimal(row.gross_amount)
-            if row.correction_type == InvoiceCorrectionType.CREDIT_NOTE:
-                signed = -signed
-            corrections.append((_stored_aware_utc(row.created_at), signed))
-    base = Decimal(invoice.gross_amount) if invoice is not None else Decimal(terms.gross_amount)
-
-    def obligation_at(moment: datetime) -> Decimal:
-        at = _stored_aware_utc(moment)
-        return base + sum((amount for when, amount in corrections if when <= at), Decimal("0"))
-
-    cumulative = Decimal("0.00")
-    # F1: a reversed receipt never funded the terms; a later replacement starts the window.
-    for allocation in await _active_cash_allocations(session, terms.id):
-        cumulative += Decimal(allocation.amount)
-        if cumulative >= obligation or cumulative >= obligation_at(allocation.allocated_at):
-            return allocation.allocated_at
-    return None
-
-
-async def _refund_window(
+async def refund_window(
     session: AsyncSession, terms: CommercialTerms
 ) -> tuple[datetime | None, datetime | None, ProductionStart | None]:
-    if terms.payment_class == PaymentClass.APPROVED_CORPORATE_CREDIT:
-        return None, None, None
+    """When the price was last paid in full, until when cancelling gives a refund, and the
+    production start. A debit note still unpaid does not reopen a window that has ended."""
     production = await session.scalar(
         select(ProductionStart).where(ProductionStart.campaign_id == terms.campaign_id)
     )
     funded_at = (
         production.fully_funded_at
-        if production is not None and production.fully_funded_at is not None
-        else await _historical_fully_funded_at(session, terms)
+        if production is not None
+        else (await last_paid_in_full(session, terms))[0]
     )
     if funded_at is None:
         return None, None, None
@@ -380,12 +371,6 @@ async def record_refund_settlement(  # noqa: C901
     if receipt is None or receipt.organization_id != terms.organization_id:
         raise AppError(
             "REFUND_AUTHORITY_NOT_FOUND", "Refund authority was not found", status_code=404
-        )
-    if terms.payment_class == PaymentClass.APPROVED_CORPORATE_CREDIT:
-        raise AppError(
-            "CASH_REFUND_NOT_APPLICABLE",
-            "Corporate credit without cash uses contract settlement, not a refund",
-            status_code=status.HTTP_409_CONFLICT,
         )
     provider = settlement_provider.strip().lower()
     reference = external_reference.strip()
@@ -601,93 +586,12 @@ async def record_refund_settlement(  # noqa: C901
             ),
         },
     )
-    return settlement
+    from app.services.money_notices import tell_advertiser_of_refund
 
-
-async def record_credit_contract_settlement(
-    session: AsyncSession,
-    *,
-    commercial_terms_id: UUID,
-    actor_user_id: UUID,
-    settlement_provider: str,
-    external_reference: str,
-    reason: str,
-) -> RefundSettlement:
-    campaign_id = await session.scalar(
-        select(CommercialTerms.campaign_id).where(CommercialTerms.id == commercial_terms_id)
-    )
-    if campaign_id is not None:
-        await acquire_campaign_terms_lock(session, campaign_id)
-    await require_active_admin(session, actor_user_id, capability=Capability.SETTLEMENTS_RECORD)
-    terms = None
-    if campaign_id is not None:
-        await _campaign(session, campaign_id, lock=True)
-        terms = await session.scalar(
-            select(CommercialTerms)
-            .where(CommercialTerms.id == commercial_terms_id)
-            .with_for_update()
-        )
-    if terms is None or terms.payment_class != PaymentClass.APPROVED_CORPORATE_CREDIT:
-        raise AppError(
-            "APPROVED_CREDIT_TERMS_REQUIRED",
-            "Contract settlement requires approved corporate-credit terms",
-            status_code=status.HTTP_409_CONFLICT,
-        )
-    provider = settlement_provider.strip().lower()
-    reference = external_reference.strip()
-    normalized_reason = reason.strip()
-    if not all((provider, reference, normalized_reason)):
-        raise AppError(
-            "INVALID_CREDIT_SETTLEMENT",
-            "Settlement provider, reference and reason are required",
-            status_code=status.HTTP_400_BAD_REQUEST,
-        )
-    existing = await session.scalar(
-        select(RefundSettlement).where(
-            RefundSettlement.settlement_provider == provider,
-            RefundSettlement.external_reference == reference,
-        )
-    )
-    if existing is not None:
-        if existing.commercial_terms_id == terms.id and existing.disposition == (
-            SettlementDisposition.CREDIT_SETTLEMENT_RECORDED
-        ):
-            return existing
-        raise AppError(
-            "SETTLEMENT_REFERENCE_CONFLICT",
-            "External settlement reference belongs to different evidence",
-            status_code=status.HTTP_409_CONFLICT,
-        )
-    now = await database_clock(session)
-    settlement = RefundSettlement(
-        commercial_terms_id=terms.id,
-        campaign_id=terms.campaign_id,
-        receipt_id=None,
-        production_start_id=None,
-        waiver_id=None,
-        disposition=SettlementDisposition.CREDIT_SETTLEMENT_RECORDED,
-        amount=Decimal("0.00"),
-        currency=terms.currency,
-        funding_authorized_at=None,
-        eligibility_ends_at=None,
-        settlement_provider=provider,
-        external_reference=reference,
-        reason=normalized_reason,
-        recorded_by_user_id=actor_user_id,
-        recorded_at=now,
-    )
-    session.add(settlement)
-    await session.flush()
-    await create_audit_event(
+    await tell_advertiser_of_refund(
         session,
-        actor_user_id=actor_user_id,
-        action="billing.credit_settlement.recorded",
-        entity_type="refund_settlement",
-        entity_id=str(settlement.id),
-        metadata={
-            "commercial_terms_id": str(terms.id),
-            "campaign_id": str(terms.campaign_id),
-            "external_reference": reference,
-        },
+        refund=settlement,
+        organization_id=terms.organization_id,
+        due=position["refund_still_due"] - refund_amount,
     )
     return settlement

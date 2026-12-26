@@ -37,11 +37,11 @@ from app.schemas.campaigns import CreativeCreate
 from app.schemas.design_changes import DesignChangeCreate, DesignCloseBlock, DesignClosedAs
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
-from app.services.billing.authority import _fully_funded_at
 from app.services.billing.common import _campaign
 from app.services.billing.queries import (
     _commercial_terms_for_campaign,
     effective_invoice_obligation,
+    paid_in_full_since,
     terms_money_held_clause,
 )
 from app.services.campaign_lifecycle import OPEN_CAMPAIGN_STATUSES, campaign_display_status
@@ -496,7 +496,7 @@ async def start_design_printing(
             "Compliance must approve the new design first, and its file must still be clean",
         )
     terms = await _change_terms(session, change)
-    if terms is None or not await _paid(session, terms):
+    if terms is None or await paid_in_full_since(session, terms) is None:
         raise _refusal(
             "DESIGN_CHANGE_NOT_PAID",
             "The full payment for this design isn't in yet. Printing can start once it is",
@@ -518,14 +518,6 @@ async def start_design_printing(
         await tell_driver_of_new_design(session, assignment)
     await _tell_advertiser(session, campaign, change, NotificationType.DESIGN_PRINTING)
     return change
-
-
-async def _paid(session: AsyncSession, terms: CommercialTerms) -> bool:
-    """Something is owed and cleared money covers all of it now."""
-    return (
-        await effective_invoice_obligation(session, commercial_terms_id=terms.id) > 0
-        and await _fully_funded_at(session, terms) is not None
-    )
 
 
 async def finish_design_change(
@@ -624,7 +616,7 @@ async def design_change_facts(
     elif terms is None:
         step = "priced"
     else:
-        step = "paid" if await _paid(session, terms) else "awaiting_payment"
+        step = "paid" if await paid_in_full_since(session, terms) else "awaiting_payment"
     return {
         **{column.key: getattr(change, column.key) for column in change.__table__.columns},
         "step": step,

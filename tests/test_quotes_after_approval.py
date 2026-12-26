@@ -29,7 +29,6 @@ from app.models.billing import (
     CommercialTerms,
     Invoice,
     IssuerVerificationStatus,
-    PaymentClass,
     QuoteRequestSource,
 )
 from app.models.campaign import Campaign, CampaignStatus
@@ -50,8 +49,6 @@ QUOTE = {
     "currency": "NGN",
     "line_items": [{"code": "MEDIA", "description": "Media", "kind": "media", "amount": "100.00"}],
     "production_scope": {"wrap": "full"},
-    "payment_class": "standard_prepaid",
-    "payment_terms": {},
     "tax_rate": "0",
 }
 
@@ -161,7 +158,7 @@ def test_a_cancelled_or_finished_campaign_takes_no_quotation_step(
                 session,
                 quote_request_id=requests[answered.id].id,
                 actor_user_id=admin.id,
-                **{**QUOTE, "payment_class": PaymentClass.STANDARD_PREPAID},
+                **QUOTE,
             )
             await session.commit()
             return requests[waiting.id].id, revision.id
@@ -182,7 +179,7 @@ def test_a_cancelled_or_finished_campaign_takes_no_quotation_step(
                     session,
                     quote_request_id=waiting_request_id,
                     actor_user_id=admin.id,
-                    **{**QUOTE, "payment_class": PaymentClass.STANDARD_PREPAID},
+                    **QUOTE,
                 )
             codes.append(recorded.value.code)
         async with db_sessionmaker() as session:
@@ -220,7 +217,7 @@ def test_an_accepted_quotation_replays_after_the_campaign_closes(db_sessionmaker
                 session,
                 quote_request_id=request.id,
                 actor_user_id=admin.id,
-                **{**QUOTE, "payment_class": PaymentClass.STANDARD_PREPAID},
+                **QUOTE,
             )
             terms = await accept_quotation_revision(
                 session,

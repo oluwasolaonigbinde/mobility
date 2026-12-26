@@ -136,12 +136,10 @@ describe("work sources", () => {
   });
 
   it.each([
-    ["to_invoice", null, "Invoice to issue"],
-    ["to_fund", "credit", "Funding to approve · Company credit"],
-    ["to_fund", "prepaid", "Funding to approve · Pay in advance"],
-    ["refunds_due", "refund", "Refund due"],
-    ["refunds_due", "credit_settlement", "Credit payment due"],
-  ])("lists %s money rows by campaign", async (queue, kind, words) => {
+    ["to_invoice", "Invoice to issue"],
+    ["to_fund", "Funding to approve"],
+    ["refunds_due", "Refund due"],
+  ])("lists %s money rows by campaign", async (queue, words) => {
     listing("/money-queues", [
       {
         campaign_id: "c1",
@@ -150,12 +148,11 @@ describe("work sources", () => {
         since: date,
         amount: "100.00",
         currency: "NGN",
-        kind,
       },
     ]);
     const result = await read(queue);
     expect(queryFor("/money-queues")).toMatchObject({ queue });
-    expect(result!.items[0]!.key).toBe(`${queue}:c1:${kind ?? ""}`);
+    expect(result!.items[0]!.key).toBe(`${queue}:c1`);
     expect(await result!.items[0]!.describe()).toEqual({
       name: "Wuse",
       reason: `${words} · Marula Foods`,
@@ -249,16 +246,17 @@ describe("work sources", () => {
   });
 
   it("lists the jobs to fit from acceptance, with the time, the block and which are late", async () => {
-    const job = (id: string, fitting: unknown) => ({
+    const job = (id: string, fitting: unknown, held_up_by: string | null = null) => ({
       id,
       campaign_id: "c1",
       accepted_at: date,
       fitting,
+      held_up_by,
       driver_profile: { full_name: "Ada" },
       campaign: { name: "Wuse" },
     });
     listing("/campaign-assignments", [
-      job("j1", { fit_by: "2026-12-28T13:05:00Z", late: true, block: "payment" }),
+      job("j1", { fit_by: "2026-12-28T13:05:00Z", late: true, block: null }, "approval"),
       job("j2", { fit_by: "2026-12-28T13:05:00Z", late: false, block: null }),
       job("j3", null),
     ]);
@@ -271,7 +269,7 @@ describe("work sources", () => {
       href: "/admin/campaigns/c1?tab=cars",
     });
     expect(described.map(({ reason }) => reason)).toEqual([
-      "Late · Fit by Mon 28 Dec, 14:05 · Waiting for payment or funding approval",
+      "Late · Waiting for funding approval · Fit by Mon 28 Dec, 14:05",
       "Fit by Mon 28 Dec, 14:05",
       "",
     ]);
@@ -401,6 +399,31 @@ describe("work sources", () => {
       offset: 0,
       oldest_first: true,
     });
+  });
+
+  it("asks Finance to approve a waiting change only once the price is paid in full", async () => {
+    const change = (owing: unknown) => ({
+      id: "change-1",
+      campaign_id: "campaign-1",
+      campaign_name: "Marula",
+      campaign_end_at: "2027-01-10T22:59:00Z",
+      out_of_date: false,
+      created_at: date,
+      driver_pay: {
+        short_amount: "5.00",
+        limit_amount: "10.00",
+        limit_needed_amount: "15.00",
+        owing,
+      },
+    });
+    const said = async (owing: unknown) => {
+      listing("/campaign-change-requests/pending", [change(owing)]);
+      return (await (await read("changes_funding"))!.items[0]!.describe()).reason;
+    };
+    const waits = await said({ paid_amount: "60000.00", price_amount: "100000.00" });
+    expect(waits).toMatch(/₦60,000.* of ₦100,000.* paid: the advertiser must pay the rest before /);
+    expect(waits).not.toMatch(/approve/);
+    expect(await said(null)).toMatch(/needs a driver pay limit of ₦15.* in total, approve before /);
   });
 
   it("keeps a failed or malformed read as unavailable, never an empty list", async () => {

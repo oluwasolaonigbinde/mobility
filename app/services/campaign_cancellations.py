@@ -12,7 +12,6 @@ from app.core.staff_access import Capability
 from app.models.billing import (
     CampaignLiabilityReservation,
     CommercialTerms,
-    PaymentClass,
     ReceiptAllocation,
 )
 from app.models.campaign import Campaign, CampaignStatus
@@ -30,7 +29,7 @@ from app.schemas.campaign_cancellations import CampaignCancellationCreate
 from app.services.audit import create_audit_event
 from app.services.billing.authority import reserved_campaign_liability_total
 from app.services.billing.queries import _active_cash_allocations, _commercial_terms_for_campaign
-from app.services.billing.settlements import _refund_window
+from app.services.billing.settlements import refund_window
 from app.services.campaign_assignments import create_activation_event
 from app.services.campaign_lifecycle import assignment_window_open, ensure_campaign_not_finished
 from app.services.campaigns import production_started
@@ -179,12 +178,8 @@ async def request_campaign_cancellation(
     counted_allocations: list[ReceiptAllocation] = []
     if terms is None:
         disposition = CampaignCancellationDisposition.NO_SETTLEMENT
-    elif terms.payment_class == PaymentClass.APPROVED_CORPORATE_CREDIT.value:
-        disposition = CampaignCancellationDisposition.CREDIT_SETTLEMENT_DUE
     else:
-        funding_authorized_at, eligibility_ends_at, production = await _refund_window(
-            session, terms
-        )
+        funding_authorized_at, eligibility_ends_at, production = await refund_window(session, terms)
         remaining_cash, held_allocations = await _cash_held_for_terms(session, terms.id)
         # Q24: the refund window starts at the cash that authorises production
         # (full funding). Before it, no production can have begun and the
@@ -349,6 +344,11 @@ async def request_campaign_cancellation(
             "campaign_id": str(campaign.id),
             "campaign_cancellation_id": str(cancellation.id),
             "disposition": disposition.value,
+            **(
+                {"refund_amount": f"{refundable_amount:.2f}", "currency": campaign.currency}
+                if refundable_amount
+                else {}
+            ),
         },
     )
     await _answer_cancellation_requests(session, cancellation)

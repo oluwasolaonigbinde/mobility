@@ -5,7 +5,6 @@ from uuid import uuid4
 
 import pytest
 from conftest import (
-    approve_campaign_for_quotation,
     create_test_campaign,
     create_test_organization,
     create_test_user,
@@ -17,11 +16,8 @@ from test_receipt_allocations import _accepted_terms
 
 from app.core.errors import AppError
 from app.models.billing import (
-    AcceptanceMethod,
     InvoiceCorrectionType,
     IssuerVerificationStatus,
-    PaymentClass,
-    QuoteRequestSource,
     ReceiptAllocation,
     ReceiptMethod,
     ReceiptReversalKind,
@@ -50,11 +46,6 @@ from app.services.billing.invoices import (
     issue_invoice,
 )
 from app.services.billing.queries import adjusted_invoice_obligation
-from app.services.billing.quotes import (
-    accept_quotation_revision,
-    record_quotation_revision,
-    request_custom_quote,
-)
 from app.services.billing.receipts import (
     allocate_payment_receipt,
     confirm_payment_receipt,
@@ -62,7 +53,6 @@ from app.services.billing.receipts import (
     reverse_payment_receipt,
 )
 from app.services.billing.settlements import (
-    record_credit_contract_settlement,
     record_invoice_correction,
     record_refund_settlement,
 )
@@ -278,7 +268,7 @@ def test_effective_invoice_obligation_drives_allocation_status_and_production(
             )
             with pytest.raises(AppError) as underfunded:
                 await assert_campaign_production_authorized(session, campaign_id=campaign.id)
-            assert underfunded.value.code == "NEW_WORK_NOT_FINANCIALLY_AUTHORIZED"
+            assert underfunded.value.code == "FULL_FUNDING_REQUIRED"
             await session.commit()
 
     asyncio.run(scenario())
@@ -774,60 +764,6 @@ def test_frozen_refund_survives_wall_clock_and_waiver_acceptance_alone_does_not_
     asyncio.run(scenario())
 
 
-def test_credit_without_cash_records_contract_settlement_not_refund(db_sessionmaker) -> None:
-    admin, owner, _, campaign = _fixture(db_sessionmaker, "credit")
-
-    async def scenario() -> None:
-        async with db_sessionmaker() as session:
-            await approve_campaign_for_quotation(session, campaign.id)
-            request = await request_custom_quote(
-                session,
-                campaign_id=campaign.id,
-                actor_user_id=owner.id,
-                source=QuoteRequestSource.IN_PLATFORM,
-                request_details={"credit_requested": True},
-            )
-            revision = await record_quotation_revision(
-                session,
-                quote_request_id=request.id,
-                actor_user_id=admin.id,
-                quote_reference="CREDIT-SETTLEMENT",
-                currency="NGN",
-                line_items=[
-                    {
-                        "code": "MEDIA",
-                        "description": "Media",
-                        "kind": "media",
-                        "amount": "100.00",
-                    }
-                ],
-                production_scope={"wrap": "full"},
-                payment_class=PaymentClass.APPROVED_CORPORATE_CREDIT,
-                payment_terms={"net_days": 30},
-                tax_rate="0",
-            )
-            terms = await accept_quotation_revision(
-                session,
-                quotation_revision_id=revision.id,
-                actor_user_id=owner.id,
-                acceptance_method=AcceptanceMethod.IN_PLATFORM,
-            )
-            settlement = await record_credit_contract_settlement(
-                session,
-                commercial_terms_id=terms.id,
-                actor_user_id=admin.id,
-                settlement_provider="contract-ledger",
-                external_reference="CREDIT-CLOSE-001",
-                reason="credit termination settlement recorded",
-            )
-            assert str(settlement.amount) == "0.00"
-            assert settlement.receipt_id is None
-            assert settlement.eligibility_ends_at is None
-            await session.commit()
-
-    asyncio.run(scenario())
-
-
 def test_actual_expedited_start_closes_refund_eligibility(db_sessionmaker, monkeypatch) -> None:
     admin, owner, organization, campaign = _fixture(db_sessionmaker, "started")
 
@@ -1116,90 +1052,5 @@ def test_refund_requires_reversed_allocated_receipt_and_complete_record(
             assert caught.value.code == "REFUND_ALLOCATION_REQUIRED"
             assert await session.scalar(select(func.count()).select_from(RefundSettlement)) == 0
             assert cancellation.refundable_amount == 100 and allocation.amount == 100
-
-    asyncio.run(run())
-
-
-def test_credit_authority_and_contract_settlement_refusals_preserve_terms(db_sessionmaker):
-    from sqlalchemy import func, select
-
-    from app.models.billing import CampaignFinancialAuthorization, RefundSettlement
-
-    admin, owner, _, campaign = _fixture(db_sessionmaker, "credit-boundary")
-
-    other_admin, other_owner, _, other_campaign = _fixture(db_sessionmaker, "credit-other")
-
-    async def run():
-        async with db_sessionmaker() as session:
-            terms = await _accepted_terms(
-                session,
-                campaign=campaign,
-                admin=admin,
-                owner=owner,
-                reference="CREDIT-BOUNDARY",
-                payment_class=PaymentClass.APPROVED_CORPORATE_CREDIT,
-            )
-            with pytest.raises(AppError) as caught:
-                await record_prepaid_cash_authorization(
-                    session,
-                    campaign_id=campaign.id,
-                    actor_user_id=admin.id,
-                    max_driver_liability="10",
-                    reason="wrong class",
-                )
-            assert caught.value.code == "PREPAID_AUTHORITY_NOT_PERMITTED"
-            credit_args = dict(
-                campaign_id=campaign.id,
-                actor_user_id=admin.id,
-                credit_limit="100",
-                max_driver_liability="50",
-                due_at=datetime.now(UTC) + timedelta(days=30),
-                credit_terms={"net_days": 30},
-                reason="approved",
-            )
-            for change in (
-                {"due_at": datetime(2020, 1, 1, tzinfo=UTC)},
-                {"credit_terms": {}},
-                {"credit_terms": None},
-            ):
-                with pytest.raises(AppError) as caught:
-                    await billing_authority.record_approved_credit_authorization(
-                        session, **{**credit_args, **change}
-                    )
-                assert caught.value.code == "INVALID_CREDIT_APPROVAL"
-            assert (
-                await session.scalar(
-                    select(func.count()).select_from(CampaignFinancialAuthorization)
-                )
-                == 0
-            )
-            args = dict(
-                commercial_terms_id=terms.id,
-                actor_user_id=admin.id,
-                settlement_provider="synthetic",
-                external_reference="CREDIT-END",
-                reason="contract ended",
-            )
-            with pytest.raises(AppError) as caught:
-                await record_credit_contract_settlement(session, **{**args, "reason": " "})
-            assert caught.value.code == "INVALID_CREDIT_SETTLEMENT"
-            settlement = await record_credit_contract_settlement(session, **args)
-            assert (await record_credit_contract_settlement(session, **args)).id == settlement.id
-            assert await session.scalar(select(func.count()).select_from(RefundSettlement)) == 1
-            assert settlement.amount == 0 and settlement.receipt_id is None
-            other_terms = await _accepted_terms(
-                session,
-                campaign=other_campaign,
-                admin=other_admin,
-                owner=other_owner,
-                reference="CREDIT-OTHER",
-                payment_class=PaymentClass.APPROVED_CORPORATE_CREDIT,
-            )
-            with pytest.raises(AppError) as caught:
-                await record_credit_contract_settlement(
-                    session, **{**args, "commercial_terms_id": other_terms.id}
-                )
-            assert caught.value.code == "SETTLEMENT_REFERENCE_CONFLICT"
-            assert await session.scalar(select(func.count()).select_from(RefundSettlement)) == 1
 
     asyncio.run(run())

@@ -194,6 +194,19 @@
             "title": "Accepts Payments",
             "type": "boolean"
           },
+          "amount_owed": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What is still to pay of the campaign's own price, never a new design's; null before the quotation is accepted.",
+            "title": "Amount Owed"
+          },
           "budget_check": {
             "anyOf": [
               {
@@ -203,6 +216,12 @@
                 "type": "null"
               }
             ]
+          },
+          "driver_pay_needed": {
+            "description": "What the driver pay limit must cover: what the jobs hold, and what the accepted ones will hold once they start.",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Driver Pay Needed",
+            "type": "string"
           },
           "expedited_waiver_copy": {
             "$ref": "#/components/schemas/WaiverCopyRead"
@@ -217,10 +236,33 @@
               }
             ]
           },
+          "funding_approved": {
+            "description": "Whether `financial_authority`, the last approval, is in force: false once one of its payments is reversed, until Finance approves again.",
+            "title": "Funding Approved",
+            "type": "boolean"
+          },
           "guarantee_fits": {
             "description": "False while the quotation to accept guarantees more days than the campaign has left: it can't be accepted, so staff send a new one.",
             "title": "Guarantee Fits",
             "type": "boolean"
+          },
+          "held_up_by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "payment",
+                  "no_price",
+                  "approval",
+                  "driver_pay"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What stops the campaign's trips when `trips_stopped`; otherwise what keeps some or all of its accepted jobs from starting",
+            "title": "Held Up By"
           },
           "invoices": {
             "items": {
@@ -233,8 +275,21 @@
             "title": "Issuing Available",
             "type": "boolean"
           },
+          "printing_from": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When printing may start by itself, and until when cancelling gives a refund and the advertiser can agree to an earlier start: only between the full payment and then, and null once printing started or an earlier start is agreed.",
+            "title": "Printing From"
+          },
           "production_can_start": {
-            "description": "True when starting production would succeed now, by the command's own rule. Send the recorded waiver_id only when the authority is prepaid_cash.",
+            "description": "True when starting production would succeed now, by the command's own rule. Send the waiver_id when one is recorded.",
             "title": "Production Can Start",
             "type": "boolean"
           },
@@ -257,6 +312,17 @@
                 "type": "null"
               }
             ]
+          },
+          "refund": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CancellationRefundRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A cancelled campaign's refund; null when the cancellation left none due."
           },
           "revisions": {
             "items": {
@@ -281,6 +347,11 @@
                 "type": "null"
               }
             ]
+          },
+          "trips_stopped": {
+            "description": "The running campaign's cars can't start new trips: until `amount_owed` is paid, or until Terrax Media approves the funding when nothing is owed.",
+            "title": "Trips Stopped",
+            "type": "boolean"
           },
           "unapplied_receipts": {
             "description": "The part of each online payment for this campaign that went to no invoice: paid after a cancellation, or more than was owed. Staff return it outside Cardvert.",
@@ -313,8 +384,15 @@
           "settlements",
           "budget_check",
           "accepts_payments",
+          "amount_owed",
+          "printing_from",
+          "trips_stopped",
+          "refund",
           "guarantee_fits",
           "issuing_available",
+          "funding_approved",
+          "held_up_by",
+          "driver_pay_needed",
           "production_can_start",
           "unapplied_receipts"
         ],
@@ -4193,6 +4271,19 @@
             "title": "Accepts Payments",
             "type": "boolean"
           },
+          "amount_owed": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What is still to pay of the campaign's own price, never a new design's; null before the quotation is accepted.",
+            "title": "Amount Owed"
+          },
           "budget_check": {
             "anyOf": [
               {
@@ -4228,6 +4319,19 @@
             "title": "Invoices",
             "type": "array"
           },
+          "printing_from": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When printing may start by itself, and until when cancelling gives a refund and the advertiser can agree to an earlier start: only between the full payment and then, and null once printing started or an earlier start is agreed.",
+            "title": "Printing From"
+          },
           "production_start": {
             "anyOf": [
               {
@@ -4247,6 +4351,17 @@
                 "type": "null"
               }
             ]
+          },
+          "refund": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CancellationRefundRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A cancelled campaign's refund; null when the cancellation left none due."
           },
           "revisions": {
             "items": {
@@ -4272,6 +4387,11 @@
               }
             ]
           },
+          "trips_stopped": {
+            "description": "The running campaign's cars can't start new trips: until `amount_owed` is paid, or until Terrax Media approves the funding when nothing is owed.",
+            "title": "Trips Stopped",
+            "type": "boolean"
+          },
           "waiver": {
             "anyOf": [
               {
@@ -4295,6 +4415,10 @@
           "settlements",
           "budget_check",
           "accepts_payments",
+          "amount_owed",
+          "printing_from",
+          "trips_stopped",
+          "refund",
           "guarantee_fits"
         ],
         "title": "AdvertiserCampaignCommercialRead",
@@ -4672,10 +4796,6 @@
       },
       "AdvertiserFinancialAuthorityRead": {
         "properties": {
-          "authority_type": {
-            "title": "Authority Type",
-            "type": "string"
-          },
           "authorized_amount": {
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Authorized Amount",
@@ -4690,30 +4810,6 @@
             "format": "uuid",
             "title": "Commercial Terms Id",
             "type": "string"
-          },
-          "credit_due_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Credit Due At"
-          },
-          "credit_limit": {
-            "anyOf": [
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Credit Limit"
           },
           "currency": {
             "title": "Currency",
@@ -4748,12 +4844,9 @@
           "campaign_id",
           "commercial_terms_id",
           "revision_number",
-          "authority_type",
           "currency",
           "authorized_amount",
           "funded_cash_amount",
-          "credit_limit",
-          "credit_due_at",
           "effective_from",
           "reason"
         ],
@@ -5513,9 +5606,9 @@
         "required": [
           "id",
           "name",
-          "status",
           "start_at",
-          "end_at"
+          "end_at",
+          "status"
         ],
         "title": "AssignmentCampaignSummary",
         "type": "object"
@@ -5556,14 +5649,12 @@
         "type": "object"
       },
       "AssignmentFittingRead": {
-        "description": "When the wrap is due on the car, and what the fitting waits for, if anything.\nA car changing to a new design has no promised time.",
+        "description": "When the wrap is due on the car, and what the fitting waits for besides the money\nthat `held_up_by` names. A car changing to a new design has no promised time.",
         "properties": {
           "block": {
             "anyOf": [
               {
                 "enum": [
-                  "payment",
-                  "credit",
                   "cancellation_window",
                   "not_started",
                   "photos_rejected"
@@ -7160,6 +7251,28 @@
                 "type": "null"
               }
             ]
+          },
+          "held_up_by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "payment",
+                  "no_price",
+                  "approval",
+                  "driver_pay"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "paused",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The admin list only: what stops this running job's trips, or this accepted job from starting",
+            "title": "Held Up By"
           },
           "id": {
             "format": "uuid",
@@ -9871,6 +9984,26 @@
         "title": "CancellationPositionRead",
         "type": "object"
       },
+      "CancellationRefundRead": {
+        "properties": {
+          "returned": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Returned",
+            "type": "string"
+          },
+          "still_due": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Still Due",
+            "type": "string"
+          }
+        },
+        "required": [
+          "still_due",
+          "returned"
+        ],
+        "title": "CancellationRefundRead",
+        "type": "object"
+      },
       "Capability": {
         "enum": [
           "staff.read",
@@ -9985,15 +10118,6 @@
             "title": "Organization Id",
             "type": "string"
           },
-          "payment_class": {
-            "title": "Payment Class",
-            "type": "string"
-          },
-          "payment_terms": {
-            "additionalProperties": true,
-            "title": "Payment Terms",
-            "type": "object"
-          },
           "production_cost_amount": {
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Production Cost Amount",
@@ -10043,8 +10167,6 @@
           "line_items",
           "production_scope",
           "production_cost_amount",
-          "payment_class",
-          "payment_terms",
           "standard_production_wait_hours",
           "net_amount",
           "tax_rate",
@@ -11560,35 +11682,6 @@
         "title": "CreativeUpdate",
         "type": "object"
       },
-      "CreditSettlementCreate": {
-        "properties": {
-          "commercial_terms_id": {
-            "format": "uuid",
-            "title": "Commercial Terms Id",
-            "type": "string"
-          },
-          "external_reference": {
-            "title": "External Reference",
-            "type": "string"
-          },
-          "reason": {
-            "title": "Reason",
-            "type": "string"
-          },
-          "settlement_provider": {
-            "title": "Settlement Provider",
-            "type": "string"
-          }
-        },
-        "required": [
-          "commercial_terms_id",
-          "settlement_provider",
-          "external_reference",
-          "reason"
-        ],
-        "title": "CreditSettlementCreate",
-        "type": "object"
-      },
       "CurrentTripResponse": {
         "properties": {
           "trip": {
@@ -12123,6 +12216,12 @@
             ],
             "title": "Photo Status",
             "type": "string"
+          },
+          "trips_paused": {
+            "default": false,
+            "description": "No new trip can start for now; never says why",
+            "title": "Trips Paused",
+            "type": "boolean"
           }
         },
         "required": [
@@ -12517,7 +12616,7 @@
           "campaign": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/AssignmentCampaignSummary"
+                "$ref": "#/components/schemas/DriverCampaignSummary"
               },
               {
                 "type": "null"
@@ -12783,6 +12882,52 @@
         "title": "DriverCampaignAssignmentRead",
         "type": "object"
       },
+      "DriverCampaignSummary": {
+        "description": "The campaign as its driver sees it: never its status, which would say why trips are\npaused.",
+        "properties": {
+          "end_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "start_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start At"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "start_at",
+          "end_at"
+        ],
+        "title": "DriverCampaignSummary",
+        "type": "object"
+      },
       "DriverContactStateRead": {
         "properties": {
           "challenge": {
@@ -12856,6 +13001,12 @@
             ],
             "title": "Photo Status",
             "type": "string"
+          },
+          "trips_paused": {
+            "default": false,
+            "description": "No new trip can start for now; never says why",
+            "title": "Trips Paused",
+            "type": "boolean"
           }
         },
         "required": [
@@ -14260,7 +14411,7 @@
         "type": "object"
       },
       "DriverPayNeed": {
-        "description": "What a later end needs of the campaign's driver pay limit: how much it lacks after\nwhat is spare, the limit today, and the new total that covers it.",
+        "description": "What a later end needs of the campaign's driver pay limit: how much it lacks after\nwhat is spare, the limit in force (zero without one), and the total that covers it.\nNothing is spare while the advertiser still owes part of the price, which `owing`\nthen gives.",
         "properties": {
           "limit_amount": {
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
@@ -14271,6 +14422,16 @@
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Limit Needed Amount",
             "type": "string"
+          },
+          "owing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PriceOwing"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "short_amount": {
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
@@ -15955,48 +16116,6 @@
       "FinancialAuthorityCreate": {
         "additionalProperties": false,
         "properties": {
-          "authority_type": {
-            "$ref": "#/components/schemas/FinancialAuthorityType"
-          },
-          "credit_limit": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Credit Limit"
-          },
-          "credit_terms": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Credit Terms"
-          },
-          "due_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Due At"
-          },
           "max_driver_liability": {
             "anyOf": [
               {
@@ -16015,7 +16134,6 @@
           }
         },
         "required": [
-          "authority_type",
           "max_driver_liability",
           "reason"
         ],
@@ -16033,10 +16151,6 @@
             "title": "Applied Change Ids",
             "type": "array"
           },
-          "authority_type": {
-            "title": "Authority Type",
-            "type": "string"
-          },
           "authorized_amount": {
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Authorized Amount",
@@ -16051,30 +16165,6 @@
             "format": "uuid",
             "title": "Commercial Terms Id",
             "type": "string"
-          },
-          "credit_due_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Credit Due At"
-          },
-          "credit_limit": {
-            "anyOf": [
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Credit Limit"
           },
           "currency": {
             "title": "Currency",
@@ -16123,26 +16213,15 @@
           "campaign_id",
           "commercial_terms_id",
           "revision_number",
-          "authority_type",
           "currency",
           "authorized_amount",
           "funded_cash_amount",
           "max_driver_liability",
-          "credit_limit",
-          "credit_due_at",
           "effective_from",
           "reason"
         ],
         "title": "FinancialAuthorityRead",
         "type": "object"
-      },
-      "FinancialAuthorityType": {
-        "enum": [
-          "prepaid_cash",
-          "approved_credit"
-        ],
-        "title": "FinancialAuthorityType",
-        "type": "string"
       },
       "FleetBankAccountConfirm": {
         "additionalProperties": false,
@@ -17954,6 +18033,7 @@
               "owing",
               "part_paid",
               "paid",
+              "no_price",
               "cancelled",
               "void"
             ],
@@ -19312,16 +19392,9 @@
       "MoneyQueueRow": {
         "properties": {
           "amount": {
-            "anyOf": [
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Amount"
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount",
+            "type": "string"
           },
           "campaign_id": {
             "format": "uuid",
@@ -19362,23 +19435,6 @@
             "description": "Set when the price is for a new design",
             "title": "Design Change Id"
           },
-          "kind": {
-            "anyOf": [
-              {
-                "enum": [
-                  "prepaid",
-                  "credit",
-                  "refund",
-                  "credit_settlement"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Kind"
-          },
           "organization_id": {
             "format": "uuid",
             "title": "Organization Id",
@@ -19408,8 +19464,7 @@
           "organization_name",
           "since",
           "amount",
-          "currency",
-          "kind"
+          "currency"
         ],
         "title": "MoneyQueueRow",
         "type": "object"
@@ -19552,6 +19607,7 @@
           "job_campaign_cancelled",
           "job_stopped",
           "jobs_not_carried_on",
+          "driver_pay_limit_low",
           "campaign_approved",
           "campaign_rejected",
           "creative_approved",
@@ -19562,6 +19618,10 @@
           "design_request_closed",
           "report_ready",
           "funding_confirmed",
+          "invoice_charge_added",
+          "invoice_charge_reduced",
+          "payment_not_received",
+          "refund_sent",
           "budget_alert",
           "budget_urgent_alert",
           "campaign_budget_paused",
@@ -20482,14 +20542,6 @@
         ],
         "title": "PaymentCheckoutRead",
         "type": "object"
-      },
-      "PaymentClass": {
-        "enum": [
-          "standard_prepaid",
-          "approved_corporate_credit"
-        ],
-        "title": "PaymentClass",
-        "type": "string"
       },
       "PaymentWebhookReceipt": {
         "properties": {
@@ -22042,6 +22094,26 @@
         "title": "PresignedPostRead",
         "type": "object"
       },
+      "PriceOwing": {
+        "properties": {
+          "paid_amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Paid Amount",
+            "type": "string"
+          },
+          "price_amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Price Amount",
+            "type": "string"
+          }
+        },
+        "required": [
+          "paid_amount",
+          "price_amount"
+        ],
+        "title": "PriceOwing",
+        "type": "object"
+      },
       "ProductionStartCreate": {
         "properties": {
           "waiver_id": {
@@ -22272,14 +22344,6 @@
             "title": "Line Items",
             "type": "array"
           },
-          "payment_class": {
-            "$ref": "#/components/schemas/PaymentClass"
-          },
-          "payment_terms": {
-            "additionalProperties": true,
-            "title": "Payment Terms",
-            "type": "object"
-          },
           "production_scope": {
             "additionalProperties": true,
             "title": "Production Scope",
@@ -22307,7 +22371,6 @@
           "currency",
           "line_items",
           "production_scope",
-          "payment_class",
           "tax_rate"
         ],
         "title": "QuoteRevisionCreate",
@@ -22357,15 +22420,6 @@
             "title": "Organization Id",
             "type": "string"
           },
-          "payment_class": {
-            "title": "Payment Class",
-            "type": "string"
-          },
-          "payment_terms": {
-            "additionalProperties": true,
-            "title": "Payment Terms",
-            "type": "object"
-          },
           "production_cost_amount": {
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Production Cost Amount",
@@ -22411,8 +22465,6 @@
           "line_items",
           "production_scope",
           "production_cost_amount",
-          "payment_class",
-          "payment_terms",
           "net_amount",
           "tax_rate",
           "tax_amount",
@@ -23252,16 +23304,9 @@
             "type": "string"
           },
           "receipt_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Receipt Id"
+            "format": "uuid",
+            "title": "Receipt Id",
+            "type": "string"
           },
           "recorded_at": {
             "format": "date-time",
@@ -30723,52 +30768,6 @@
         "summary": "List managed-creative review history",
         "tags": [
           "Campaigns"
-        ]
-      }
-    },
-    "/api/v1/admin/credit-settlements": {
-      "post": {
-        "operationId": "admin_record_credit_settlement_api_v1_admin_credit_settlements_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreditSettlementCreate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SettlementRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Admin Record Credit Settlement",
-        "tags": [
-          "Commercial billing"
         ]
       }
     },

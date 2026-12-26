@@ -46,8 +46,6 @@ async def _quoted(session, *, campaign, admin, owner, source=QuoteRequestSource.
         currency="NGN",
         line_items=[{"code": "MEDIA", "description": "Media", "kind": "media", "amount": "100.00"}],
         production_scope={"wrap": "full"},
-        payment_class="standard_prepaid",
-        payment_terms={},
         tax_rate="0",
     )
 

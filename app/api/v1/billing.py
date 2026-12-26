@@ -1,3 +1,4 @@
+from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -24,12 +25,10 @@ from app.core.errors import AppError
 from app.core.staff_access import Capability
 from app.core.webhook_body import read_webhook_body
 from app.models.billing import (
-    CampaignFinancialAuthorization,
     CommercialQuotationRevision,
     CommercialQuoteRequest,
     CommercialTerms,
     ExpeditedProductionWaiver,
-    FinancialAuthorityType,
     Invoice,
     InvoiceCorrection,
     PaymentCheckoutStatus,
@@ -37,7 +36,7 @@ from app.models.billing import (
     QuoteRequestSource,
     RefundSettlement,
 )
-from app.models.campaign import Campaign
+from app.models.campaign import Campaign, CampaignStatus
 from app.models.user import User
 from app.schemas.billing import (
     AdminCampaignCommercialRead,
@@ -48,10 +47,10 @@ from app.schemas.billing import (
     BudgetResumeCreate,
     BudgetTransitionRead,
     CampaignCommercialRead,
+    CancellationRefundRead,
     CommercialTermsRead,
     CompanyProfileRead,
     CompanyProfileUpdate,
-    CreditSettlementCreate,
     FinancialAuthorityCreate,
     FinancialAuthorityRead,
     InvoiceCorrectionCreate,
@@ -87,11 +86,17 @@ from app.schemas.billing import (
     WaiverCreate,
     WaiverRead,
 )
+from app.schemas.campaign_assignments import HoldUp
 from app.services.admin_authorization import require_active_admin
 from app.services.billing.authority import (
+    _latest_financial_authorization,
+    driver_pay_needed,
+    driver_pay_to_start,
+    effective_financial_authorization,
     funding_change_outcome,
+    held_up_by,
+    printing_from,
     production_can_start,
-    record_approved_credit_authorization,
     record_expedited_production_waiver,
     record_prepaid_cash_authorization,
     record_production_start,
@@ -124,7 +129,9 @@ from app.services.billing.invoices import (
 )
 from app.services.billing.queries import (
     adjusted_invoice_obligation,
+    amount_owed,
     billing_history,
+    cancellation_refund,
     cancellation_refuses_payment,
     unapplied_gateway_receipts,
 )
@@ -141,10 +148,10 @@ from app.services.billing.receipts import (
     reverse_payment_receipt,
 )
 from app.services.billing.settlements import (
-    record_credit_contract_settlement,
     record_invoice_correction,
     record_refund_settlement,
 )
+from app.services.campaign_lifecycle import campaign_display_status, campaign_running
 from app.services.design_changes import design_wont_print
 from app.services.finance_reads import (
     invoice_row,
@@ -240,12 +247,7 @@ async def _campaign_commercial_state(
             select(Invoice).where(Invoice.campaign_id == campaign_id).order_by(Invoice.created_at)
         )
     )
-    financial_authority = await session.scalar(
-        select(CampaignFinancialAuthorization)
-        .where(CampaignFinancialAuthorization.campaign_id == campaign_id)
-        .order_by(CampaignFinancialAuthorization.revision_number.desc())
-        .limit(1)
-    )
+    financial_authority = await _latest_financial_authorization(session, campaign_id)
     waiver = await session.scalar(
         select(ExpeditedProductionWaiver).where(
             ExpeditedProductionWaiver.campaign_id == campaign_id
@@ -278,6 +280,11 @@ async def _campaign_commercial_state(
         settlements=settlements,
         budget_check=BudgetCheckRead.model_validate(budget_check) if budget_check else None,
         accepts_payments=await cancellation_refuses_payment(session, campaign_id) is None,
+        amount_owed=await amount_owed(session, terms) if terms is not None else None,
+        printing_from=await printing_from(session, terms) if terms is not None else None,
+        trips_stopped=campaign_running(campaign)
+        and await held_up_by(session, campaign_id=campaign_id) is not None,
+        refund=await _refund_read(session, campaign_id),
         guarantee_fits=terms is not None
         or not revisions
         or guaranteed_days_fit(
@@ -285,6 +292,24 @@ async def _campaign_commercial_state(
             campaign,
             now=await database_clock(session),
         ),
+    )
+
+
+async def _refund_read(
+    session: SessionDependency, campaign_id: UUID
+) -> CancellationRefundRead | None:
+    refund = await cancellation_refund(session, campaign_id)
+    return CancellationRefundRead(still_due=refund[0], returned=refund[1]) if refund else None
+
+
+async def _held_up_by(session: SessionDependency, campaign: Campaign) -> HoldUp | None:
+    """What stops the campaign's trips, or any of its accepted jobs from starting."""
+    shown = campaign_display_status(campaign.status, campaign.end_at)
+    if shown not in (CampaignStatus.APPROVED, CampaignStatus.ACTIVE):
+        return None
+    jobs = await driver_pay_to_start(session, campaign_id=campaign.id)
+    return await held_up_by(
+        session, campaign_id=campaign.id, to_start=sum(jobs.values(), Decimal("0.00"))
     )
 
 
@@ -535,12 +560,13 @@ async def advertiser_campaign_commercial(
     user: AdvertiserUserDependency,
     session: SessionDependency,
     settings: SettingsDependency,
-) -> CampaignCommercialRead:
+) -> AdvertiserCampaignCommercialRead:
     context = await get_advertiser_organization_for_user(session, user.id)
     campaign = await session.get(Campaign, campaign_id)
     if context is None or campaign is None or campaign.organization_id != context[0].id:
         raise AppError("CAMPAIGN_NOT_FOUND", "Campaign was not found", status_code=404)
-    return await _campaign_commercial_state(session, campaign=campaign, settings=settings)
+    state = await _campaign_commercial_state(session, campaign=campaign, settings=settings)
+    return AdvertiserCampaignCommercialRead(**state.model_dump())
 
 
 @router.get(
@@ -560,6 +586,10 @@ async def admin_campaign_commercial(
     return AdminCampaignCommercialRead(
         **state.model_dump(),
         issuing_available=await configured_invoice_issuer(session, settings) is not None,
+        funding_approved=await effective_financial_authorization(session, campaign_id=campaign_id)
+        is not None,
+        held_up_by=await _held_up_by(session, campaign),
+        driver_pay_needed=await driver_pay_needed(session, campaign_id=campaign_id),
         production_can_start=await production_can_start(session, campaign_id=campaign_id),
         unapplied_receipts=[
             UnappliedReceiptRead.model_validate(item)
@@ -838,31 +868,9 @@ async def admin_record_financial_authority(
     user: Annotated[User, staff(Capability.FUNDING_APPROVE)],
     session: SessionDependency,
 ) -> FinancialAuthorityRead:
-    if payload.authority_type == FinancialAuthorityType.PREPAID_CASH:
-        authority = await record_prepaid_cash_authorization(
-            session,
-            campaign_id=campaign_id,
-            actor_user_id=user.id,
-            max_driver_liability=payload.max_driver_liability,
-            reason=payload.reason,
-        )
-    elif payload.authority_type == FinancialAuthorityType.APPROVED_CREDIT:
-        if not all((payload.credit_limit, payload.due_at)):
-            raise AppError(
-                "CREDIT_APPROVAL_FIELDS_REQUIRED",
-                "Credit limit and due date are required",
-                status_code=status.HTTP_400_BAD_REQUEST,
-            )
-        authority = await record_approved_credit_authorization(
-            session,
-            campaign_id=campaign_id,
-            actor_user_id=user.id,
-            credit_limit=payload.credit_limit,
-            max_driver_liability=payload.max_driver_liability,
-            due_at=payload.due_at,
-            credit_terms=payload.credit_terms or {},
-            reason=payload.reason,
-        )
+    authority = await record_prepaid_cash_authorization(
+        session, campaign_id=campaign_id, actor_user_id=user.id, **payload.model_dump()
+    )
     applied, rejected = funding_change_outcome(session, authority)
     await session.commit()
     return FinancialAuthorityRead.model_validate(authority).model_copy(
@@ -966,19 +974,6 @@ async def admin_record_refund(
     session: SessionDependency,
 ) -> SettlementRead:
     settlement = await record_refund_settlement(
-        session, actor_user_id=user.id, **payload.model_dump()
-    )
-    await session.commit()
-    return SettlementRead.model_validate(settlement)
-
-
-@router.post("/admin/credit-settlements", response_model=SettlementRead)
-async def admin_record_credit_settlement(
-    payload: CreditSettlementCreate,
-    user: Annotated[User, staff(Capability.SETTLEMENTS_RECORD)],
-    session: SessionDependency,
-) -> SettlementRead:
-    settlement = await record_credit_contract_settlement(
         session, actor_user_id=user.id, **payload.model_dump()
     )
     await session.commit()

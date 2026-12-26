@@ -989,23 +989,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/credit-settlements": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Admin Record Credit Settlement */
-        post: operations["admin_record_credit_settlement_api_v1_admin_credit_settlements_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/admin/design-changes/{change_id}/close": {
         parameters: {
             query?: never;
@@ -5013,30 +4996,62 @@ export interface components {
              * @description False once a cancellation leaves nothing more to owe; a cancelled campaign with remaining debts still accepts payment.
              */
             accepts_payments: boolean;
+            /**
+             * Amount Owed
+             * @description What is still to pay of the campaign's own price, never a new design's; null before the quotation is accepted.
+             */
+            amount_owed: string | null;
             budget_check: components["schemas"]["BudgetCheckRead"] | null;
+            /**
+             * Driver Pay Needed
+             * @description What the driver pay limit must cover: what the jobs hold, and what the accepted ones will hold once they start.
+             */
+            driver_pay_needed: string;
             expedited_waiver_copy: components["schemas"]["WaiverCopyRead"];
             financial_authority: components["schemas"]["FinancialAuthorityRead"] | null;
+            /**
+             * Funding Approved
+             * @description Whether `financial_authority`, the last approval, is in force: false once one of its payments is reversed, until Finance approves again.
+             */
+            funding_approved: boolean;
             /**
              * Guarantee Fits
              * @description False while the quotation to accept guarantees more days than the campaign has left: it can't be accepted, so staff send a new one.
              */
             guarantee_fits: boolean;
+            /**
+             * Held Up By
+             * @description What stops the campaign's trips when `trips_stopped`; otherwise what keeps some or all of its accepted jobs from starting
+             */
+            held_up_by: ("payment" | "no_price" | "approval" | "driver_pay") | null;
             /** Invoices */
             invoices: components["schemas"]["InvoiceRead"][];
             /** Issuing Available */
             issuing_available: boolean;
             /**
+             * Printing From
+             * @description When printing may start by itself, and until when cancelling gives a refund and the advertiser can agree to an earlier start: only between the full payment and then, and null once printing started or an earlier start is agreed.
+             */
+            printing_from: string | null;
+            /**
              * Production Can Start
-             * @description True when starting production would succeed now, by the command's own rule. Send the recorded waiver_id only when the authority is prepaid_cash.
+             * @description True when starting production would succeed now, by the command's own rule. Send the waiver_id when one is recorded.
              */
             production_can_start: boolean;
             production_start: components["schemas"]["ProductionStartRead"] | null;
             quote_request: components["schemas"]["QuoteRequestRead"] | null;
+            /** @description A cancelled campaign's refund; null when the cancellation left none due. */
+            refund: components["schemas"]["CancellationRefundRead"] | null;
             /** Revisions */
             revisions: components["schemas"]["QuoteRevisionRead"][];
             /** Settlements */
             settlements: components["schemas"]["SettlementRead"][];
             terms: components["schemas"]["CommercialTermsRead"] | null;
+            /**
+             * Trips Stopped
+             * @description The running campaign's cars can't start new trips: until `amount_owed` is paid, or until Terrax Media approves the funding when nothing is owed.
+             */
+            trips_stopped: boolean;
             /**
              * Unapplied Receipts
              * @description The part of each online payment for this campaign that went to no invoice: paid after a cancellation, or more than was owed. Staff return it outside Cardvert.
@@ -6420,6 +6435,11 @@ export interface components {
              * @description False once a cancellation leaves nothing more to owe; a cancelled campaign with remaining debts still accepts payment.
              */
             accepts_payments: boolean;
+            /**
+             * Amount Owed
+             * @description What is still to pay of the campaign's own price, never a new design's; null before the quotation is accepted.
+             */
+            amount_owed: string | null;
             budget_check: components["schemas"]["BudgetCheckRead"] | null;
             expedited_waiver_copy: components["schemas"]["WaiverCopyRead"];
             financial_authority: components["schemas"]["AdvertiserFinancialAuthorityRead"] | null;
@@ -6430,13 +6450,25 @@ export interface components {
             guarantee_fits: boolean;
             /** Invoices */
             invoices: components["schemas"]["InvoiceRead"][];
+            /**
+             * Printing From
+             * @description When printing may start by itself, and until when cancelling gives a refund and the advertiser can agree to an earlier start: only between the full payment and then, and null once printing started or an earlier start is agreed.
+             */
+            printing_from: string | null;
             production_start: components["schemas"]["ProductionStartRead"] | null;
             quote_request: components["schemas"]["AdvertiserQuoteRequestRead"] | null;
+            /** @description A cancelled campaign's refund; null when the cancellation left none due. */
+            refund: components["schemas"]["CancellationRefundRead"] | null;
             /** Revisions */
             revisions: components["schemas"]["QuoteRevisionRead"][];
             /** Settlements */
             settlements: components["schemas"]["SettlementRead"][];
             terms: components["schemas"]["CommercialTermsRead"] | null;
+            /**
+             * Trips Stopped
+             * @description The running campaign's cars can't start new trips: until `amount_owed` is paid, or until Terrax Media approves the funding when nothing is owed.
+             */
+            trips_stopped: boolean;
             waiver: components["schemas"]["WaiverRead"] | null;
         };
         /** AdvertiserCampaignRead */
@@ -6570,8 +6602,6 @@ export interface components {
         };
         /** AdvertiserFinancialAuthorityRead */
         AdvertiserFinancialAuthorityRead: {
-            /** Authority Type */
-            authority_type: string;
             /** Authorized Amount */
             authorized_amount: string;
             /**
@@ -6584,10 +6614,6 @@ export interface components {
              * Format: uuid
              */
             commercial_terms_id: string;
-            /** Credit Due At */
-            credit_due_at: string | null;
-            /** Credit Limit */
-            credit_limit: string | null;
             /** Currency */
             currency: string;
             /**
@@ -6967,12 +6993,12 @@ export interface components {
         };
         /**
          * AssignmentFittingRead
-         * @description When the wrap is due on the car, and what the fitting waits for, if anything.
-         *     A car changing to a new design has no promised time.
+         * @description When the wrap is due on the car, and what the fitting waits for besides the money
+         *     that `held_up_by` names. A car changing to a new design has no promised time.
          */
         AssignmentFittingRead: {
             /** Block */
-            block: ("payment" | "credit" | "cancellation_window" | "not_started" | "photos_rejected") | null;
+            block: ("cancellation_window" | "not_started" | "photos_rejected") | null;
             /** Fit By */
             fit_by: string | null;
             /** Late */
@@ -7533,6 +7559,11 @@ export interface components {
             /** Expires At */
             expires_at: string | null;
             fitting?: components["schemas"]["AssignmentFittingRead"] | null;
+            /**
+             * Held Up By
+             * @description The admin list only: what stops this running job's trips, or this accepted job from starting
+             */
+            held_up_by?: ("payment" | "no_price" | "approval" | "driver_pay") | "paused" | null;
             /**
              * Id
              * Format: uuid
@@ -8584,6 +8615,13 @@ export interface components {
             /** Refundable Amount */
             refundable_amount: string;
         };
+        /** CancellationRefundRead */
+        CancellationRefundRead: {
+            /** Returned */
+            returned: string;
+            /** Still Due */
+            still_due: string;
+        };
         /**
          * Capability
          * @enum {string}
@@ -8630,12 +8668,6 @@ export interface components {
              * Format: uuid
              */
             organization_id: string;
-            /** Payment Class */
-            payment_class: string;
-            /** Payment Terms */
-            payment_terms: {
-                [key: string]: unknown;
-            };
             /** Production Cost Amount */
             production_cost_amount: string;
             /** Production Scope */
@@ -9135,20 +9167,6 @@ export interface components {
             /** Width Px */
             width_px?: number | null;
         };
-        /** CreditSettlementCreate */
-        CreditSettlementCreate: {
-            /**
-             * Commercial Terms Id
-             * Format: uuid
-             */
-            commercial_terms_id: string;
-            /** External Reference */
-            external_reference: string;
-            /** Reason */
-            reason: string;
-            /** Settlement Provider */
-            settlement_provider: string;
-        };
         /** CurrentTripResponse */
         CurrentTripResponse: {
             trip: components["schemas"]["TripRead"] | null;
@@ -9330,6 +9348,12 @@ export interface components {
              * @enum {string}
              */
             photo_status: "ready" | "installation_required" | "unavailable";
+            /**
+             * Trips Paused
+             * @description No new trip can start for now; never says why
+             * @default false
+             */
+            trips_paused: boolean;
         };
         /** DriverApplicationAdminListResponse */
         DriverApplicationAdminListResponse: {
@@ -9482,7 +9506,7 @@ export interface components {
             accepted_at: string | null;
             /** Activated At */
             activated_at: string | null;
-            campaign?: components["schemas"]["AssignmentCampaignSummary"] | null;
+            campaign?: components["schemas"]["DriverCampaignSummary"] | null;
             /**
              * Campaign Id
              * Format: uuid
@@ -9560,6 +9584,24 @@ export interface components {
              */
             vehicle_id: string;
         };
+        /**
+         * DriverCampaignSummary
+         * @description The campaign as its driver sees it: never its status, which would say why trips are
+         *     paused.
+         */
+        DriverCampaignSummary: {
+            /** End At */
+            end_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Start At */
+            start_at: string | null;
+        };
         /** DriverContactStateRead */
         DriverContactStateRead: {
             challenge?: components["schemas"]["PhoneChallengeRead"] | null;
@@ -9584,6 +9626,12 @@ export interface components {
              * @enum {string}
              */
             photo_status: "ready" | "installation_required" | "unavailable";
+            /**
+             * Trips Paused
+             * @description No new trip can start for now; never says why
+             * @default false
+             */
+            trips_paused: boolean;
         };
         /** DriverCurrentJobRead */
         DriverCurrentJobRead: {
@@ -10139,13 +10187,16 @@ export interface components {
         /**
          * DriverPayNeed
          * @description What a later end needs of the campaign's driver pay limit: how much it lacks after
-         *     what is spare, the limit today, and the new total that covers it.
+         *     what is spare, the limit in force (zero without one), and the total that covers it.
+         *     Nothing is spare while the advertiser still owes part of the price, which `owing`
+         *     then gives.
          */
         DriverPayNeed: {
             /** Limit Amount */
             limit_amount: string;
             /** Limit Needed Amount */
             limit_needed_amount: string;
+            owing?: components["schemas"]["PriceOwing"] | null;
             /** Short Amount */
             short_amount: string;
         };
@@ -10774,15 +10825,6 @@ export interface components {
         };
         /** FinancialAuthorityCreate */
         FinancialAuthorityCreate: {
-            authority_type: components["schemas"]["FinancialAuthorityType"];
-            /** Credit Limit */
-            credit_limit?: number | string | null;
-            /** Credit Terms */
-            credit_terms?: {
-                [key: string]: unknown;
-            } | null;
-            /** Due At */
-            due_at?: string | null;
             /** Max Driver Liability */
             max_driver_liability: number | string;
             /** Reason */
@@ -10795,8 +10837,6 @@ export interface components {
              * @description Changes waiting for funding that this funding applied
              */
             applied_change_ids?: string[];
-            /** Authority Type */
-            authority_type: string;
             /** Authorized Amount */
             authorized_amount: string;
             /**
@@ -10809,10 +10849,6 @@ export interface components {
              * Format: uuid
              */
             commercial_terms_id: string;
-            /** Credit Due At */
-            credit_due_at: string | null;
-            /** Credit Limit */
-            credit_limit: string | null;
             /** Currency */
             currency: string;
             /**
@@ -10839,11 +10875,6 @@ export interface components {
             /** Revision Number */
             revision_number: number;
         };
-        /**
-         * FinancialAuthorityType
-         * @enum {string}
-         */
-        FinancialAuthorityType: "prepaid_cash" | "approved_credit";
         /** FleetBankAccountConfirm */
         FleetBankAccountConfirm: {
             /**
@@ -11641,7 +11672,7 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "owing" | "part_paid" | "paid" | "cancelled" | "void";
+            state: "owing" | "part_paid" | "paid" | "no_price" | "cancelled" | "void";
             /** Vat Amount */
             vat_amount: string;
         };
@@ -12145,7 +12176,7 @@ export interface components {
         /** MoneyQueueRow */
         MoneyQueueRow: {
             /** Amount */
-            amount: string | null;
+            amount: string;
             /**
              * Campaign Id
              * Format: uuid
@@ -12165,8 +12196,6 @@ export interface components {
              * @description Set when the price is for a new design
              */
             design_change_id?: string | null;
-            /** Kind */
-            kind: ("prepaid" | "credit" | "refund" | "credit_settlement") | null;
             /**
              * Organization Id
              * Format: uuid
@@ -12227,7 +12256,7 @@ export interface components {
          * NotificationType
          * @enum {string}
          */
-        NotificationType: "driver_id_approved" | "driver_id_rejected" | "driver_car_approved" | "driver_car_rejected" | "assignment_offered" | "assignment_accepted" | "design_changing" | "job_end_changed" | "job_campaign_cancelled" | "job_stopped" | "jobs_not_carried_on" | "campaign_approved" | "campaign_rejected" | "creative_approved" | "creative_rejected" | "quotation_ready" | "design_price_ready" | "design_printing" | "design_request_closed" | "report_ready" | "funding_confirmed" | "budget_alert" | "budget_urgent_alert" | "campaign_budget_paused" | "campaign_budget_resumed" | "campaign_cancelled" | "payout_released" | "password_reset_requested" | "advertiser_login_invite" | "company_registration" | "driver_onboarding_access_requested" | "driver_account_setup_requested" | "fraud_hold_raised" | "fraud_review_resolved" | "fraud_dispute_replied" | "assignment_inactive" | "driver_painting_earned" | "payout_automatic_alert" | "payout_automatic_paused" | "payout_automatic_resumed" | "complaint_received" | "complaint_replied" | "complaint_resolved" | "fleet_bank_account_changed" | "fleet_bank_account_refused" | "fleet_ready" | "fleet_suspended" | "fleet_restored" | "driver_fleet_changed" | "driver_bank_account_added";
+        NotificationType: "driver_id_approved" | "driver_id_rejected" | "driver_car_approved" | "driver_car_rejected" | "assignment_offered" | "assignment_accepted" | "design_changing" | "job_end_changed" | "job_campaign_cancelled" | "job_stopped" | "jobs_not_carried_on" | "driver_pay_limit_low" | "campaign_approved" | "campaign_rejected" | "creative_approved" | "creative_rejected" | "quotation_ready" | "design_price_ready" | "design_printing" | "design_request_closed" | "report_ready" | "funding_confirmed" | "invoice_charge_added" | "invoice_charge_reduced" | "payment_not_received" | "refund_sent" | "budget_alert" | "budget_urgent_alert" | "campaign_budget_paused" | "campaign_budget_resumed" | "campaign_cancelled" | "payout_released" | "password_reset_requested" | "advertiser_login_invite" | "company_registration" | "driver_onboarding_access_requested" | "driver_account_setup_requested" | "fraud_hold_raised" | "fraud_review_resolved" | "fraud_dispute_replied" | "assignment_inactive" | "driver_painting_earned" | "payout_automatic_alert" | "payout_automatic_paused" | "payout_automatic_resumed" | "complaint_received" | "complaint_replied" | "complaint_resolved" | "fleet_bank_account_changed" | "fleet_bank_account_refused" | "fleet_ready" | "fleet_suspended" | "fleet_restored" | "driver_fleet_changed" | "driver_bank_account_added";
         /** NotificationUnreadCountRead */
         NotificationUnreadCountRead: {
             /** Unread Count */
@@ -12559,11 +12588,6 @@ export interface components {
             /** Status */
             status: string;
         };
-        /**
-         * PaymentClass
-         * @enum {string}
-         */
-        PaymentClass: "standard_prepaid" | "approved_corporate_credit";
         /** PaymentWebhookReceipt */
         PaymentWebhookReceipt: {
             /** Accepted */
@@ -13180,6 +13204,13 @@ export interface components {
             /** Url */
             url: string;
         };
+        /** PriceOwing */
+        PriceOwing: {
+            /** Paid Amount */
+            paid_amount: string;
+            /** Price Amount */
+            price_amount: string;
+        };
         /** ProductionStartCreate */
         ProductionStartCreate: {
             /** Waiver Id */
@@ -13291,11 +13322,6 @@ export interface components {
             line_items: {
                 [key: string]: unknown;
             }[];
-            payment_class: components["schemas"]["PaymentClass"];
-            /** Payment Terms */
-            payment_terms?: {
-                [key: string]: unknown;
-            };
             /** Production Scope */
             production_scope: {
                 [key: string]: unknown;
@@ -13337,12 +13363,6 @@ export interface components {
              * Format: uuid
              */
             organization_id: string;
-            /** Payment Class */
-            payment_class: string;
-            /** Payment Terms */
-            payment_terms: {
-                [key: string]: unknown;
-            };
             /** Production Cost Amount */
             production_cost_amount: string;
             /** Production Scope */
@@ -13731,8 +13751,11 @@ export interface components {
             id: string;
             /** Reason */
             reason: string;
-            /** Receipt Id */
-            receipt_id: string | null;
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
             /**
              * Recorded At
              * Format: date-time
@@ -17015,39 +17038,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CreativeReviewEventListResponse"];
-                };
-            };
-            /** @description Request validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    admin_record_credit_settlement_api_v1_admin_credit_settlements_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreditSettlementCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SettlementRead"];
                 };
             };
             /** @description Request validation failed */

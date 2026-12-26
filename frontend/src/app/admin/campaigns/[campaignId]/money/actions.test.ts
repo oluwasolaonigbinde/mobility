@@ -9,7 +9,6 @@ vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
 import {
   approveFundingAction,
   changePayTermsAction,
-  creditSettlementAction,
   designPriceAction,
   invoiceCorrectionAction,
   issueInvoiceAction,
@@ -32,8 +31,8 @@ function form(values: Record<string, string | string[]>) {
     for (const item of Array.isArray(value) ? value : [value]) data.append(name, item);
   return data;
 }
-const refused = (code: string, status = 409) =>
-  new ApiError(status, { code, message: "backend words never shown" });
+const refused = (code: string, status = 409, details?: Record<string, unknown>) =>
+  new ApiError(status, { code, message: "backend words never shown", details });
 
 beforeEach(() => {
   mocks.post.mockReset();
@@ -75,8 +74,6 @@ describe("designPriceAction", () => {
             },
           ],
           production_scope: {},
-          payment_class: "standard_prepaid",
-          payment_terms: {},
           tax_rate: "0.075",
         },
       },
@@ -113,7 +110,6 @@ describe("quotationAction", () => {
         vehicle_count: 10,
         guarantee: { cars: 9, days: 9 },
       }),
-      previous_payment_terms: JSON.stringify({ deposit: "none" }),
       currency: "NGN",
       quote_reference: "TX-1",
       line_code: ["MEDIA", "PRINT"],
@@ -125,8 +121,6 @@ describe("quotationAction", () => {
       tax_percentage: "7.5",
       campaign_start_date: "2026-12-10",
       campaign_end_date: "2027-01-10",
-      payment_class: "standard_prepaid",
-      payment_terms: "Pay before production",
       ...over,
     });
 
@@ -162,8 +156,6 @@ describe("quotationAction", () => {
             campaign_start_date: "2026-12-10",
             campaign_end_date: "2027-01-10",
           },
-          payment_class: "standard_prepaid",
-          payment_terms: { deposit: "none", notes: "Pay before production" },
           tax_rate: "0.075",
           guarantee: null,
         },
@@ -196,7 +188,6 @@ describe("quotationAction", () => {
       { guarantee: "on", guarantee_cars: "3", guarantee_days: "0" },
       "Enter the guaranteed days, from 1.",
     ],
-    [{ payment_class: "cash" }, "Choose how the advertiser pays."],
   ])("refuses %o in plain words", async (over, error) => {
     expect(await quotationAction(quote(over))).toEqual({ error });
     expect(mocks.post).not.toHaveBeenCalled();
@@ -204,7 +195,6 @@ describe("quotationAction", () => {
 
   it.each([
     [{ previous_production_scope: "[1]" }],
-    [{ previous_payment_terms: "not json" }],
     [{ line_metadata: ["nope", "{}"] }],
     [{ line_code: ["MEDIA"] }],
     [{ line_kind: ["production", "production"], unit_amount: ["", ""] }],
@@ -532,13 +522,12 @@ describe("approveFundingAction", () => {
   const funding = (over: Record<string, string> = {}) =>
     form({
       campaign_id: CAMPAIGN,
-      payment_class: "standard_prepaid",
       max_driver_liability: "150000",
       reason: "Paid in full",
       ...over,
     });
 
-  it("approves prepaid funding and says when a waiting change was applied", async () => {
+  it("approves funding and says when a waiting change was applied", async () => {
     mocks.post.mockResolvedValue({ data: { applied_change_ids: [OTHER] } });
     expect(await approveFundingAction(funding())).toEqual({
       done: "Funding approved · change applied",
@@ -548,7 +537,6 @@ describe("approveFundingAction", () => {
       {
         params: { path: { campaign_id: CAMPAIGN } },
         body: {
-          authority_type: "prepaid_cash",
           max_driver_liability: "150000",
           reason: "Paid in full",
         },
@@ -558,70 +546,32 @@ describe("approveFundingAction", () => {
     expect(await approveFundingAction(funding())).toEqual({ done: "Funding approved" });
   });
 
-  it("approves company credit with its amount, due day and terms", async () => {
-    vi.useFakeTimers({ now: new Date("2026-12-03T09:00:00Z"), toFake: ["Date"] });
-    const credit = (over: Record<string, string> = {}) =>
-      funding({
-        payment_class: "approved_corporate_credit",
-        credit_limit: "500000",
-        due_on: "2027-01-31",
-        credit_terms: "30 days",
-        ...over,
-      });
-    expect(await approveFundingAction(credit())).toEqual({ done: "Funding approved" });
-    expect(mocks.post.mock.calls[0]![1].body).toEqual({
-      authority_type: "approved_credit",
-      max_driver_liability: "150000",
-      reason: "Paid in full",
-      credit_limit: "500000",
-      due_at: "2027-01-31T22:59:00.000Z",
-      credit_terms: { notes: "30 days" },
-    });
-    expect(await approveFundingAction(credit({ credit_limit: "" }))).toEqual({
-      error: "Enter the credit amount.",
-    });
-    expect(await approveFundingAction(credit({ due_on: "2026-11-01" }))).toEqual({
-      error: "Choose a due date in the future.",
-    });
-    expect(await approveFundingAction(credit({ due_on: "" }))).toEqual({
-      error: "Choose a due date in the future.",
-    });
-    expect(await approveFundingAction(credit({ credit_terms: " " }))).toEqual({
-      error: "Enter the credit terms.",
-    });
-  });
-
   it("refuses a missing limit, and a refusal in plain words", async () => {
     expect(await approveFundingAction(funding({ max_driver_liability: "" }))).toEqual({
       error: "Enter the driver pay limit.",
     });
-    mocks.post.mockRejectedValue(refused("FINANCIAL_AUTHORITY_REDUCTION_REQUIRES_GOVERNANCE"));
-    expect((await approveFundingAction(funding())).error).toMatch(/^Funding can't go below/);
+    mocks.post.mockRejectedValue(refused("FULL_FUNDING_REQUIRED"));
+    expect(await approveFundingAction(funding())).toEqual({
+      error: "The advertiser must pay the full price before funding can be approved.",
+    });
+    mocks.post.mockRejectedValue(refused("DRIVER_PAY_LIMIT_LOWERED"));
+    expect(await approveFundingAction(funding())).toEqual({
+      error:
+        "The driver pay limit can't be lowered while its approval is in force. Enter at least the current limit.",
+    });
   });
-});
 
-describe("creditSettlementAction", () => {
-  it("records the company's credit payment", async () => {
-    const data = form({
-      campaign_id: CAMPAIGN,
-      commercial_terms_id: TERMS,
-      external_reference: "REF-1",
-      reason: "Settled",
+  it("names the driver pay the jobs hold when that refuses the limit", async () => {
+    const amounts = { held_amount: "81000.00", paid_amount: "80500.00" };
+    mocks.post.mockRejectedValue(refused("DRIVER_PAY_LIMIT_BELOW_HELD", 409, amounts));
+    expect(await approveFundingAction(funding())).toEqual({
+      error: "The campaign's jobs already hold ₦81,000.00 of driver pay. Enter at least that.",
     });
-    expect(await creditSettlementAction(data)).toEqual({ done: "Credit payment recorded" });
-    expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/credit-settlements", {
-      body: {
-        commercial_terms_id: TERMS,
-        external_reference: "REF-1",
-        reason: "Settled",
-        settlement_provider: "bank_transfer",
-      },
+    mocks.post.mockRejectedValue(refused("JOBS_HOLD_MORE_THAN_PAID", 409, amounts));
+    expect(await approveFundingAction(funding())).toEqual({
+      error:
+        "The campaign's jobs hold ₦81,000.00 of driver pay, more than the ₦80,500.00 paid, so no limit can be approved. Add a debit note and record its payment, or ask Operations to remove a job from the campaign.",
     });
-    expect(
-      await creditSettlementAction(
-        form({ campaign_id: CAMPAIGN, commercial_terms_id: TERMS, reason: "x" }),
-      ),
-    ).toEqual({ error: "Enter the bank reference." });
   });
 });
 

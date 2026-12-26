@@ -40,6 +40,7 @@ from app.models.user import User
 from app.schemas.complaints import ComplaintCategory
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
+from app.services.billing.common import money_label
 from app.services.notifications import (
     create_advertiser_business_notifications,
     create_driver_business_notification,
@@ -128,10 +129,6 @@ def _date_label(value: datetime) -> str:
     return f"{local.day} {local:%b %Y}"
 
 
-def _money_label(amount: Decimal, currency: str) -> str:
-    return f"₦{amount:,.2f}" if currency == "NGN" else f"{currency} {amount:,.2f}"
-
-
 def trip_label(started_at: datetime) -> str:
     local = _lagos(started_at)
     return f"Trip on {_date_label(started_at)}, {local:%H:%M} (Nigeria time, WAT)"
@@ -143,7 +140,7 @@ def payout_label(entry_type: str, amount: Decimal, currency: str, occurred_at: d
         if entry_type == EarningsLedgerEntryType.TRIP_PAYOUT.value
         else ("Pay adjustment")
     )
-    return f"{kind} {_money_label(amount, currency)} · {_date_label(occurred_at)}"
+    return f"{kind} {money_label(amount, currency)} · {_date_label(occurred_at)}"
 
 
 async def driver_owner(session: AsyncSession, user: User) -> ComplaintOwner:

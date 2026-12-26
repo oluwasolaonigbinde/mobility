@@ -21,6 +21,7 @@ from conftest import (
     fetch_user_by_email,
 )
 from database_guards import lift_guards
+from invoice_helpers import pay, pay_and_start
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import DBAPIError
 from test_campaign_assignments import PASSWORD, assignment_payload, create_assignment_ready_graph
@@ -29,7 +30,7 @@ from test_receipt_allocations import _accepted_terms
 
 from app.core.staff_access import Capability
 from app.models.audit import AuditEvent
-from app.models.billing import CampaignLiabilityReservation, PaymentClass
+from app.models.billing import CampaignLiabilityReservation
 from app.models.campaign import Campaign, CampaignStatus
 from app.models.campaign_assignment import CampaignAssignment
 from app.models.driver import DriverOnboardingStatus, DriverProfile
@@ -38,10 +39,6 @@ from app.models.installation_evidence import InstallationEvidenceSubmission
 from app.models.user import User, UserRole, UserStatus
 from app.schemas.campaign_assignments import CampaignAssignmentTransition
 from app.services.audit import create_audit_event
-from app.services.billing.authority import (
-    record_approved_credit_authorization,
-    record_production_start,
-)
 from app.services.campaign_assignments import (
     activate_admin_assignment,
     start_ready_assignment,
@@ -444,26 +441,15 @@ def _fund(maker, *, campaign, admin, owner, now) -> None:
     async def fund() -> None:
         async with maker() as session:
             (await session.get(Campaign, campaign.id)).budget_amount = 1000000
-            await _accepted_terms(
+            terms = await _accepted_terms(
                 session,
                 campaign=campaign,
                 admin=admin,
                 owner=owner,
                 reference=f"R2-{uuid4().hex[:6]}",
                 amount="1000000.00",
-                payment_class=PaymentClass.APPROVED_CORPORATE_CREDIT,
             )
-            await record_approved_credit_authorization(
-                session,
-                campaign_id=campaign.id,
-                actor_user_id=admin.id,
-                credit_limit="1000000.00",
-                max_driver_liability="1000000.00",
-                due_at=now + timedelta(days=3),
-                credit_terms={"synthetic": True},
-                reason="Round 2 sweep",
-            )
-            await record_production_start(session, campaign_id=campaign.id, actor_user_id=admin.id)
+            await pay_and_start(session, terms=terms, admin=admin, owner_id=owner.id)
             await session.commit()
 
     asyncio.run(fund())
@@ -950,7 +936,7 @@ def test_counts_lists_and_overview_agree_and_leave_out_work_waiting_elsewhere(
     """B1, B4, B7, B9, B12, R6: each count equals its list total and the
     Overview, and the neighbour that waits on someone else is in none of them."""
     from conftest import create_test_vehicle
-    from test_budget_enforcement_w2_01e import accepted_terms, fund
+    from test_budget_enforcement_w2_01e import accepted_terms
 
     from app.models.billing import CommercialTerms
     from app.models.campaign import CreativeStatus
@@ -1180,10 +1166,9 @@ def test_counts_lists_and_overview_agree_and_leave_out_work_waiting_elsewhere(
             (await session.get(Campaign, on_hold.id)).status = CampaignStatus.ACTIVE.value
             (await session.get(Campaign, paused.id)).budget_amount = 1000
             terms = await accepted_terms(session, campaign=paused, admin=admin, owner=owner)
-            await fund(
+            await pay(
                 session,
                 terms=terms,
-                organization=org,
                 admin=admin,
                 reference="R2-PAUSE-1",
                 amount="300.00",
@@ -1196,10 +1181,9 @@ def test_counts_lists_and_overview_agree_and_leave_out_work_waiting_elsewhere(
             terms = await session.scalar(
                 select(CommercialTerms).where(CommercialTerms.campaign_id == paused.id)
             )
-            await fund(
+            await pay(
                 session,
                 terms=terms,
-                organization=org,
                 admin=admin,
                 reference="R2-PAUSE-2",
                 amount="300.00",

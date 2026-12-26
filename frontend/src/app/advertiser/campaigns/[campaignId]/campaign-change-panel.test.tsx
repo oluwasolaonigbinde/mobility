@@ -279,6 +279,7 @@ it.each([
       campaignId={CAMPAIGN_ID}
       clientRequestId={FIRST_REQUEST_ID}
       currency="NGN"
+      amountOwed="0.00"
       requests={[
         {
           id: SECOND_REQUEST_ID,
@@ -339,4 +340,33 @@ it("keeps every typed value when the preview is refused", async () => {
   const sent = mocks.preview.mock.calls[0]![1] as FormData;
   expect(sent.get("budget_amount")).toBe("250000");
   expect(sent.get("reason")).toBe("Extend into the new year");
+});
+
+it.each([
+  [
+    "988750.00",
+    "This change can go ahead once your campaign is paid in full. ₦988,750.00 is still to pay.",
+  ],
+  // What is owed couldn't be read: nothing is promised.
+  [undefined, "Terrax Media is finishing this change."],
+])("says what a waiting change waits for when %s is owed", (amountOwed, line) => {
+  render(
+    <CampaignChangePanel
+      campaignId={CAMPAIGN_ID}
+      clientRequestId={FIRST_REQUEST_ID}
+      currency="NGN"
+      amountOwed={amountOwed}
+      requests={[
+        {
+          id: SECOND_REQUEST_ID,
+          classifications: ["date_change"],
+          status: "pending_funding",
+          campaign_ended_first: false,
+          created_at: "2026-12-20T09:00:00Z",
+        } as React.ComponentProps<typeof CampaignChangePanel>["requests"][number],
+      ]}
+    />,
+  );
+  expect(screen.getByText(line)).toBeVisible();
+  expect(screen.queryByText(/nothing you need to do/)).toBeNull();
 });

@@ -19,10 +19,10 @@ import { lagosLocalToApi } from "@/lib/campaigns/schema";
 import { formatMoney } from "@/lib/format";
 import { payTermsFormSchema } from "@/lib/payouts/schema";
 import { sumMoney } from "@/lib/staff/payouts";
-import { MONEY_REFUSALS } from "./errors";
+import { heldPayRefusal, MONEY_REFUSALS } from "./errors";
 
 const UNREACHABLE = "Couldn't reach the server. Try again.";
-/** Refunds and settlements are paid back by bank transfer; the person gives its reference. */
+/** Refunds are paid back by bank transfer; the person gives its reference. */
 const PAID_BACK_BY = "bank_transfer";
 
 function refusal(error: unknown): string {
@@ -76,24 +76,13 @@ const quotationSchema = z.object({
   campaign_id: uuid,
   quote_request_id: uuid,
   previous_production_scope: z.string(),
-  previous_payment_terms: z.string(),
   currency: z.string().regex(/^[A-Z]{3}$/),
   quote_reference: text("Enter the quote reference.", 120),
   tax_percentage: z.string().trim(),
   campaign_start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose the start date."),
   campaign_end_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose the end date."),
-  payment_class: z.enum(["standard_prepaid", "approved_corporate_credit"], {
-    error: "Choose how the advertiser pays.",
-  }),
-  payment_terms: text("Enter the payment terms.", 2000),
 });
-const QUOTATION_TYPED = [
-  "quote_reference",
-  "campaign_start_date",
-  "campaign_end_date",
-  "payment_class",
-  "payment_terms",
-];
+const QUOTATION_TYPED = ["quote_reference", "campaign_start_date", "campaign_end_date"];
 
 const wholeFrom = (least: number, message: string) =>
   z.coerce.number({ error: message }).int(message).min(least, message);
@@ -188,8 +177,7 @@ export async function quotationAction(form: FormData): Promise<ActionResult> {
   if (guarantee && !guarantee.success)
     return { error: formProblem(guarantee.error, ["guarantee_cars", "guarantee_days"]) };
   const scope = json(data.previous_production_scope);
-  const terms = json(data.previous_payment_terms);
-  if (!scope || !terms) return { error: STALE };
+  if (!scope) return { error: STALE };
   // No quotation names a number of cars but in its guarantee, which the server writes.
   delete scope.vehicle_count;
   delete scope.guarantee;
@@ -209,8 +197,6 @@ export async function quotationAction(form: FormData): Promise<ActionResult> {
               campaign_start_date: data.campaign_start_date,
               campaign_end_date: data.campaign_end_date,
             },
-            payment_class: data.payment_class,
-            payment_terms: { ...terms, notes: data.payment_terms },
             tax_rate: taxRate,
             guarantee: guarantee && {
               cars: guarantee.data.guarantee_cars,
@@ -266,8 +252,6 @@ export async function designPriceAction(form: FormData): Promise<ActionResult> {
             currency: data.currency,
             line_items: lines.map((line) => ({ ...line, kind: "production", quantity: 1 })),
             production_scope: {},
-            payment_class: "standard_prepaid",
-            payment_terms: {},
             tax_rate: taxRate,
           },
         },
@@ -491,89 +475,36 @@ export async function recordRefundAction(form: FormData): Promise<ActionResult> 
 
 const fundingSchema = z.object({
   campaign_id: uuid,
-  payment_class: z.enum(["standard_prepaid", "approved_corporate_credit"]),
   max_driver_liability: amount("driver pay limit"),
   reason,
-  credit_limit: z.string().optional(),
-  due_on: z.string().optional(),
-  credit_terms: z.string().optional(),
 });
 
 /**
- * Approve funding: the driver pay limit, and for company credit the credit itself. Any
- * change waiting for funding is applied by the server when the new funding covers it.
+ * Approve funding: the driver pay limit. Any change waiting for funding is applied by the
+ * server when the new funding covers it.
  */
 export async function approveFundingAction(form: FormData): Promise<ActionResult> {
   const parsed = fundingSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success)
     return { error: formProblem(parsed.error, ["max_driver_liability", "reason"]) };
-  const data = parsed.data;
-  const credit = data.payment_class === "approved_corporate_credit";
-  let creditFields = {};
-  if (credit) {
-    const limit = amount("credit amount").safeParse(data.credit_limit ?? "");
-    if (!limit.success) return { error: limit.error.issues[0]!.message };
-    const dueAt = /^\d{4}-\d{2}-\d{2}$/.test(data.due_on ?? "")
-      ? lagosLocalToApi(`${data.due_on}T23:59`)
-      : null;
-    if (!dueAt || Date.parse(dueAt) <= Date.now())
-      return { error: "Choose a due date in the future." };
-    const notes = (data.credit_terms ?? "").trim();
-    if (!notes) return { error: "Enter the credit terms." };
-    creditFields = {
-      credit_limit: limit.data,
-      due_at: dueAt,
-      credit_terms: { notes: notes.slice(0, 2000) },
-    };
-  }
+  const { campaign_id, ...body } = parsed.data;
   let applied: unknown;
   try {
     const { data: result } = await createApiClient(await getSessionToken()).POST(
       "/api/v1/admin/campaigns/{campaign_id}/financial-authority",
-      {
-        params: { path: { campaign_id: data.campaign_id } },
-        body: {
-          authority_type: credit ? "approved_credit" : "prepaid_cash",
-          max_driver_liability: data.max_driver_liability,
-          reason: data.reason,
-          ...creditFields,
-        },
-      },
+      { params: { path: { campaign_id } }, body },
     );
     applied = result?.applied_change_ids;
   } catch (error) {
-    return { error: refusal(error) };
+    return { error: (error instanceof ApiError && heldPayRefusal(error)) || refusal(error) };
   }
-  refresh(data.campaign_id);
+  refresh(campaign_id);
   return {
     done:
       Array.isArray(applied) && applied.length
         ? "Funding approved · change applied"
         : "Funding approved",
   };
-}
-
-const settlementSchema = z.object({
-  campaign_id: uuid,
-  commercial_terms_id: uuid,
-  external_reference: text("Enter the bank reference.", 255),
-  reason,
-});
-
-/** The company's payment that settles a cancelled credit campaign. */
-export async function creditSettlementAction(form: FormData): Promise<ActionResult> {
-  const parsed = settlementSchema.safeParse(Object.fromEntries(form));
-  if (!parsed.success)
-    return { error: formProblem(parsed.error, ["external_reference", "reason"]) };
-  const { campaign_id, ...body } = parsed.data;
-  return run(
-    campaign_id,
-    async () =>
-      createApiClient(await getSessionToken()).POST("/api/v1/admin/credit-settlements", {
-        body: { ...body, settlement_provider: PAID_BACK_BY },
-      }),
-    "Credit payment recorded",
-  );
 }
 
 // --- Pay terms ----------------------------------------------------------------------

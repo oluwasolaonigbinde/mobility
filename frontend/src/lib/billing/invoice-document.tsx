@@ -1,4 +1,5 @@
 import type { components } from "@/lib/api/schema";
+import { invoiceAmountLeftToPay } from "@/lib/billing/history";
 import { formatMoneyExact } from "@/lib/format";
 
 type Invoice = components["schemas"]["InvoiceRead"];
@@ -22,6 +23,8 @@ const calendarDate = new Intl.DateTimeFormat("en-NG", {
 
 /** One wording, on admin and advertiser screens, for an invoice its cancellation closed. */
 export const CANCELLED_INVOICE_LABEL = "Cancelled – nothing to pay";
+/** Credit notes took the price to zero: it is neither owed nor paid. */
+export const NO_PRICE_INVOICE_LABEL = "Nothing to pay";
 
 /** Cancellation dispositions that close payment are already reflected in payment_status. */
 export function isInvoicePayable(invoice: Pick<Invoice, "status" | "payment_status"> | undefined) {
@@ -35,12 +38,8 @@ const paymentStatusLabel: Record<string, string> = {
   unpaid: "Not yet paid",
   partially_paid: "Part paid",
   paid: "Paid",
+  no_price: NO_PRICE_INVOICE_LABEL,
   cancelled: CANCELLED_INVOICE_LABEL,
-};
-
-const paymentClassLabel: Record<string, string> = {
-  standard_prepaid: "Pay before production",
-  approved_corporate_credit: "Approved company credit",
 };
 
 function text(value: unknown): string | null {
@@ -83,6 +82,10 @@ export function formatVatRate(rate: string): string {
   const percent = Number(rate) * 100;
   return Number.isFinite(percent) ? `${Number(percent.toFixed(4))}%` : "—";
 }
+
+/** On a phone each value is its own line, named after its column. */
+const cell =
+  "flex justify-between gap-4 py-1 before:font-sans before:text-muted before:content-[attr(data-label)] sm:table-cell sm:py-2 sm:not-last:pr-3 sm:before:content-none";
 
 function title(invoice: Invoice): { heading: string; note: string | null } {
   if (invoice.status === "draft") {
@@ -203,20 +206,15 @@ export function InvoiceDocument({
                 label="Campaign duration"
                 value={formatCampaignDuration(terms?.production_scope)}
               />
-              <Fact
-                label="Payment arrangement"
-                value={
-                  terms ? (paymentClassLabel[terms.payment_class] ?? terms.payment_class) : null
-                }
-              />
+              <Fact label="Payment arrangement" value="Pay the full price before printing starts" />
             </>
           )}
         </dl>
       </section>
 
-      <section className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
+      <section>
+        <table className="block w-full text-sm sm:table">
+          <thead className="sr-only sm:not-sr-only sm:table-header-group">
             <tr className="border-edge micro text-muted border-b text-left">
               <th className="py-2 pr-3">S/N</th>
               <th className="py-2 pr-3">Services rendered</th>
@@ -225,16 +223,27 @@ export function InvoiceDocument({
               <th className="py-2 text-right">Amount (before VAT)</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="block sm:table-row-group">
             {invoice.line_items.map((line, index) => (
-              <tr key={index} className="border-edge/60 border-b">
-                <td className="py-2 pr-3">{index + 1}</td>
-                <td className="py-2 pr-3">{text(line.description) ?? "—"}</td>
-                <td className="py-2 pr-3 text-right">{String(line.quantity ?? 1)}</td>
-                <td className="py-2 pr-3 text-right font-mono">
+              <tr key={index} className="border-edge/60 block border-b py-2 sm:table-row">
+                <td data-label="S/N" className={cell}>
+                  {index + 1}
+                </td>
+                <td className="block py-1 break-words sm:table-cell sm:py-2 sm:pr-3">
+                  {text(line.description) ?? "—"}
+                </td>
+                <td data-label="Quantity" className={`${cell} sm:text-right`}>
+                  {String(line.quantity ?? 1)}
+                </td>
+                <td
+                  data-label="Unit price (before VAT)"
+                  className={`${cell} font-mono sm:text-right`}
+                >
                   {money(String(line.unit_amount ?? line.amount))}
                 </td>
-                <td className="py-2 text-right font-mono">{money(String(line.amount))}</td>
+                <td data-label="Amount (before VAT)" className={`${cell} font-mono sm:text-right`}>
+                  {money(String(line.amount))}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -280,6 +289,9 @@ export function InvoiceDocument({
               value={money(invoice.effective_obligation_amount)}
             />
             <Fact label="Paid so far" value={money(invoice.funded_amount)} />
+            {invoice.payment_status === "partially_paid" ? (
+              <Fact label="Left to pay" value={money(String(invoiceAmountLeftToPay(invoice)))} />
+            ) : null}
             <Fact
               label="Payment status"
               value={paymentStatusLabel[invoice.payment_status] ?? invoice.payment_status}

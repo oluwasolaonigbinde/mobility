@@ -1,21 +1,24 @@
 """Billing: queries domain operations."""
 
 from collections.abc import Sequence
+from datetime import datetime
 from decimal import Decimal
+from itertools import groupby
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, String, cast, exists, func, or_, select
+from sqlalchemy import ColumnElement, String, and_, cast, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 from starlette import status
 
 from app.core.errors import AppError
 from app.models.billing import (
+    CampaignFinancialAuthorization,
     CommercialTerms,
+    FinancialAuthorizationAllocation,
     Invoice,
     InvoiceCorrection,
-    InvoiceCorrectionType,
     PaymentGatewayEvent,
     PaymentReceipt,
     ReceiptAllocation,
@@ -31,6 +34,7 @@ from app.models.campaign_cancellation import (
     CampaignCancellationSettlementRevision,
 )
 from app.models.user import User, UserRole, UserStatus
+from app.services.billing.common import _stored_aware_utc, signed_note
 from app.services.campaigns import get_required_advertiser_context
 
 # REQ-325a (P1): after these cancellations nothing more can be owed, so no payment is taken.
@@ -537,6 +541,35 @@ def _active_receipt_predicate(receipt_table):
     )
 
 
+def approval_in_force_clause() -> ColumnElement[bool]:
+    """A CampaignFinancialAuthorization row that is its campaign's newest approval and has
+    no reversed payment behind it. An earlier approval never takes over, and a payment
+    made since does not bring this one back: Finance approves again (D239)."""
+    newer = aliased(CampaignFinancialAuthorization)
+    newest = (
+        select(newer.id)
+        .where(
+            newer.campaign_id == CampaignFinancialAuthorization.campaign_id,
+            newer.effective_from <= func.clock_timestamp(),
+        )
+        .order_by(newer.effective_from.desc(), newer.revision_number.desc())
+        .limit(1)
+        .correlate(CampaignFinancialAuthorization)
+        .scalar_subquery()
+    )
+    payment_reversed = (
+        exists()
+        .where(
+            FinancialAuthorizationAllocation.authorization_id == CampaignFinancialAuthorization.id,
+            ReceiptAllocation.id == FinancialAuthorizationAllocation.receipt_allocation_id,
+            ReceiptLifecycleEvent.receipt_id == ReceiptAllocation.receipt_id,
+            ReceiptLifecycleEvent.status == ReceiptLifecycleStatus.REVERSED,
+        )
+        .correlate(CampaignFinancialAuthorization)
+    )
+    return and_(CampaignFinancialAuthorization.id == newest, ~payment_reversed)
+
+
 async def _active_cash_allocations(
     session: AsyncSession, commercial_terms_id: UUID
 ) -> list[ReceiptAllocation]:
@@ -556,6 +589,48 @@ async def _active_cash_allocations(
     )
 
 
+async def paid_amount(session: AsyncSession, commercial_terms_id: UUID) -> Decimal:
+    """Confirmed payments, not reversed, put towards these terms."""
+    return sum(
+        (
+            Decimal(row.amount)
+            for row in await _active_cash_allocations(session, commercial_terms_id)
+        ),
+        Decimal("0.00"),
+    )
+
+
+async def amount_owed(session: AsyncSession, terms: CommercialTerms) -> Decimal:
+    """What the advertiser must still pay on one invoice, the campaign's own or a new
+    design's: nothing once a cancellation or a design that won't be printed closed it."""
+    from app.services.design_changes import design_wont_print
+
+    if await cancellation_refuses_payment(
+        session, terms.campaign_id
+    ) is not None or await design_wont_print(session, terms.design_change_id):
+        return Decimal("0.00")
+    price = await effective_invoice_obligation(session, commercial_terms_id=terms.id)
+    return max(price - await paid_amount(session, terms.id), Decimal("0.00"))
+
+
+async def cancellation_refund(
+    session: AsyncSession, campaign_id: UUID
+) -> tuple[Decimal, Decimal] | None:
+    """What a cancelled campaign's advertiser still gets back, and what was returned; none
+    unless the cancellation recorded a refund due."""
+    cancellation = await session.scalar(
+        select(CampaignCancellation).where(
+            CampaignCancellation.campaign_id == campaign_id,
+            CampaignCancellation.disposition
+            == CampaignCancellationDisposition.CASH_REFUND_DUE.value,
+        )
+    )
+    if cancellation is None:
+        return None
+    position = await cancellation_refund_position(session, cancellation)
+    return position["refund_still_due"], position["refunded_received"]
+
+
 async def adjusted_invoice_obligation(session: AsyncSession, invoice_id: UUID) -> Decimal:
     invoice = await session.get(Invoice, invoice_id)
     if invoice is None:
@@ -573,20 +648,58 @@ async def effective_invoice_obligation(
         raise AppError(
             "COMMERCIAL_TERMS_NOT_FOUND", "Commercial terms were not found", status_code=404
         )
-    invoice = await session.scalar(
-        select(Invoice).where(Invoice.commercial_terms_id == commercial_terms_id)
-    )
+    price, changes = await _price_and_changes(session, terms)
+    return price + sum((change for _, change in changes), Decimal("0.00"))
+
+
+async def _price_and_changes(
+    session: AsyncSession, terms: CommercialTerms
+) -> tuple[Decimal, list[tuple[datetime, Decimal]]]:
+    """The price first invoiced, the accepted one while there is no invoice, and when each
+    credit or debit note changed it by how much."""
+    invoice = await session.scalar(select(Invoice).where(Invoice.commercial_terms_id == terms.id))
     if invoice is None:
-        return Decimal(terms.gross_amount)
-    rows = list(
-        await session.scalars(
-            select(InvoiceCorrection).where(InvoiceCorrection.invoice_id == invoice.id)
-        )
+        return Decimal(terms.gross_amount), []
+    notes = await session.scalars(
+        select(InvoiceCorrection).where(InvoiceCorrection.invoice_id == invoice.id)
     )
-    adjusted = Decimal(invoice.gross_amount)
-    for row in rows:
-        if row.correction_type == InvoiceCorrectionType.CREDIT_NOTE:
-            adjusted -= Decimal(row.gross_amount)
-        else:
-            adjusted += Decimal(row.gross_amount)
-    return adjusted
+    return Decimal(invoice.gross_amount), [
+        (
+            _stored_aware_utc(note.created_at),
+            signed_note(note.correction_type, Decimal(note.gross_amount)),
+        )
+        for note in notes
+    ]
+
+
+async def last_paid_in_full(
+    session: AsyncSession, terms: CommercialTerms
+) -> tuple[datetime | None, bool]:
+    """When the price last paid in full became so, and whether nothing is owed now: the first
+    moment when the payments received by then covered both the price of that moment and the
+    price last paid. So a debit note counts from its payment, and one taken back by a credit
+    note never. What came at one moment counts together. Reversed payments never count. A
+    price of zero is not paid."""
+    price, changes = await _price_and_changes(session, terms)
+    steps = [(at, Decimal("0.00"), change) for at, change in changes] + [
+        (_stored_aware_utc(row.allocated_at), Decimal(row.amount), Decimal("0.00"))
+        for row in await _active_cash_allocations(session, terms.id)
+    ]
+    paid, covered, moments = Decimal("0.00"), False, []
+    for at, together in groupby(sorted(steps), key=lambda step: step[0]):
+        for _, payment, change in together:
+            paid, price = paid + payment, price + change
+        covered = paid >= price > 0
+        if covered:
+            moments.append((at, paid, price))
+    if not moments:
+        return None, False
+    last_price = moments[-1][2]
+    return next(at for at, paid_by_then, _ in moments if paid_by_then >= last_price), covered
+
+
+async def paid_in_full_since(session: AsyncSession, terms: CommercialTerms) -> datetime | None:
+    """The same, only while nothing is owed. `work_sources._paid_in_full` and
+    `work_sources.paid_in_full_at` are its SQL twins."""
+    since, covered = await last_paid_in_full(session, terms)
+    return since if covered else None

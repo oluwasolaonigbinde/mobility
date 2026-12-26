@@ -2,7 +2,7 @@
 
 import { startTransition, useActionState, useState } from "react";
 import Link from "next/link";
-import { formatDate, formatMoney } from "@/lib/format";
+import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import type { components } from "@/lib/api/schema";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
@@ -26,14 +26,6 @@ type Quotation = Commercial["revisions"][number] | NonNullable<Commercial["terms
 type GuaranteeCount = components["schemas"]["CampaignGuaranteeRead"];
 
 const initialState: CommercialActionState = {};
-
-function paymentLabel(value: string) {
-  return value === "standard_prepaid" || value === "prepaid_cash"
-    ? "Pay before production"
-    : value === "approved_credit" || value === "approved_corporate_credit"
-      ? "Approved company credit"
-      : termLabel(value);
-}
 
 function exactMoney(currency: string, amount: string | number) {
   return formatMoney(amount, currency);
@@ -85,13 +77,7 @@ function TermsValue({ value }: { value: unknown }) {
       </dl>
     );
   }
-  return (
-    <>
-      {typeof value === "string" && ["standard_prepaid", "prepaid_cash"].includes(value)
-        ? paymentLabel(value)
-        : String(value)}
-    </>
-  );
+  return <>{String(value)}</>;
 }
 
 const closed = (status: string) => ["finished", "cancelled"].includes(status);
@@ -280,25 +266,15 @@ function QuotationFacts({
         status={status}
         count={count}
       />
-      <div className="mt-4 grid gap-4 md:grid-cols-3">
+      <div className="mt-4 grid gap-4 md:grid-cols-2">
         <div>
           <p className="micro text-muted">Payment arrangement</p>
-          <p className="mt-1 text-sm">{paymentLabel(quotation.payment_class)}</p>
+          <p className="mt-1 text-sm">Pay the full price before printing starts.</p>
         </div>
         <div>
           <p className="micro text-muted">What we&apos;ll produce</p>
           <div className="mt-1 break-words">
             <TermsValue value={scope} />
-          </div>
-        </div>
-        <div>
-          <p className="micro text-muted">Payment dates and conditions</p>
-          <div className="mt-1 break-words">
-            {Object.keys(quotation.payment_terms).length ? (
-              <TermsValue value={quotation.payment_terms} />
-            ) : (
-              "No additional conditions"
-            )}
           </div>
         </div>
       </div>
@@ -443,8 +419,8 @@ export function CommercialPanel({
                 <label className="flex items-start gap-3 text-sm">
                   <input type="checkbox" name="confirmed" required className="mt-1" />
                   <span>
-                    I reviewed the scope, every line item, production cost, tax, exact total,
-                    payment arrangement, dates and conditions for revision {latest.revision_number}.
+                    I reviewed the scope, dates, every line item, production cost, tax, exact total
+                    and payment arrangement for revision {latest.revision_number}.
                   </span>
                 </label>
                 <Button type="submit" className="mt-3" disabled={accepting}>
@@ -472,7 +448,9 @@ export function CommercialPanel({
               <p className="mt-1 text-sm">
                 {commercial.production_start
                   ? `Started ${formatDate(commercial.production_start.started_at)}`
-                  : "Not started yet"}
+                  : campaignStatus === "cancelled"
+                    ? "Cancelled"
+                    : "Not started yet"}
               </p>
             </div>
             <div>
@@ -483,10 +461,12 @@ export function CommercialPanel({
             </div>
           </div>
         ) : null}
-        {commercial.terms?.payment_class === "standard_prepaid" &&
-        !commercial.waiver &&
-        !commercial.production_start ? (
+        {open && commercial.printing_from ? (
           <form action={waiverAction} className="border-edge mt-5 border-t pt-5">
+            <p className="mb-3 text-sm">
+              Printing can start after {formatDateTime(commercial.printing_from)}. You can cancel
+              for a refund until then.
+            </p>
             <input type="hidden" name="campaign_id" value={campaignId} />
             <label className="flex items-start gap-3 text-sm">
               <input type="checkbox" required className="mt-1" />

@@ -25,6 +25,7 @@ import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { ApiError } from "@/lib/api/errors";
+import { HOLD_UPS, TRIPS_STOPPED, tripsStoppedBy } from "@/lib/assignments/start-message";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { getSessionToken } from "@/lib/auth/session";
 import { requireStaff } from "@/lib/staff/access";
@@ -971,7 +972,16 @@ async function JobsTab({
               job.status === "active" && job.campaign?.status === "paused" ? (
                 <Chip tone="gold">Campaign paused</Chip>
               ) : (
-                look(JOB, job.status)
+                <>
+                  {tripsStoppedBy(job) ? (
+                    <Chip tone="red">{TRIPS_STOPPED}</Chip>
+                  ) : (
+                    look(JOB, job.status)
+                  )}
+                  {job.held_up_by ? (
+                    <span className="staff-sub">{HOLD_UPS[job.held_up_by]}</span>
+                  ) : null}
+                </>
               ),
           },
           { key: "offered", header: "Offered", cell: (job) => shortDay(job.offered_at) ?? "—" },

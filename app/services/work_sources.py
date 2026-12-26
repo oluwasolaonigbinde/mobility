@@ -17,8 +17,8 @@ people and bank checks the identity-and-bank submission's creation time; cars
 their latest submission's; enquiries, complaints, disputes, changes,
 corrections, alerts, contact tasks and artwork their creation time; photos
 their submission time; jobs to fit their acceptance time, or the start of printing
-for a new design; new designs to print their last payment, and paid ones that won't
-be printed their invoice's issue time; jobs to start the
+for a new design; new designs to print the time they were paid in full, and paid ones
+that won't be printed their invoice's issue time; jobs to start the
 photo approval time; changes waiting for funding their decision time; trips
 the flag's detection time; quotes the request time; budget pauses the pause
 transition's time; campaigns in review their latest submission for review.
@@ -32,7 +32,7 @@ from uuid import UUID
 
 from sqlalchemy import ColumnElement, and_, case, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import InstrumentedAttribute
+from sqlalchemy.orm import InstrumentedAttribute, aliased
 
 from app.core.staff_access import StaffDepartment
 from app.models.assignment_activity import AssignmentActivityFlag
@@ -41,13 +41,10 @@ from app.models.billing import (
     CampaignFinancialAuthorization,
     CommercialQuoteRequest,
     CommercialTerms,
-    FinancialAuthorityType,
-    FinancialAuthorizationAllocation,
     Invoice,
     InvoiceCorrection,
     InvoiceCorrectionType,
     InvoiceStatus,
-    PaymentClass,
     ReceiptAllocation,
     ReceiptLifecycleEvent,
 )
@@ -80,7 +77,7 @@ from app.models.payout import PayoutCorrectionOrder
 from app.models.trip_analytics import FraudFlag
 from app.models.user import User
 from app.models.vehicle import Vehicle
-from app.services.billing.queries import terms_money_held_clause
+from app.services.billing.queries import approval_in_force_clause, terms_money_held_clause
 from app.services.billing.quotes import open_quote_request_clause
 from app.services.campaign_lifecycle import OPEN_CAMPAIGN_STATUSES, campaign_status_expression
 from app.services.contacts import list_manual_driver_contact_tasks
@@ -449,7 +446,6 @@ def designs_to_print_clause() -> ColumnElement[bool]:
         .where(
             CommercialTerms.design_change_id == CampaignDesignChange.id,
             _paid_in_full(),
-            _design_paid_at().is_not(None),
         )
         .correlate_except(CommercialTerms)
     )
@@ -492,9 +488,8 @@ def designs_not_printed_clause() -> ColumnElement[bool]:
 
 def _design_paid_at() -> Any:
     return (
-        select(func.max(ReceiptAllocation.allocated_at))
-        .join(CommercialTerms, CommercialTerms.id == ReceiptAllocation.commercial_terms_id)
-        .where(CommercialTerms.design_change_id == CampaignDesignChange.id, _active_allocation())
+        select(paid_in_full_at())
+        .where(CommercialTerms.design_change_id == CampaignDesignChange.id)
         .correlate(CampaignDesignChange)
         .scalar_subquery()
     )
@@ -506,11 +501,22 @@ def _job_running() -> ColumnElement[bool]:
     return and_(CampaignAssignment.status == "active", assignment_window_open())
 
 
+def trips_unpaid_clause() -> ColumnElement[bool]:
+    """A job whose campaign lets no trip start because its price is owed or no approval is
+    in force (CampaignAssignment rows)."""
+    return exists().where(
+        CommercialTerms.campaign_id == CampaignAssignment.campaign_id,
+        CommercialTerms.design_change_id.is_(None),
+        or_(~_paid_in_full(), _current_authorization_id().is_(None)),
+    )
+
+
 def inactive_car_clause() -> ColumnElement[bool]:
     """A running job (active, campaign open) with an open inactivity flag.
     Flags on ended or cancelled jobs are neither counted nor listed. Nor are
-    jobs on a paused campaign: no trip can start there, so the car is not at
-    fault and a call to the driver changes nothing (REQ-374)."""
+    jobs on a paused campaign or one whose trips money stops: no trip can start
+    there, so the car is not at fault and a call to the driver changes nothing
+    (REQ-374)."""
     campaign_paused = (
         select(Campaign.id)
         .where(Campaign.id == CampaignAssignment.campaign_id, Campaign.status == "paused")
@@ -525,7 +531,7 @@ def inactive_car_clause() -> ColumnElement[bool]:
         )
         .correlate_except(AssignmentActivityFlag)
     )
-    return and_(_job_running(), flagged, ~campaign_paused)
+    return and_(_job_running(), flagged, ~campaign_paused, ~trips_unpaid_clause())
 
 
 def inactive_car_since() -> Any:
@@ -834,18 +840,13 @@ def to_invoice_clause() -> ColumnElement[bool]:
 
 
 def _current_authorization_id() -> Any:
-    """The authority in effect now for the terms' campaign (CommercialTerms rows)."""
+    """The approval in force for the terms' campaign (CommercialTerms rows)."""
     return (
         select(CampaignFinancialAuthorization.id)
         .where(
             CampaignFinancialAuthorization.campaign_id == CommercialTerms.campaign_id,
-            CampaignFinancialAuthorization.effective_from <= func.now(),
+            approval_in_force_clause(),
         )
-        .order_by(
-            CampaignFinancialAuthorization.effective_from.desc(),
-            CampaignFinancialAuthorization.revision_number.desc(),
-        )
-        .limit(1)
         .correlate(CommercialTerms)
         .scalar_subquery()
     )
@@ -864,89 +865,82 @@ def _active_allocation() -> ColumnElement[bool]:
     return and_(confirmed, ~reversed_)
 
 
-def _uncovered_allocation() -> Any:
-    """Active payment allocations to the terms (confirmed, not reversed) that the
-    authority in effect now does not include (CommercialTerms rows)."""
-    covered = exists().where(
-        FinancialAuthorizationAllocation.receipt_allocation_id == ReceiptAllocation.id,
-        FinancialAuthorizationAllocation.authorization_id == _current_authorization_id(),
-    )
-    return select(ReceiptAllocation.allocated_at).where(
-        ReceiptAllocation.commercial_terms_id == CommercialTerms.id,
-        _active_allocation(),
-        ~covered,
-    )
-
-
-def _paid_in_full() -> ColumnElement[bool]:
-    """Active payments cover the invoice after its credit and debit notes
-    (CommercialTerms rows). The SQL twin of `billing.authority._fully_funded_at`."""
-    paid = (
+def paid_total() -> Any:
+    """What confirmed, unreversed payments paid towards the CommercialTerms row."""
+    return (
         select(func.coalesce(func.sum(ReceiptAllocation.amount), 0))
         .where(ReceiptAllocation.commercial_terms_id == CommercialTerms.id, _active_allocation())
         .correlate(CommercialTerms)
         .scalar_subquery()
     )
-    signed_note = case(
-        (
-            InvoiceCorrection.correction_type == InvoiceCorrectionType.CREDIT_NOTE.value,
-            -InvoiceCorrection.gross_amount,
-        ),
-        else_=InvoiceCorrection.gross_amount,
+
+
+def _notes_total(after: Any = None) -> Any:
+    """What the invoice's debit notes add less what its credit notes take off (CommercialTerms
+    rows), only the notes later than a moment when one is given."""
+    note = aliased(InvoiceCorrection)
+    signed = case(
+        (note.correction_type == InvoiceCorrectionType.CREDIT_NOTE.value, -note.gross_amount),
+        else_=note.gross_amount,
     )
-    notes = (
-        select(func.coalesce(func.sum(signed_note), 0))
-        .where(InvoiceCorrection.invoice_id == Invoice.id)
-        .correlate(Invoice)
-        .scalar_subquery()
+    total = (
+        select(func.coalesce(func.sum(signed), 0))
+        .join(Invoice, Invoice.id == note.invoice_id)
+        .where(Invoice.commercial_terms_id == CommercialTerms.id)
     )
+    if after is not None:
+        total = total.where(note.created_at > after)
+    return total.correlate(CommercialTerms, InvoiceCorrection).scalar_subquery()
+
+
+def _paid_in_full() -> ColumnElement[bool]:
+    """Active payments cover the invoice after its credit and debit notes, and the notes
+    leave a price above zero (CommercialTerms rows). The SQL twin of
+    `billing.queries.paid_in_full_since`."""
     invoiced = (
-        select(Invoice.gross_amount + notes)
+        select(Invoice.gross_amount)
         .where(Invoice.commercial_terms_id == CommercialTerms.id)
         .correlate(CommercialTerms)
         .scalar_subquery()
     )
-    return paid >= func.coalesce(invoiced, CommercialTerms.gross_amount)
+    price = func.coalesce(invoiced, CommercialTerms.gross_amount) + _notes_total()
+    return and_(paid_total() >= price, price > 0)
 
 
 def to_fund_clause() -> ColumnElement[bool]:
-    """Finance's funding to record (the campaign's own CommercialTerms rows), on a
-    campaign not cancelled or finished: prepaid terms with an active payment allocation the
-    authority in effect now does not include (so cash that replaced a reversed
-    payment needs a new approval), or credit terms with no credit authority in
-    effect now (an expired one does not count unless the invoice is paid in
-    full, D207). The actions that clear it are the funding approvals (REQ-346
-    round 3 A8, A13(8))."""
-    credit_in_effect = exists().where(
-        CampaignFinancialAuthorization.id == _current_authorization_id(),
-        CampaignFinancialAuthorization.authority_type
-        == FinancialAuthorityType.APPROVED_CREDIT.value,
-        or_(CampaignFinancialAuthorization.credit_due_at > func.now(), _paid_in_full()),
-    )
+    """Finance's funding to approve (the campaign's own CommercialTerms rows), on a
+    campaign not cancelled or finished: the price is paid in full and no approval is in
+    force."""
     return and_(
         CommercialTerms.design_change_id.is_(None),
         _terms_campaign_open(finished_counts=True),
-        or_(
-            and_(
-                CommercialTerms.payment_class == PaymentClass.STANDARD_PREPAID.value,
-                _uncovered_allocation().correlate(CommercialTerms).exists(),
-            ),
-            and_(
-                CommercialTerms.payment_class == PaymentClass.APPROVED_CORPORATE_CREDIT.value,
-                ~credit_in_effect,
-            ),
-        ),
+        _paid_in_full(),
+        _current_authorization_id().is_(None),
     )
 
 
-def to_fund_since() -> Any:
-    first_uncovered = (
-        _uncovered_allocation()
-        .with_only_columns(func.min(ReceiptAllocation.allocated_at))
+def paid_in_full_at() -> Any:
+    """When a price now paid in full became so (CommercialTerms rows). Payments never add up
+    to more than the price, so all of them were needed: it is the last payment, or the first
+    credit note after it that left nothing owing."""
+    last_payment = (
+        select(func.max(ReceiptAllocation.allocated_at))
+        .where(ReceiptAllocation.commercial_terms_id == CommercialTerms.id, _active_allocation())
         .correlate(CommercialTerms)
         .scalar_subquery()
     )
-    return func.coalesce(first_uncovered, CommercialTerms.accepted_at)
+    completing_credit = (
+        select(func.min(InvoiceCorrection.created_at))
+        .join(Invoice, Invoice.id == InvoiceCorrection.invoice_id)
+        .where(
+            Invoice.commercial_terms_id == CommercialTerms.id,
+            InvoiceCorrection.created_at > last_payment,
+            _notes_total(after=InvoiceCorrection.created_at) >= 0,
+        )
+        .correlate(CommercialTerms)
+        .scalar_subquery()
+    )
+    return case((_notes_total(after=last_payment) >= 0, last_payment), else_=completing_credit)
 
 
 def _active_login() -> Any:
@@ -1069,7 +1063,7 @@ def _sql_sources() -> dict[str, tuple[Any, ColumnElement[bool], Any]]:
             func.coalesce(CampaignChangeRequest.reviewed_at, CampaignChangeRequest.created_at),
         ),
         "to_invoice": (count, to_invoice_clause(), CommercialTerms.accepted_at),
-        "to_fund": (count, to_fund_clause(), to_fund_since()),
+        "to_fund": (count, to_fund_clause(), paid_in_full_at()),
         "designs_not_printed": (count, designs_not_printed_clause(), Invoice.issued_at),
         "cancellation_requests": (count, cancellation_request_clause(), Complaint.created_at),
         "complaints": (count, complaint_needs_reply_clause(), Complaint.created_at),

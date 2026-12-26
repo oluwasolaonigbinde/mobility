@@ -7,9 +7,17 @@ type Change = components["schemas"]["CampaignChangeRead"];
 
 const minus = (a: string, b: string | number) => Math.round((Number(a) - Number(b)) * 100) / 100;
 
+type Owing = NonNullable<NonNullable<Change["driver_pay"]>["owing"]>;
+
+/** What a campaign whose price is not paid in full waits for, and who acts. */
+export const priceWait = (owing: Owing, currency?: string) =>
+  Number(owing.price_amount)
+    ? `${formatMoney(owing.paid_amount, currency)} of ${formatMoney(owing.price_amount, currency)} paid: the advertiser must pay the rest`
+    : `The price is ${formatMoney("0", currency)}: Finance must add a debit note and the advertiser must pay it`;
+
 /**
- * What the change lacks after what is spare: how far the limit must rise, with the total to
- * enter, and the part of today's limit that no longer has money behind it.
+ * What the change lacks after what is spare: how far the limit in force must rise, with the
+ * total to enter, or only that total when no approval is in force.
  */
 export function driverPayNeeded(
   need: NonNullable<Change["driver_pay"]>,
@@ -17,25 +25,21 @@ export function driverPayNeeded(
 ): string {
   if (Number(need.short_amount) === 0) return "None: the driver pay limit covers it";
   const money = (amount: string | number) => formatMoney(amount, currency);
-  const limit = money(need.limit_amount);
   const rise = minus(need.limit_needed_amount, need.limit_amount);
-  const unfunded = minus(need.short_amount, rise);
   return [
+    need.owing && `${priceWait(need.owing, currency)} first`,
     rise > 0 &&
-      `${money(rise)} more driver pay limit: it is ${limit}, the new total is ${money(need.limit_needed_amount)}`,
-    unfunded > 0 && `${money(unfunded)} more funding behind the ${limit} driver pay limit`,
+      (Number(need.limit_amount)
+        ? `${money(rise)} more driver pay limit: it is ${money(need.limit_amount)}, the new total is ${money(need.limit_needed_amount)}`
+        : `a driver pay limit of ${money(need.limit_needed_amount)}`),
   ]
     .filter(Boolean)
     .join("; and ");
 }
 
 /** The same need for a list: totals that stand alone, never amounts to add up. */
-export function driverPayTotal(need: NonNullable<Change["driver_pay"]>, currency?: string): string {
-  const total = formatMoney(need.limit_needed_amount, currency);
-  return minus(need.limit_needed_amount, need.limit_amount) > 0
-    ? `needs a driver pay limit of ${total} in total`
-    : `needs more funding behind the ${total} driver pay limit`;
-}
+export const driverPayTotal = (need: NonNullable<Change["driver_pay"]>, currency?: string) =>
+  `needs a driver pay limit of ${formatMoney(need.limit_needed_amount, currency)} in total`;
 
 /** Whether approved driver pay covers a waiting change, so that Operations can apply it. */
 export const isCovered = (change: Pick<Change, "driver_pay">) =>
@@ -55,7 +59,10 @@ export const isOwnDateChange = (
 /** Who must act on a change that free extra time stays behind. */
 export function whoActsNext(change: Pick<Change, "status" | "driver_pay">): string {
   if (change.status === "pending_admin") return "Operations must approve or reject it";
-  return isCovered(change) ? "Operations must apply it" : "Finance must approve the funding for it";
+  if (isCovered(change)) return "Operations must apply it";
+  return change.driver_pay?.owing
+    ? `${priceWait(change.driver_pay.owing)}, then Finance must approve the funding for it`
+    : "Finance must approve the funding for it";
 }
 
 type Dates = { start_at?: string | null; end_at?: string | null };

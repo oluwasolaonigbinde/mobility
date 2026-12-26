@@ -5,7 +5,8 @@ import { Panel } from "@/components/ui/panel";
 import { StatusChip } from "@/components/ui/status-chip";
 import { startInvoicePayment } from "@/app/advertiser/billing/actions";
 import { moneyMinor } from "@/lib/advertiser/budget-display";
-import { CANCELLED_INVOICE_LABEL } from "@/lib/billing/invoice-document";
+import { invoiceAmountLeftToPay } from "@/lib/billing/history";
+import { CANCELLED_INVOICE_LABEL, NO_PRICE_INVOICE_LABEL } from "@/lib/billing/invoice-document";
 
 type Invoice = components["schemas"]["InvoiceRead"];
 type Settlement = components["schemas"]["SettlementRead"];
@@ -14,6 +15,7 @@ const paymentLabel: Record<string, string> = {
   unpaid: "Not paid",
   partially_paid: "Part paid",
   paid: "Paid",
+  no_price: NO_PRICE_INVOICE_LABEL,
   cancelled: CANCELLED_INVOICE_LABEL,
 };
 
@@ -24,8 +26,23 @@ const correctionLabel: Record<string, string> = {
 
 const settlementLabel: Record<string, string> = {
   refund_recorded: "Refund",
-  credit_settlement_recorded: "Closed without a refund",
 };
+
+/** What a cancelled campaign's advertiser gets back, or got; "" when nothing goes back. */
+export function refundWords(
+  refund: components["schemas"]["CancellationRefundRead"] | null | undefined,
+  currency: string,
+) {
+  const due = Number(refund?.still_due ?? 0);
+  const returned = Number(refund?.returned ?? 0);
+  return [
+    returned > 0 && `Terrax Media has returned ${formatMoney(returned, currency)} to you.`,
+    due > 0 &&
+      `Terrax Media will return ${returned > 0 ? "the other " : ""}${formatMoney(due, currency)}${returned > 0 ? "" : " to you"}.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
 
 function words(value: string) {
   return (
@@ -35,7 +52,6 @@ function words(value: string) {
         credit_note: "Credit note",
         debit_note: "Extra charge",
         refund_recorded: "Refund",
-        credit_settlement_recorded: "Closed without a refund",
       } as Record<string, string>
     )[value] ?? "Other"
   );
@@ -62,7 +78,7 @@ export function invoiceStatusLabel(invoice: Invoice) {
 }
 
 export function invoiceStatusTone(invoice: Invoice) {
-  if (invoice.status !== "issued" || invoice.payment_status === "cancelled")
+  if (invoice.status !== "issued" || ["cancelled", "no_price"].includes(invoice.payment_status))
     return "default" as const;
   return invoice.payment_status === "paid"
     ? ("green" as const)
@@ -120,6 +136,9 @@ function InvoiceAmounts({ invoice }: { invoice: Invoice }) {
         ? ` (was ${formatMoney(invoice.gross_amount, invoice.currency)} before corrections)`
         : ""}{" "}
       · {formatMoney(invoice.funded_amount, invoice.currency)} paid
+      {invoice.payment_status === "partially_paid"
+        ? ` · ${formatMoney(invoiceAmountLeftToPay(invoice), invoice.currency)} left to pay`
+        : ""}
     </p>
   );
 }
@@ -132,11 +151,14 @@ export function CommercialHistory({
   invoices,
   settlements,
   campaign,
+  refund = "",
   showPayment = false,
 }: {
   invoices: Invoice[];
   settlements: Settlement[];
   campaign?: { id: string; name: string };
+  /** `refundWords` for a cancelled campaign. */
+  refund?: string;
   showPayment?: boolean;
 }) {
   if (!invoices.length && !settlements.length) return null;
@@ -157,6 +179,7 @@ export function CommercialHistory({
         ) : (
           <h3 className="font-display text-lg font-semibold">Invoice history</h3>
         )}
+        {refund ? <p className="w-full text-sm">{refund}</p> : null}
       </div>
 
       {invoices.length ? (

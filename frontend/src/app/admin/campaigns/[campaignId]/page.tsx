@@ -21,7 +21,13 @@ import { Empty, Unavailable } from "@/components/staff/states";
 import { Pagination } from "@/components/ui/pagination";
 import { FilterChips, ViewTabs } from "@/components/ui/tabs";
 import { earlyEndLine } from "@/lib/assignments/job-end";
-import { fittingStatus, jobBlocker } from "@/lib/assignments/start-message";
+import { HeldUpNote } from "@/components/staff/held-up-note";
+import {
+  fittingStatus,
+  jobBlocker,
+  TRIPS_STOPPED,
+  tripsStoppedBy,
+} from "@/lib/assignments/start-message";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
@@ -29,7 +35,7 @@ import type { components } from "@/lib/api/schema";
 import { getSessionToken } from "@/lib/auth/session";
 import { campaignDay } from "@/lib/campaigns/day-progress";
 import { campaignClosed, isCancellableCampaign } from "@/lib/campaigns/cancellation";
-import { formatCount, formatDateRange } from "@/lib/format";
+import { formatCount, formatDateRange, formatDateTime } from "@/lib/format";
 import { requireStaff, type StaffAccess } from "@/lib/staff/access";
 import { readActivity } from "@/lib/staff/activity";
 import {
@@ -58,6 +64,7 @@ import {
   restartCampaignAction,
   startProductionAction,
 } from "../actions";
+import { invoiceBalance, issuedInvoice } from "@/lib/billing/invoice-balance";
 import { ArtworkImage } from "../../compliance/auto-evidence";
 import { readPayoutRules } from "../pay-terms-read";
 import { DesignChangePanel } from "./design-change-panel";
@@ -241,11 +248,7 @@ export default async function CampaignPage({
       action: startProductionAction,
       hidden: {
         campaign_id: campaignId,
-        // The server refuses a waiver on approved credit, which has no wait to waive.
-        waiver_id:
-          commercial?.financial_authority?.authority_type === "prepaid_cash"
-            ? (commercial.waiver?.id ?? "")
-            : "",
+        waiver_id: commercial?.waiver?.id ?? "",
       },
     },
     restart: {
@@ -361,13 +364,15 @@ export default async function CampaignPage({
           />
         }
       >
-        {stops ? <RouteLine label="Campaign progress" stops={stops} /> : null}
-        {stage ? (
-          // A phone names only the current stop on the line: the stage in words as well.
-          <p className="staff-sub mt-2 sm:hidden" aria-hidden="true">
-            Stage {stage.index + 1} of {stops!.length}: {stage.name}
-            {stage.note ? <> · {stage.note}</> : null}
-          </p>
+        {stops && stage ? (
+          <>
+            <RouteLine label="Campaign progress" stops={stops} />
+            {/* A phone names only the current stop on the line: the stage in words as well. */}
+            <p className="staff-sub mt-2 sm:hidden" aria-hidden="true">
+              Stage {stage.index + 1} of {stops.length}: {stage.name}
+              {stage.note ? <> · {stage.note}</> : null}
+            </p>
+          </>
         ) : null}
       </RecordHeader>
       {request ? (
@@ -523,11 +528,20 @@ async function Overview({
       label: "Production",
       value: !commercial
         ? "Unavailable"
-        : commercial.production_start
-          ? `Started ${shortDay(commercial.production_start.started_at) ?? ""}`.trim()
-          : commercial.financial_authority
-            ? "Not started"
-            : "Waiting for funding",
+        : campaign.status === "cancelled"
+          ? "Cancelled"
+          : commercial.production_start
+            ? `Started ${shortDay(commercial.production_start.started_at) ?? ""}`.trim()
+            : Number(invoiceBalance(issuedInvoice(commercial))) > 0
+              ? "Waiting for the advertiser's payment"
+              : [
+                  commercial.funding_approved ? undefined : "Waiting for funding approval",
+                  commercial.printing_from
+                    ? `Can start after ${formatDateTime(commercial.printing_from)}`
+                    : undefined,
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || "Not started",
     },
   ];
   return (
@@ -544,6 +558,7 @@ async function Overview({
               : null}
           </section>
         ) : null}
+        <HeldUpNote commercial={commercial} />
         {toDecide || toFund || outOfDate ? (
           // A decision is Operations'; funding is Finance's: counted apart.
           <section className="staff-surface staff-note">
@@ -683,6 +698,7 @@ async function CarsTab({
           (flag) => flag.flag_type === "inactivity" && flag.status === "open",
         );
         const early = earlyEndLine(job);
+        const stopped = tripsStoppedBy(job);
         const newDesign = <NewDesignMark fitting={job.fitting} />;
         // A running job on a paused campaign reads Campaign paused (D187), not Running.
         if (job.status === "active" && campaign.status === "paused")
@@ -697,10 +713,11 @@ async function CarsTab({
         return (
           <>
             <span className="flex flex-wrap gap-1.5">
-              {chip(JOB, job.status)}
+              {stopped ? <Chip tone="red">{TRIPS_STOPPED}</Chip> : chip(JOB, job.status)}
               {quiet ? <Chip tone="red">Not driving 7+ days</Chip> : null}
               {newDesign}
             </span>
+            {stopped ? <span className="staff-sub">{stopped}</span> : null}
             {early ? <span className="staff-sub">{early}</span> : null}
           </>
         );
@@ -762,9 +779,9 @@ async function CarsTab({
                     ) : (
                       <span className="text-muted">
                         {job.fitting?.fit_by
-                          ? fittingStatus(job.fitting)
-                          : readiness.get(job.id)
-                            ? jobBlocker(readiness.get(job.id))
+                          ? fittingStatus(job.fitting, job.held_up_by)
+                          : readiness.get(job.id) || job.held_up_by
+                            ? jobBlocker(readiness.get(job.id), job.held_up_by)
                             : "Couldn't check if it can start"}
                       </span>
                     )
@@ -1167,7 +1184,7 @@ async function ChangesTab({
                     ? `The advertiser's own change of dates goes first: ${whoActsNext(behind)}. After that, this must be applied`
                     : isCovered(change)
                       ? "The driver pay limit covers this now. Operations must apply it"
-                      : "Finance must approve the funding"}{" "}
+                      : whoActsNext(change)}{" "}
                   {changeDeadline(change)}, when the campaign ends. After that this change
                   can&apos;t be applied.
                 </p>

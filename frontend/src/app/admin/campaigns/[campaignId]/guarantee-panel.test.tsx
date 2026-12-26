@@ -134,6 +134,7 @@ const need = (short_amount: string) => ({
   limit_needed_amount: "15.00",
 });
 const waiting = {
+  status: "pending_funding",
   campaign_end_at: "2027-01-10T22:59:00Z",
   out_of_date: false,
   driver_pay: need("5.00"),
@@ -145,6 +146,15 @@ it("says what waiting extra time waits for instead of offering another", () => {
     /once Finance raises the driver pay limit\. Finance must do that before Sun 10 Jan(, 23:59)?, when the campaign ends\./,
   );
   expect(give()).toBeNull();
+});
+
+it("says the advertiser must pay the rest first when the price isn't paid in full", () => {
+  const owing = { paid_amount: "60000.00", price_amount: "100000.00" };
+  const panel = show({ given: [{ ...waiting, driver_pay: { ...need("5.00"), owing } }] });
+  expect(panel).toHaveTextContent(
+    /by itself after this\. ₦60,000(\.00)? of ₦100,000(\.00)? paid: the advertiser must pay the rest, then Finance must approve the funding for it before Sun 10 Jan/,
+  );
+  expect(panel).not.toHaveTextContent(/raises the driver pay limit/);
 });
 
 it("sends covered extra time to Operations, not Finance", () => {

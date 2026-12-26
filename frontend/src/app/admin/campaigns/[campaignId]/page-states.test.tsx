@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -86,7 +86,8 @@ function setup(
   caps: string[] = [],
   campaign: Record<string, unknown> = {},
   commercial: unknown = {
-    financial_authority: { id: "fa" },
+    invoices: [],
+    funding_approved: true,
     production_can_start: false,
     production_start: null,
   },
@@ -149,7 +150,7 @@ it("names the company in the details when the header leaves it out, and says wha
   setup(
     [],
     { name: "PalmPay Wuse", start_at: null, budget_amount: null },
-    { financial_authority: null },
+    { invoices: [], funding_approved: false },
   );
   routes["/api/v1/admin/campaign-assignments"] = new Error("offline");
   await page();
@@ -160,6 +161,20 @@ it("names the company in the details when the header leaves it out, and says wha
   expect(detail("Cars on jobs")).toHaveTextContent("Unavailable");
   expect(detail("Production")).toHaveTextContent("Waiting for funding");
   expect(within(screen.getByRole("region", { name: "Description" })).getByText("—")).toBeVisible();
+});
+
+it("says production waits for the advertiser's payment while any of the price is owed", async () => {
+  const invoice = { status: "issued", effective_obligation_amount: "100.00" };
+  const production = async (funded_amount: string, funding_approved = true) => {
+    setup([], {}, { invoices: [{ ...invoice, funded_amount }], funding_approved });
+    await page();
+    const said = detail("Production")!.textContent;
+    cleanup();
+    return said;
+  };
+  expect(await production("99.99")).toBe("Waiting for the advertiser's payment");
+  expect(await production("100.00")).toBe("Not started");
+  expect(await production("100.00", false)).toBe("Waiting for funding approval");
 });
 
 it("says production is unavailable when the money read fails, and links waiting changes", async () => {
@@ -198,26 +213,6 @@ it("leads with Find cars for staff who offer jobs on a running campaign", async 
     "href",
     `/admin/campaigns/${id}?tab=cars&find=1`,
   );
-});
-
-it("sends a prepaid campaign's waiver with production start", async () => {
-  setup(
-    ["campaigns.operate"],
-    {},
-    {
-      financial_authority: { id: "fa", authority_type: "prepaid_cash" },
-      production_can_start: true,
-      production_start: null,
-      waiver: { id: "w-1" },
-    },
-  );
-  await page();
-  mocks.start.mockResolvedValue({ done: "Production started" });
-  fireEvent.click(screen.getByRole("button", { name: "Start production" }));
-  const dialog = within(screen.getByRole("dialog", { name: "Start production?" }));
-  fireEvent.click(dialog.getByRole("button", { name: "Start production" }));
-  await waitFor(() => expect(mocks.start).toHaveBeenCalled());
-  expect((mocks.start.mock.calls[0]![0] as FormData).get("waiver_id")).toBe("w-1");
 });
 
 const job = (over: Record<string, unknown> = {}) => ({
@@ -316,6 +311,30 @@ it("says when a car must be fitted, and that it is late, before asking if the jo
     screen.getByText("Late · Fit by Mon 28 Dec, 14:05 · Production not started"),
   ).toBeVisible();
   expect(screen.queryByText("Couldn't check if it can start")).toBeNull();
+});
+
+it("says that money holds a car up before its fitting time and the campaign's start", async () => {
+  setup(["assignments.manage"]);
+  const held = { status: "accepted", held_up_by: "payment" };
+  routes["/api/v1/admin/campaign-assignments"] = {
+    items: [
+      job({ ...held, fitting: { fit_by: "2026-12-28T13:05:00Z", late: false, block: null } }),
+      job({ ...held, id: "j2", held_up_by: "approval" }),
+    ],
+    total: 2,
+  };
+  routes["/api/v1/admin/campaign-assignments/{assignment_id}/readiness"] = {
+    ready: false,
+    blocker_code: "CAMPAIGN_NOT_STARTED",
+  };
+  await page({ tab: "cars" });
+  expect(
+    screen.getByText("Waiting for the advertiser's payment · Fit by Mon 28 Dec, 14:05"),
+  ).toBeVisible();
+  expect(screen.getByText("Waiting for funding approval")).toBeVisible();
+  expect(screen.queryByText("Campaign not started")).toBeNull();
+  // Neither has trips to stop yet.
+  expect(screen.queryByText("New trips stopped")).toBeNull();
 });
 
 it("marks a car getting a new design beside its own state, never instead of it", async () => {
@@ -564,7 +583,7 @@ it("offers to apply a waiting change only once driver pay covers it, the adverti
   await page({ tab: "changes" });
   expect(region("Change request").queryByRole("button", apply)).toBeNull();
   expect(
-    region("Change request").getByText(/Finance must approve the funding before/),
+    region("Change request").getByText(/Finance must approve the funding for it before/),
   ).toBeVisible();
   expect(region("Free extra time").queryByRole("button", apply)).toBeNull();
   expect(
@@ -642,7 +661,9 @@ it("tells Operations the company sees nothing of free extra time that waits or c
   routes[list] = { items: [free], total: 1 };
   await page({ tab: "changes" });
   const change = () => within(screen.getByRole("region", { name: "Free extra time" }));
-  expect(change().getByText(/must approve the funding before Mon 11 Jan, 00:00/)).toBeVisible();
+  expect(
+    change().getByText(/must approve the funding for it before Mon 11 Jan, 00:00/),
+  ).toBeVisible();
   fireEvent.click(change().getByRole("button", { name: "Reject change" }));
   expect(screen.getByText("The company doesn't see this.")).toBeVisible();
   expect(screen.queryByText("The advertiser sees this.")).toBeNull();
@@ -722,7 +743,7 @@ it("counts the guarantee only for a campaign that has one, and says when its fre
   setup(
     ["campaigns.operate"],
     { status: "active" },
-    { terms: { production_scope: { guarantee: { cars: 3, days: 4 } } } },
+    { invoices: [], terms: { production_scope: { guarantee: { cars: 3, days: 4 } } } },
   );
   routes[path] = {
     cars: 3,
@@ -775,7 +796,7 @@ it("sets the guarantee beside a change that leaves fewer days for it, or says it
   setup(
     ["campaigns.operate"],
     { status: "active" },
-    { terms: { production_scope: { guarantee: { cars: 3, days: 4 } } } },
+    { invoices: [], terms: { production_scope: { guarantee: { cars: 3, days: 4 } } } },
   );
   routes[path] = { cars: 3, days: 4 };
   routes[list] = { items: [change("2100-01-01T00:00:00Z")], total: 1 };

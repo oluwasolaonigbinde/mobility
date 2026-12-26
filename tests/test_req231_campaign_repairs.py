@@ -19,7 +19,6 @@ from app.models.billing import (
     CommercialQuotationRevision,
     InvoiceNumberSequence,
     IssuerVerificationStatus,
-    PaymentClass,
     QuoteRequestSource,
 )
 from app.models.campaign import Campaign
@@ -56,8 +55,6 @@ def test_revision_waiting_on_acceptance_refuses_without_a_new_notice(db_sessionm
                     },
                 ],
                 production_scope={"wrap": "full"},
-                payment_class=PaymentClass.STANDARD_PREPAID,
-                payment_terms={},
                 tax_rate="0.075",
             )
             first = await quotes.record_quotation_revision(setup, **values)

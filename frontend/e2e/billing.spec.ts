@@ -62,7 +62,6 @@ test("admin can discover campaign commercial billing", async ({ page }) => {
   await adminCampaign(page, "Marula Kitchens — Abuja Lunch Routes");
   const quotation = page.getByRole("region", { name: "Quotation" });
   await expect(quotation.getByText("Accepted", { exact: true })).toBeVisible();
-  await expect(quotation.getByText("Pay in advance", { exact: true })).toBeVisible();
 });
 
 test("admin company update persists and is visible to the advertiser", async ({ page }) => {
@@ -207,7 +206,9 @@ test("quotation acceptance and invoice facts survive role changes and reloads", 
   // The quotation's own campaign dates, which the invoice repeats.
   await write.getByLabel("Starts").fill("2026-10-01");
   await write.getByLabel("Ends").fill("2026-10-31");
-  await write.getByLabel("Payment terms").fill("Payment before production");
+  await expect(write).toContainText(
+    "The advertiser must pay the full price before printing starts.",
+  );
   await write.getByRole("button", { name: "Send quotation" }).click();
   await expect(write).toBeHidden();
   // Staff see the quotation's state and figures; its reference stays in the dialog.
@@ -231,6 +232,7 @@ test("quotation acceptance and invoice facts survive role changes and reloads", 
   ).toBeVisible();
   await expect(quotation.getByText("₦7,500.00")).toBeVisible();
   await expect(quotation.getByText("₦107,500.00")).toBeVisible();
+  await expect(quotation.getByText("Pay the full price before printing starts.")).toBeVisible();
   await expect(
     quotation.getByText("This quotation does not promise a number of cars or days."),
   ).toBeVisible();
