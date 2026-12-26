@@ -3,6 +3,7 @@ from decimal import Decimal
 
 import pytest
 from conftest import create_test_campaign, create_test_organization, create_test_user
+from database_guards import guards_lifted
 from sqlalchemy import func, select
 from test_budget_enforcement_w2_01e import (
     accepted_terms,
@@ -163,10 +164,9 @@ def test_extra_charges_warn_then_pause_and_resume_after_a_budget_increase(
                         BudgetCampaignTransition.action == "pause",
                     )
                 )
-                # Metadata fixture has no immutable DB trigger: represent a row
-                # genuinely written before0114, never mutate one in production.
-                historical.prior_status = "scheduled"
-                await session.flush()
+                # A row genuinely written before 0114; never mutated in production.
+                async with guards_lifted(session, BudgetCampaignTransition):
+                    historical.prior_status = "scheduled"
             row = await session.get(Campaign, campaign.id)
             row.budget_amount = Decimal("1200.00")
             await session.flush()
