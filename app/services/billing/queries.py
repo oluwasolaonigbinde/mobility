@@ -587,6 +587,48 @@ async def _active_cash_allocations(
     )
 
 
+async def paid_amount(session: AsyncSession, commercial_terms_id: UUID) -> Decimal:
+    """Confirmed payments, not reversed, put towards these terms."""
+    return sum(
+        (
+            Decimal(row.amount)
+            for row in await _active_cash_allocations(session, commercial_terms_id)
+        ),
+        Decimal("0.00"),
+    )
+
+
+async def amount_owed(session: AsyncSession, terms: CommercialTerms) -> Decimal:
+    """What the advertiser must still pay on one invoice, the campaign's own or a new
+    design's: nothing once a cancellation or a design that won't be printed closed it."""
+    from app.services.design_changes import design_wont_print
+
+    if await cancellation_refuses_payment(
+        session, terms.campaign_id
+    ) is not None or await design_wont_print(session, terms.design_change_id):
+        return Decimal("0.00")
+    price = await effective_invoice_obligation(session, commercial_terms_id=terms.id)
+    return max(price - await paid_amount(session, terms.id), Decimal("0.00"))
+
+
+async def cancellation_refund(
+    session: AsyncSession, campaign_id: UUID
+) -> tuple[Decimal, Decimal] | None:
+    """What a cancelled campaign's advertiser still gets back, and what was returned; none
+    unless the cancellation recorded a refund due."""
+    cancellation = await session.scalar(
+        select(CampaignCancellation).where(
+            CampaignCancellation.campaign_id == campaign_id,
+            CampaignCancellation.disposition
+            == CampaignCancellationDisposition.CASH_REFUND_DUE.value,
+        )
+    )
+    if cancellation is None:
+        return None
+    position = await cancellation_refund_position(session, cancellation)
+    return position["refund_still_due"], position["refunded_received"]
+
+
 async def adjusted_invoice_obligation(session: AsyncSession, invoice_id: UUID) -> Decimal:
     invoice = await session.get(Invoice, invoice_id)
     if invoice is None:

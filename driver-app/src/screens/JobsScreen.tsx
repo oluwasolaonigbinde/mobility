@@ -177,6 +177,7 @@ function JobCard({ a, view, reload }: { a: DriverAssignment; view: Ready; reload
     evidence,
     activeId: view.activeId,
     photoStatus: view.photoStatus,
+    tripsPaused: view.tripsPaused,
     now: view.now,
   });
   const meta = statusMeta[a.status];

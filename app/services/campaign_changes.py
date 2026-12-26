@@ -46,8 +46,8 @@ from app.services.assignment_extensions import (
 from app.services.audit import create_audit_event
 from app.services.billing.authority import (
     available_driver_pay,
+    driver_pay_needed,
     price_owing,
-    reserved_campaign_liability_total,
 )
 from app.services.campaign_guarantees import current_promise, guarantee_count
 from app.services.campaign_lifecycle import (
@@ -1022,13 +1022,13 @@ async def _driver_pay_need(
     )
     if not carrying_on.held_amount:
         return None
-    held = await reserved_campaign_liability_total(session, campaign_id=request.campaign_id)
+    needed = await driver_pay_needed(session, campaign_id=request.campaign_id)
     in_force = carrying_on.authorization
     limit = Decimal(in_force.max_driver_liability) if in_force else Decimal("0.00")
     owing = await price_owing(session, campaign_id=request.campaign_id)
     return DriverPayNeed(
         short_amount=carrying_on.short,
         limit_amount=limit,
-        limit_needed_amount=max(limit, held + carrying_on.held_amount),
+        limit_needed_amount=max(limit, needed + carrying_on.held_amount),
         owing=PriceOwing(paid_amount=owing[0], price_amount=owing[1]) if owing else None,
     )

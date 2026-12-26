@@ -10,7 +10,12 @@ import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { earlyEndLine } from "@/lib/assignments/job-end";
-import { fittingLine, jobBlocker } from "@/lib/assignments/start-message";
+import {
+  fittingLine,
+  jobBlocker,
+  TRIP_STOPS,
+  TRIPS_STOPPED,
+} from "@/lib/assignments/start-message";
 import { getSessionToken } from "@/lib/auth/session";
 import { requireStaff } from "@/lib/staff/access";
 import { countFigure, shortDay, waitingFor } from "@/lib/staff/format";
@@ -98,12 +103,18 @@ function rowState(job: Job, list: List, readiness: Readiness | undefined, now: D
   );
   // A job on a paused campaign says so first (D187), keeping its own second line.
   const paused = job.status === "active" && job.campaign?.status === "paused";
+  const stopped = job.trips_stopped_by ? TRIP_STOPS[job.trips_stopped_by] : undefined;
   if (list === "not_driving" || (job.status === "active" && flag)) {
     const drove = waitingFor(flag?.last_verified_activity_at, now);
     return {
-      chip: paused ? "Campaign paused" : "Not driving",
-      tone: "gold",
-      line: drove ? `Last drove ${drove.toLowerCase()} ago` : "Not driven since the job started",
+      chip: paused ? "Campaign paused" : stopped ? TRIPS_STOPPED : "Not driving",
+      tone: stopped ? "red" : "gold",
+      line: [
+        stopped,
+        drove ? `Last drove ${drove.toLowerCase()} ago` : "Not driven since the job started",
+      ]
+        .filter(Boolean)
+        .join(" · "),
       action: "remove",
     };
   }
@@ -129,6 +140,7 @@ function rowState(job: Job, list: List, readiness: Readiness | undefined, now: D
   }
   if (job.status === "active") {
     const since = shortDay(job.activated_at);
+    if (stopped) return { chip: TRIPS_STOPPED, tone: "red", line: stopped };
     const line = since ? `Since ${since}` : undefined;
     return paused
       ? { chip: "Campaign paused", tone: "gold", line }

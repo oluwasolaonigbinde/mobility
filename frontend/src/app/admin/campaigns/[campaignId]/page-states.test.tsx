@@ -174,7 +174,7 @@ it("says production waits for the advertiser's payment while any of the price is
   };
   expect(await production("99.99")).toBe("Waiting for the advertiser's payment");
   expect(await production("100.00")).toBe("Not started");
-  expect(await production("100.00", false)).toBe("Waiting for funding");
+  expect(await production("100.00", false)).toBe("Waiting for funding approval");
 });
 
 it("says production is unavailable when the money read fails, and links waiting changes", async () => {

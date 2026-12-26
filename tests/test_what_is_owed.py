@@ -1,0 +1,400 @@
+"""What each person is told when money is owed, arrives, bounces or goes back (D239)."""
+
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from uuid import UUID, uuid4
+
+import pytest
+from extension_fixtures import API, WEEK, monday, when
+from fleet_fixtures import code_of, emails
+from sqlalchemy import delete, func, select, update
+from test_pay_in_full import KOBO, LIMIT, PRICE, Money
+
+from app.main import app
+from app.models.billing import (
+    ExpeditedProductionWaiver,
+    Invoice,
+    InvoiceCorrectionType,
+    PaymentReceipt,
+    ReceiptAllocation,
+)
+from app.services.billing.common import (
+    EXPEDITED_WAIVER_WORDING,
+    EXPEDITED_WAIVER_WORDING_HASH,
+    EXPEDITED_WAIVER_WORDING_VERSION,
+)
+from app.services.billing.settlements import record_invoice_correction
+from app.services.email_templates import render_email_template
+from app.services.money_notices import MONEY_NOTICES
+
+CHARGE, RECEIVED = "Extra charge on your invoice", "Payment received"
+BOUNCED, CANCELLED = "Payment didn't arrive", "Campaign cancelled"
+DAY = timedelta(hours=24)
+
+
+class Owed(Money):
+    def owner_commercial(self) -> dict:
+        url = f"{API}/advertiser/campaigns/{self.campaign.id}/commercial"
+        return self.ok(self.client.get(url, headers=self.owner))
+
+    def driver_active(self, job):
+        return self.client.get(f"{API}/driver/campaign-assignments/active", headers=job.headers)
+
+    def listed(self, job) -> dict:
+        page = self.client.get(
+            f"{API}/admin/campaign-assignments",
+            headers=self.operations,
+            params={"campaign_id": str(self.campaign.id)},
+        )
+        return next(row for row in self.ok(page)["items"] if row["id"] == str(job.id))
+
+    def emailed(self, title: str) -> list[str]:
+        """The bodies of the emails with this subject, whoever they went to."""
+        sent = [
+            render_email_template(notice.type_key, notice.template_version, notice.payload)
+            for notice in emails(self.maker, *MONEY_NOTICES)
+        ]
+        return [mail.text_body for mail in sent if mail.subject == title]
+
+    def advertiser_read(self, title: str, *bodies: str) -> None:
+        """Exactly these, in the app and by email, and nobody else reads any of it."""
+        assert sorted(self.told(self.owner, title)) == sorted(bodies)
+        assert len(self.emailed(title)) == len(bodies)
+        for body in bodies:
+            assert any(body in mail for mail in self.emailed(title))
+        for headers in (self.job.headers, self.operations, self.finance):
+            assert self.told(headers, title) == []
+
+    def early_start(self):
+        return self.client.post(
+            f"{API}/advertiser/campaigns/{self.campaign.id}/expedited-waiver",
+            headers=self.owner,
+            json={
+                "wording_version": EXPEDITED_WAIVER_WORDING_VERSION,
+                "accepted_wording": EXPEDITED_WAIVER_WORDING,
+                "accepted_wording_hash": EXPEDITED_WAIVER_WORDING_HASH,
+            },
+        )
+
+    def not_agreed_early(self) -> None:
+        self.rewrite(delete(ExpeditedProductionWaiver))
+
+    def paid_ago(self, passed: timedelta) -> None:
+        self.rewrite(
+            update(ReceiptAllocation).values(allocated_at=ReceiptAllocation.allocated_at - passed)
+        )
+
+    def reverse_for_refund(self) -> UUID:
+        receipt = self.run(
+            lambda session: session.scalar(
+                select(PaymentReceipt.id).order_by(PaymentReceipt.created_at.desc()).limit(1)
+            )
+        )
+        sent = {"kind": "refund", "reason": "Cancelled"}
+        url = f"{API}/admin/receipts/{receipt}/reverse"
+        self.ok(self.client.post(url, headers=self.finance, json=sent))
+        return receipt
+
+    def refund_last_payment(self, amount) -> None:
+        receipt = self.reverse_for_refund()
+        refund = {
+            "commercial_terms_id": str(self.campaign_terms),
+            "receipt_id": str(receipt),
+            "amount": str(amount),
+            "settlement_provider": "bank_transfer",
+            "external_reference": f"REFUND-{uuid4().hex[:8]}",
+            "reason": "Cancelled",
+        }
+        self.ok(self.client.post(f"{API}/admin/refunds", headers=self.finance, json=refund))
+
+
+@pytest.fixture
+def unpaid(db_client, db_sessionmaker, settings) -> Owed:
+    return Owed(db_client, db_sessionmaker, settings, paid=False)
+
+
+@pytest.fixture
+def approved(db_client, db_sessionmaker, settings) -> Owed:
+    """Paid and approved, printing not started and no early start agreed."""
+    world = Owed(db_client, db_sessionmaker, settings, produced=False)
+    world.not_agreed_early()
+    return world
+
+
+@pytest.fixture
+def running(db_client, db_sessionmaker, settings) -> Owed:
+    world = Owed(db_client, db_sessionmaker, settings)
+    world.fit(world.job)
+    return world
+
+
+STOPS = {
+    # what happens: why trips stop for staff, and what the advertiser still owes
+    "a debit note": ([("debit", KOBO)], "payment", KOBO),
+    "a bounced payment": ([("bounce",)], "payment", PRICE),
+    "paid again, not approved": ([("bounce",), ("paid", PRICE)], "approval", 0),
+    "a price of zero": ([("bounce",), ("credit", PRICE)], "no_price", 0),
+    "too little driver pay": ([("leave_driver_pay", -KOBO)], "driver_pay", 0),
+}
+
+
+@pytest.mark.parametrize("stop", STOPS)
+def test_stopped_trips_are_said_wherever_a_trip_is_offered(running, stop) -> None:
+    world = running
+    steps, why, owed = STOPS[stop]
+
+    def said(reason: str | None) -> None:
+        assert world.commercial()["trips_stopped_by"] == reason
+        assert world.listed(world.job)["trips_stopped_by"] == reason
+        assert world.owner_commercial()["trips_stopped"] is (reason is not None)
+        assert world.ok(world.driver_active(world.job))["trips_paused"] is (reason is not None)
+
+    said(None)
+    world.drive(world.job)
+    for name, *values in steps:
+        getattr(world, name)(*values)
+    said(why)
+    assert Decimal(world.owner_commercial()["amount_owed"]) == owed
+
+    refused = world.begin_trip(world.job)
+    assert (refused.status_code, code_of(refused)) == (409, "TRIPS_PAUSED")
+    assert refused.json()["error"]["message"] == "New trips are paused for now"
+    # The advertiser is told that trips are stopped, never of a driver pay limit.
+    assert "trips_stopped_by" not in world.owner_commercial()
+    assert "driver_pay_needed" not in world.owner_commercial()
+    # The driver learns nothing of the reason, not even that there is one.
+    shown = world.driver_active(world.job).text + refused.text
+    for word in ("trips_stopped", "owed", "price", "approv", "dvertiser", str(why)):
+        assert word not in shown.replace("approved_at", ""), word
+
+
+def test_only_staff_answers_say_why_trips_are_stopped() -> None:
+    schema = app.openapi()
+
+    def names(node, seen) -> set[str]:
+        if isinstance(node, list):
+            return set().union(*(names(item, seen) for item in node))
+        if not isinstance(node, dict):
+            return set()
+        found = set(node.get("properties", {}))
+        reference = node.get("$ref")
+        if reference and reference not in seen:
+            seen.add(reference)
+            found |= names(schema["components"]["schemas"][reference.rsplit("/", 1)[1]], seen)
+        return found.union(*(names(item, seen) for item in node.values()))
+
+    told = {
+        path
+        for path, methods in schema["paths"].items()
+        for method in methods.values()
+        if names(method["responses"], set()) & {"trips_stopped_by", "driver_pay_needed"}
+    }
+    assert told
+    assert all(path.startswith("/api/v1/admin/") for path in told), told
+
+
+def test_a_campaign_that_is_not_running_has_no_trips_to_stop(unpaid) -> None:
+    world = unpaid
+    assert world.commercial()["trips_stopped_by"] is None
+    assert world.owner_commercial()["trips_stopped"] is False
+    assert world.listed(world.job)["trips_stopped_by"] is None
+    assert Decimal(world.owner_commercial()["amount_owed"]) == PRICE
+
+
+def test_a_payment_notice_says_what_came_and_what_is_left(unpaid) -> None:
+    world = unpaid
+    world.paid(PRICE - 1250)
+    short = "We received ₦998,750.00. ₦1,250.00 is still to pay."
+    world.advertiser_read(RECEIVED, short)
+    world.paid(1250)
+    world.advertiser_read(
+        RECEIVED, short, "We received ₦1,250.00. Your campaign is now paid in full."
+    )
+
+
+def test_a_debit_note_and_a_bounced_payment_are_told_with_what_is_now_owed(running) -> None:
+    world = running
+    world.debit(100)
+    world.advertiser_read(
+        CHARGE, "Terrax Media added ₦100.00 to your invoice. ₦100.00 is now to pay."
+    )
+    world.credit(40)
+    assert len(world.told(world.owner, CHARGE)) == 1
+    world.bounce()
+    world.advertiser_read(
+        BOUNCED, "Your payment of ₦1,000,000.00 didn't reach us. ₦1,000,060.00 is now to pay."
+    )
+
+
+def test_a_payment_reversed_for_a_refund_is_not_said_to_have_bounced(running) -> None:
+    running.reverse_for_refund()
+    assert Decimal(running.owner_commercial()["amount_owed"]) == PRICE
+    assert running.told(running.owner, BOUNCED) == running.emailed(BOUNCED) == []
+
+
+def test_a_new_designs_invoice_is_judged_on_its_own(running) -> None:
+    world = running
+    change = world.accepted()
+    # The unpaid design is not the campaign's debt and stops nothing.
+    seen = world.owner_commercial()
+    assert (Decimal(seen["amount_owed"]), seen["trips_stopped"]) == (0, False)
+    world.debit(10)
+    world.advertiser_read(
+        CHARGE, "Terrax Media added ₦10.00 to your invoice. ₦10.00 is now to pay."
+    )
+
+    async def charge_design(session):
+        terms = UUID(change["commercial_terms_id"])
+        await record_invoice_correction(
+            session,
+            invoice_id=await session.scalar(
+                select(Invoice.id).where(Invoice.commercial_terms_id == terms)
+            ),
+            actor_user_id=world.admin.id,
+            correction_reference="DESIGN-NOTE",
+            correction_type=InvoiceCorrectionType.DEBIT_NOTE,
+            net_amount="100.00",
+            reason="Larger print",
+        )
+
+    world.run(charge_design)
+    [design] = [body for body in world.told(world.owner, CHARGE) if "design" in body]
+    assert design == (
+        "Terrax Media added ₦107.50 to the invoice for your new design. ₦215.00 is now to pay."
+    )
+
+
+@pytest.mark.parametrize("waiting", [False, True])
+def test_the_driver_pay_to_approve_covers_every_job_after_the_change(unpaid, waiting) -> None:
+    """One accepted job of four weeks, not started, on a campaign that goes to five."""
+    world = unpaid
+    world.paid(PRICE / 2)
+    assert Decimal(world.commercial()["driver_pay_needed"]) == 4 * WEEK
+    needed = 4 * WEEK
+    if waiting:
+        assert world.move_end(monday(5))["status"] == "pending_funding"
+        need = world.waiting_change()["driver_pay"]
+        assert Decimal(need["limit_needed_amount"]) == 5 * WEEK
+        needed = 5 * WEEK
+    world.paid(PRICE / 2)
+    applied = world.ok(world.approve_limit(needed))["applied_change_ids"]
+    assert len(applied) == waiting
+    # Exactly what was asked for is enough to start the job.
+    assert Decimal(world.commercial()["driver_pay_needed"]) == needed
+    world.ok(world.start())
+    world.fit(world.job)
+    assert world.job_view(world.job)["status"] == "active"
+    assert world.held() == needed == Decimal(world.commercial()["driver_pay_needed"])
+
+
+def test_running_and_accepted_jobs_both_count_towards_the_driver_pay_needed(running) -> None:
+    world = running
+    world.another_job()
+    world.another_job(accept=False)
+    assert Decimal(world.commercial()["driver_pay_needed"]) == 8 * WEEK
+    assert world.move_end(monday(5))["status"] == "applied"
+    assert Decimal(world.commercial()["driver_pay_needed"]) == 10 * WEEK
+
+
+def test_a_job_held_back_by_the_driver_pay_limit_says_so(unpaid) -> None:
+    world = unpaid
+    world.paid(PRICE)
+    world.ok(world.approve_limit(4 * WEEK - KOBO))
+    world.ok(world.start())
+    world.fit(world.job)
+    assert world.job_view(world.job)["status"] == "accepted"
+    blocked = world.readiness(world.job)
+    assert (blocked["ready"], blocked["message"]) == (
+        False,
+        "The driver pay limit is too low for this job. Finance raises it on the Money tab.",
+    )
+    world.ok(world.approve_limit(4 * WEEK))
+    assert world.readiness(world.job)["ready"] is True
+
+
+@pytest.mark.parametrize("paid", [PRICE / 2, PRICE])
+def test_a_refund_due_is_told_and_then_shown_as_returned(unpaid, paid) -> None:
+    world = unpaid
+    world.paid(paid)
+    assert world.owner_commercial()["refund"] is None
+    world.cancel_campaign()
+    world.advertiser_read(
+        CANCELLED,
+        f"Your campaign has been cancelled. Terrax Media will return ₦{paid:,.2f} to you.",
+    )
+    seen = world.owner_commercial()
+    assert seen["refund"] == {"still_due": f"{paid:.2f}", "returned": "0.00"}
+    # Nothing is still to pay on a campaign that takes no more payment.
+    assert Decimal(seen["amount_owed"]) == 0
+    world.refund_last_payment(paid)
+    refund = world.owner_commercial()["refund"]
+    assert {name: Decimal(value) for name, value in refund.items()} == {
+        "still_due": 0,
+        "returned": paid,
+    }
+
+
+def test_a_cancellation_without_a_refund_promises_none(running) -> None:
+    world = running
+    world.cancel_campaign()
+    world.advertiser_read(CANCELLED, "Your campaign has been cancelled.")
+    assert world.owner_commercial()["refund"] is None
+
+
+@pytest.mark.parametrize("over", ["cancelled", "printing started", "the 24 hours are over"])
+def test_an_early_start_is_offered_and_taken_only_while_it_changes_something(
+    approved, over
+) -> None:
+    world = approved
+    assert world.owner_commercial()["early_start_available"] is True
+    code = "EARLY_START_NOT_NEEDED"
+    if over == "cancelled":
+        world.cancel_campaign()
+        code = "CAMPAIGN_FINANCIAL_CUTOFF"
+    elif over == "printing started":
+        world.paid_ago(DAY)
+        world.ok(world.start(waiver_id=None))
+        # A charge paid since then starts new 24 hours, but printing is not undone.
+        world.debit(100)
+        world.paid(100)
+    else:
+        world.paid_ago(DAY)
+    seen = world.owner_commercial()
+    assert (seen["early_start_available"], seen["printing_from"]) == (False, None)
+    refused = world.early_start()
+    assert (refused.status_code, code_of(refused)) == (409, code)
+    count = select(func.count()).select_from(ExpeditedProductionWaiver)
+    assert world.run(lambda session: session.scalar(count)) == 0
+
+
+def test_the_wait_before_printing_is_shown_until_an_early_start_is_agreed(approved) -> None:
+    world = approved
+    world.paid_ago(timedelta(hours=1))
+    seen = world.owner_commercial()
+    starts = when(seen["printing_from"])
+    assert timedelta(hours=22) < starts - datetime.now(UTC) < timedelta(hours=23)
+    assert when(seen["refund_until"]) == starts
+    assert world.commercial()["printing_from"] == seen["printing_from"]
+    world.ok(world.early_start())
+    agreed = world.owner_commercial()
+    assert (agreed["printing_from"], agreed["early_start_available"]) == (None, False)
+
+
+def test_an_unpaid_campaign_has_no_printing_time_yet(unpaid) -> None:
+    unpaid.not_agreed_early()
+    unpaid.paid(PRICE - KOBO)
+    seen = unpaid.owner_commercial()
+    assert (seen["printing_from"], seen["refund_until"]) == (None, None)
+    assert seen["early_start_available"] is True
+
+
+def test_a_debit_note_moves_the_printing_time(approved) -> None:
+    world = approved
+    world.paid_ago(timedelta(hours=10))
+    first = when(world.owner_commercial()["printing_from"])
+    world.debit(100)
+    assert world.owner_commercial()["printing_from"] is None
+    world.paid(100)
+    seen = world.owner_commercial()
+    assert when(seen["printing_from"]) > first
+    world.ok(world.approve_limit(LIMIT))

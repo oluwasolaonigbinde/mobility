@@ -466,3 +466,21 @@ it("names a job whose driver, car and campaign are missing with plain stand-ins"
   expect(cells(row!)[1]).toHaveTextContent("—");
   expect(cells(row!)[3]).toHaveTextContent("Ended");
 });
+
+it("says why a running job's car can't start new trips, before anything else about it", async () => {
+  lists.current = {
+    items: [
+      { ...base, trips_stopped_by: "payment" },
+      { ...quiet, trips_stopped_by: "approval" },
+      { ...base, id: "job-6", trips_stopped_by: "driver_pay" },
+    ],
+    total: 3,
+  };
+  await page();
+  const said = rows().map((row) => cells(row)[3]!.textContent);
+  expect(said).toEqual([
+    "New trips stoppedWaiting for the advertiser's payment",
+    "New trips stoppedWaiting for funding approval · Last drove 9 days ago",
+    "New trips stoppedDriver pay limit too low. Finance raises it on the Money tab",
+  ]);
+});

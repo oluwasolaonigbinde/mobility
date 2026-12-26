@@ -4,6 +4,7 @@ from html import escape
 from typing import Any
 
 from app.models.notification import NotificationType
+from app.services.money_notices import MONEY_NOTICES
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,7 +174,12 @@ def _driver_review(payload: dict[str, Any]) -> RenderedEmail:
     return _linked(payload["title"], payload["body"], payload["action_url"], "Continue")
 
 
+def _money(subject: str, words: Callable[[dict[str, Any]], str]) -> Callable[..., RenderedEmail]:
+    return lambda payload: _static(subject, words(payload))(payload)
+
+
 _TEMPLATES: dict[NotificationType, Callable[[dict[str, Any]], RenderedEmail]] = {
+    **{key: _money(title, words) for key, (title, words) in MONEY_NOTICES.items()},
     NotificationType.DRIVER_ID_APPROVED: _driver_review,
     NotificationType.DRIVER_ID_REJECTED: _driver_review,
     NotificationType.DRIVER_CAR_APPROVED: _driver_review,
@@ -218,9 +224,6 @@ _TEMPLATES: dict[NotificationType, Callable[[dict[str, Any]], RenderedEmail]] = 
         "Terrax Media closed your request for a new design. Sign in to read why.",
     ),
     NotificationType.REPORT_READY: _report_ready,
-    NotificationType.FUNDING_CONFIRMED: _static(
-        "Campaign funding confirmed", "Campaign funding has been confirmed."
-    ),
     NotificationType.BUDGET_ALERT: _static(
         "Campaign budget warning", "A campaign has used most of its budget."
     ),
@@ -233,9 +236,6 @@ _TEMPLATES: dict[NotificationType, Callable[[dict[str, Any]], RenderedEmail]] = 
     ),
     NotificationType.CAMPAIGN_BUDGET_RESUMED: _static(
         "Campaign resumed", "Terrax Media resumed a campaign that was paused for budget."
-    ),
-    NotificationType.CAMPAIGN_CANCELLED: _static(
-        "Campaign cancelled", "Your campaign has been cancelled."
     ),
     NotificationType.FRAUD_HOLD_RAISED: _static(
         "Trip payment on hold", "A trip payment is on hold while it is reviewed."

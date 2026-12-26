@@ -4,7 +4,9 @@ import { fittingLine, jobBlocker } from "./start-message";
 it("words why a job waiting to start has not started, falling back to the server", () => {
   expect(jobBlocker({ ready: true })).toBe("Ready to start");
   expect(jobBlocker({ blocker_code: "DRIVER_LOGIN_NOT_ACTIVE" })).toBe("Driver's login not active");
-  expect(jobBlocker({ blocker_code: "ASSIGNMENT_FUNDING_REQUIRED" })).toBe("Waiting for funding");
+  expect(jobBlocker({ blocker_code: "ASSIGNMENT_FUNDING_REQUIRED" })).toBe(
+    "Driver pay limit too low. Finance raises it on the Money tab",
+  );
   expect(jobBlocker({ blocker_code: "DRIVER_WEEKLY_AMOUNT_CONFLICT" })).toBe(
     "Other job pays differently",
   );

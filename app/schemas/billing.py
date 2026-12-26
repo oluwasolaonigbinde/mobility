@@ -11,6 +11,7 @@ from app.models.billing import (
     IssuerVerificationStatus,
     ReceiptReversalKind,
 )
+from app.schemas.campaign_assignments import TripStop
 
 
 class ORMRead(BaseModel):
@@ -578,6 +579,11 @@ class BudgetTransitionRead(ORMRead):
     created_at: datetime
 
 
+class CancellationRefundRead(BaseModel):
+    still_due: Decimal
+    returned: Decimal
+
+
 class CampaignCommercialRead(BaseModel):
     quote_request: QuoteRequestRead | None
     revisions: list[QuoteRevisionRead]
@@ -594,6 +600,27 @@ class CampaignCommercialRead(BaseModel):
             "False once a cancellation leaves nothing more to owe; a cancelled campaign "
             "with remaining debts still accepts payment."
         )
+    )
+    amount_owed: Decimal | None = Field(
+        description=(
+            "What is still to pay of the campaign's own price, never a new design's; null "
+            "before the quotation is accepted."
+        )
+    )
+    printing_from: datetime | None = Field(
+        description=(
+            "When printing may start by itself: only between the full payment and then, and "
+            "null once printing started or the advertiser agreed to an earlier start."
+        )
+    )
+    refund_until: datetime | None = Field(
+        description="Until when cancelling still gives a refund, beside `printing_from`."
+    )
+    early_start_available: bool = Field(
+        description="Whether the advertiser can agree to an earlier production start now."
+    )
+    refund: CancellationRefundRead | None = Field(
+        description="A cancelled campaign's refund; null when the cancellation left none due."
     )
     guarantee_fits: bool = Field(
         description=(
@@ -620,6 +647,15 @@ class AdminCampaignCommercialRead(CampaignCommercialRead):
         description=(
             "Whether `financial_authority`, the last approval, is in force: false once one of "
             "its payments is reversed, until Finance approves again."
+        )
+    )
+    trips_stopped_by: TripStop | None = Field(
+        description="Why the running campaign's cars can't start new trips"
+    )
+    driver_pay_needed: Decimal = Field(
+        description=(
+            "What the driver pay limit must cover: what the jobs hold, and what the accepted "
+            "ones will hold once they start."
         )
     )
     production_can_start: bool = Field(
@@ -649,5 +685,11 @@ class PaystackWebhookReceipt(BaseModel):
 
 
 class AdvertiserCampaignCommercialRead(CampaignCommercialRead):
+    trips_stopped: bool = Field(
+        description=(
+            "The running campaign's cars can't start new trips: until `amount_owed` is paid, "
+            "or until Terrax Media approves the funding when nothing is owed."
+        )
+    )
     quote_request: AdvertiserQuoteRequestRead | None
     financial_authority: AdvertiserFinancialAuthorityRead | None

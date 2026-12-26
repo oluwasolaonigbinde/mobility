@@ -361,18 +361,16 @@ and remind the owner of the open ones at each update. Last updated 24 Dec 2026.
     What caused the hold can be missing.
   - **Wrong information:** an enquiry's contact name and phone are lost when it
     is added as a company, so the invoice says "Not yet recorded". Staff can't
-    see a trip under way: Tracking lists only trips that stopped reporting. The
-    Jobs page says "Waiting for funding" when production has not started.
+    see a trip under way: Tracking lists only trips that stopped reporting.
   - **Missing notices and reasons:** the driver is not told when new photos are
     needed. Operations sees no reason when Find cars or Start production is
     missing. A refused payment of two trips names no driver. The notice for a
     refused hand-made payment calls it automatic.
   - **Confusing wording:** "Pay invoice" on a campaign opens a page where it
     can't be paid online. The advertiser's page does not say that an early
-    start was agreed, that a quotation is ready, or what a past change was. The
+    start was agreed, or what a past change was. The
     driver's trip page does not explain miles outside the area.
-  - **Small:** the payments search is ignored unless a tab is chosen, and a
-    cancelled campaign still says "Waiting for funding".
+  - **Small:** the payments search is ignored unless a tab is chosen.
 - [ ] **Two older faults of the REQ-402 kind.** The check that decides whether a
   trip needs its repeated-route test again can be satisfied by another trip
   (`app/services/trip_processing.py`), and a company's login state can read

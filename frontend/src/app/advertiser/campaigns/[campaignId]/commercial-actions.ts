@@ -24,6 +24,8 @@ const commercialErrors = {
   GUARANTEE_NO_LONGER_FITS:
     "This quotation guarantees more days than your campaign has left. Ask Terrax Media for a new quotation.",
   DESIGN_CHANGE_CLOSED: "This request for a new design was closed. Refresh the page.",
+  EARLY_START_NOT_NEEDED: "Printing has started, or can start already. Refresh the page.",
+  CAMPAIGN_FINANCIAL_CUTOFF: "This campaign has been cancelled. Refresh the page.",
   EXPEDITED_WAIVER_COPY_MISMATCH: "This wording has changed. Refresh and read it again.",
 } as const;
 

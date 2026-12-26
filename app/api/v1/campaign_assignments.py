@@ -47,11 +47,13 @@ from app.schemas.campaign_assignments import (
     DriverJobStop,
     DriverStopOption,
     JobDesignRead,
+    TripStop,
 )
 from app.schemas.stored_files import FileDownloadRead
 from app.services.assignment_activity import list_assignment_activity_flags
 from app.services.assignment_extensions import early_end, job_end, stop_driver_job
 from app.services.audit import create_audit_event
+from app.services.billing.authority import trips_stopped_by
 from app.services.campaign_assignments import (
     OfferExpiredError,
     accept_driver_assignment,
@@ -76,6 +78,7 @@ from app.services.design_changes import job_designs
 from app.services.drivers import job_fleet_name
 from app.services.fitting import jobs_fitting
 from app.services.payout_rule_serialization import database_clock
+from app.services.trips import new_trips_paused
 
 
 async def assignment_readiness(
@@ -417,6 +420,17 @@ async def admin_list_campaign_assignments(
     for item in items:
         if (fitting := fittings.get(item.id)) is not None:
             item.fitting = AssignmentFittingRead.model_validate(fitting)
+    stops: dict[UUID, TripStop | None] = {
+        campaign_id: await trips_stopped_by(session, campaign_id=campaign_id)
+        for campaign_id in {
+            item.campaign_id
+            for item in items
+            if item.status == "active" and item.campaign and item.campaign.status == "active"
+        }
+    }
+    for item in items:
+        if item.status == "active":
+            item.trips_stopped_by = stops.get(item.campaign_id)
     if attention == "jobs_to_start":
         from app.services.work_sources import jobs_to_start_since
 
@@ -624,6 +638,7 @@ async def driver_get_active_campaign_assignment(
     return DriverActiveCampaignAssignment(
         assignment=await driver_assignment_response(session, assignment),
         photo_status=photo_status,
+        trips_paused=await new_trips_paused(session, assignment.campaign_id),
     )
 
 

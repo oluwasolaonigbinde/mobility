@@ -79,6 +79,10 @@ export function formatVatRate(rate: string): string {
   return Number.isFinite(percent) ? `${Number(percent.toFixed(4))}%` : "—";
 }
 
+/** On a phone each value is its own line, named after its column. */
+const cell =
+  "flex justify-between gap-4 py-1 before:font-sans before:text-muted before:content-[attr(data-label)] sm:table-cell sm:py-2 sm:not-last:pr-3 sm:before:content-none";
+
 function title(invoice: Invoice): { heading: string; note: string | null } {
   if (invoice.status === "draft") {
     return {
@@ -204,9 +208,9 @@ export function InvoiceDocument({
         </dl>
       </section>
 
-      <section className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
+      <section>
+        <table className="block w-full text-sm sm:table">
+          <thead className="sr-only sm:not-sr-only sm:table-header-group">
             <tr className="border-edge micro text-muted border-b text-left">
               <th className="py-2 pr-3">S/N</th>
               <th className="py-2 pr-3">Services rendered</th>
@@ -215,16 +219,27 @@ export function InvoiceDocument({
               <th className="py-2 text-right">Amount (before VAT)</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="block sm:table-row-group">
             {invoice.line_items.map((line, index) => (
-              <tr key={index} className="border-edge/60 border-b">
-                <td className="py-2 pr-3">{index + 1}</td>
-                <td className="py-2 pr-3">{text(line.description) ?? "—"}</td>
-                <td className="py-2 pr-3 text-right">{String(line.quantity ?? 1)}</td>
-                <td className="py-2 pr-3 text-right font-mono">
+              <tr key={index} className="border-edge/60 block border-b py-2 sm:table-row">
+                <td data-label="S/N" className={cell}>
+                  {index + 1}
+                </td>
+                <td className="block py-1 break-words sm:table-cell sm:py-2 sm:pr-3">
+                  {text(line.description) ?? "—"}
+                </td>
+                <td data-label="Quantity" className={`${cell} sm:text-right`}>
+                  {String(line.quantity ?? 1)}
+                </td>
+                <td
+                  data-label="Unit price (before VAT)"
+                  className={`${cell} font-mono sm:text-right`}
+                >
                   {money(String(line.unit_amount ?? line.amount))}
                 </td>
-                <td className="py-2 text-right font-mono">{money(String(line.amount))}</td>
+                <td data-label="Amount (before VAT)" className={`${cell} font-mono sm:text-right`}>
+                  {money(String(line.amount))}
+                </td>
               </tr>
             ))}
           </tbody>

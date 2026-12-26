@@ -24,7 +24,7 @@ from app.models.stored_file import StoredFile
 from app.models.user import UserRole
 from app.services import design_changes
 from app.services.billing.budget import campaign_budget_check
-from app.services.billing.settlements import _refund_window
+from app.services.billing.settlements import refund_window
 from app.services.email_templates import render_email_template
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock
 
@@ -227,7 +227,7 @@ def test_the_design_charge_never_touches_the_campaigns_own_money(world) -> None:
             campaign = await session.get_one(Campaign, world.campaign.id)
             check = await campaign_budget_check(session, campaign=campaign)
             terms = await session.get_one(CommercialTerms, world.campaign_terms)
-            window = [str(part) for part in (await _refund_window(session, terms))[:2]]
+            window = [str(part) for part in (await refund_window(session, terms))[:2]]
             return campaign.budget_amount, replace(check, evaluated_at=None), window
 
         view = world.ok(world.client.get(commercial, headers=world.owner))

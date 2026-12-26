@@ -8,6 +8,7 @@ import { Panel } from "@/components/ui/panel";
 import { DriverDataUnavailable } from "@/components/driver/data-unavailable";
 import { FreshDriverAuthority } from "@/components/driver/fresh-authority";
 import { PhonePrompt } from "@/components/driver/phone-prompt";
+import { TRIPS_PAUSED } from "@/lib/driver/campaign-journey";
 import { loadDriverCampaignJourney } from "@/lib/driver/load-campaign-journey";
 import { loadDailyEarnings } from "@/lib/driver/load-daily-earnings";
 import { presentHomeEarnings } from "@/lib/driver/daily-earnings";
@@ -34,6 +35,8 @@ export default async function DriverHomePage() {
   const money = earnings.state === "ready" ? presentHomeEarnings(earnings.data, new Date()) : null;
   // The note says it; there is nothing for the driver to do in Profile.
   const fleetIsNext = Boolean(work.fleetNote) && next?.id === "person_payee";
+  // Said while no trip runs; the button then only carries a step that is the driver's own.
+  const paused = work.tripsPaused && !work.currentTrip;
   const noOffer = next?.id === "offer" && /^No (current|campaign) offer/.test(next.title);
   return (
     <FreshDriverAuthority
@@ -112,6 +115,7 @@ export default async function DriverHomePage() {
           ) : null}
           <JobExtension view={work.extension} />
           {work.fleetNote ? <p className="mt-3 text-base leading-6">{work.fleetNote}</p> : null}
+          {paused ? <p className="mt-3 text-base leading-6">{TRIPS_PAUSED}</p> : null}
           {work.currentJobError ? (
             <p className="text-muted mt-3 text-sm" role="alert">
               {work.currentJobError}
@@ -133,7 +137,9 @@ export default async function DriverHomePage() {
                 driverId={me.user.id}
                 compact
               />
-            ) : next?.state === "degraded" ? (
+            ) : paused &&
+              next?.id === "activation" &&
+              work.photoStatus === "ready" ? null : next?.state === "degraded" ? (
               <p className="text-muted text-sm" role="status">
                 {next.title}. {next.detail}{" "}
                 <Link href={next.href} className="text-green font-semibold">

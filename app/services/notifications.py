@@ -56,6 +56,8 @@ _CAMPAIGN_NOTICE_TYPES = {
     NotificationType.DESIGN_REQUEST_CLOSED,
     NotificationType.REPORT_READY,
     NotificationType.FUNDING_CONFIRMED,
+    NotificationType.INVOICE_CHARGE_ADDED,
+    NotificationType.PAYMENT_NOT_RECEIVED,
     NotificationType.BUDGET_ALERT,
     NotificationType.BUDGET_URGENT_ALERT,
     NotificationType.CAMPAIGN_BUDGET_PAUSED,

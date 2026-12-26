@@ -30,6 +30,7 @@ from app.models.campaign_cancellation import (
 )
 from app.models.payout import AssignmentRuleBinding
 from app.models.user import User, UserStatus
+from app.schemas.campaign_assignments import TripStop
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
 from app.services.billing.common import (
@@ -47,7 +48,9 @@ from app.services.billing.queries import (
     _commercial_terms_for_campaign,
     approval_in_force_clause,
     effective_invoice_obligation,
+    paid_amount,
 )
+from app.services.campaign_lifecycle import assignment_window_open
 from app.services.campaigns import get_required_advertiser_context, production_started
 from app.services.payout_eligibility import lagos_week_utc_range, lagos_weeks, weeks_added
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock, database_clock
@@ -407,6 +410,43 @@ class AssignmentLiabilityCalculation:
     can_reserve: bool
 
 
+def _weeks_from_start(starts_at: datetime, ends_at: datetime, now: datetime) -> int:
+    """The whole week the job starts in, even when its accepted end fell earlier in it, and
+    on to that end: the weeks after that are held by its extensions."""
+    starts = max(_aware_utc(starts_at), now)
+    first_week, _ = lagos_week_utc_range(lagos_weeks(starts, starts)[0])
+    return weeks_added(first_week, ends_at)
+
+
+async def driver_pay_needed(session: AsyncSession, *, campaign_id: UUID) -> Decimal:
+    """What a driver pay limit must cover: the pay the campaign's jobs hold now, and what its
+    accepted jobs will hold once they start."""
+    now = await database_clock(session)
+    waiting = await session.execute(
+        select(AssignmentRuleBinding, CampaignLiabilityReservation.requested_amount)
+        .join(CampaignAssignment, CampaignAssignment.id == AssignmentRuleBinding.assignment_id)
+        .outerjoin(
+            CampaignLiabilityReservation,
+            CampaignLiabilityReservation.assignment_id == CampaignAssignment.id,
+        )
+        .where(
+            CampaignAssignment.campaign_id == campaign_id,
+            CampaignAssignment.status == CampaignAssignmentStatus.ACCEPTED.value,
+            func.coalesce(CampaignLiabilityReservation.status, "pending_funding")
+            == "pending_funding",
+            assignment_window_open(),
+        )
+    )
+    needed = await reserved_campaign_liability_total(session, campaign_id=campaign_id)
+    for binding, requested in waiting.tuples():
+        starts_at, ends_at = binding.campaign_window_start_at, binding.campaign_window_end_at
+        if requested is not None:
+            needed += requested
+        elif starts_at is not None and ends_at is not None:
+            needed += binding.weekly_amount_naira * _weeks_from_start(starts_at, ends_at, now)
+    return needed
+
+
 async def _assignment_liability_calculation(
     session: AsyncSession,
     assignment: CampaignAssignment,
@@ -443,11 +483,9 @@ async def _assignment_liability_calculation(
     if existing is not None:
         covered_weeks, requested = existing.covered_weeks, Decimal(existing.requested_amount)
     else:
-        # The whole week the job starts in, even when its accepted end fell earlier in
-        # it, and on to that end: the weeks after that are held by its extensions.
-        starts = max(_aware_utc(binding.campaign_window_start_at), now)
-        first_week, _ = lagos_week_utc_range(lagos_weeks(starts, starts)[0])
-        covered_weeks = weeks_added(first_week, binding.campaign_window_end_at)
+        covered_weeks = _weeks_from_start(
+            binding.campaign_window_start_at, binding.campaign_window_end_at, now
+        )
         requested = binding.weekly_amount_naira * covered_weeks
     authorization, available = await available_driver_pay(
         session, campaign_id=assignment.campaign_id
@@ -487,15 +525,13 @@ async def assignment_liability_readiness(
                 existing.id if existing else None,
                 "Current funding cannot cover the assignment",
             )
-        authorization = await assert_campaign_production_authorized(
-            session, campaign_id=assignment.campaign_id
-        )
-        await _assert_authorization_covers_liability(
-            session,
-            authorization,
-            campaign_id=assignment.campaign_id,
-            additional=Decimal("0.00") if already_reserved else calculation.requested,
-        )
+        await assert_campaign_production_authorized(session, campaign_id=assignment.campaign_id)
+        if await trips_stopped_by(session, campaign_id=assignment.campaign_id) is not None:
+            return AssignmentLiabilityReadiness(
+                False,
+                existing.id if existing else None,
+                "Current funding no longer covers the campaign's jobs",
+            )
     except AppError as error:
         return AssignmentLiabilityReadiness(False, existing.id if existing else None, error.message)
     return AssignmentLiabilityReadiness(True, existing.id if existing else None, None)
@@ -657,6 +693,8 @@ async def record_expedited_production_waiver(
             "An immutable expedited-production waiver already exists",
             status_code=status.HTTP_409_CONFLICT,
         )
+    if (refusal := await _early_start_refusal(session, terms)) is not None:
+        raise refusal
     now = await database_clock(session)
     waiver = ExpeditedProductionWaiver(
         campaign_id=campaign_id,
@@ -698,6 +736,45 @@ async def _fully_funded_at(session: AsyncSession, terms: CommercialTerms) -> dat
     return None
 
 
+def _wait_ends(terms: CommercialTerms, fully_funded_at: datetime) -> datetime:
+    return fully_funded_at + timedelta(hours=terms.standard_production_wait_hours)
+
+
+async def printing_from(session: AsyncSession, terms: CommercialTerms) -> datetime | None:
+    """When the wait after full payment ends and printing may start without the advertiser's
+    agreement; none while the price is unpaid."""
+    fully_funded_at = await _fully_funded_at(session, terms)
+    return _wait_ends(terms, fully_funded_at) if fully_funded_at is not None else None
+
+
+async def _early_start_refusal(session: AsyncSession, terms: CommercialTerms) -> AppError | None:
+    """Why the advertiser can't agree to printing before that wait ends."""
+    try:
+        await _refuse_cancelled_production(session, terms.campaign_id)
+    except AppError as error:
+        return error
+    wait_ends = await printing_from(session, terms)
+    if await production_started(session, terms.campaign_id) or (
+        wait_ends is not None and wait_ends <= await database_clock(session)
+    ):
+        return AppError(
+            "EARLY_START_NOT_NEEDED",
+            "Printing has started, or can start already",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+    return None
+
+
+async def early_start_available(session: AsyncSession, terms: CommercialTerms) -> bool:
+    """Whether the advertiser can agree to an earlier start now."""
+    agreed = await session.scalar(
+        select(ExpeditedProductionWaiver.id).where(
+            ExpeditedProductionWaiver.campaign_id == terms.campaign_id
+        )
+    )
+    return agreed is None and await _early_start_refusal(session, terms) is None
+
+
 async def price_owing(
     session: AsyncSession, *, campaign_id: UUID
 ) -> tuple[Decimal, Decimal] | None:
@@ -705,10 +782,7 @@ async def price_owing(
     terms = await _commercial_terms_for_campaign(session, campaign_id)
     if terms is None or await _fully_funded_at(session, terms) is not None:
         return None
-    paid = sum(
-        (Decimal(row.amount) for row in await _active_cash_allocations(session, terms.id)),
-        Decimal("0.00"),
-    )
+    paid = await paid_amount(session, terms.id)
     return paid, await effective_invoice_obligation(session, commercial_terms_id=terms.id)
 
 
@@ -764,7 +838,7 @@ async def _refuse_cancelled_production(session: AsyncSession, campaign_id: UUID)
     ):
         raise AppError(
             "CAMPAIGN_FINANCIAL_CUTOFF",
-            "Cancelled campaign production cannot start",
+            "A cancelled campaign takes no new work",
             status_code=status.HTTP_409_CONFLICT,
         )
 
@@ -785,8 +859,7 @@ async def _production_authority(
     authorization = await _require_approval(session, campaign_id)
     now = await database_clock(session)
     if waiver_id is None:
-        boundary = fully_funded_at + timedelta(hours=terms.standard_production_wait_hours)
-        if now < boundary:
+        if now < _wait_ends(terms, fully_funded_at):
             raise AppError(
                 "PRODUCTION_WAIT_ACTIVE",
                 "The exact 24-hour standard production wait has not elapsed",
@@ -897,64 +970,38 @@ async def record_production_start(
     return production_start
 
 
+async def trips_stopped_by(session: AsyncSession, *, campaign_id: UUID) -> TripStop | None:
+    """The one answer to why the campaign's cars can't start new trips: part of the price is
+    unpaid, its price is zero, no approval is in force, or the jobs hold more driver pay than
+    it covers."""
+    if (owing := await price_owing(session, campaign_id=campaign_id)) is not None:
+        return "payment" if owing[1] else "no_price"
+    authorization, left = await available_driver_pay(session, campaign_id=campaign_id)
+    if authorization is None:
+        return "approval"
+    return "driver_pay" if left < 0 else None
+
+
 async def assert_new_work_authorized(
     session: AsyncSession, *, campaign_id: UUID, assignment_id: UUID
 ) -> None:
-    from app.models.campaign_cancellation import CampaignCancellation
-
-    if (
-        await session.scalar(
-            select(CampaignCancellation.id).where(CampaignCancellation.campaign_id == campaign_id)
-        )
-        is not None
-    ):
-        raise AppError(
-            "CAMPAIGN_FINANCIAL_CUTOFF",
-            "The campaign cancellation cutoff blocks new work",
-            status_code=status.HTTP_409_CONFLICT,
-        )
-    try:
-        authorization = await assert_campaign_production_authorized(
-            session, campaign_id=campaign_id
-        )
-    except AppError as exc:
-        raise AppError(
-            "NEW_WORK_NOT_FINANCIALLY_AUTHORIZED",
-            "Current campaign funding does not authorize new work",
-            status_code=status.HTTP_409_CONFLICT,
-        ) from exc
-    reservation = await session.scalar(
-        select(CampaignLiabilityReservation).where(
+    await _refuse_cancelled_production(session, campaign_id)
+    await acquire_campaign_terms_lock(session, campaign_id)
+    reserved = await session.scalar(
+        select(CampaignLiabilityReservation.id).where(
             CampaignLiabilityReservation.campaign_id == campaign_id,
             CampaignLiabilityReservation.assignment_id == assignment_id,
             CampaignLiabilityReservation.status == "reserved",
         )
     )
-    if reservation is None:
+    if (
+        reserved is None
+        or not await production_started(session, campaign_id)
+        or await trips_stopped_by(session, campaign_id=campaign_id) is not None
+    ):
         raise AppError(
             "NEW_WORK_NOT_FINANCIALLY_AUTHORIZED",
-            "Production start and a funded assignment liability reserve are required",
-            status_code=status.HTTP_409_CONFLICT,
-        )
-    await _assert_authorization_covers_liability(session, authorization, campaign_id=campaign_id)
-
-
-async def _assert_authorization_covers_liability(
-    session: AsyncSession,
-    authorization: CampaignFinancialAuthorization,
-    *,
-    campaign_id: UUID,
-    additional: Decimal = Decimal("0.00"),
-) -> None:
-    usable = await _authorization_usable_liability(session, authorization)
-    reserved_total = await reserved_campaign_liability_total(
-        session,
-        campaign_id=campaign_id,
-    )
-    if usable < reserved_total + additional:
-        raise AppError(
-            "NEW_WORK_NOT_FINANCIALLY_AUTHORIZED",
-            "Current financial authority no longer covers reserved driver liability",
+            "Current campaign funding does not authorize new work",
             status_code=status.HTTP_409_CONFLICT,
         )
 

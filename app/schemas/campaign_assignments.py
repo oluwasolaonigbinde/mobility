@@ -17,6 +17,10 @@ from app.schemas.campaign_lifecycle import AssignmentLifecycleReadMixin, Campaig
 from app.schemas.drivers import normalize_optional_text
 
 MatchingVersion = Literal["matching_v2"]
+# Why a running campaign's cars can't start new trips: part of the price is unpaid, credit
+# notes took the price to zero, no approval is in force, or the jobs hold more driver pay
+# than the limit.
+TripStop = Literal["payment", "no_price", "approval", "driver_pay"]
 
 
 class CampaignAssignmentRecommendationContext(BaseModel):
@@ -205,6 +209,10 @@ class CampaignAssignmentRead(AssignmentLifecycleReadMixin, BaseModel):
     # `attention=jobs_to_start` only: when the job's newest approved photos
     # were approved (the order that list uses).
     photos_approved_at: datetime | None = None
+    trips_stopped_by: TripStop | None = Field(
+        default=None,
+        description="The admin list only: why this running job's car can't start new trips",
+    )
     # Only on `attention=car_approval_expired` rows: when the car's approval
     # ended (the value the expiry predicate reads).
     car_approval_valid_until: datetime | None = None
@@ -352,3 +360,6 @@ class DriverCampaignAssignmentListResponse(BaseModel):
 class DriverActiveCampaignAssignment(BaseModel):
     assignment: DriverCampaignAssignmentRead | None
     photo_status: Literal["ready", "installation_required", "unavailable"] = "unavailable"
+    trips_paused: bool = Field(
+        default=False, description="No new trip can start for now; never says why"
+    )

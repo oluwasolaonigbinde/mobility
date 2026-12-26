@@ -115,6 +115,8 @@ const commercial = (over: Record<string, unknown> = {}) => ({
   issuing_available: true,
   unapplied_receipts: [],
   production_can_start: false,
+  driver_pay_needed: "0.00",
+  trips_stopped_by: null,
   ...over,
 });
 const receipt = (over: Record<string, unknown> = {}) => ({
@@ -361,6 +363,64 @@ describe("Money tab: the next step", () => {
       screen.getByText("The new total, not the amount to add. It is ₦100,000.00 now."),
     ).toBeVisible();
     expect(section("Funding").getByText("Approved")).toBeVisible();
+  });
+
+  it("fills in the driver pay every job needs, and asks for it when the limit is too low", async () => {
+    const paid = {
+      revisions: [quote],
+      terms,
+      invoices: [invoice({ funded_amount: "2500000.00", payment_status: "paid" })],
+      driver_pay_needed: "250000.00",
+    };
+    const limit = () => screen.getByLabelText("Driver pay limit (₦)");
+    await open({ commercialOver: paid });
+    fireEvent.click(screen.getByRole("button", { name: "Approve funding" }));
+    expect(limit()).toHaveValue("250000.00");
+    expect(
+      screen.getByText("The accepted and running jobs need ₦250,000.00 in total."),
+    ).toBeVisible();
+    cleanup();
+
+    const authority = {
+      currency: "NGN",
+      max_driver_liability: "50000.00",
+      effective_from: "2026-12-02T09:00:00Z",
+    };
+    await open({ commercialOver: { ...paid, financial_authority: authority } });
+    expect(
+      section("Funding").getByText(
+        "The accepted and running jobs need a driver pay limit of ₦250,000.00 in total: it is ₦50,000.00 now. Finance approves the new total.",
+      ),
+    ).toBeVisible();
+    const approve = screen.getByRole("button", { name: "Approve funding" });
+    expect(approve).toHaveClass("staff-btn-primary");
+    fireEvent.click(approve);
+    expect(limit()).toHaveValue("250000.00");
+    cleanup();
+
+    const enough = { ...authority, max_driver_liability: "250000.00" };
+    await open({ commercialOver: { ...paid, financial_authority: enough } });
+    expect(screen.queryByText(/need a driver pay limit/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Approve funding" })).not.toHaveClass(
+      "staff-btn-primary",
+    );
+  });
+
+  it("says that new trips are stopped, beside what is owed", async () => {
+    await open({
+      campaignOver: { status: "active" },
+      commercialOver: {
+        revisions: [quote],
+        terms,
+        invoices: [invoice()],
+        trips_stopped_by: "payment",
+      },
+    });
+    expect(
+      section("New trips stopped").getByText(
+        "Cars can't start new trips. Waiting for the advertiser's payment.",
+      ),
+    ).toBeVisible();
   });
 
   it("asks no money for a change that can no longer be applied, and passes over it", async () => {

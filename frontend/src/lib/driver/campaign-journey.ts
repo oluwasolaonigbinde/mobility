@@ -1,5 +1,8 @@
 import { DRIVER_WORK_BLOCK_WORDS, type DriverWorkBlock } from "./profile-views";
 
+/** All a driver is told while no new trip can start: never why. */
+export const TRIPS_PAUSED = "New trips are paused for now. We’ll be in touch.";
+
 export type JourneyRead<T> =
   { state: "available"; value: T } | { state: "absent" } | { state: "unavailable" };
 
@@ -69,6 +72,8 @@ export interface DriverJourneyFacts {
   vehicle: JourneyRead<CarReadiness>;
   offers: JourneyRead<OfferAuthority>;
   activation: JourneyRead<DriverTrackerAssignment | null>;
+  /** The server refuses new trips on the running job for now. */
+  tripsPaused: boolean;
   trip: JourneyRead<DriverTrackerTrip | null>;
 }
 
@@ -299,10 +304,11 @@ function offerStep(source: DriverJourneyFacts["offers"]): DriverJourneyStep {
   };
 }
 
-function activationStep(
-  activation: DriverJourneyFacts["activation"],
-  offers: DriverJourneyFacts["offers"],
-): DriverJourneyStep {
+function activationStep({
+  activation,
+  offers,
+  tripsPaused,
+}: DriverJourneyFacts): DriverJourneyStep {
   const base = {
     id: "activation" as const,
     label: "Campaign start",
@@ -338,11 +344,13 @@ function activationStep(
       title: "Job needs attention",
       detail: "There's a problem with your job. Please contact support.",
     };
+  const running = `${activation.value.campaignName} is running on ${activation.value.plateNumber}.`;
+  if (tripsPaused) return { ...base, state: "pending", title: TRIPS_PAUSED, detail: running };
   return {
     ...base,
     state: "complete",
     title: "Job started",
-    detail: `${activation.value.campaignName} is running on ${activation.value.plateNumber}.`,
+    detail: running,
   };
 }
 
@@ -352,7 +360,7 @@ export function projectDriverCampaignJourney(facts: DriverJourneyFacts): DriverC
     personPayeeStep(facts.personPayee),
     vehicleStep(facts.vehicle),
     offerStep(facts.offers),
-    activationStep(facts.activation, facts.offers),
+    activationStep(facts),
   ];
   const hasCurrentTrip = facts.trip.state === "available" && facts.trip.value !== null;
   const prerequisitesComplete = steps.every((step) => step.state === "complete");

@@ -569,7 +569,7 @@ def test_trip_start_fails_closed_for_commercial_campaign_without_authority(
     asyncio.run(add_terms())
     response = start_trip(db_client, assignment.id, email="commercial-guard-driver@example.com")
     assert response.status_code == 409
-    assert response.json()["error"]["code"] == "NEW_WORK_NOT_FINANCIALLY_AUTHORIZED"
+    assert response.json()["error"]["code"] == "TRIPS_PAUSED"
 
 
 @pytest.mark.parametrize(

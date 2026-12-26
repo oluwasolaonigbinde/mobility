@@ -26,6 +26,22 @@ const settlementLabel: Record<string, string> = {
   refund_recorded: "Refund",
 };
 
+/** What a cancelled campaign's advertiser gets back, or got; "" when nothing goes back. */
+export function refundWords(
+  refund: components["schemas"]["CancellationRefundRead"] | null | undefined,
+  currency: string,
+) {
+  const due = Number(refund?.still_due ?? 0);
+  const returned = Number(refund?.returned ?? 0);
+  return [
+    returned > 0 && `Terrax Media has returned ${formatMoney(returned, currency)} to you.`,
+    due > 0 &&
+      `Terrax Media will return ${returned > 0 ? "the other " : ""}${formatMoney(due, currency)}${returned > 0 ? "" : " to you"}.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 function words(value: string) {
   return (
     (
@@ -130,11 +146,14 @@ export function CommercialHistory({
   invoices,
   settlements,
   campaign,
+  refund = "",
   showPayment = false,
 }: {
   invoices: Invoice[];
   settlements: Settlement[];
   campaign?: { id: string; name: string };
+  /** `refundWords` for a cancelled campaign. */
+  refund?: string;
   showPayment?: boolean;
 }) {
   if (!invoices.length && !settlements.length) return null;
@@ -155,6 +174,7 @@ export function CommercialHistory({
         ) : (
           <h3 className="font-display text-lg font-semibold">Invoice history</h3>
         )}
+        {refund ? <p className="w-full text-sm">{refund}</p> : null}
       </div>
 
       {invoices.length ? (

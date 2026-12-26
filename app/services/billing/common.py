@@ -74,6 +74,10 @@ def _stored_aware_utc(value: datetime) -> datetime:
     return value.astimezone(UTC)
 
 
+def money_label(amount: Decimal, currency: str) -> str:
+    return f"₦{amount:,.2f}" if currency == "NGN" else f"{currency} {amount:,.2f}"
+
+
 def _money(value: Decimal | str, field: str) -> Decimal:
     try:
         amount = Decimal(value)

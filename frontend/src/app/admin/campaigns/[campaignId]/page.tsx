@@ -21,7 +21,13 @@ import { Empty, Unavailable } from "@/components/staff/states";
 import { Pagination } from "@/components/ui/pagination";
 import { FilterChips, ViewTabs } from "@/components/ui/tabs";
 import { earlyEndLine } from "@/lib/assignments/job-end";
-import { fittingStatus, jobBlocker } from "@/lib/assignments/start-message";
+import { TripsStoppedNote } from "@/components/staff/trips-stopped";
+import {
+  fittingStatus,
+  jobBlocker,
+  TRIP_STOPS,
+  TRIPS_STOPPED,
+} from "@/lib/assignments/start-message";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
@@ -29,7 +35,7 @@ import type { components } from "@/lib/api/schema";
 import { getSessionToken } from "@/lib/auth/session";
 import { campaignDay } from "@/lib/campaigns/day-progress";
 import { campaignClosed, isCancellableCampaign } from "@/lib/campaigns/cancellation";
-import { formatCount, formatDateRange } from "@/lib/format";
+import { formatCount, formatDateRange, formatDateTime } from "@/lib/format";
 import { requireStaff, type StaffAccess } from "@/lib/staff/access";
 import { readActivity } from "@/lib/staff/activity";
 import {
@@ -358,13 +364,15 @@ export default async function CampaignPage({
           />
         }
       >
-        {stops ? <RouteLine label="Campaign progress" stops={stops} /> : null}
-        {stage ? (
-          // A phone names only the current stop on the line: the stage in words as well.
-          <p className="staff-sub mt-2 sm:hidden" aria-hidden="true">
-            Stage {stage.index + 1} of {stops!.length}: {stage.name}
-            {stage.note ? <> · {stage.note}</> : null}
-          </p>
+        {stops && stage ? (
+          <>
+            <RouteLine label="Campaign progress" stops={stops} />
+            {/* A phone names only the current stop on the line: the stage in words as well. */}
+            <p className="staff-sub mt-2 sm:hidden" aria-hidden="true">
+              Stage {stage.index + 1} of {stops.length}: {stage.name}
+              {stage.note ? <> · {stage.note}</> : null}
+            </p>
+          </>
         ) : null}
       </RecordHeader>
       {request ? (
@@ -522,11 +530,18 @@ async function Overview({
         ? "Unavailable"
         : commercial.production_start
           ? `Started ${shortDay(commercial.production_start.started_at) ?? ""}`.trim()
-          : Number(invoiceBalance(issuedInvoice(commercial))) > 0
-            ? "Waiting for the advertiser's payment"
-            : commercial.funding_approved
-              ? "Not started"
-              : "Waiting for funding",
+          : campaign.status === "cancelled"
+            ? "Cancelled"
+            : Number(invoiceBalance(issuedInvoice(commercial))) > 0
+              ? "Waiting for the advertiser's payment"
+              : [
+                  commercial.funding_approved ? undefined : "Waiting for funding approval",
+                  commercial.printing_from
+                    ? `Can start after ${formatDateTime(commercial.printing_from)}`
+                    : undefined,
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || "Not started",
     },
   ];
   return (
@@ -543,6 +558,7 @@ async function Overview({
               : null}
           </section>
         ) : null}
+        <TripsStoppedNote stop={commercial?.trips_stopped_by} />
         {toDecide || toFund || outOfDate ? (
           // A decision is Operations'; funding is Finance's: counted apart.
           <section className="staff-surface staff-note">
@@ -696,10 +712,17 @@ async function CarsTab({
         return (
           <>
             <span className="flex flex-wrap gap-1.5">
-              {chip(JOB, job.status)}
+              {job.trips_stopped_by ? (
+                <Chip tone="red">{TRIPS_STOPPED}</Chip>
+              ) : (
+                chip(JOB, job.status)
+              )}
               {quiet ? <Chip tone="red">Not driving 7+ days</Chip> : null}
               {newDesign}
             </span>
+            {job.trips_stopped_by ? (
+              <span className="staff-sub">{TRIP_STOPS[job.trips_stopped_by]}</span>
+            ) : null}
             {early ? <span className="staff-sub">{early}</span> : null}
           </>
         );

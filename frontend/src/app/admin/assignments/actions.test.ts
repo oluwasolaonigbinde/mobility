@@ -164,7 +164,10 @@ describe("cancelJobAction and startJobAction", () => {
   it.each([
     ["INVALID_ASSIGNMENT_TRANSITION", "This changed since you opened it. Reload the page."],
     ["DRIVER_LOGIN_NOT_ACTIVE", "This driver's login isn't active."],
-    ["ASSIGNMENT_FUNDING_REQUIRED", "Not enough funding for this job."],
+    [
+      "ASSIGNMENT_FUNDING_REQUIRED",
+      "Driver pay limit too low. Finance raises it on the Money tab.",
+    ],
     ["PRODUCTION_FINANCIAL_AUTHORITY_REQUIRED", "Start production for this campaign first."],
     ["INSTALLATION_EVIDENCE_EXPIRED", "New installation photos are needed."],
     ["VEHICLE_APPROVAL_REQUIRED", "The car's documents need approving first."],

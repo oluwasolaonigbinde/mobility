@@ -51,6 +51,7 @@ function JobCard({
   evidence,
   activeId,
   photoStatus,
+  tripsPaused,
   now,
 }: {
   a: Assignment;
@@ -58,6 +59,7 @@ function JobCard({
   evidence: Evidence | undefined;
   activeId?: string;
   photoStatus?: string;
+  tripsPaused: boolean;
   now: number;
 }) {
   const { sentence, readyToDrive } = jobCardState({
@@ -66,6 +68,7 @@ function JobCard({
     evidence,
     activeId,
     photoStatus,
+    tripsPaused,
     now,
   });
   return (
@@ -265,6 +268,7 @@ export default async function DriverAssignmentsPage({
       now={now}
       activeId={active.state === "ready" ? active.data.assignment?.id : undefined}
       photoStatus={active.state === "ready" ? active.data.photo_status : undefined}
+      tripsPaused={active.state === "ready" && active.data.trips_paused}
       policy={evidencePolicy.data}
       evidence={evidenceByAssignment.get(a.id)}
     />

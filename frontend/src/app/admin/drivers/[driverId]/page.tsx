@@ -25,6 +25,7 @@ import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { ApiError } from "@/lib/api/errors";
+import { TRIP_STOPS, TRIPS_STOPPED } from "@/lib/assignments/start-message";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { getSessionToken } from "@/lib/auth/session";
 import { requireStaff } from "@/lib/staff/access";
@@ -970,6 +971,11 @@ async function JobsTab({
             cell: (job) =>
               job.status === "active" && job.campaign?.status === "paused" ? (
                 <Chip tone="gold">Campaign paused</Chip>
+              ) : job.trips_stopped_by ? (
+                <>
+                  <Chip tone="red">{TRIPS_STOPPED}</Chip>
+                  <span className="staff-sub">{TRIP_STOPS[job.trips_stopped_by]}</span>
+                </>
               ) : (
                 look(JOB, job.status)
               ),

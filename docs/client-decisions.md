@@ -315,6 +315,13 @@ reversed or a debit note is added, new work stops until the price is paid in ful
 again. After a reversed payment, Finance must also approve the funding again,
 however small that payment was. An invoice credited to zero counts as unpaid and
 starts nothing. Drivers are always paid for work they have done.
+While money is owed on a running campaign, the advertiser's page says how much and
+that cars can't start new trips until it is paid; staff see the same with the
+reason; the driver reads only that new trips are paused for now. The advertiser is
+told in the app and by email of a payment received, an added charge and a payment
+that never arrived, each with what is still to pay, and of the money that will be
+returned after a cancellation. An early production start can be agreed only until
+printing can start by itself, and never on a cancelled campaign.
 Advertisers can pay by bank transfer reconciled by an admin or through an
 online gateway, in one payment history (Q3). The gateway is **Paystack** in
 Terrax Media's name (card and bank transfer), settling to Terrax's Moniepoint

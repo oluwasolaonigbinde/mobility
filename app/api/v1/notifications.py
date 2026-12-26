@@ -22,6 +22,7 @@ from app.schemas.notifications import (
     NotificationFeedListRead,
     NotificationUnreadCountRead,
 )
+from app.services.money_notices import MONEY_NOTICES
 from app.services.notifications import (
     list_current_user_notifications,
     mark_all_notifications_read,
@@ -107,6 +108,11 @@ def notification_feed_response(
 ) -> NotificationFeedItemRead:
     """Render from the small approved type allowlist, never from JSON payload."""
     rendered = {
+        **{
+            key.value: (title, words(notice.payload))
+            for key, (title, words) in MONEY_NOTICES.items()
+            if key == notice.type_key
+        },
         NotificationType.ASSIGNMENT_OFFERED.value: (
             "New job offer",
             "You have a new job offer. Open Jobs to accept or decline.",
@@ -168,10 +174,6 @@ def notification_feed_response(
             "Your new design request was closed",
             "Terrax Media closed your request for a new design. Open the campaign to read why.",
         ),
-        NotificationType.FUNDING_CONFIRMED.value: (
-            "Funding confirmed",
-            "Campaign funding has been confirmed.",
-        ),
         NotificationType.BUDGET_ALERT.value: (
             "Campaign budget warning",
             "A campaign has used most of its budget.",
@@ -187,10 +189,6 @@ def notification_feed_response(
         NotificationType.CAMPAIGN_BUDGET_RESUMED.value: (
             "Campaign resumed",
             "Terrax Media resumed a campaign that was paused for budget.",
-        ),
-        NotificationType.CAMPAIGN_CANCELLED.value: (
-            "Campaign cancelled",
-            "Your campaign has been cancelled.",
         ),
         NotificationType.PAYOUT_RELEASED.value: (
             "Pay ready",

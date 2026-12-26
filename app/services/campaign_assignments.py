@@ -1022,6 +1022,10 @@ async def ensure_recommendation_context_current(
         raise stale_recommendation_error()
 
 
+DRIVER_PAY_LIMIT_TOO_LOW = (
+    "The driver pay limit is too low for this job. Finance raises it on the Money tab."
+)
+
 # A job's start blockers in words the screen shows (walk fault 3). A code not
 # listed falls back to a general sentence, never the technical message.
 ACTIVATION_BLOCKER_MESSAGES = {
@@ -1045,9 +1049,8 @@ ACTIVATION_BLOCKER_MESSAGES = {
     "Send a new offer.",
     "APPROVED_CAMPAIGN_CREATIVE_REQUIRED": "The campaign artwork for this job is not approved.",
     "OFFER_CREATIVE_CHANGED": "The artwork changed after the driver accepted. Send a new offer.",
-    "ASSIGNMENT_FUNDING_REQUIRED": "Not enough funding for this job. Finance must add funding.",
-    "NEW_WORK_NOT_FINANCIALLY_AUTHORIZED": "Not enough funding for this job. "
-    "Finance must add funding.",
+    "ASSIGNMENT_FUNDING_REQUIRED": DRIVER_PAY_LIMIT_TOO_LOW,
+    "NEW_WORK_NOT_FINANCIALLY_AUTHORIZED": DRIVER_PAY_LIMIT_TOO_LOW,
     "FULL_FUNDING_REQUIRED": "Waiting for the advertiser's payment.",
     "CAMPAIGN_PRICE_ZERO": "The campaign's price is zero. Finance must add a debit note.",
     "FUNDING_APPROVAL_REQUIRED": "Waiting for Finance to approve the campaign's funding.",

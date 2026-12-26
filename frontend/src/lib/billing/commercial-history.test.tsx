@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { components } from "@/lib/api/schema";
-import { CommercialHistory, InvoicePayForm } from "./commercial-history";
+import { CommercialHistory, InvoicePayForm, refundWords } from "./commercial-history";
 
 type Invoice = components["schemas"]["InvoiceRead"];
 type Settlement = components["schemas"]["SettlementRead"];
@@ -143,6 +143,19 @@ describe("CommercialHistory", () => {
       "/advertiser/campaigns/campaign-9",
     );
     expect(screen.queryByRole("button", { name: "Pay invoice online" })).not.toBeInTheDocument();
+  });
+
+  it("says that a cancelled campaign's money is coming back, beside its paid invoice", () => {
+    render(
+      <CommercialHistory
+        campaign={{ id: "campaign-9", name: "Lunch Routes" }}
+        invoices={[{ ...invoice, payment_status: "paid" }]}
+        settlements={[]}
+        refund={refundWords({ still_due: "96.75", returned: "0.00" }, "NGN")}
+      />,
+    );
+    expect(screen.getByText("Terrax Media will return ₦96.75 to you.")).toBeInTheDocument();
+    expect(refundWords(null, "NGN")).toBe("");
   });
 
   it("shows a cancelled campaign's invoice as closed, with nothing to pay", () => {

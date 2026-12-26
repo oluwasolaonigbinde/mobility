@@ -116,6 +116,22 @@ describe("loadDriverCampaignJourney", () => {
     ).toBe(false);
   });
 
+  it("offers no trip while the server says new trips are paused", async () => {
+    const ready = mocks.get.getMockImplementation();
+    mocks.get.mockImplementation(async (path: string, options?: Record<string, unknown>) => {
+      const read = await ready?.(path, options);
+      return path === "/api/v1/driver/current-job"
+        ? { data: { ...read.data, trips_paused: true } }
+        : read;
+    });
+
+    const result = await loadDriverCampaignJourney();
+    expect(result.tripsPaused).toBe(true);
+    expect(result.journey.canStart).toBe(false);
+    expect(result.trackerAssignment).toBeNull();
+    expect(result.activationAssignment?.campaignName).toBe("Abuja Pilot");
+  });
+
   it.each([401, 403])(
     "does not downgrade an auth failure (%s) into a degraded journey",
     async (status) => {
@@ -137,6 +153,7 @@ describe("loadDriverCampaignJourney", () => {
           data: {
             assignment: null,
             photo_status: "unavailable",
+            trips_paused: false,
             counts: {
               offered: 0,
               accepted: 0,

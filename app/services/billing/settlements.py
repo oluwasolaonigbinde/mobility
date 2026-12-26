@@ -31,6 +31,7 @@ from app.models.campaign_cancellation import (
     CampaignCancellationDisposition,
 )
 from app.models.campaign_design_change import CampaignDesignChange
+from app.models.notification import NotificationType
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
 from app.services.billing.common import _campaign, _money, _stored_aware_utc, vat_half_up
@@ -41,6 +42,7 @@ from app.services.billing.queries import (
     cancellation_refund_position,
     effective_invoice_obligation,
     not_received_receipt_ids,
+    paid_amount,
 )
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock, database_clock
 
@@ -167,7 +169,26 @@ async def record_invoice_correction(
             "currency": invoice.currency,
         },
     )
+    await _tell_advertiser_of_charge(session, invoice, correction)
     return correction
+
+
+async def _tell_advertiser_of_charge(
+    session: AsyncSession, invoice: Invoice, correction: InvoiceCorrection
+) -> None:
+    from app.services.money_notices import tell_advertiser_what_is_owed
+
+    if (
+        correction.correction_type == InvoiceCorrectionType.DEBIT_NOTE
+        and invoice.status == InvoiceStatus.ISSUED
+    ):
+        await tell_advertiser_what_is_owed(
+            session,
+            terms=await session.get_one(CommercialTerms, invoice.commercial_terms_id),
+            type_key=NotificationType.INVOICE_CHARGE_ADDED,
+            event_id=correction.id,
+            amount=Decimal(correction.gross_amount),
+        )
 
 
 def _signed(row_type: InvoiceCorrectionType | str, amount: Decimal) -> Decimal:
@@ -213,14 +234,7 @@ async def _derived_correction_amounts(
             status_code=status.HTTP_409_CONFLICT,
         )
     # F2: never below the confirmed cash already applied to these terms.
-    funded = sum(
-        (
-            Decimal(row.amount)
-            for row in await _active_cash_allocations(session, invoice.commercial_terms_id)
-        ),
-        Decimal("0.00"),
-    )
-    if owed_after < funded:
+    if owed_after < await paid_amount(session, invoice.commercial_terms_id):
         raise AppError(
             "INVOICE_CREDIT_BELOW_FUNDED",
             "Credit corrections cannot reduce the invoice below the cash already received",
@@ -261,7 +275,7 @@ async def _historical_fully_funded_at(
     return None
 
 
-async def _refund_window(
+async def refund_window(
     session: AsyncSession, terms: CommercialTerms
 ) -> tuple[datetime | None, datetime | None, ProductionStart | None]:
     production = await session.scalar(

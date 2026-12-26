@@ -587,3 +587,48 @@ describe("CommercialPanel guarantee", () => {
     ).toBeVisible();
   });
 });
+
+describe("The offer of an earlier production start", () => {
+  const show = (status: string, overrides: Partial<Commercial>) =>
+    render(
+      <CommercialPanel
+        campaignId={CAMPAIGN_ID}
+        campaignStatus={status}
+        commercial={commercial(overrides)}
+      />,
+    );
+  const offer = () =>
+    screen.queryByRole("button", { name: "Agree to an earlier production start" });
+
+  it.each([
+    [
+      "2026-12-27T14:05:00Z",
+      /Printing can start after 27 Dec 2026, 15:05. You can cancel for a refund until then\./,
+    ],
+    ["2026-12-27T10:00:00Z", /You can cancel for a refund until 27 Dec 2026, 11:00\./],
+    [null, /^Printing can start after 27 Dec 2026, 15:05\.$/],
+  ])("says when printing can start and until when a refund is given (%s)", (refund_until, line) => {
+    show("approved", {
+      early_start_available: true,
+      printing_from: "2026-12-27T14:05:00Z",
+      refund_until,
+    });
+    expect(screen.getByText(line)).toBeVisible();
+    expect(offer()).toBeVisible();
+  });
+
+  it("names no time before the price is paid", () => {
+    show("approved", { early_start_available: true, printing_from: null, refund_until: null });
+    expect(offer()).toBeVisible();
+    expect(screen.queryByText(/Printing can start/)).toBeNull();
+  });
+
+  it.each([
+    ["cancelled", true],
+    ["finished", true],
+    ["approved", false],
+  ])("is not made on a %s campaign when available is %s", (status, early_start_available) => {
+    show(status, { early_start_available });
+    expect(offer()).toBeNull();
+  });
+});

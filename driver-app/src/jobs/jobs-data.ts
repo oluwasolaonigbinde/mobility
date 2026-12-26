@@ -32,6 +32,7 @@ export type JobsView =
       evidence: ReadonlyMap<string, DriverInstallationEvidence | undefined>;
       activeId?: string;
       photoStatus?: string;
+      tripsPaused: boolean;
       /** Why no job can be taken, when it is the driver's fleet (D235). */
       fleetNote: string | null;
       now: number;
@@ -107,6 +108,7 @@ export async function loadJobs(api: ApiClient, selectedAssignmentId?: string): P
     ),
     activeId: active.data.assignment?.id,
     photoStatus: active.data.photo_status,
+    tripsPaused: active.data.trips_paused,
     fleetNote: profile.state === "ready" ? fleetNote(profile.data.work_blocks) : null,
     now: Date.now(),
   };

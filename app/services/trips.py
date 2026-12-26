@@ -40,7 +40,7 @@ from app.schemas.trips import (
     TripStartRequest,
 )
 from app.services.audit import create_audit_event
-from app.services.billing.authority import assert_new_work_authorized
+from app.services.billing.authority import assert_new_work_authorized, trips_stopped_by
 from app.services.campaign_assignments import (
     as_aware_utc,
     ensure_active_driver_profile,
@@ -133,6 +133,15 @@ def trip_not_found() -> AppError:
         "TRIP_NOT_FOUND",
         "Trip was not found",
         status_code=status.HTTP_404_NOT_FOUND,
+    )
+
+
+async def new_trips_paused(session: AsyncSession, campaign_id: UUID) -> bool:
+    """Whether a driver whose own papers and photos are in order still can't start a trip."""
+    campaign = await session.get_one(Campaign, campaign_id)
+    return (
+        campaign.status != CampaignStatus.ACTIVE.value
+        or await trips_stopped_by(session, campaign_id=campaign_id) is not None
     )
 
 
@@ -353,7 +362,17 @@ async def start_driver_trip(
         now=now,
         lock=True,
     )
-    await assert_new_work_authorized(session, campaign_id=campaign.id, assignment_id=assignment.id)
+    try:
+        await assert_new_work_authorized(
+            session, campaign_id=campaign.id, assignment_id=assignment.id
+        )
+    except AppError as exc:
+        # The driver never learns why: not the money, and not whose it is.
+        raise AppError(
+            "TRIPS_PAUSED",
+            "New trips are paused for now",
+            status_code=status.HTTP_409_CONFLICT,
+        ) from exc
     await ensure_current_activation_snapshot(session, assignment=assignment, lock=True)
     await ensure_no_active_trip_for_driver_or_vehicle(
         session,

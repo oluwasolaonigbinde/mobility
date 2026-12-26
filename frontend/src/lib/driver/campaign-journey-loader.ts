@@ -24,6 +24,8 @@ type CurrentJob = components["schemas"]["DriverCurrentJob"];
 export interface LoadedDriverCampaignJourney {
   journey: DriverCampaignJourney;
   photoStatus: "ready" | "installation_required" | "unavailable";
+  /** No new trip can start on the running job for now. */
+  tripsPaused: boolean;
   activationAssignment: DriverTrackerAssignment | null;
   currentTrip: DriverTrackerTrip | null;
   trackerAssignment: DriverTrackerAssignment | null;
@@ -147,6 +149,8 @@ export async function loadCampaignJourney(api: ApiClient): Promise<LoadedDriverC
         ? { state: "available", value: { block: blocks.find(isCarBlock) ?? null } }
         : profile;
 
+  const tripsPaused = activeAssignment.state === "available" && activeAssignment.value.trips_paused;
+
   const facts: DriverJourneyFacts = {
     profile:
       profile.state === "available"
@@ -159,6 +163,7 @@ export async function loadCampaignJourney(api: ApiClient): Promise<LoadedDriverC
     vehicle,
     offers,
     activation,
+    tripsPaused,
     trip,
   };
   const journey = projectDriverCampaignJourney(facts);
@@ -177,6 +182,7 @@ export async function loadCampaignJourney(api: ApiClient): Promise<LoadedDriverC
     currentJobError: activeAssignment.message,
     photoStatus:
       activeAssignment.state === "available" ? activeAssignment.value.photo_status : "unavailable",
+    tripsPaused,
     activationAssignment,
     currentTrip: currentTripSummary,
     trackerAssignment: startsNextTrip ? activationAssignment : null,

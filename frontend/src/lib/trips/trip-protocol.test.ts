@@ -128,12 +128,17 @@ it("names the codes that change what a client does next, and their approved copy
     "TRIP_ALREADY_ENDED",
   ]);
   expect(Object.keys(START_REFUSALS)).toEqual([
+    "TRIPS_PAUSED",
+    "CAMPAIGN_NOT_ACTIVE",
     "VEHICLE_APPROVAL_REQUIRED",
     "APPROVED_INSTALLATION_EVIDENCE_REQUIRED",
     "INSTALLATION_EVIDENCE_EXPIRED",
     "VEHICLE_NOT_ACTIVE",
     "DRIVER_PERSON_PAYEE_NOT_APPROVED",
   ]);
+  // One sentence for both, and never why.
+  expect(START_REFUSALS.TRIPS_PAUSED).toBe("New trips are paused for now. We’ll be in touch.");
+  expect(START_REFUSALS.CAMPAIGN_NOT_ACTIVE).toBe(START_REFUSALS.TRIPS_PAUSED);
   expect(Object.keys(DRIVER_ACTION_MESSAGES)).toEqual([
     "VEHICLE_APPROVAL_REQUIRED",
     "VEHICLE_BOOKED_FOR_THESE_DATES",

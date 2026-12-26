@@ -1,5 +1,6 @@
 import { useNavigation } from "@react-navigation/native";
 import { StyleSheet, View } from "react-native";
+import { TRIPS_PAUSED } from "@web/lib/driver/campaign-journey";
 import { loadCampaignJourney } from "@web/lib/driver/campaign-journey-loader";
 import { loadDailyEarnings } from "@web/lib/driver/daily-earnings-loader";
 import { presentHomeEarnings } from "@web/lib/driver/daily-earnings";
@@ -120,6 +121,8 @@ function HomeContent({
       : null;
   // The note says it; there is nothing for the driver to do in Profile.
   const fleetIsNext = Boolean(work.fleetNote) && next?.id === "person_payee";
+  // Said while no trip runs; the button then only carries a step that is the driver's own.
+  const paused = work.tripsPaused && !work.currentTrip;
   const noOffer = next?.id === "offer" && /^No (current|campaign) offer/.test(next.title);
 
   const link = (title: string, href: string) => (
@@ -140,6 +143,8 @@ function HomeContent({
     action = link("Contact support", "/driver/help");
   } else if (work.journey.canStart && work.photoStatus === "ready") {
     action = <TripTracker assignment={work.trackerAssignment} compact />;
+  } else if (paused && next?.id === "activation" && work.photoStatus === "ready") {
+    action = null;
   } else if (next?.state === "degraded") {
     action = (
       <View role="status" style={styles.degraded}>
@@ -239,12 +244,13 @@ function HomeContent({
         ) : null}
         <JobExtension view={work.extension} onChanged={reload} />
         {work.fleetNote ? <AppText style={styles.waiting}>{work.fleetNote}</AppText> : null}
+        {paused ? <AppText style={styles.waiting}>{TRIPS_PAUSED}</AppText> : null}
         {work.currentJobError ? (
           <AppText role="alert" variant="muted" style={styles.jobError}>
             {work.currentJobError}
           </AppText>
         ) : null}
-        <View style={styles.action}>{action}</View>
+        {action ? <View style={styles.action}>{action}</View> : null}
       </Panel>
       {money === null ? (
         <Notice

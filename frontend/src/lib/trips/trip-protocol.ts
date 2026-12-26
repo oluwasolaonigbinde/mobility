@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TRIPS_PAUSED } from "@/lib/driver/campaign-journey";
 import type { EvidenceReceipt } from "@/lib/trips/ping-queue";
 
 // The driver trip calls' wire contract: request and acknowledgement shapes, the
@@ -20,6 +21,8 @@ export const SERVER_UNREACHABLE_MESSAGE = "Could not reach the server. Please tr
 
 /** Known start refusals require driver action; they are never an uncertain start. */
 export const START_REFUSALS: Record<string, string> = {
+  TRIPS_PAUSED,
+  CAMPAIGN_NOT_ACTIVE: TRIPS_PAUSED,
   VEHICLE_APPROVAL_REQUIRED:
     "Your car isn't ready for this job. Check your documents in Profile or contact Terrax Media.",
   APPROVED_INSTALLATION_EVIDENCE_REQUIRED:

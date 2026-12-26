@@ -453,6 +453,17 @@ describe("Jobs page (web page.test.tsx)", () => {
     expect(await screen.findByText("route:Portal/Home")).toBeTruthy();
   });
 
+  it("says new trips are paused, and sends no one to Home to start one", async () => {
+    mockJobs([job({ status: "active" })], {
+      history: [{ status: "approved", approved_until: "2999-01-01T00:00:00Z" }],
+      active: { assignment: job({ status: "active" }), photo_status: "ready", trips_paused: true } as never,
+    });
+    await renderJobs();
+    expect(await screen.findByText("New trips are paused for now. We’ll be in touch.")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Go to the Home tab →" })).toBeNull();
+    expect(allText()).not.toMatch(/ready to drive|drive and earn/);
+  });
+
   it.each([
     [{ status: "pending_review" }, "Terrax Media is checking your photos."],
     [{ status: "approved", approved_until: "2999-01-01T00:00:00Z" }, "Your photos are approved. Terrax Media will confirm when to start."],

@@ -4996,7 +4996,22 @@ export interface components {
              * @description False once a cancellation leaves nothing more to owe; a cancelled campaign with remaining debts still accepts payment.
              */
             accepts_payments: boolean;
+            /**
+             * Amount Owed
+             * @description What is still to pay of the campaign's own price, never a new design's; null before the quotation is accepted.
+             */
+            amount_owed: string | null;
             budget_check: components["schemas"]["BudgetCheckRead"] | null;
+            /**
+             * Driver Pay Needed
+             * @description What the driver pay limit must cover: what the jobs hold, and what the accepted ones will hold once they start.
+             */
+            driver_pay_needed: string;
+            /**
+             * Early Start Available
+             * @description Whether the advertiser can agree to an earlier production start now.
+             */
+            early_start_available: boolean;
             expedited_waiver_copy: components["schemas"]["WaiverCopyRead"];
             financial_authority: components["schemas"]["FinancialAuthorityRead"] | null;
             /**
@@ -5014,17 +5029,34 @@ export interface components {
             /** Issuing Available */
             issuing_available: boolean;
             /**
+             * Printing From
+             * @description When printing may start by itself: only between the full payment and then, and null once printing started or the advertiser agreed to an earlier start.
+             */
+            printing_from: string | null;
+            /**
              * Production Can Start
              * @description True when starting production would succeed now, by the command's own rule. Send the waiver_id when one is recorded.
              */
             production_can_start: boolean;
             production_start: components["schemas"]["ProductionStartRead"] | null;
             quote_request: components["schemas"]["QuoteRequestRead"] | null;
+            /** @description A cancelled campaign's refund; null when the cancellation left none due. */
+            refund: components["schemas"]["CancellationRefundRead"] | null;
+            /**
+             * Refund Until
+             * @description Until when cancelling still gives a refund, beside `printing_from`.
+             */
+            refund_until: string | null;
             /** Revisions */
             revisions: components["schemas"]["QuoteRevisionRead"][];
             /** Settlements */
             settlements: components["schemas"]["SettlementRead"][];
             terms: components["schemas"]["CommercialTermsRead"] | null;
+            /**
+             * Trips Stopped By
+             * @description Why the running campaign's cars can't start new trips
+             */
+            trips_stopped_by: ("payment" | "no_price" | "approval" | "driver_pay") | null;
             /**
              * Unapplied Receipts
              * @description The part of each online payment for this campaign that went to no invoice: paid after a cancellation, or more than was owed. Staff return it outside Cardvert.
@@ -6408,7 +6440,17 @@ export interface components {
              * @description False once a cancellation leaves nothing more to owe; a cancelled campaign with remaining debts still accepts payment.
              */
             accepts_payments: boolean;
+            /**
+             * Amount Owed
+             * @description What is still to pay of the campaign's own price, never a new design's; null before the quotation is accepted.
+             */
+            amount_owed: string | null;
             budget_check: components["schemas"]["BudgetCheckRead"] | null;
+            /**
+             * Early Start Available
+             * @description Whether the advertiser can agree to an earlier production start now.
+             */
+            early_start_available: boolean;
             expedited_waiver_copy: components["schemas"]["WaiverCopyRead"];
             financial_authority: components["schemas"]["AdvertiserFinancialAuthorityRead"] | null;
             /**
@@ -6418,13 +6460,30 @@ export interface components {
             guarantee_fits: boolean;
             /** Invoices */
             invoices: components["schemas"]["InvoiceRead"][];
+            /**
+             * Printing From
+             * @description When printing may start by itself: only between the full payment and then, and null once printing started or the advertiser agreed to an earlier start.
+             */
+            printing_from: string | null;
             production_start: components["schemas"]["ProductionStartRead"] | null;
             quote_request: components["schemas"]["AdvertiserQuoteRequestRead"] | null;
+            /** @description A cancelled campaign's refund; null when the cancellation left none due. */
+            refund: components["schemas"]["CancellationRefundRead"] | null;
+            /**
+             * Refund Until
+             * @description Until when cancelling still gives a refund, beside `printing_from`.
+             */
+            refund_until: string | null;
             /** Revisions */
             revisions: components["schemas"]["QuoteRevisionRead"][];
             /** Settlements */
             settlements: components["schemas"]["SettlementRead"][];
             terms: components["schemas"]["CommercialTermsRead"] | null;
+            /**
+             * Trips Stopped
+             * @description The running campaign's cars can't start new trips: until `amount_owed` is paid, or until Terrax Media approves the funding when nothing is owed.
+             */
+            trips_stopped: boolean;
             waiver: components["schemas"]["WaiverRead"] | null;
         };
         /** AdvertiserCampaignRead */
@@ -7542,6 +7601,11 @@ export interface components {
             /** Status */
             status: components["schemas"]["CampaignAssignmentStatus"] | "finished";
             /**
+             * Trips Stopped By
+             * @description The admin list only: why this running job's car can't start new trips
+             */
+            trips_stopped_by?: ("payment" | "no_price" | "approval" | "driver_pay") | null;
+            /**
              * Updated At
              * Format: date-time
              */
@@ -8566,6 +8630,13 @@ export interface components {
             /** Refundable Amount */
             refundable_amount: string;
         };
+        /** CancellationRefundRead */
+        CancellationRefundRead: {
+            /** Returned */
+            returned: string;
+            /** Still Due */
+            still_due: string;
+        };
         /**
          * Capability
          * @enum {string}
@@ -9292,6 +9363,12 @@ export interface components {
              * @enum {string}
              */
             photo_status: "ready" | "installation_required" | "unavailable";
+            /**
+             * Trips Paused
+             * @description No new trip can start for now; never says why
+             * @default false
+             */
+            trips_paused: boolean;
         };
         /** DriverApplicationAdminListResponse */
         DriverApplicationAdminListResponse: {
@@ -9546,6 +9623,12 @@ export interface components {
              * @enum {string}
              */
             photo_status: "ready" | "installation_required" | "unavailable";
+            /**
+             * Trips Paused
+             * @description No new trip can start for now; never says why
+             * @default false
+             */
+            trips_paused: boolean;
         };
         /** DriverCurrentJobRead */
         DriverCurrentJobRead: {
@@ -12170,7 +12253,7 @@ export interface components {
          * NotificationType
          * @enum {string}
          */
-        NotificationType: "driver_id_approved" | "driver_id_rejected" | "driver_car_approved" | "driver_car_rejected" | "assignment_offered" | "assignment_accepted" | "design_changing" | "job_end_changed" | "job_campaign_cancelled" | "job_stopped" | "jobs_not_carried_on" | "campaign_approved" | "campaign_rejected" | "creative_approved" | "creative_rejected" | "quotation_ready" | "design_price_ready" | "design_printing" | "design_request_closed" | "report_ready" | "funding_confirmed" | "budget_alert" | "budget_urgent_alert" | "campaign_budget_paused" | "campaign_budget_resumed" | "campaign_cancelled" | "payout_released" | "password_reset_requested" | "advertiser_login_invite" | "company_registration" | "driver_onboarding_access_requested" | "driver_account_setup_requested" | "fraud_hold_raised" | "fraud_review_resolved" | "fraud_dispute_replied" | "assignment_inactive" | "driver_painting_earned" | "payout_automatic_alert" | "payout_automatic_paused" | "payout_automatic_resumed" | "complaint_received" | "complaint_replied" | "complaint_resolved" | "fleet_bank_account_changed" | "fleet_bank_account_refused" | "fleet_ready" | "fleet_suspended" | "fleet_restored" | "driver_fleet_changed" | "driver_bank_account_added";
+        NotificationType: "driver_id_approved" | "driver_id_rejected" | "driver_car_approved" | "driver_car_rejected" | "assignment_offered" | "assignment_accepted" | "design_changing" | "job_end_changed" | "job_campaign_cancelled" | "job_stopped" | "jobs_not_carried_on" | "campaign_approved" | "campaign_rejected" | "creative_approved" | "creative_rejected" | "quotation_ready" | "design_price_ready" | "design_printing" | "design_request_closed" | "report_ready" | "funding_confirmed" | "invoice_charge_added" | "payment_not_received" | "budget_alert" | "budget_urgent_alert" | "campaign_budget_paused" | "campaign_budget_resumed" | "campaign_cancelled" | "payout_released" | "password_reset_requested" | "advertiser_login_invite" | "company_registration" | "driver_onboarding_access_requested" | "driver_account_setup_requested" | "fraud_hold_raised" | "fraud_review_resolved" | "fraud_dispute_replied" | "assignment_inactive" | "driver_painting_earned" | "payout_automatic_alert" | "payout_automatic_paused" | "payout_automatic_resumed" | "complaint_received" | "complaint_replied" | "complaint_resolved" | "fleet_bank_account_changed" | "fleet_bank_account_refused" | "fleet_ready" | "fleet_suspended" | "fleet_restored" | "driver_fleet_changed" | "driver_bank_account_added";
         /** NotificationUnreadCountRead */
         NotificationUnreadCountRead: {
             /** Unread Count */

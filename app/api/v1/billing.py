@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -35,7 +36,7 @@ from app.models.billing import (
     QuoteRequestSource,
     RefundSettlement,
 )
-from app.models.campaign import Campaign
+from app.models.campaign import Campaign, CampaignStatus
 from app.models.user import User
 from app.schemas.billing import (
     AdminCampaignCommercialRead,
@@ -46,6 +47,7 @@ from app.schemas.billing import (
     BudgetResumeCreate,
     BudgetTransitionRead,
     CampaignCommercialRead,
+    CancellationRefundRead,
     CommercialTermsRead,
     CompanyProfileRead,
     CompanyProfileUpdate,
@@ -84,15 +86,20 @@ from app.schemas.billing import (
     WaiverCreate,
     WaiverRead,
 )
+from app.schemas.campaign_assignments import TripStop
 from app.services.admin_authorization import require_active_admin
 from app.services.billing.authority import (
     _latest_financial_authorization,
+    driver_pay_needed,
+    early_start_available,
     effective_financial_authorization,
     funding_change_outcome,
+    printing_from,
     production_can_start,
     record_expedited_production_waiver,
     record_prepaid_cash_authorization,
     record_production_start,
+    trips_stopped_by,
 )
 from app.services.billing.budget import (
     campaign_budget_check,
@@ -122,7 +129,9 @@ from app.services.billing.invoices import (
 )
 from app.services.billing.queries import (
     adjusted_invoice_obligation,
+    amount_owed,
     billing_history,
+    cancellation_refund,
     cancellation_refuses_payment,
     unapplied_gateway_receipts,
 )
@@ -141,7 +150,9 @@ from app.services.billing.receipts import (
 from app.services.billing.settlements import (
     record_invoice_correction,
     record_refund_settlement,
+    refund_window,
 )
+from app.services.campaign_lifecycle import campaign_display_status
 from app.services.design_changes import design_wont_print
 from app.services.finance_reads import (
     invoice_row,
@@ -254,6 +265,9 @@ async def _campaign_commercial_state(
         )
     )
     budget_check = await campaign_budget_check(session, campaign=campaign)
+    wait_ends, refund_until = (
+        await _printing_wait(session, terms) if terms is not None else (None, None)
+    )
     return CampaignCommercialRead(
         quote_request=quote_request,
         revisions=revisions,
@@ -270,6 +284,11 @@ async def _campaign_commercial_state(
         settlements=settlements,
         budget_check=BudgetCheckRead.model_validate(budget_check) if budget_check else None,
         accepts_payments=await cancellation_refuses_payment(session, campaign_id) is None,
+        amount_owed=await amount_owed(session, terms) if terms is not None else None,
+        printing_from=wait_ends,
+        refund_until=refund_until,
+        early_start_available=terms is not None and await early_start_available(session, terms),
+        refund=await _refund_read(session, campaign_id),
         guarantee_fits=terms is not None
         or not revisions
         or guaranteed_days_fit(
@@ -278,6 +297,34 @@ async def _campaign_commercial_state(
             now=await database_clock(session),
         ),
     )
+
+
+async def _printing_wait(
+    session: SessionDependency, terms: CommercialTerms
+) -> tuple[datetime | None, datetime | None]:
+    """When printing may start by itself and until when cancelling gives a refund, while the
+    advertiser waits for the first; none otherwise."""
+    if not await early_start_available(session, terms):
+        return None, None
+    wait_ends = await printing_from(session, terms)
+    if wait_ends is None:
+        return None, None
+    _, refund_until, _ = await refund_window(session, terms)
+    still_open = refund_until is not None and refund_until > await database_clock(session)
+    return wait_ends, refund_until if still_open else None
+
+
+async def _refund_read(
+    session: SessionDependency, campaign_id: UUID
+) -> CancellationRefundRead | None:
+    refund = await cancellation_refund(session, campaign_id)
+    return CancellationRefundRead(still_due=refund[0], returned=refund[1]) if refund else None
+
+
+async def _trips_stop(session: SessionDependency, campaign: Campaign) -> TripStop | None:
+    """Only a running campaign has trips to stop."""
+    running = campaign_display_status(campaign.status, campaign.end_at) == CampaignStatus.ACTIVE
+    return await trips_stopped_by(session, campaign_id=campaign.id) if running else None
 
 
 @router.get("/advertiser/company", response_model=CompanyProfileRead)
@@ -527,12 +574,15 @@ async def advertiser_campaign_commercial(
     user: AdvertiserUserDependency,
     session: SessionDependency,
     settings: SettingsDependency,
-) -> CampaignCommercialRead:
+) -> AdvertiserCampaignCommercialRead:
     context = await get_advertiser_organization_for_user(session, user.id)
     campaign = await session.get(Campaign, campaign_id)
     if context is None or campaign is None or campaign.organization_id != context[0].id:
         raise AppError("CAMPAIGN_NOT_FOUND", "Campaign was not found", status_code=404)
-    return await _campaign_commercial_state(session, campaign=campaign, settings=settings)
+    state = await _campaign_commercial_state(session, campaign=campaign, settings=settings)
+    return AdvertiserCampaignCommercialRead(
+        **state.model_dump(), trips_stopped=await _trips_stop(session, campaign) is not None
+    )
 
 
 @router.get(
@@ -554,6 +604,8 @@ async def admin_campaign_commercial(
         issuing_available=await configured_invoice_issuer(session, settings) is not None,
         funding_approved=await effective_financial_authorization(session, campaign_id=campaign_id)
         is not None,
+        trips_stopped_by=await _trips_stop(session, campaign),
+        driver_pay_needed=await driver_pay_needed(session, campaign_id=campaign_id),
         production_can_start=await production_can_start(session, campaign_id=campaign_id),
         unapplied_receipts=[
             UnappliedReceiptRead.model_validate(item)

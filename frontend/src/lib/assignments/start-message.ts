@@ -27,6 +27,20 @@ export function fittingStatus(fitting: Fitting): string {
   return `${fitting.late ? "Late · " : ""}${fittingLine(fitting)}`;
 }
 
+/** The chip of a running job whose car can't start new trips. */
+export const TRIPS_STOPPED = "New trips stopped";
+
+/** Why it can't; the same things hold back a job that has not started. */
+export const TRIP_STOPS = {
+  payment: "Waiting for the advertiser's payment",
+  no_price: "Campaign price is ₦0",
+  approval: "Waiting for funding approval",
+  driver_pay: "Driver pay limit too low. Finance raises it on the Money tab",
+} satisfies Record<
+  NonNullable<components["schemas"]["CampaignAssignmentRead"]["trips_stopped_by"]>,
+  string
+>;
+
 /** The offer, its acceptance and the start share this refusal (D230). */
 export const DRIVER_WEEKLY_AMOUNT_CONFLICT =
   "This driver's other job pays a different weekly amount. Offer again when that job has ended.";
@@ -49,8 +63,8 @@ export const JOB_START_REFUSALS: Readonly<Record<string, string>> = {
   OFFER_CREATIVE_CHANGED: "Artwork has changed. Send a new offer.",
   FROZEN_PAYOUT_BINDING_REQUIRED: "Pay terms are missing. Send a new offer.",
   DRIVER_WEEKLY_AMOUNT_CONFLICT,
-  ASSIGNMENT_FUNDING_REQUIRED: "Not enough funding for this job.",
-  NEW_WORK_NOT_FINANCIALLY_AUTHORIZED: "Not enough funding for this job.",
+  ASSIGNMENT_FUNDING_REQUIRED: `${TRIP_STOPS.driver_pay}.`,
+  NEW_WORK_NOT_FINANCIALLY_AUTHORIZED: `${TRIP_STOPS.driver_pay}.`,
   FULL_FUNDING_REQUIRED: "Waiting for the advertiser's payment.",
   CAMPAIGN_PRICE_ZERO: "The campaign's price is ₦0. Finance must add a debit note.",
   FUNDING_APPROVAL_REQUIRED: "Waiting for Finance's funding approval.",
@@ -70,11 +84,11 @@ export function jobBlocker(
     CAMPAIGN_PAUSED: "Campaign paused",
     CAMPAIGN_REVIEW_APPROVAL_REQUIRED: "Campaign not approved",
     PRODUCTION_FINANCIAL_AUTHORITY_REQUIRED: "Production not started",
-    ASSIGNMENT_FUNDING_REQUIRED: "Waiting for funding",
-    NEW_WORK_NOT_FINANCIALLY_AUTHORIZED: "Waiting for funding",
-    FULL_FUNDING_REQUIRED: "Waiting for the advertiser's payment",
-    CAMPAIGN_PRICE_ZERO: "Campaign price is ₦0",
-    FUNDING_APPROVAL_REQUIRED: "Waiting for funding approval",
+    ASSIGNMENT_FUNDING_REQUIRED: TRIP_STOPS.driver_pay,
+    NEW_WORK_NOT_FINANCIALLY_AUTHORIZED: TRIP_STOPS.driver_pay,
+    FULL_FUNDING_REQUIRED: TRIP_STOPS.payment,
+    CAMPAIGN_PRICE_ZERO: TRIP_STOPS.no_price,
+    FUNDING_APPROVAL_REQUIRED: TRIP_STOPS.approval,
     INSTALLATION_EVIDENCE_EXPIRED: "Photos expired",
     APPROVED_INSTALLATION_EVIDENCE_REQUIRED: "Photos not approved",
     OFFER_CREATIVE_CHANGED: "Artwork changed",

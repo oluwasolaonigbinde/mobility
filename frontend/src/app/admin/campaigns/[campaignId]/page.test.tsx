@@ -231,8 +231,11 @@ it("says a budget pause in three words, and keeps the chip for states off the pr
   expect(screen.queryByText(/Booked charges/)).toBeNull();
   cleanup();
   setup({ status: "cancelled" });
-  await page();
-  expect(screen.getByText("Cancelled")).toBeVisible();
+  const { container } = await page();
+  // The status chip, and Production: it waits for nothing any more.
+  expect(screen.getAllByText("Cancelled")).toHaveLength(2);
+  // No progress line, and no empty box in its place.
+  expect(container.querySelector(".staff-record-route")).toBeNull();
 });
 
 it("makes production start Operations' main action when the server says it can", async () => {
@@ -283,7 +286,7 @@ it("does not offer production start to Finance or before funding", async () => {
   });
   await page();
   expect(screen.queryByRole("button", { name: "Start production" })).toBeNull();
-  expect(screen.getByText("Waiting for funding")).toBeVisible();
+  expect(screen.getByText("Waiting for funding approval")).toBeVisible();
 });
 
 it("lists the campaign's cars with job actions, trip reviews and photo reviews", async () => {
@@ -581,8 +584,8 @@ it("shows failed reads as unavailable rather than as a state", async () => {
   setup({ caps: ["campaigns.operate", "installation.review"] });
   mocks.commercial.mockRejectedValue(new Error("offline"));
   await page();
-  // Never "Waiting for funding" when funding could not be read.
-  expect(screen.queryByText("Waiting for funding")).toBeNull();
+  // Never "Waiting for funding approval" when funding could not be read.
+  expect(screen.queryByText(/Waiting for funding/)).toBeNull();
   expect(screen.getByText("Unavailable")).toBeVisible();
 
   setup({ caps: ["installation.review"] });
@@ -708,4 +711,56 @@ describe("opened from a cancellation request", () => {
       expect.anything(),
     );
   });
+});
+
+const money = (over: object) =>
+  ({
+    invoices: [],
+    funding_approved: true,
+    production_can_start: false,
+    production_start: null,
+    waiver: null,
+    revisions: [],
+    terms: null,
+    ...over,
+  }) as never;
+
+it.each([
+  [true, "Can start after 27 Dec 2026, 15:05"],
+  [false, "Waiting for funding approval · Can start after 27 Dec 2026, 15:05"],
+])("says when printing can start during the 24 hours (approved: %s)", async (approved, line) => {
+  setup({
+    commercial: money({ funding_approved: approved, printing_from: "2026-12-27T14:05:00Z" }),
+  });
+  await page();
+  expect(screen.getByText(line)).toBeVisible();
+});
+
+it.each([
+  ["payment", "Waiting for the advertiser's payment"],
+  ["approval", "Waiting for funding approval"],
+  ["no_price", "Campaign price is ₦0"],
+])("says that a running campaign's cars can't start new trips, and why (%s)", async (stop, why) => {
+  setup({
+    status: "active",
+    commercial: money({
+      production_start: { started_at: "2026-12-01T09:00:00Z" },
+      trips_stopped_by: stop,
+    }),
+  });
+  await page();
+  const note = within(screen.getByRole("region", { name: "New trips stopped" }));
+  expect(note.getByText(`Cars can't start new trips. ${why}.`)).toBeVisible();
+  cleanup();
+
+  mocks.get.mockImplementation(async (path: string) =>
+    path.endsWith("/campaign-assignments")
+      ? { data: { items: [{ ...job, status: "active", trips_stopped_by: stop }], total: 1 } }
+      : { data: { items: [], total: 0 } },
+  );
+  await page({ tab: "cars" });
+  const cars = within(screen.getByRole("table", { name: "Cars on this campaign" }));
+  expect(cars.getByText("New trips stopped")).toBeVisible();
+  expect(cars.getByText(why)).toBeVisible();
+  expect(cars.queryByText("Running")).toBeNull();
 });

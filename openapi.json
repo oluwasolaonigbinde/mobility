@@ -194,6 +194,19 @@
             "title": "Accepts Payments",
             "type": "boolean"
           },
+          "amount_owed": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What is still to pay of the campaign's own price, never a new design's; null before the quotation is accepted.",
+            "title": "Amount Owed"
+          },
           "budget_check": {
             "anyOf": [
               {
@@ -203,6 +216,17 @@
                 "type": "null"
               }
             ]
+          },
+          "driver_pay_needed": {
+            "description": "What the driver pay limit must cover: what the jobs hold, and what the accepted ones will hold once they start.",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Driver Pay Needed",
+            "type": "string"
+          },
+          "early_start_available": {
+            "description": "Whether the advertiser can agree to an earlier production start now.",
+            "title": "Early Start Available",
+            "type": "boolean"
           },
           "expedited_waiver_copy": {
             "$ref": "#/components/schemas/WaiverCopyRead"
@@ -238,6 +262,19 @@
             "title": "Issuing Available",
             "type": "boolean"
           },
+          "printing_from": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When printing may start by itself: only between the full payment and then, and null once printing started or the advertiser agreed to an earlier start.",
+            "title": "Printing From"
+          },
           "production_can_start": {
             "description": "True when starting production would succeed now, by the command's own rule. Send the waiver_id when one is recorded.",
             "title": "Production Can Start",
@@ -263,6 +300,30 @@
               }
             ]
           },
+          "refund": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CancellationRefundRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A cancelled campaign's refund; null when the cancellation left none due."
+          },
+          "refund_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Until when cancelling still gives a refund, beside `printing_from`.",
+            "title": "Refund Until"
+          },
           "revisions": {
             "items": {
               "$ref": "#/components/schemas/QuoteRevisionRead"
@@ -286,6 +347,24 @@
                 "type": "null"
               }
             ]
+          },
+          "trips_stopped_by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "payment",
+                  "no_price",
+                  "approval",
+                  "driver_pay"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the running campaign's cars can't start new trips",
+            "title": "Trips Stopped By"
           },
           "unapplied_receipts": {
             "description": "The part of each online payment for this campaign that went to no invoice: paid after a cancellation, or more than was owed. Staff return it outside Cardvert.",
@@ -318,9 +397,16 @@
           "settlements",
           "budget_check",
           "accepts_payments",
+          "amount_owed",
+          "printing_from",
+          "refund_until",
+          "early_start_available",
+          "refund",
           "guarantee_fits",
           "issuing_available",
           "funding_approved",
+          "trips_stopped_by",
+          "driver_pay_needed",
           "production_can_start",
           "unapplied_receipts"
         ],
@@ -4199,6 +4285,19 @@
             "title": "Accepts Payments",
             "type": "boolean"
           },
+          "amount_owed": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What is still to pay of the campaign's own price, never a new design's; null before the quotation is accepted.",
+            "title": "Amount Owed"
+          },
           "budget_check": {
             "anyOf": [
               {
@@ -4208,6 +4307,11 @@
                 "type": "null"
               }
             ]
+          },
+          "early_start_available": {
+            "description": "Whether the advertiser can agree to an earlier production start now.",
+            "title": "Early Start Available",
+            "type": "boolean"
           },
           "expedited_waiver_copy": {
             "$ref": "#/components/schemas/WaiverCopyRead"
@@ -4234,6 +4338,19 @@
             "title": "Invoices",
             "type": "array"
           },
+          "printing_from": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When printing may start by itself: only between the full payment and then, and null once printing started or the advertiser agreed to an earlier start.",
+            "title": "Printing From"
+          },
           "production_start": {
             "anyOf": [
               {
@@ -4253,6 +4370,30 @@
                 "type": "null"
               }
             ]
+          },
+          "refund": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CancellationRefundRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A cancelled campaign's refund; null when the cancellation left none due."
+          },
+          "refund_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Until when cancelling still gives a refund, beside `printing_from`.",
+            "title": "Refund Until"
           },
           "revisions": {
             "items": {
@@ -4278,6 +4419,11 @@
               }
             ]
           },
+          "trips_stopped": {
+            "description": "The running campaign's cars can't start new trips: until `amount_owed` is paid, or until Terrax Media approves the funding when nothing is owed.",
+            "title": "Trips Stopped",
+            "type": "boolean"
+          },
           "waiver": {
             "anyOf": [
               {
@@ -4301,7 +4447,13 @@
           "settlements",
           "budget_check",
           "accepts_payments",
-          "guarantee_fits"
+          "amount_owed",
+          "printing_from",
+          "refund_until",
+          "early_start_available",
+          "refund",
+          "guarantee_fits",
+          "trips_stopped"
         ],
         "title": "AdvertiserCampaignCommercialRead",
         "type": "object"
@@ -7227,6 +7379,24 @@
             ],
             "title": "Status"
           },
+          "trips_stopped_by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "payment",
+                  "no_price",
+                  "approval",
+                  "driver_pay"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The admin list only: why this running job's car can't start new trips",
+            "title": "Trips Stopped By"
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
@@ -9845,6 +10015,26 @@
         "title": "CancellationPositionRead",
         "type": "object"
       },
+      "CancellationRefundRead": {
+        "properties": {
+          "returned": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Returned",
+            "type": "string"
+          },
+          "still_due": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Still Due",
+            "type": "string"
+          }
+        },
+        "required": [
+          "still_due",
+          "returned"
+        ],
+        "title": "CancellationRefundRead",
+        "type": "object"
+      },
       "Capability": {
         "enum": [
           "staff.read",
@@ -12057,6 +12247,12 @@
             ],
             "title": "Photo Status",
             "type": "string"
+          },
+          "trips_paused": {
+            "default": false,
+            "description": "No new trip can start for now; never says why",
+            "title": "Trips Paused",
+            "type": "boolean"
           }
         },
         "required": [
@@ -12790,6 +12986,12 @@
             ],
             "title": "Photo Status",
             "type": "string"
+          },
+          "trips_paused": {
+            "default": false,
+            "description": "No new trip can start for now; never says why",
+            "title": "Trips Paused",
+            "type": "boolean"
           }
         },
         "required": [
@@ -19399,6 +19601,8 @@
           "design_request_closed",
           "report_ready",
           "funding_confirmed",
+          "invoice_charge_added",
+          "payment_not_received",
           "budget_alert",
           "budget_urgent_alert",
           "campaign_budget_paused",

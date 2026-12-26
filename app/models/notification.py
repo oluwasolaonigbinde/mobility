@@ -45,6 +45,8 @@ class NotificationType(StrEnum):
     DESIGN_REQUEST_CLOSED = "design_request_closed"
     REPORT_READY = "report_ready"
     FUNDING_CONFIRMED = "funding_confirmed"
+    INVOICE_CHARGE_ADDED = "invoice_charge_added"
+    PAYMENT_NOT_RECEIVED = "payment_not_received"
     BUDGET_ALERT = "budget_alert"
     BUDGET_URGENT_ALERT = "budget_urgent_alert"
     CAMPAIGN_BUDGET_PAUSED = "campaign_budget_paused"

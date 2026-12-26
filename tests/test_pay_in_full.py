@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 from conftest import create_test_user
-from extension_fixtures import API, World, monday, together
+from extension_fixtures import API, WEEK, World, monday, together
 from fleet_fixtures import code_of, staff
 from invoice_helpers import approve_funding
 from sqlalchemy import select
@@ -231,7 +231,7 @@ def test_a_debit_note_stops_a_running_campaign_until_it_is_paid(running) -> None
     second = world.another_job()
     world.debit(KOBO)
     trip = world.begin_trip(world.job)
-    assert code_of(trip) == "NEW_WORK_NOT_FINANCIALLY_AUTHORIZED"
+    assert code_of(trip) == "TRIPS_PAUSED"
     # The driver learns only that work can't go on now, never why.
     assert not any(word in trip.text for word in ("paid", "pay ", "price", "advertiser"))
     assert code_of(world.activate(second)) == UNPAID
@@ -287,27 +287,28 @@ def test_a_small_bounced_payment_ends_the_approval_of_a_running_campaign(unpaid)
 
     assert world.queue("to_fund") == [f"{PRICE:.2f}"]
     trip = world.begin_trip(world.job)
-    assert code_of(trip) == "NEW_WORK_NOT_FINANCIALLY_AUTHORIZED"
+    assert code_of(trip) == "TRIPS_PAUSED"
     assert code_of(world.activate(second)) == UNAPPROVED
     blocked = world.readiness(second)
     assert blocked["blocker_code"] == UNAPPROVED
     assert blocked["message"] == "Waiting for Finance to approve the campaign's funding."
     assert world.move_end(monday(5))["status"] == "pending_funding"
     need = world.waiting_change()["driver_pay"]
-    # No limit is in force, so the change needs the whole of what the jobs hold with it.
+    # No limit is in force: the change needs the whole of what both jobs hold with it, the
+    # second one once it starts.
     assert (need["limit_amount"], need["owing"]) == ("0.00", None)
-    assert need["short_amount"] == need["limit_needed_amount"]
+    assert Decimal(need["limit_needed_amount"]) == 2 * 5 * WEEK
 
     enough = need["limit_needed_amount"]
     assert len(world.ok(world.approve_limit(enough))["applied_change_ids"]) == 1
-    # Exactly enough: the jobs now hold all of it.
-    assert world.held() == Decimal(enough) < Decimal(LIMIT)
+    # The running job holds five weeks; the second one, for now, only its added week.
+    assert world.held() == 6 * WEEK
     assert world.queue("to_fund") == []
     world.drive(world.job)
-    # The second car starts once the limit has room for it too.
-    world.ok(world.approve_limit())
     world.fit(second)
     assert world.job_view(second)["status"] == "active"
+    # Exactly enough: the jobs now hold all of it.
+    assert world.held() == Decimal(enough) < Decimal(LIMIT)
 
 
 def test_production_waits_for_a_new_approval_once_its_payment_bounced(

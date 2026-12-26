@@ -489,6 +489,7 @@ def test_finance_reads_the_same_shortfall_the_approval_checks(world) -> None:
     world.leave_driver_pay(WEEK)
     limit = world.held() + WEEK
     world.move_end(monday(6))  # two more weeks, one of them spare
+    whole = 6 * WEEK  # with the four the accepted job holds once it starts
     waiting = "admin/campaign-change-requests/pending?status=pending_funding"
 
     def need() -> list[Decimal]:
@@ -496,9 +497,9 @@ def test_finance_reads_the_same_shortfall_the_approval_checks(world) -> None:
         names = ("short_amount", "limit_amount", "limit_needed_amount")
         return [Decimal(change["driver_pay"][name]) for name in names]
 
-    assert need() == [WEEK, limit, limit + WEEK]
+    assert need() == [WEEK, limit, whole]
     world.run(world.raising_driver_pay(str(limit + WEEK - 1)))
-    assert need() == [1, limit + WEEK - 1, limit + WEEK]
+    assert need() == [1, limit + WEEK - 1, whole]
     assert world.rows(world.job) == []
     world.run(world.raising_driver_pay(str(limit + WEEK)))
     assert _changes(world, world.finance, waiting) == []

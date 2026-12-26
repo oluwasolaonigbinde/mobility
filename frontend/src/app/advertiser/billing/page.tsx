@@ -12,6 +12,7 @@ import {
   invoiceStatusLabel,
   invoiceStatusTone,
   isOutstandingInvoice,
+  refundWords,
 } from "@/lib/billing/commercial-history";
 import { invoiceAmountLeftToPay, paidTowards } from "@/lib/billing/history";
 import { requireRole } from "@/lib/auth/current-user";
@@ -315,6 +316,7 @@ export default async function AdvertiserBillingPage({
                 campaign={{ id: campaign.id, name: campaign.name }}
                 invoices={commercial.invoices}
                 settlements={commercial.settlements}
+                refund={refundWords(commercial.refund, campaign.currency)}
                 showPayment={false}
               />
             ) : null,

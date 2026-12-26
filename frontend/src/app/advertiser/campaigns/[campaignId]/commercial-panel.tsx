@@ -2,7 +2,7 @@
 
 import { startTransition, useActionState, useState } from "react";
 import Link from "next/link";
-import { formatDate, formatMoney } from "@/lib/format";
+import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import type { components } from "@/lib/api/schema";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
@@ -459,8 +459,18 @@ export function CommercialPanel({
             </div>
           </div>
         ) : null}
-        {commercial.terms && !commercial.waiver && !commercial.production_start ? (
+        {open && commercial.early_start_available ? (
           <form action={waiverAction} className="border-edge mt-5 border-t pt-5">
+            {commercial.printing_from ? (
+              <p className="mb-3 text-sm">
+                Printing can start after {formatDateTime(commercial.printing_from)}.{" "}
+                {commercial.refund_until === commercial.printing_from
+                  ? "You can cancel for a refund until then."
+                  : commercial.refund_until
+                    ? `You can cancel for a refund until ${formatDateTime(commercial.refund_until)}.`
+                    : null}
+              </p>
+            ) : null}
             <input type="hidden" name="campaign_id" value={campaignId} />
             <label className="flex items-start gap-3 text-sm">
               <input type="checkbox" required className="mt-1" />

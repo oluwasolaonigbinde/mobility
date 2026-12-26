@@ -111,6 +111,19 @@ describe("InvoiceDocument", () => {
     expect(screen.queryByText("Campaign duration")).toBeNull();
   });
 
+  it("names every value of a price line, for a phone where the columns are stacked", () => {
+    render(<InvoiceDocument invoice={issued} terms={terms} campaignName="October launch" />);
+    const [headings, line] = screen.getAllByRole("row");
+    const columns = within(headings!).getAllByRole("columnheader");
+    const named = within(line!)
+      .getAllByRole("cell")
+      .map((cell) => cell.dataset.label);
+    // The service names itself; every other value carries its column's own heading.
+    expect(named).toEqual(
+      columns.map((column, index) => (index === 1 ? undefined : column.textContent)),
+    );
+  });
+
   it("lays out an issued invoice with every field the client asked for", () => {
     render(<InvoiceDocument invoice={issued} terms={terms} campaignName="October launch" />);
 

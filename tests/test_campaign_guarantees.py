@@ -702,7 +702,8 @@ def test_the_advertiser_reads_only_their_own_changes_while_free_time_waits(world
     assert need == {
         "short_amount": weeks - WEEK,
         "limit_amount": limit,
-        "limit_needed_amount": limit + weeks - WEEK,
+        # With the four weeks the accepted job holds once it starts.
+        "limit_needed_amount": limit + weeks - WEEK + 4 * WEEK,
     }
 
     [seen] = world.owner_changes()

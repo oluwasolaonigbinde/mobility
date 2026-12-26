@@ -25,6 +25,7 @@ from app.models.billing import (
     ReceiptReversalKind,
 )
 from app.models.campaign_cancellation import CampaignCancellation
+from app.models.notification import NotificationType
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
 from app.services.billing.common import (
@@ -478,22 +479,16 @@ async def allocate_payment_receipt(  # noqa: C901
             "currency": receipt.currency,
         },
     )
-    if terms.design_change_id is not None:
-        return allocation
-    from app.models.notification import NotificationType
-    from app.services.notifications import create_advertiser_business_notifications
+    if terms.design_change_id is None:
+        from app.services.money_notices import tell_advertiser_what_is_owed
 
-    await create_advertiser_business_notifications(
-        session,
-        advertiser_organization_id=terms.organization_id,
-        type_key=NotificationType.FUNDING_CONFIRMED,
-        event_key=f"funding:allocation:v1:{allocation.id}",
-        payload={
-            "campaign_id": str(terms.campaign_id),
-            "receipt_allocation_id": str(allocation.id),
-            "currency": allocation.currency,
-        },
-    )
+        await tell_advertiser_what_is_owed(
+            session,
+            terms=terms,
+            type_key=NotificationType.FUNDING_CONFIRMED,
+            event_id=allocation.id,
+            amount=allocation_amount,
+        )
     return allocation
 
 
@@ -616,7 +611,28 @@ async def reverse_payment_receipt(
             "reversal_cutoff": now.isoformat(),
         },
     )
+    if kind == ReceiptReversalKind.NOT_RECEIVED:
+        await _tell_advertiser_payment_bounced(session, receipt)
     return receipt
+
+
+async def _tell_advertiser_payment_bounced(session: AsyncSession, receipt: PaymentReceipt) -> None:
+    from app.services.money_notices import tell_advertiser_what_is_owed
+
+    allocations = await session.execute(
+        select(ReceiptAllocation, CommercialTerms)
+        .join(CommercialTerms, CommercialTerms.id == ReceiptAllocation.commercial_terms_id)
+        .where(ReceiptAllocation.receipt_id == receipt.id)
+        .order_by(ReceiptAllocation.id)
+    )
+    for allocation, terms in allocations.tuples().all():
+        await tell_advertiser_what_is_owed(
+            session,
+            terms=terms,
+            type_key=NotificationType.PAYMENT_NOT_RECEIVED,
+            event_id=allocation.id,
+            amount=Decimal(allocation.amount),
+        )
 
 
 async def record_receipt_not_received(
