@@ -491,6 +491,24 @@ describe("NotificationCenter", () => {
     );
   });
 
+  it("says when the email setting couldn't be loaded, and offers no switch for it", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: string) => {
+        if (input === "/api/notifications/unread-count") return response({ unread_count: 0 });
+        if (isList(input)) return response({ items: [], total: 0, limit: 50, offset: 0 });
+        return Promise.resolve(new Response("{}", { status: 503 }));
+      }),
+    );
+    renderCentre(true);
+    fireEvent.click(screen.getByRole("button", { name: /notifications/i }));
+    // It asks once more by itself first.
+    expect(
+      await screen.findByText("Your email setting couldn't be loaded.", {}, { timeout: 4000 }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+
   it("surfaces failed mutations with accessible retry actions", async () => {
     let readAttempts = 0;
     let preferenceAttempts = 0;
