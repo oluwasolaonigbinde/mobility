@@ -40,8 +40,8 @@ const reasonField = (label: string, name: string) => (
   </DialogField>
 );
 
-/** Each list names its own people column and the day its rows began: "Failed on 3 Dec". */
-type Words = { who: string; day: string };
+/** Each list names its own people column, the day its rows began ("Failed on 3 Dec") and itself. */
+type Words = { who: string; day: string; what: string };
 
 /**
  * Everything in driver pay that went wrong and is not cleared, on one page: failed payments
@@ -275,7 +275,11 @@ export async function Problems({
           ) : null}
         </h2>
         <div className="staff-surface">
-          {!rows ? <Unavailable retryHref={pageHref(offset)} /> : table(title, rows, words)}
+          {!rows ? (
+            <Unavailable what={words.what} retryHref={pageHref(offset)} />
+          ) : (
+            table(title, rows, words)
+          )}
         </div>
         {page && rows ? (
           <Pagination total={page.total} limit={PAGE} offset={offset} hrefFor={pageHref} />
@@ -317,7 +321,7 @@ export async function Problems({
           failedRows,
           offsets.failed,
           (next) => href({ failed: next }),
-          { who: "Driver", day: "Failed on" },
+          { who: "Driver", day: "Failed on", what: "failed payments" },
         )}
         {list(
           "other-problems",
@@ -327,7 +331,7 @@ export async function Problems({
           offsets.alerts,
           (next) => href({ alerts: next }),
           // An alert can be about a whole run, not one driver.
-          { who: "About", day: "Raised" },
+          { who: "About", day: "Raised", what: "other problems" },
         )}
         {list(
           "still-sending",
@@ -336,7 +340,7 @@ export async function Problems({
           stuckRows,
           offsets.sending,
           (next) => href({ sending: next }),
-          { who: "Driver", day: "Sent" },
+          { who: "Driver", day: "Sent", what: "payments still sending" },
         )}
         {!unsentCount && [failed, alerts, stuck].every((page) => page?.total === 0) ? (
           <section className="staff-surface" aria-label="Problems">

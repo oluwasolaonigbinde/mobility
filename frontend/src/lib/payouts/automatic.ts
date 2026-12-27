@@ -72,7 +72,7 @@ export function alertDetail(alert: AutomaticAlert): string | null {
   if (alert.kind === "unpriced_trip") {
     const waiting =
       detail.waiting_for === "release" ? "The pay is worked out but not released yet. " : "";
-    return `${waiting}Cardvert keeps trying. If this stays, report it to technical support.`;
+    return `${waiting}Cardvert keeps trying. If this stays, tell the developer.`;
   }
   if (alert.kind === "submission_blocked" && detail.error_code === "provider_refused") {
     // The bank's own words when it gave them; the pay goes back to To pay.

@@ -47,10 +47,10 @@ describe("automatic payout copy helpers", () => {
     );
     expect(weekly({})).toBeNull();
     expect(alertDetail(alert("unpriced_trip", { waiting_for: "pay" }))).toBe(
-      "Cardvert keeps trying. If this stays, report it to technical support.",
+      "Cardvert keeps trying. If this stays, tell the developer.",
     );
     expect(alertDetail(alert("unpriced_trip", { waiting_for: "release" }))).toBe(
-      "The pay is worked out but not released yet. Cardvert keeps trying. If this stays, report it to technical support.",
+      "The pay is worked out but not released yet. Cardvert keeps trying. If this stays, tell the developer.",
     );
     // The page header says payouts aren't connected; the row does not repeat it.
     expect(alertDetail(alert("run_failed", { reason: "provider_unavailable" }))).toBeNull();

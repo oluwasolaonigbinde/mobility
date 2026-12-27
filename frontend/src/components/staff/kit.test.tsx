@@ -337,7 +337,7 @@ describe("states", () => {
       <>
         <BelongsTo departments={["super_admin"]} />
         <NoWorkspace />
-        <Unavailable retryHref="/admin" />
+        <Unavailable what="jobs" retryHref="/admin" />
         <Unavailable what="quotes" />
         <TableSkeleton rows={2} />
         <FiguresSkeleton count={2} />
@@ -348,7 +348,7 @@ describe("states", () => {
     expect(screen.getByRole("heading", { name: "You aren't in a department yet" })).toBeVisible();
     expect(screen.getByText("Ask a Super Admin to add you.")).toBeVisible();
     const [first, second] = screen.getAllByRole("alert");
-    expect(first).toHaveTextContent("Couldn't load this.");
+    expect(first).toHaveTextContent("Couldn't load jobs.");
     expect(within(first!).getByRole("link", { name: "Try again" })).toHaveAttribute(
       "href",
       "/admin",

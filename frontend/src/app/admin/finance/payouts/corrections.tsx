@@ -28,7 +28,7 @@ const STATUSES = [
 ] as const;
 const STATUS_CHIP: Record<Order["status"], { label: string; tone?: ChipTone }> = {
   draft: { label: "Not applied yet", tone: "gold" },
-  executed: { label: "Applied", tone: "green" },
+  executed: { label: "Applied", tone: "quiet" },
   stale: { label: "Out of date", tone: "red" },
 };
 
@@ -141,7 +141,7 @@ export async function Corrections({
       </div>
       <section className="staff-surface" aria-label="Corrections">
         {!page ? (
-          <Unavailable retryHref={payoutsHref({ ...base, offset })} />
+          <Unavailable what="corrections" retryHref={payoutsHref({ ...base, offset })} />
         ) : (
           <DataTable<Order>
             caption={`Corrections: ${filter.label}`}

@@ -80,7 +80,10 @@ export async function Paid({ query }: { query: PayoutQuery }) {
       />
       <section className="staff-surface" aria-label={sending ? "Sending" : "Paid"}>
         {!page ? (
-          <Unavailable retryHref={payoutsHref({ ...base, offset })} />
+          <Unavailable
+            what={sending ? "payments being sent" : "payments to drivers"}
+            retryHref={payoutsHref({ ...base, offset })}
+          />
         ) : (
           <DataTable<PayoutLine>
             caption={sending ? "Payments on their way" : "Payments the bank confirmed"}
@@ -89,7 +92,13 @@ export async function Paid({ query }: { query: PayoutQuery }) {
             rowKey={(row) => row.id}
             empty={
               <Empty>
-                {q ? `No match for "${q}".` : month ? "No payments in this month." : "No payments."}
+                {q
+                  ? `No match for "${q}".`
+                  : month === "this"
+                    ? "No payments this month."
+                    : month === "last"
+                      ? "No payments last month."
+                      : "No payments."}
               </Empty>
             }
             columns={[

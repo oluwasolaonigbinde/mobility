@@ -36,7 +36,7 @@ export async function ToPay({ query, canPay }: { query: PayoutQuery; canPay: boo
             label: "Show",
             value: all ? "all" : "",
             options: [
-              { value: "", label: "To pay by hand" },
+              { value: "", label: "By hand" },
               { value: "all", label: "By hand and automatic" },
             ],
           },
@@ -45,7 +45,7 @@ export async function ToPay({ query, canPay }: { query: PayoutQuery; canPay: boo
       />
       <section className="staff-surface" aria-label="To pay">
         {!page ? (
-          <Unavailable retryHref={href(offset)} />
+          <Unavailable what="drivers to pay" retryHref={href(offset)} />
         ) : (
           <ToPayTable
             rows={page.items}

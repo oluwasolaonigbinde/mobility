@@ -68,7 +68,7 @@ export async function BankChecks({ query, canCheck }: { query: PayoutQuery; canC
             <h2 id="fleet-bank-checks">Fleets</h2>
           </div>
           {!fleets ? (
-            <Unavailable retryHref={fleetsHref(fleetsOffset)} />
+            <Unavailable what="fleet bank checks" retryHref={fleetsHref(fleetsOffset)} />
           ) : (
             <DataTable<Fleet>
               caption="Fleet bank details waiting for a check"
@@ -121,7 +121,7 @@ export async function BankChecks({ query, canCheck }: { query: PayoutQuery; canC
       ) : null}
       <section className="staff-surface" aria-label="Bank checks">
         {!page ? (
-          <Unavailable retryHref={href(offset)} />
+          <Unavailable what="driver bank checks" retryHref={href(offset)} />
         ) : (
           <DataTable<Driver>
             caption="Bank details waiting for a check"

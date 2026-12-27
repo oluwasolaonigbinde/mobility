@@ -54,7 +54,7 @@ export function NoWorkspace() {
 }
 
 /** A read that failed, by its name ("campaigns"): never shown as zero or empty. */
-export function Unavailable({ what = "this", retryHref }: { what?: string; retryHref?: string }) {
+export function Unavailable({ what, retryHref }: { what: string; retryHref?: string }) {
   return (
     <div role="alert" className="staff-state" data-tone="error">
       <p className="staff-unavailable">
