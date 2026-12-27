@@ -1,18 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { unstable_rethrow } from "next/navigation";
 import { z } from "zod";
 import type { ActionResult } from "@/components/staff/action-dialog";
 import { createApiClient } from "@/lib/api/client";
-import { ApiError } from "@/lib/api/errors";
-import { STALE, formProblem } from "@/lib/api/form-problem";
-import { publicActionError } from "@/lib/api/public-action-error";
+import { formProblem, STALE, UNCONFIRMED } from "@/lib/api/form-problem";
+import { sendRefusal } from "@/lib/api/public-action-error";
 import { getSessionToken } from "@/lib/auth/session";
 import { COMPANY_FIELDS } from "./fields";
 
-const UNREACHABLE = "Couldn't reach the server. Try again.";
-const UNCONFIRMED = "Couldn't confirm it was saved. Reload the page before trying again.";
 const LOGIN_EXISTS = "That email already has a login. Use another email.";
 
 const REFUSALS = {
@@ -29,10 +25,7 @@ const REFUSALS = {
   TRY_AGAIN_SOON: "This is busy. Try again in a moment.",
 };
 
-function refusal(error: unknown) {
-  unstable_rethrow(error);
-  return error instanceof ApiError ? publicActionError(error, REFUSALS, UNCONFIRMED) : UNREACHABLE;
-}
+const refusal = (error: unknown) => sendRefusal(error, REFUSALS);
 
 function refresh(organizationId?: string) {
   revalidatePath("/admin/companies", "layout");

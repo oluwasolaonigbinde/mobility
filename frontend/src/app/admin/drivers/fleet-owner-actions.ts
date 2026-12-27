@@ -4,9 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { ActionResult } from "@/components/staff/action-dialog";
 import { createApiClient } from "@/lib/api/client";
-import { ApiError } from "@/lib/api/errors";
 import { formProblem, STALE } from "@/lib/api/form-problem";
-import { publicActionError } from "@/lib/api/public-action-error";
+import { sendRefusal } from "@/lib/api/public-action-error";
 import { getSessionToken } from "@/lib/auth/session";
 import { testTransferReference } from "@/lib/staff/test-transfer";
 
@@ -47,12 +46,7 @@ async function change<Values>(
   try {
     await send(createApiClient(await getSessionToken()), parsed.data);
   } catch (error) {
-    return {
-      error:
-        error instanceof ApiError
-          ? publicActionError(error, REFUSALS)
-          : "Couldn't reach the server. Try again.",
-    };
+    return { error: sendRefusal(error, REFUSALS) };
   }
   revalidatePath("/admin/drivers", "layout");
   revalidatePath("/admin/compliance", "layout");

@@ -6,8 +6,8 @@ import { z } from "zod";
 import type { ActionResult } from "@/components/staff/action-dialog";
 import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
-import { formProblem, STALE } from "@/lib/api/form-problem";
-import { publicActionError } from "@/lib/api/public-action-error";
+import { formProblem, STALE, UNREACHABLE } from "@/lib/api/form-problem";
+import { sendRefusal } from "@/lib/api/public-action-error";
 import { getSessionToken } from "@/lib/auth/session";
 import { lagosLocalToApi } from "@/lib/campaigns/schema";
 import { formatMoney } from "@/lib/format";
@@ -20,11 +20,10 @@ import {
   type PayoutLine,
 } from "@/lib/staff/payouts";
 
-const UNREACHABLE = "Couldn't reach the server. Try again.";
 const PAYOUTS = "/admin/finance/payouts";
 const PAID = `${PAYOUTS}?tab=paid&status=sending`;
 /** The server may have acted: the person checks before paying again. */
-const UNCONFIRMED = "We couldn't confirm the payment. Check Paid before trying again.";
+const PAY_UNCONFIRMED = "We couldn't confirm the payment. Check Paid before trying again.";
 /** Trying again cannot help, so only Close remains. */
 const NOT_CONNECTED = "Payments aren't connected, so nothing was sent.";
 
@@ -65,14 +64,6 @@ const CORRECTION_REFUSALS: Record<string, string> = {
   CORRECTION_ORDER_INVALID_STATE: STALE,
   CORRECTION_ORDER_NOT_FOUND: STALE,
 };
-
-/** `fallback` also covers refusal codes with no words of their own. */
-function refusal(error: unknown, messages: Record<string, string>, fallback?: string) {
-  unstable_rethrow(error);
-  return error instanceof ApiError
-    ? publicActionError(error, messages, fallback)
-    : (fallback ?? UNREACHABLE);
-}
 
 function refresh() {
   revalidatePath(PAYOUTS);
@@ -142,15 +133,15 @@ export async function payAction(form: FormData): Promise<ActionResult> {
       console.warn("Cardvert action failed", {
         status: error instanceof ApiError ? error.status : "unavailable",
       });
-      return { error: UNCONFIRMED };
+      return { error: PAY_UNCONFIRMED };
     }
     const known = Object.hasOwn(PAY_REFUSALS, error.code) || error.code === "FORBIDDEN_DEPARTMENT";
     return {
-      error: known ? refusal(error, PAY_REFUSALS) : UNCONFIRMED,
+      error: known ? sendRefusal(error, PAY_REFUSALS) : PAY_UNCONFIRMED,
       refresh: error.code === PAY_CHANGED,
     };
   }
-  if (!result || typeof result.queued !== "boolean") return { error: UNCONFIRMED };
+  if (!result || typeof result.queued !== "boolean") return { error: PAY_UNCONFIRMED };
   refresh();
   if (!result.queued)
     return { done: "Nothing needed sending: it all went against money owed back" };
@@ -185,11 +176,16 @@ export async function checkNowAction(form: FormData): Promise<ActionResult> {
     ));
   } catch (error) {
     return {
-      error: refusal(error, {
-        PAYOUT_PROVIDER_LINE_NOT_FOUND: "This payment hasn't been sent yet.",
-        DISBURSEMENT_PROVIDER_UNAVAILABLE: "Payments aren't connected, so the bank can't be asked.",
-        DISBURSEMENT_POLL_FAILED: "The bank didn't answer. Try again later.",
-      }),
+      error: sendRefusal(
+        error,
+        {
+          PAYOUT_PROVIDER_LINE_NOT_FOUND: "This payment hasn't been sent yet.",
+          DISBURSEMENT_PROVIDER_UNAVAILABLE:
+            "Payments aren't connected, so the bank can't be asked.",
+          DISBURSEMENT_POLL_FAILED: "The bank didn't answer. Try again later.",
+        },
+        UNREACHABLE,
+      ),
     };
   }
   refresh();
@@ -213,7 +209,7 @@ export async function moveUnsentAction(form: FormData): Promise<ActionResult> {
     );
     count = data?.released_count;
   } catch (error) {
-    return { error: refusal(error, AUTOMATIC_REFUSALS) };
+    return { error: sendRefusal(error, AUTOMATIC_REFUSALS) };
   }
   if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0)
     return { error: STALE };
@@ -243,7 +239,7 @@ export async function switchAutomaticAction(form: FormData): Promise<ActionResul
       { body: { reason: why } },
     );
   } catch (error) {
-    return { error: refusal(error, AUTOMATIC_REFUSALS) };
+    return { error: sendRefusal(error, AUTOMATIC_REFUSALS) };
   }
   refresh();
   return { done: intent === "pause" ? "Automatic payouts paused" : "Automatic payouts resumed" };
@@ -280,7 +276,7 @@ export async function newCorrectionAction(form: FormData): Promise<ActionResult>
       body: parsed.data,
     });
   } catch (error) {
-    return { error: refusal(error, CORRECTION_REFUSALS) };
+    return { error: sendRefusal(error, CORRECTION_REFUSALS) };
   }
   refresh();
   return { done: "Correction ready to apply" };
@@ -310,7 +306,7 @@ export async function applyCorrectionAction(form: FormData): Promise<ActionResul
       },
     );
   } catch (error) {
-    return { error: refusal(error, CORRECTION_REFUSALS) };
+    return { error: sendRefusal(error, CORRECTION_REFUSALS) };
   }
   refresh();
   return { done: "Correction applied" };
@@ -342,6 +338,6 @@ export async function bankVersionAction(
     if (!person?.bank_account_version_id || person.bank_account_verified) return { error: STALE };
     return { versionId: person.bank_account_version_id };
   } catch (error) {
-    return { error: refusal(error, {}) };
+    return { error: sendRefusal(error, {}, UNREACHABLE) };
   }
 }

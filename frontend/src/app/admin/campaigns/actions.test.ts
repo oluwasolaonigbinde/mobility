@@ -186,7 +186,9 @@ describe("keepRunningAction", () => {
       refresh: true,
     });
     mocks.post.mockRejectedValue(new Error("offline"));
-    expect((await keepRunningAction(keep())).error).toBe("Couldn't reach the server. Try again.");
+    expect((await keepRunningAction(keep())).error).toBe(
+      "We couldn't confirm this was saved. Refresh the page to check before trying again.",
+    );
   });
 
   it("treats a malformed form as a stale page", async () => {

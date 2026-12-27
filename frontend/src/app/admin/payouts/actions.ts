@@ -2,13 +2,13 @@
 
 import { unstable_rethrow } from "next/navigation";
 
-import { publicActionError } from "@/lib/api/public-action-error";
+import { publicActionError, sendRefusal } from "@/lib/api/public-action-error";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import { getSessionToken } from "@/lib/auth/session";
-import { formProblem } from "@/lib/api/form-problem";
+import { formProblem, UNREACHABLE } from "@/lib/api/form-problem";
 import { adminStatus } from "@/lib/status/admin";
 import { formatDuration, formatMoney } from "@/lib/format";
 import type { ActionResult } from "@/components/staff/action-dialog";
@@ -69,10 +69,7 @@ export async function processTripAction(formData: FormData): Promise<ActionResul
     );
   } catch (error) {
     unstable_rethrow(error);
-    const reason =
-      error instanceof ApiError
-        ? publicActionError(error, PAY_REFUSALS)
-        : "Could not reach the server. Try again.";
+    const reason = error instanceof ApiError ? publicActionError(error, PAY_REFUSALS) : UNREACHABLE;
     return { error: `${reason}${steps.length ? ` (completed: ${steps.join(" · ")})` : ""}` };
   }
 
@@ -125,16 +122,12 @@ export async function deductAction(form: FormData): Promise<ActionResult> {
       { params: { path: { entry_id } }, body: { ...body, lagos_day: lagos_day || null } },
     );
   } catch (error) {
-    unstable_rethrow(error);
     return {
-      error:
-        error instanceof ApiError
-          ? publicActionError(
-              error,
-              DEDUCT_REFUSALS,
-              "Couldn't confirm the deduction. Reload the page before trying again.",
-            )
-          : "Couldn't reach the server. Try again.",
+      error: sendRefusal(
+        error,
+        DEDUCT_REFUSALS,
+        "We couldn't confirm the deduction. Refresh the page to check before trying again.",
+      ),
     };
   }
   revalidatePath("/admin/drivers", "layout");

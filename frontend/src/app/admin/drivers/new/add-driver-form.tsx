@@ -5,6 +5,7 @@ import { useRef, useState, useTransition } from "react";
 import { UsualAreasField } from "@/components/driver/usual-areas-field";
 import { DialogField, type ActionResult } from "@/components/staff/action-dialog";
 import { useToast } from "@/components/staff/toast";
+import { UNCONFIRMED } from "@/lib/api/form-problem";
 import { addDriverAction } from "../../fleet-actions";
 
 /** Name, email, phone and usual areas: the driver finishes the rest through Apply. */
@@ -29,7 +30,7 @@ export function AddDriverForm() {
             try {
               result = await addDriverAction(data);
             } catch {
-              result = { error: "Couldn't reach the server. Try again." };
+              result = { error: UNCONFIRMED };
             }
             if (result.error) {
               setError(result.error);

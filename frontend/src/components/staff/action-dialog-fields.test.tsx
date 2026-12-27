@@ -138,3 +138,39 @@ it("opens and closes by its open attribute where the browser has no modal dialog
   expect(dialog).not.toHaveAttribute("open");
   expect(router.refresh).toHaveBeenCalled();
 });
+
+it("quotes a field named by a question, and drops the unit from any other", async () => {
+  open(
+    <>
+      <DialogField label="What needs to change">
+        <textarea name="what" required />
+      </DialogField>
+      <DialogField label="Driver pay limit (₦)">
+        <input name="limit" required />
+      </DialogField>
+      <DialogField label="VAT (₦)">
+        <input name="vat" required />
+      </DialogField>
+      <fieldset>
+        <legend>Why</legend>
+        <label>
+          <input type="radio" name="why" value="never" required />
+          Never arrived
+        </label>
+      </fieldset>
+    </>,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Record" }));
+  const box = within(screen.getByRole("dialog"));
+  const refusal = async () => {
+    await userEvent.click(box.getByRole("button", { name: "Save" }));
+    return box.getByRole("alert").textContent;
+  };
+  expect(await refusal()).toBe("Fill in 'What needs to change'.");
+  await userEvent.type(box.getByLabelText("What needs to change"), "The logo");
+  expect(await refusal()).toBe("Enter a driver pay limit.");
+  await userEvent.type(box.getByLabelText("Driver pay limit (₦)"), "5");
+  expect(await refusal()).toBe("Enter VAT.");
+  await userEvent.type(box.getByLabelText("VAT (₦)"), "5");
+  expect(await refusal()).toBe("Choose an answer to 'Why'.");
+});

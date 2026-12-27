@@ -111,7 +111,7 @@ it("turns a failed request into a retry message", async () => {
     within(screen.getByRole("dialog")).getByRole("button", { name: "Suspend" }),
   );
   expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Couldn't reach the server. Try again.",
+    "We couldn't confirm this was saved. Refresh the page to check before trying again.",
   );
 });
 

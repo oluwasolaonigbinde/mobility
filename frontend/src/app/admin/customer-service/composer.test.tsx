@@ -78,7 +78,9 @@ describe("reply box", () => {
     // The error shows as the send settles; wait for the button to be ready again.
     fireEvent.click(await screen.findByRole("button", { name: "Send" }));
     await waitFor(() =>
-      expect(screen.getByRole("alert")).toHaveTextContent("Couldn't reach the server. Try again."),
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "We couldn't confirm this was sent. Refresh the page to check before sending it again.",
+      ),
     );
     const [first, second] = sent();
     expect(first!.client_request_id).toBe(second!.client_request_id);

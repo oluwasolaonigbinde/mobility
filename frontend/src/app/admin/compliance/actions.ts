@@ -1,20 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { unstable_rethrow } from "next/navigation";
 import { z } from "zod";
 import type { ActionResult } from "@/components/staff/action-dialog";
 import { jobBlocker } from "@/lib/assignments/start-message";
 import { createApiClient } from "@/lib/api/client";
-import { ApiError } from "@/lib/api/errors";
-import { formProblem, STALE } from "@/lib/api/form-problem";
-import { publicActionError } from "@/lib/api/public-action-error";
+import { formProblem, STALE, UNREACHABLE } from "@/lib/api/form-problem";
+import { sendRefusal } from "@/lib/api/public-action-error";
 import type { components } from "@/lib/api/schema";
 import { CAR_YEAR_MESSAGE } from "@/lib/apply/car-year";
 import { getSessionToken } from "@/lib/auth/session";
 import { bankDisplayName } from "@/lib/driver/bank-name";
-
-const UNREACHABLE = "Couldn't reach the server. Try again.";
 
 /** Server refusals in the reviewer's words. */
 const REFUSALS: Record<string, string> = {
@@ -51,10 +47,7 @@ const REFUSALS: Record<string, string> = {
 /** Fields the person types; any other bad value is a stale page. */
 const TYPED = ["reason", "note"];
 
-function refusal(error: unknown): string {
-  unstable_rethrow(error);
-  return error instanceof ApiError ? publicActionError(error, REFUSALS) : UNREACHABLE;
-}
+const refusal = (error: unknown, unconfirmed?: string) => sendRefusal(error, REFUSALS, unconfirmed);
 
 function refreshDriver() {
   revalidatePath("/admin/compliance", "layout");
@@ -92,7 +85,7 @@ export async function revealEvidence(input: z.input<typeof revealSchema>): Promi
     try {
       return { value: await read() };
     } catch (error) {
-      return { error: refusal(error) };
+      return { error: refusal(error, UNREACHABLE) };
     }
   };
   const [nin, bank, ...reads] = await Promise.all([

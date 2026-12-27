@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
 import { PortalIcon } from "@/components/brand/portal-icon";
 import { DialogClose } from "@/components/ui/dialog-close";
+import { UNCONFIRMED } from "@/lib/api/form-problem";
 import { formatDate } from "@/lib/format";
 import { MenuButton } from "./menu-button";
 import { useToast } from "./toast";
@@ -166,7 +167,7 @@ export function ActionDialog({
               try {
                 result = await action(data);
               } catch {
-                result = { error: "Couldn't reach the server. Try again." };
+                result = { error: UNCONFIRMED };
               }
               if (result.error) {
                 setError(result.error);
@@ -246,19 +247,36 @@ function fieldProblem(form: HTMLFormElement): string | undefined {
   if (!control) return undefined;
   control.setAttribute("aria-invalid", "true");
   control.focus();
-  const named = (text: string | null | undefined) => (text ?? "").trim().toLowerCase();
-  const label = choice(control)
-    ? named(control.closest("fieldset")?.querySelector("legend")?.textContent)
-    : named(control.closest(".staff-field")?.querySelector(".staff-field-label")?.textContent);
-  const name = label ? `${/^[aeiou]/.test(label) ? "an" : "a"} ${label}` : "this field";
-  if (empty(control))
-    return control instanceof HTMLSelectElement || choice(control)
-      ? `Choose ${name}.`
-      : `Enter ${name}.`;
+  const shown = (
+    choice(control)
+      ? control.closest("fieldset")?.querySelector("legend")
+      : control.closest(".staff-field")?.querySelector(".staff-field-label")
+  )?.textContent
+    // "Driver pay limit (₦)" is named without its unit.
+    ?.replace(/\s*\(.*?\)/g, "")
+    .trim();
+  const chosen = control instanceof HTMLSelectElement || choice(control);
+  // "What needs to change" is a question, not a thing to enter: it is quoted as it stands.
+  const asked = /^(what|why|how|when|starts|ends)\b/i.test(shown ?? "");
+  const label = shown?.replace(/[A-Za-z]+/g, (word) =>
+    word.length > 1 && word === word.toUpperCase() ? word : word.toLowerCase(),
+  );
+  if (empty(control)) {
+    if (asked) return chosen ? `Choose an answer to '${shown}'.` : `Fill in '${shown}'.`;
+    // "VAT" takes no article.
+    const article = /^[A-Z]{2}/.test(label ?? "")
+      ? ""
+      : /^[aeiou]/.test(label ?? "")
+        ? "an "
+        : "a ";
+    const name = label ? article + label : "this field";
+    return `${chosen ? "Choose" : "Enter"} ${name}.`;
+  }
   if (control instanceof HTMLInputElement && control.type === "date") {
     if (control.validity.rangeUnderflow) return `Choose ${formatDate(control.min)} or later.`;
     if (control.validity.rangeOverflow) return `Choose ${formatDate(control.max)} or earlier.`;
   }
+  if (asked) return `Check your answer to '${shown}'.`;
   return `Check ${label ? `the ${label}` : "this field"}.`;
 }
 

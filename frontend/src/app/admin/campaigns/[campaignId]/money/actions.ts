@@ -1,13 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { unstable_rethrow } from "next/navigation";
 import { z } from "zod";
 import type { ActionResult } from "@/components/staff/action-dialog";
 import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
-import { formProblem, STALE } from "@/lib/api/form-problem";
-import { publicActionError } from "@/lib/api/public-action-error";
+import { formProblem, STALE, UNCONFIRMED } from "@/lib/api/form-problem";
+import { sendRefusal } from "@/lib/api/public-action-error";
 import { getSessionToken } from "@/lib/auth/session";
 import {
   smallVatProblem,
@@ -21,14 +20,10 @@ import { payTermsFormSchema } from "@/lib/payouts/schema";
 import { sumMoney } from "@/lib/staff/payouts";
 import { heldPayRefusal, MONEY_REFUSALS } from "./errors";
 
-const UNREACHABLE = "Couldn't reach the server. Try again.";
 /** Refunds are paid back by bank transfer; the person gives its reference. */
 const PAID_BACK_BY = "bank_transfer";
 
-function refusal(error: unknown): string {
-  unstable_rethrow(error);
-  return error instanceof ApiError ? publicActionError(error, MONEY_REFUSALS) : UNREACHABLE;
-}
+const refusal = (error: unknown) => sendRefusal(error, MONEY_REFUSALS);
 
 function refresh(campaignId: string) {
   revalidatePath(`/admin/campaigns/${campaignId}`);
@@ -464,7 +459,10 @@ export async function recordRefundAction(form: FormData): Promise<ActionResult> 
     if (reversed === "1") return { error: why };
     // The reversal stands; the same button finishes the refund without reversing again.
     return {
-      error: `${REFUND_HALF_DONE} ${why === UNREACHABLE || why === STALE ? "Try again." : why}`,
+      error:
+        why === UNCONFIRMED
+          ? "The payment is marked as returned, but we couldn't confirm the refund was recorded. Refresh the page to check before trying again."
+          : `${REFUND_HALF_DONE} ${why === STALE ? "Try again." : why}`,
     };
   }
   refresh(campaign_id);

@@ -80,7 +80,7 @@ it("reports a connection failure without claiming pay was calculated", async () 
   const form = new FormData();
   form.set("trip_id", "11111111-1111-4111-8111-111111111111");
   expect(await processTripAction(form)).toEqual({
-    error: "Could not reach the server. Try again.",
+    error: "Couldn't reach the server. Try again.",
   });
   expect(mocks.revalidate).not.toHaveBeenCalled();
 });
@@ -149,9 +149,11 @@ describe("deductAction", () => {
     });
     mocks.post.mockRejectedValueOnce(new ApiError(500, { code: "BOOM", message: "internal" }));
     expect(await deduct()).toEqual({
-      error: "Couldn't confirm the deduction. Reload the page before trying again.",
+      error: "We couldn't confirm the deduction. Refresh the page to check before trying again.",
     });
     mocks.post.mockRejectedValueOnce(new Error("offline"));
-    expect(await deduct()).toEqual({ error: "Couldn't reach the server. Try again." });
+    expect(await deduct()).toEqual({
+      error: "We couldn't confirm the deduction. Refresh the page to check before trying again.",
+    });
   });
 });

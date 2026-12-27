@@ -62,7 +62,7 @@ it.each([
     error:
       error instanceof ApiError
         ? "That didn't work. Try again."
-        : "Couldn't reach the server. Try again.",
+        : "We couldn't confirm this was saved. Refresh the page to check before trying again.",
   });
   expect(mocks.revalidatePath).not.toHaveBeenCalled();
 });

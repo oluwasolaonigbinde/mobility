@@ -91,10 +91,12 @@ describe("reply", () => {
     expect((await reply()).error).toBe("This conversation no longer exists.");
     mocks.post.mockRejectedValueOnce(refused(500, "SOMETHING"));
     expect((await reply()).error).toBe(
-      "Couldn't confirm it was sent. Reload the page before sending it again.",
+      "We couldn't confirm this was sent. Refresh the page to check before sending it again.",
     );
     mocks.post.mockRejectedValueOnce(new Error("offline"));
-    expect((await reply()).error).toBe("Couldn't reach the server. Try again.");
+    expect((await reply()).error).toBe(
+      "We couldn't confirm this was sent. Refresh the page to check before sending it again.",
+    );
   });
 
   it("names the department that owns a refused reply", async () => {
@@ -172,7 +174,7 @@ describe("driver contact", () => {
     ["CONTACT_TASK_COMPLETION_CONFLICT", "Someone already recorded this contact."],
     ["CONTACT_TASK_NOT_FOUND", "This contact task no longer exists."],
     ["INVALID_CONTACT_COMPLETION", "Choose what happened and write a note."],
-    ["SOMETHING_NEW", "Couldn't save it. Reload the page and try again."],
+    ["SOMETHING_NEW", "That didn't work. Try again."],
   ])("explains %s", async (code, words) => {
     mocks.post.mockRejectedValueOnce(refused(409, code));
     expect(await record()).toEqual({ error: words });
@@ -180,6 +182,8 @@ describe("driver contact", () => {
 
   it("says when the server can't be reached", async () => {
     mocks.post.mockRejectedValueOnce(new Error("offline"));
-    expect(await record()).toEqual({ error: "Couldn't reach the server. Try again." });
+    expect(await record()).toEqual({
+      error: "We couldn't confirm this was saved. Refresh the page to check before trying again.",
+    });
   });
 });

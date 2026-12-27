@@ -26,6 +26,8 @@ const BANK = "00000000-0000-4000-8000-000000000004";
 const FILE = "00000000-0000-4000-8000-000000000005";
 const STALE = "This changed since you opened it. Reload the page.";
 const UNREACHABLE = "Couldn't reach the server. Try again.";
+const UNCONFIRMED =
+  "We couldn't confirm this was saved. Refresh the page to check before trying again.";
 
 function form(values: Record<string, string | string[]>) {
   const data = new FormData();
@@ -128,7 +130,7 @@ it("says the server could not be reached when a person decision fails in transit
         bank: "sent",
       }),
     ),
-  ).toEqual({ error: UNREACHABLE });
+  ).toEqual({ error: UNCONFIRMED });
 });
 
 it("asks for changes to the chosen car documents with the chosen reason", async () => {
@@ -264,7 +266,7 @@ describe("in-person check refusals", () => {
 
   it("says the server could not be reached", async () => {
     mocks.post.mockRejectedValueOnce(new Error("offline"));
-    expect(await recordSpotCheckAction(check())).toEqual({ error: UNREACHABLE });
+    expect(await recordSpotCheckAction(check())).toEqual({ error: UNCONFIRMED });
   });
 });
 

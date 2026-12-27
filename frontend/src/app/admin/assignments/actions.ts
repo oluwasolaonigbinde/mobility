@@ -2,12 +2,11 @@
 
 import { DRIVER_WEEKLY_AMOUNT_CONFLICT, JOB_START_REFUSALS } from "@/lib/assignments/start-message";
 import { lagosLocalToApi } from "@/lib/campaigns/schema";
-import { publicActionError } from "@/lib/api/public-action-error";
+import { sendRefusal } from "@/lib/api/public-action-error";
 import { revalidatePath } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { z } from "zod";
 import { createApiClient } from "@/lib/api/client";
-import { ApiError } from "@/lib/api/errors";
 import { getSessionToken } from "@/lib/auth/session";
 import type { ActionResult } from "@/components/staff/action-dialog";
 
@@ -77,13 +76,6 @@ const START_REFUSALS: Record<string, string> = {
   ...JOB_START_REFUSALS,
 };
 
-function jobRefusal(error: unknown, messages = JOB_REFUSALS): string {
-  unstable_rethrow(error);
-  return error instanceof ApiError
-    ? publicActionError(error, messages)
-    : "Couldn't reach the server. Try again.";
-}
-
 function refreshJobs() {
   revalidatePath("/admin/campaigns", "layout");
   revalidatePath("/admin/drivers", "layout");
@@ -120,7 +112,7 @@ export async function offerJobAction(form: FormData): Promise<ActionResult> {
       body: parsed.data,
     });
   } catch (error) {
-    return { error: jobRefusal(error) };
+    return { error: sendRefusal(error, JOB_REFUSALS) };
   }
   refreshJobs();
   const name = String(form.get("name") ?? "").slice(0, 200);
@@ -146,7 +138,7 @@ export async function cancelJobAction(form: FormData): Promise<ActionResult> {
       },
     );
   } catch (error) {
-    return { error: jobRefusal(error) };
+    return { error: sendRefusal(error, JOB_REFUSALS) };
   }
   refreshJobs();
   return { done: parsed.data.intent === "withdraw" ? "Offer withdrawn" : "Removed from campaign" };
@@ -162,7 +154,7 @@ export async function startJobAction(form: FormData): Promise<ActionResult> {
       { params: { path: { assignment_id: parsed.data.assignment_id } }, body: {} },
     );
   } catch (error) {
-    return { error: jobRefusal(error, START_REFUSALS) };
+    return { error: sendRefusal(error, START_REFUSALS) };
   }
   refreshJobs();
   return { done: "Job started" };

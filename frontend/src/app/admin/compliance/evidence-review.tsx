@@ -10,6 +10,7 @@ import {
 } from "@/components/staff/action-dialog";
 import { EvidenceTiles, type EvidenceItem } from "@/components/staff/evidence-viewer";
 import { ActionBar, Facts, Panel, ReviewLayout } from "@/components/staff/review-layout";
+import { UNREACHABLE } from "@/lib/api/form-problem";
 import {
   CAR_REASONS,
   DOCUMENT_REASONS,
@@ -128,7 +129,7 @@ export function EvidenceReview(props: EvidenceReviewProps) {
       bankVersionId:
         props.mode === "person" && !only ? (props.bankVersionId ?? undefined) : undefined,
       files: wanted,
-    }).catch(() => ({ files: {}, error: "Couldn't reach the server. Try again." }) as Revealed);
+    }).catch(() => ({ files: {}, error: UNREACHABLE }) as Revealed);
     if (run !== generation.current) return;
     if (revealed.error) {
       setProblem(revealed.error);

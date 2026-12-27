@@ -1,13 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { unstable_rethrow } from "next/navigation";
 import { z } from "zod";
 import type { ActionResult } from "@/components/staff/action-dialog";
 import { createApiClient } from "@/lib/api/client";
-import { ApiError } from "@/lib/api/errors";
 import { formProblem, STALE } from "@/lib/api/form-problem";
-import { publicActionError } from "@/lib/api/public-action-error";
+import { sendRefusal } from "@/lib/api/public-action-error";
 import { requireRole } from "@/lib/auth/current-user";
 import { getSessionToken } from "@/lib/auth/session";
 import { cancelWholeCampaign } from "./[campaignId]/cancellation-actions";
@@ -60,12 +58,7 @@ const REFUSALS: Record<string, string> = {
 /** Fields the person types; any other bad value is a stale page. */
 const TYPED = ["reason"];
 
-function refusal(error: unknown): string {
-  unstable_rethrow(error);
-  return error instanceof ApiError
-    ? publicActionError(error, REFUSALS)
-    : "Couldn't reach the server. Try again.";
-}
+const refusal = (error: unknown, unconfirmed?: string) => sendRefusal(error, REFUSALS, unconfirmed);
 
 function refresh(campaignId: string) {
   revalidatePath("/admin/campaigns", "layout");
@@ -156,7 +149,12 @@ export async function restartCampaignAction(form: FormData): Promise<ActionResul
       },
     );
   } catch (error) {
-    return { error: refusal(error) };
+    return {
+      error: refusal(
+        error,
+        "We couldn't confirm the campaign resumed. Refresh the page to check before trying again.",
+      ),
+    };
   }
   refresh(parsed.data.campaign_id);
   revalidatePath("/admin/finance");

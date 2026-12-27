@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./errors";
-import { publicActionError } from "./public-action-error";
+import { publicActionError, sendRefusal } from "./public-action-error";
 import { notFound, redirect } from "next/navigation";
 
 afterEach(() => vi.restoreAllMocks());
@@ -105,5 +105,29 @@ describe("department refusals", () => {
     expect(publicActionError(refusal(["unknown"]), {}, "Fallback")).toBe("Fallback");
     expect(publicActionError(refusal("finance"), {}, "Fallback")).toBe("Fallback");
     expect(log).toHaveBeenCalledWith("Cardvert action failed", { status: 403 });
+  });
+});
+
+describe("refusals of a staff action that writes", () => {
+  const send = (error: unknown) =>
+    sendRefusal(error, { KNOWN: "Already recorded." }, "Couldn't confirm it.");
+
+  it("asks to check first when the change may have been saved", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    expect(send(new Error("offline"))).toBe("Couldn't confirm it.");
+    expect(send(new ApiError(502, { code: "BAD_GATEWAY", message: "x" }))).toBe(
+      "Couldn't confirm it.",
+    );
+    expect(sendRefusal(new Error("offline"))).toBe(
+      "We couldn't confirm this was saved. Refresh the page to check before trying again.",
+    );
+  });
+
+  it("gives the server's own refusal, and never doubts one it didn't write", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    expect(send(new ApiError(409, { code: "KNOWN", message: "x" }))).toBe("Already recorded.");
+    expect(send(new ApiError(409, { code: "NEW", message: "x" }))).toBe(
+      "That didn't work. Try again.",
+    );
   });
 });

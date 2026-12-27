@@ -1,18 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { unstable_rethrow } from "next/navigation";
 import { z } from "zod";
 import type { ActionResult } from "@/components/staff/action-dialog";
 import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
-import { publicActionError } from "@/lib/api/public-action-error";
+import { STALE, UNREACHABLE } from "@/lib/api/form-problem";
+import { sendRefusal } from "@/lib/api/public-action-error";
 import { getSessionToken } from "@/lib/auth/session";
 import { bankDisplayName } from "@/lib/driver/bank-name";
-import { workBlockNote } from "@/lib/staff/driver-stages";
+import { workBlockLines } from "@/lib/staff/driver-stages";
 import { testTransferReference } from "@/lib/staff/test-transfer";
-
-const STALE = "This changed since you opened it. Reload the page.";
 
 const REFUSALS: Record<string, string> = {
   DRIVER_SUSPEND_NOT_ALLOWED: "Only an approved driver can be suspended.",
@@ -29,12 +27,7 @@ const REFUSALS: Record<string, string> = {
   BANK_ACCOUNT_DECRYPTION_FAILED: "These details can't be read. Ask for new ones.",
 };
 
-function refusal(error: unknown): string {
-  unstable_rethrow(error);
-  return error instanceof ApiError
-    ? publicActionError(error, REFUSALS)
-    : "Couldn't reach the server. Try again.";
-}
+const refusal = (error: unknown, unconfirmed?: string) => sendRefusal(error, REFUSALS, unconfirmed);
 
 function refresh() {
   revalidatePath("/admin/drivers", "layout");
@@ -53,7 +46,7 @@ const statusSchema = z.object({
 export async function driverStatusAction(form: FormData): Promise<ActionResult> {
   const parsed = statusSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: STALE };
-  let blocks: string | null;
+  let blocks: string;
   try {
     const { data } = await createApiClient(await getSessionToken()).PATCH(
       "/api/v1/admin/drivers/{driver_profile_id}",
@@ -62,7 +55,7 @@ export async function driverStatusAction(form: FormData): Promise<ActionResult> 
         body: { onboarding_status: parsed.data.status },
       },
     );
-    blocks = workBlockNote(data?.work_blocks);
+    blocks = workBlockLines(data?.work_blocks).join(", ");
   } catch (error) {
     return { error: refusal(error) };
   }
@@ -159,7 +152,7 @@ export async function revealBankAction(versionId: string): Promise<BankShown> {
       number: data.account_number,
     };
   } catch (error) {
-    return { error: refusal(error) };
+    return { error: refusal(error, UNREACHABLE) };
   }
 }
 

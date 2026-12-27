@@ -12,7 +12,8 @@ vi.mock("@/lib/api/client", () => ({
 import { addCarAction, addDriverAction, carStatusAction, editDriverAction } from "./fleet-actions";
 
 const USER = "10000000-0000-4000-8000-000000000001";
-const UNREACHABLE = "Couldn't reach the server. Try again.";
+const UNCONFIRMED =
+  "We couldn't confirm this was saved. Refresh the page to check before trying again.";
 
 function form(values: Record<string, string>) {
   const data = new FormData();
@@ -90,7 +91,7 @@ it("words a server refusal and a failed request when adding a car", async () => 
     error: "The car's documents need approving first.",
   });
   mocks.post.mockRejectedValueOnce(new Error("offline"));
-  expect(await addCarAction(car())).toEqual({ error: UNREACHABLE });
+  expect(await addCarAction(car())).toEqual({ error: UNCONFIRMED });
 });
 
 it("saves a driver's details with the country in capitals and blanks as none", async () => {
@@ -128,11 +129,11 @@ it.each([
   expect(mocks.patch).not.toHaveBeenCalled();
 });
 
-it("says a driver edit could not reach the server", async () => {
+it("says a driver edit could not be confirmed", async () => {
   mocks.patch.mockRejectedValueOnce(new Error("offline"));
   expect(await editDriverAction(form({ driver_profile_id: USER, usual_areas: "wuse_ii" }))).toEqual(
     {
-      error: UNREACHABLE,
+      error: UNCONFIRMED,
     },
   );
 });
@@ -146,11 +147,11 @@ it.each([
   });
 });
 
-it("says a car change could not reach the server", async () => {
+it("says a car change could not be confirmed", async () => {
   mocks.patch.mockRejectedValueOnce(new Error("offline"));
   expect(
     await carStatusAction(form({ vehicle_id: USER, status: "suspended", plate: "KJA-1" })),
-  ).toEqual({ error: UNREACHABLE });
+  ).toEqual({ error: UNCONFIRMED });
 });
 
 const driver = (extra: Record<string, string> = {}) =>
@@ -164,8 +165,8 @@ it("asks for a valid email before adding a driver", async () => {
 });
 
 it("treats an answer without the new driver, or a failed request, as unreachable", async () => {
-  expect(await addDriverAction(driver())).toEqual({ error: UNREACHABLE });
+  expect(await addDriverAction(driver())).toEqual({ error: UNCONFIRMED });
   mocks.post.mockRejectedValueOnce(new Error("offline"));
-  expect(await addDriverAction(driver())).toEqual({ error: UNREACHABLE });
+  expect(await addDriverAction(driver())).toEqual({ error: UNCONFIRMED });
   expect(mocks.revalidatePath).not.toHaveBeenCalled();
 });

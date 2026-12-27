@@ -114,7 +114,7 @@ describe("offerJobAction", () => {
   it("reports an unreachable server", async () => {
     mocks.post.mockRejectedValueOnce(new TypeError("fetch failed"));
     expect(await offerJobAction(offer())).toEqual({
-      error: "Couldn't reach the server. Try again.",
+      error: "We couldn't confirm this was saved. Refresh the page to check before trying again.",
     });
   });
 });
