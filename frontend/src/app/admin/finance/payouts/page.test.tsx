@@ -676,7 +676,7 @@ describe("Problems", () => {
     ]);
     const other = within(screen.getByRole("table", { name: "Other problems" }));
     expect(other.getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
-      "Driver",
+      "About",
       "What happened",
       "Raised",
       "Amount",

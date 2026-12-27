@@ -326,8 +326,8 @@ export async function Problems({
           alertRows,
           offsets.alerts,
           (next) => href({ alerts: next }),
-          // An alert about a whole run names no driver.
-          { who: "Driver", day: "Raised" },
+          // An alert can be about a whole run, not one driver.
+          { who: "About", day: "Raised" },
         )}
         {list(
           "still-sending",
