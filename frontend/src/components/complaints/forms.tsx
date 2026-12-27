@@ -1,9 +1,10 @@
 "use client";
 
-import { useActionState, useRef } from "react";
+import { useActionState, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Done } from "@/components/ui/done";
 import { SelectField, TextareaField } from "@/components/ui/field";
+import { Panel } from "@/components/ui/panel";
 import type { ComplaintActionState } from "@/lib/complaints/actions";
 import { CATEGORY_LABELS, PARTY_CATEGORIES, type ComplaintParty } from "@/lib/complaints/labels";
 
@@ -51,16 +52,41 @@ function Feedback({ state }: { state: ComplaintActionState }) {
   );
 }
 
-function MessageField({ label, placeholder }: { label: string; placeholder: string }) {
+const MessageField = ({ label }: { label: string }) => (
+  <TextareaField label={label} name="message" required maxLength={2000} className="min-h-28" />
+);
+
+/**
+ * Help's title with "Send a message" beside it, and the form in place under it: opened by the
+ * button, or from the start for someone who has sent nothing yet.
+ */
+export function HelpHeading({
+  canSend,
+  open: openAtFirst,
+  ...form
+}: {
+  canSend: boolean;
+  open: boolean;
+} & Parameters<typeof RaiseComplaintForm>[0]) {
+  const [pressed, setPressed] = useState(false);
+  const open = canSend && (pressed || openAtFirst);
   return (
-    <TextareaField
-      label={label}
-      name="message"
-      required
-      maxLength={2000}
-      placeholder={placeholder}
-      className="min-h-28"
-    />
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1
+          className={`font-display font-semibold tracking-tight ${form.party === "driver" ? "text-2xl" : "text-3xl"}`}
+        >
+          Help
+        </h1>
+        {canSend && !open ? <Button onClick={() => setPressed(true)}>Send a message</Button> : null}
+      </div>
+      {open ? (
+        <Panel className="p-5">
+          <h2 className="font-display mb-4 text-lg font-semibold">Send a message</h2>
+          <RaiseComplaintForm {...form} autoFocus={pressed} />
+        </Panel>
+      ) : null}
+    </>
   );
 }
 
@@ -69,19 +95,26 @@ export function RaiseComplaintForm({
   party,
   action,
   references,
+  autoFocus = false,
 }: {
   party: ComplaintParty;
   action: Action;
+  /** Null when they couldn't be read. */
   references: ReferenceGroups | null;
+  autoFocus?: boolean;
 }) {
   const [state, formAction, pending] = useIdempotentAction(action);
-  const groups: Array<[string, "campaign" | "trip" | "payout", ReferenceOption[]]> = references
-    ? [[party === "driver" ? "Jobs" : "Campaigns", "campaign", references.campaigns]]
-    : [];
+  const thing = party === "driver" ? "job" : "campaign";
 
   return (
     <form action={formAction} className="flex flex-col gap-4">
-      <SelectField label="What is it about?" name="category" required defaultValue="">
+      <SelectField
+        label="What is it about?"
+        name="category"
+        required
+        defaultValue=""
+        autoFocus={autoFocus}
+      >
         <option value="" disabled>
           Choose one
         </option>
@@ -91,38 +124,27 @@ export function RaiseComplaintForm({
           </option>
         ))}
       </SelectField>
-      <div className="flex flex-col gap-1.5">
-        <SelectField
-          label={`Which ${party === "driver" ? "job" : "campaign"} is this about? (optional)`}
-          name="reference"
-        >
-          <option value="">It’s about something else</option>
-          {groups
-            .filter(([, , options]) => options.length > 0)
-            .map(([label, type, options]) => (
-              <optgroup key={type} label={label}>
-                {options.map((option) => (
-                  <option key={option.id} value={`${type}:${option.id}`}>
-                    {option.label}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
+      {references === null ? (
+        <p className="text-muted text-sm">
+          Your {thing}s couldn&apos;t be loaded. Name the {thing} in your message.
+        </p>
+      ) : references.campaigns.length ? (
+        <SelectField label={`Which ${thing} is this about? (optional)`} name="reference">
+          <option value="">No particular {thing}</option>
+          {references.campaigns.map((option) => (
+            <option key={option.id} value={`campaign:${option.id}`}>
+              {option.label}
+            </option>
+          ))}
         </SelectField>
-        {references === null ? (
-          <p className="text-muted text-xs">
-            Your {party === "driver" ? "jobs" : "campaigns"} couldn&apos;t be loaded, so you
-            can&apos;t pick one right now. You can still describe it in your message.
-          </p>
-        ) : null}
-      </div>
-      <MessageField
-        label="Tell us what happened"
-        placeholder="Say what went wrong and what you would like Terrax Media to do."
-      />
+      ) : null}
+      <MessageField label="Tell us what happened" />
       <Button type="submit" disabled={pending} className="self-start">
         {pending ? "Sending…" : "Send message"}
       </Button>
+      <p className="text-muted text-sm">
+        Terrax Media replies here and you&apos;ll get a notification.
+      </p>
       <Feedback state={state} />
     </form>
   );
@@ -132,15 +154,9 @@ export function RaiseComplaintForm({
 export function ComplaintMessageForm({
   complaintId,
   action,
-  label,
-  placeholder,
-  submitLabel,
 }: {
   complaintId: string;
   action: Action;
-  label: string;
-  placeholder: string;
-  submitLabel: string;
 }) {
   // The form stays mounted when the new message arrives, so the confirmation
   // remains visible; React clears the fields after the action.
@@ -148,9 +164,9 @@ export function ComplaintMessageForm({
   return (
     <form action={formAction} className="flex flex-col gap-3">
       <input type="hidden" name="complaint_id" value={complaintId} />
-      <MessageField label={label} placeholder={placeholder} />
+      <MessageField label="Your reply" />
       <Button type="submit" disabled={pending} className="self-start">
-        {pending ? "Sending…" : submitLabel}
+        {pending ? "Sending…" : "Send message"}
       </Button>
       <Feedback state={state} />
     </form>

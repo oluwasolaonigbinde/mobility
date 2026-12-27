@@ -32,7 +32,7 @@ describe("complaint forms", () => {
     ).not.toContain("Billing or invoices");
     await user.selectOptions(categories, "pay_or_payout");
     const record = screen.getByLabelText("Which job is this about? (optional)");
-    expect(screen.getByRole("group", { name: "Jobs" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "No particular job" })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "Trip on 3 Sep" })).toBeNull();
     expect(screen.queryByRole("option", { name: "Trip pay ₦10" })).toBeNull();
     await user.selectOptions(record, "campaign:j1");
@@ -52,22 +52,14 @@ describe("complaint forms", () => {
       />,
     );
     expect(screen.getByLabelText("Which campaign is this about? (optional)")).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Campaigns" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "No particular campaign" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Billing or invoices" })).toBeInTheDocument();
   });
 
   it("does not submit an empty message", async () => {
     const user = userEvent.setup();
     const action = vi.fn();
-    render(
-      <ComplaintMessageForm
-        complaintId="c1"
-        action={action}
-        label="Add a message"
-        placeholder="…"
-        submitLabel="Send message"
-      />,
-    );
+    render(<ComplaintMessageForm complaintId="c1" action={action} />);
     await user.click(screen.getByRole("button", { name: "Send message" }));
     expect(action).not.toHaveBeenCalled();
   });
@@ -81,20 +73,12 @@ describe("message form after a successful send", () => {
       ids.push(String(data.get("client_request_id")));
       return { done: "Sent. Customer Service will reply here." };
     });
-    render(
-      <ComplaintMessageForm
-        complaintId="c1"
-        action={action}
-        label="Add a message"
-        placeholder="…"
-        submitLabel="Send message"
-      />,
-    );
-    await user.type(screen.getByLabelText("Add a message"), "First");
+    render(<ComplaintMessageForm complaintId="c1" action={action} />);
+    await user.type(screen.getByLabelText("Your reply"), "First");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     expect(await screen.findByText(/Customer Service will reply here/)).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByLabelText("Add a message")).toHaveValue(""));
-    await user.type(screen.getByLabelText("Add a message"), "Second");
+    await waitFor(() => expect(screen.getByLabelText("Your reply")).toHaveValue(""));
+    await user.type(screen.getByLabelText("Your reply"), "Second");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() => expect(ids).toHaveLength(2));
     expect(ids[0]).not.toBe(ids[1]);
@@ -111,20 +95,12 @@ describe("retrying after a failed send", () => {
         ? { error: "Cardvert couldn't send this right now." }
         : { done: "Sent." };
     });
-    render(
-      <ComplaintMessageForm
-        complaintId="c1"
-        action={action}
-        label="Add a message"
-        placeholder="…"
-        submitLabel="Send message"
-      />,
-    );
-    await user.type(screen.getByLabelText("Add a message"), "Hello");
+    render(<ComplaintMessageForm complaintId="c1" action={action} />);
+    await user.type(screen.getByLabelText("Your reply"), "Hello");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await screen.findByRole("alert");
-    await user.clear(screen.getByLabelText("Add a message"));
-    await user.type(screen.getByLabelText("Add a message"), "Hello");
+    await user.clear(screen.getByLabelText("Your reply"));
+    await user.type(screen.getByLabelText("Your reply"), "Hello");
     await user.click(screen.getByRole("button", { name: "Send message" }));
     await screen.findByText(/Sent\./);
     expect(ids).toHaveLength(2);

@@ -15,7 +15,7 @@ type ReferenceOptions = components["schemas"]["ComplaintReferenceOptions"];
 
 /**
  * The website's complaint forms (`components/complaints/forms.tsx`, driver side): the
- * same fields, labels, placeholders and limits, and the server actions' rules and
+ * same fields, labels and limits, and the server actions' rules and
  * wording through `help-data.ts`. One idempotency key per message: kept across
  * retries of the same send and renewed only after a success.
  */
@@ -55,13 +55,11 @@ function Feedback({ state }: { state: ComplaintResult }) {
 
 function MessageField({
   label,
-  placeholder,
   value,
   onChange,
   editable,
 }: {
   label: string;
-  placeholder: string;
   value: string;
   onChange: (value: string) => void;
   editable: boolean;
@@ -71,8 +69,6 @@ function MessageField({
       <AppText style={styles.label}>{label}</AppText>
       <TextInput
         accessibilityLabel={label}
-        placeholder={placeholder}
-        placeholderTextColor={colors.faint}
         multiline
         maxLength={COMPLAINT_MESSAGE_MAX_LENGTH}
         value={value}
@@ -123,37 +119,22 @@ export function RaiseComplaintForm({
         onChange={setCategory}
         disabled={pending}
       />
-      <View style={styles.field}>
+      {references === null ? (
+        <AppText variant="muted">Your jobs couldn&apos;t be loaded. Name the job in your message.</AppText>
+      ) : references.campaigns.length ? (
         <ChoiceField
           label="Which job is this about? (optional)"
-          choices={[{ value: "", label: "It’s about something else" }]}
-          groups={
-            references
-              ? [
-                  {
-                    label: "Jobs",
-                    choices: references.campaigns.map((option) => ({
-                      value: `campaign:${option.id}`,
-                      label: option.label,
-                    })),
-                  },
-                ]
-              : []
-          }
+          choices={[
+            { value: "", label: "No particular job" },
+            ...references.campaigns.map((option) => ({ value: `campaign:${option.id}`, label: option.label })),
+          ]}
           value={reference}
           onChange={setReference}
           disabled={pending}
         />
-        {references === null ? (
-          <AppText style={styles.hint}>
-            Your jobs couldn&apos;t be loaded, so you can&apos;t pick one right now. You can still describe it in
-            your message.
-          </AppText>
-        ) : null}
-      </View>
+      ) : null}
       <MessageField
         label="Tell us what happened"
-        placeholder="Say what went wrong and what you would like Terrax Media to do."
         value={message}
         onChange={setMessage}
         editable={!pending}
@@ -164,6 +145,7 @@ export function RaiseComplaintForm({
         onPress={() => void submit()}
         style={styles.submit}
       />
+      <AppText variant="muted">Terrax Media replies here and you&apos;ll get a notification.</AppText>
       <Feedback state={state} />
     </View>
   );
@@ -187,8 +169,7 @@ export function ComplaintMessageForm({ complaintId, onSent }: { complaintId: str
   return (
     <View style={styles.messageForm}>
       <MessageField
-        label="Add a message"
-        placeholder="Add anything Customer Service should know."
+        label="Your reply"
         value={message}
         onChange={setMessage}
         editable={!pending}
@@ -209,7 +190,6 @@ const styles = StyleSheet.create({
   messageForm: { gap: 12 },
   field: { gap: 6 },
   label: { fontSize: 13, lineHeight: 18, fontFamily: fonts.sans, color: colors.muted },
-  hint: { ...text.xs, fontFamily: fonts.sans, color: colors.muted },
   input: {
     minHeight: 112,
     borderRadius: radius.lg,

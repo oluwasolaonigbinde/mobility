@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   CATEGORY_LABELS,
+  COMPLAINANT_STATUS,
   PARTY_CATEGORIES,
   staffConversationLabel,
   STAFF_TOPIC,
   formatWat,
-  referenceText,
 } from "./labels";
 
 describe("complaint labels", () => {
@@ -38,12 +38,9 @@ describe("staff words", () => {
   });
 });
 
-describe("reference text", () => {
-  it("names the record without repeating the kind", () => {
-    expect(referenceText("trip", "Trip on 3 Sep 2026")).toBe("Trip on 3 Sep 2026");
-    expect(referenceText("campaign", "Launch")).toBe("Campaign: Launch");
-    expect(referenceText("payout", "Trip pay ₦10")).toBe("Payout: Trip pay ₦10");
-    expect(referenceText("payout", null)).toBe("Payout (details unavailable)");
-    expect(referenceText(null, null)).toBe("General help");
+describe("the sender's own words", () => {
+  it("says a finished conversation is resolved, without the colour of something to do", () => {
+    expect(COMPLAINANT_STATUS.resolved).toEqual({ label: "Resolved", tone: "default" });
+    expect(COMPLAINANT_STATUS.open.label).toBe("With Customer Service");
   });
 });

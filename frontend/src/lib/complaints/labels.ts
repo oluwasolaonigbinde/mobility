@@ -3,7 +3,6 @@ import type { components } from "@/lib/api/schema";
 export type ComplaintCategory = components["schemas"]["ComplaintCategory"];
 export type ComplaintStatus = components["schemas"]["ComplaintStatus"];
 export type ComplaintParty = "driver" | "advertiser";
-export type ComplaintReferenceType = components["schemas"]["ComplaintReferenceType"];
 
 /**
  * Neutral default categories (Batch E). The client has not supplied a list;
@@ -28,7 +27,7 @@ export const PARTY_CATEGORIES: Record<ComplaintParty, ComplaintCategory[]> = {
 export const COMPLAINANT_STATUS: Record<ComplaintStatus, { label: string; tone: Tone }> = {
   open: { label: "With Customer Service", tone: "amber" },
   answered: { label: "Terrax Media replied", tone: "cyan" },
-  resolved: { label: "Conversation resolved", tone: "green" },
+  resolved: { label: "Resolved", tone: "default" },
 };
 
 /** Staff words for a conversation's topic (the complainant's own words are CATEGORY_LABELS). */
@@ -65,19 +64,6 @@ export function staffConversationLabel(
 }
 
 type Tone = "default" | "amber" | "cyan" | "green" | "coral";
-
-export const REFERENCE_TYPE_LABELS: Record<ComplaintReferenceType, string> = {
-  campaign: "Campaign",
-  trip: "Trip",
-  payout: "Payout",
-};
-
-/** "Campaign: Lagos Launch", "Payout: Trip pay ₦…"; trip labels already say "Trip on …". */
-export function referenceText(type: ComplaintReferenceType | null, label: string | null): string {
-  if (!type) return "General help";
-  if (!label) return `${REFERENCE_TYPE_LABELS[type]} (details unavailable)`;
-  return type === "trip" ? label : `${REFERENCE_TYPE_LABELS[type]}: ${label}`;
-}
 
 export const SENDER_LABELS = {
   you: "You",

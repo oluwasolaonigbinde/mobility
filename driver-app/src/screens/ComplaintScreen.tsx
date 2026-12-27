@@ -1,12 +1,7 @@
 import { useNavigation, useRoute, type NavigationProp, type RouteProp } from "@react-navigation/native";
 import { StyleSheet, View } from "react-native";
-import {
-  CATEGORY_LABELS,
-  COMPLAINANT_STATUS,
-  SENDER_LABELS,
-  formatWat,
-  referenceText,
-} from "@web/lib/complaints/labels";
+import { CATEGORY_LABELS, COMPLAINANT_STATUS, SENDER_LABELS } from "@web/lib/complaints/labels";
+import { formatDateTime } from "@web/lib/format";
 import { Panel } from "../components/Panel";
 import { LoadingBlocks } from "../components/Skeleton";
 import { StatusChip } from "../components/StatusChip";
@@ -38,27 +33,22 @@ export function ComplaintScreen() {
   });
   useReloadOnFocus(reload);
 
-  const back = (
-    <TextLink
-      title="← My messages and requests"
-      onPress={() => navigation.navigate("HelpList")}
-      style={styles.back}
-    />
+  const back = <TextLink title="← Help" onPress={() => navigation.navigate("HelpList")} style={styles.back} />;
+  const unavailable = (onRetry?: () => void) => (
+    <Panel>
+      <HelpUnavailable what="This conversation" onRetry={onRetry} />
+    </Panel>
   );
   let body;
-  if (!active) body = <HelpUnavailable title="This conversation couldn't be loaded" />;
+  if (!active) body = unavailable();
   else if (result.state !== "ready") body = <LoadingBlocks />;
   else if (result.data.state === "missing")
     body = (
       <Panel style={styles.empty}>
-        <AppText variant="h3">Conversation not found</AppText>
-        <AppText variant="muted" style={styles.emptyBody}>
-          This conversation doesn&apos;t exist or isn&apos;t part of your account.
-        </AppText>
+        <AppText>This conversation isn&apos;t on your account.</AppText>
       </Panel>
     );
-  else if (result.data.state !== "ready")
-    body = <HelpUnavailable title="This conversation couldn't be loaded" onRetry={reload} />;
+  else if (result.data.state !== "ready") body = unavailable(reload);
   else {
     const complaint = result.data.data;
     const status = COMPLAINANT_STATUS[complaint.status];
@@ -67,31 +57,36 @@ export function ComplaintScreen() {
         <View style={styles.heading}>
           <View style={styles.headingText}>
             <AppText variant="h1">{CATEGORY_LABELS[complaint.category]}</AppText>
-            <AppText variant="muted" style={styles.meta}>
-              {referenceText(complaint.reference_type, complaint.reference_label)} · Raised{" "}
-              {formatWat(complaint.created_at)}
-            </AppText>
+            {complaint.reference_label ? (
+              <AppText variant="muted" style={styles.meta}>
+                {complaint.reference_label}
+              </AppText>
+            ) : null}
           </View>
           <StatusChip tone={status.tone} label={status.label} />
         </View>
         <View role="list" accessibilityLabel="Conversation" style={styles.messages}>
-          {complaint.messages.map((message, index) => (
-            <View key={index} role="listitem">
-              <Panel style={[styles.message, message.sender === "terrax_media" ? styles.staff : null]}>
-                <AppText style={styles.sender}>
-                  {SENDER_LABELS[message.sender]} · {formatWat(message.sent_at)}
-                </AppText>
-                <AppText variant="small" style={styles.body}>
-                  {message.body}
-                </AppText>
-              </Panel>
-            </View>
-          ))}
+          {complaint.messages.map((message, index) => {
+            const theirs = message.sender === "terrax_media";
+            return (
+              <View key={index} role="listitem" style={[styles.message, theirs ? null : styles.own]}>
+                <View style={styles.sender}>
+                  <AppText style={styles.senderText}>{SENDER_LABELS[message.sender]}</AppText>
+                  <AppText style={styles.senderText}>{formatDateTime(message.sent_at)}</AppText>
+                </View>
+                <View style={[styles.bubble, theirs ? null : styles.ownBubble]}>
+                  <AppText variant="small" style={styles.body}>
+                    {message.body}
+                  </AppText>
+                </View>
+              </View>
+            );
+          })}
         </View>
         <Panel>
           {complaint.status === "resolved" ? (
-            <AppText variant="muted" style={styles.resolved}>
-              Terrax Media marked this as resolved. If you still need help, reply below and it will reopen.
+            <AppText variant="small" style={styles.resolved}>
+              This is resolved. Reply if you still need help and it will reopen.
             </AppText>
           ) : null}
           <ComplaintMessageForm complaintId={complaint.id} onSent={reload} />
@@ -111,14 +106,16 @@ export function ComplaintScreen() {
 const styles = StyleSheet.create({
   back: { alignSelf: "flex-start" },
   empty: { padding: 24, alignItems: "center" },
-  emptyBody: { marginTop: 8, textAlign: "center" },
   heading: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
   headingText: { flexShrink: 1 },
   meta: { marginTop: 4 },
   messages: { gap: 12 },
-  message: { padding: 16 },
-  staff: { borderColor: "rgba(37, 111, 26, 0.4)" },
-  sender: { ...text.xs, fontFamily: fonts.sansMedium, color: colors.muted },
-  body: { marginTop: 8, lineHeight: 24 },
+  message: { maxWidth: "85%", alignSelf: "flex-start", gap: 4 },
+  own: { alignSelf: "flex-end" },
+  sender: { flexDirection: "row", flexWrap: "wrap", columnGap: 12 },
+  senderText: { ...text.xs, fontFamily: fonts.sansMedium, color: colors.muted },
+  bubble: { borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: colors.raised },
+  ownBubble: { backgroundColor: "rgba(37, 111, 26, 0.1)" },
+  body: { lineHeight: 24 },
   resolved: { marginBottom: 12 },
 });

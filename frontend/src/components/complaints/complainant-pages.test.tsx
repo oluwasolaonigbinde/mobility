@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/errors";
 
@@ -55,16 +55,23 @@ describe("complainant Help page", () => {
     render(await ComplaintHelpPage({ party: "driver" }));
 
     expect(screen.getByRole("heading", { level: 1, name: "Help" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Your messages" })).toBeInTheDocument();
     const row = screen.getByRole("link", { name: /Trips and tracking/ });
     expect(row).toHaveAttribute("href", `/driver/help/${ID}`);
     expect(within(row).getByText("Terrax Media replied")).toBeInTheDocument();
-    expect(within(row).getByText(/3 Sep 2026, 10:00 WAT/)).toBeInTheDocument();
-    expect(screen.getByText("Terrax Media replied to one of your messages.")).toBeVisible();
+    expect(within(row).getByText(/^3 Sept? 2026$/)).toBeInTheDocument();
+    // The form opens in place, and only when it is asked for.
+    expect(screen.queryByLabelText("What is it about?")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Send a message" }));
+    expect(screen.getByRole("heading", { name: "Send a message" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Send a message" })).toBeNull();
+    expect(screen.getByLabelText("What is it about?")).toHaveFocus();
+    expect(
+      screen.getByText("Terrax Media replies here and you'll get a notification."),
+    ).toBeInTheDocument();
     // Record identifiers are option values only, never visible text.
     expect(screen.queryByText(new RegExp(TRIP))).not.toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Lagos Launch" })).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Jobs" })).toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: "Payouts" })).not.toBeInTheDocument();
     expect(mocks.get).toHaveBeenCalledWith("/api/v1/driver/complaints");
   });
 
@@ -77,8 +84,23 @@ describe("complainant Help page", () => {
     render(await ComplaintHelpPage({ party: "advertiser" }));
 
     expect(screen.getByText("You haven't sent any messages.")).toBeInTheDocument();
-    expect(screen.getByText(/Your campaigns couldn't be loaded/)).toBeInTheDocument();
+    expect(
+      screen.getByText("Your campaigns couldn't be loaded. Name the campaign in your message."),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Which campaign/)).toBeNull();
     expect(mocks.get).toHaveBeenCalledWith("/api/v1/advertiser/complaints/reference-options");
+  });
+
+  it("shows ten messages, and the rest on request", async () => {
+    mocks.get.mockImplementation(async (path: string) =>
+      path.endsWith("reference-options")
+        ? { data: options }
+        : { data: { items: Array.from({ length: 12 }, (_, n) => ({ ...summary, id: `c${n}` })) } },
+    );
+    render(await ComplaintHelpPage({ party: "advertiser" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(10);
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(12);
   });
 
   it("offers a retry when the list fails, and hides the form without an account", async () => {
@@ -125,15 +147,15 @@ describe("complainant conversation page", () => {
 
     const thread = screen.getByRole("list", { name: "Conversation" });
     expect(within(thread).getByText(/Someone in your team/)).toBeInTheDocument();
-    expect(within(thread).getByText(/^You ·/)).toBeInTheDocument();
-    expect(within(thread).getByText(/Terrax Media · 3 Sep 2026, 10:00 WAT/)).toBeInTheDocument();
+    expect(within(thread).getByText("You")).toBeInTheDocument();
+    expect(within(thread).getByText("Terrax Media")).toBeInTheDocument();
+    expect(within(thread).getByText(/^3 Sept? 2026, 10:00$/)).toBeInTheDocument();
     expect(screen.getByText(/^Trip on 3 Sep 2026/)).toBeInTheDocument();
-    expect(screen.getByText(/reply below and it will reopen/)).toBeInTheDocument();
+    expect(
+      screen.getByText("This is resolved. Reply if you still need help and it will reopen."),
+    ).toBeInTheDocument();
     expect(screen.queryByText(ID)).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "My messages and requests" })).toHaveAttribute(
-      "href",
-      "/advertiser/help",
-    );
+    expect(screen.getByRole("link", { name: "Help" })).toHaveAttribute("href", "/advertiser/help");
   });
 
   it("handles a missing complaint and a failed read", async () => {
