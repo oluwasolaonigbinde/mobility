@@ -14,7 +14,7 @@ it("shows the Nigeria date and time, named Nigeria time for screen readers and o
   expect(html).toContain("Mon 7 Dec");
   render(<StaffClock start={START} />);
   const line = screen.getByTitle("Nigeria time");
-  expect(line).toHaveTextContent("Mon 7 Dec · 2:45 pm Nigeria time");
+  expect(line).toHaveTextContent("Mon 7 Dec, 2:45 pm Nigeria time");
   expect(line.querySelector("time")).toHaveAttribute("datetime", "2026-12-07T14:45+01:00");
   expect(screen.getByText("Nigeria time")).toHaveClass("sr-only");
 });

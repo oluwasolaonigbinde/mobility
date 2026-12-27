@@ -22,7 +22,7 @@ const timeFormat = new Intl.DateTimeFormat("en-GB", {
   hour12: true,
 });
 
-/** "Mon 7 Dec · 2:45 pm": the date and time in Nigeria, kept current while the page is open. */
+/** "Mon 7 Dec, 2:45 pm": the date and time in Nigeria, kept current while the page is open. */
 export function StaffClock({ start }: { start: number }) {
   // The first render uses the server's moment, so the page hydrates without a mismatch.
   const [now, setNow] = useState(start);
@@ -41,7 +41,7 @@ export function StaffClock({ start }: { start: number }) {
     <p className="staff-today" title="Nigeria time">
       <PortalIcon name="clock" />
       <time dateTime={isoMinute(at)}>
-        {dayFormat.format(at)} <span aria-hidden="true">·</span> {timeFormat.format(at)}
+        {dayFormat.format(at)}, {timeFormat.format(at)}
       </time>
       <span className="sr-only"> Nigeria time</span>
     </p>

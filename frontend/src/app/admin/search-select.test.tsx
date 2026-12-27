@@ -1,128 +1,98 @@
+import type { FormEvent } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { UNREACHABLE } from "@/lib/api/form-problem";
 import { SearchSelect } from "./search-select";
+
 const search = vi.hoisted(() => vi.fn());
-vi.mock("./queue-options", () => ({ searchOperatorOptions: search }));
+vi.mock("./queue-options", () => ({ findCorrectableDrivers: search }));
 beforeEach(() => {
   search.mockReset();
 });
-afterEach(() => {
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
-});
 
-async function clickWhenEnabled(
-  user: { click: (element: Element) => Promise<void> },
-  name: string | RegExp,
-) {
-  const button = await screen.findByRole("button", { name });
-  await vi.waitFor(() => expect(button).toBeEnabled());
-  await user.click(button);
-}
+const picker = () => render(<SearchSelect name="driver_profile_id" label="Driver" />);
+const field = () => screen.getByRole("searchbox", { name: "Driver's name or email" });
+const driver = (at: number) => ({ id: `d${at}`, name: `Person ${at}`, email: `p${at}@x.test` });
 
-it("reaches options beyond one hundred and requires explicit available selection", async () => {
-  const user = userEvent.setup();
-  search.mockImplementation(async ({ offset }) => ({
-    total: 101,
-    items: [
-      { id: `item-${offset}`, label: `Person ${offset}`, detail: "email@example.test" },
-      {
-        id: "blocked",
-        label: "Suspended person",
-        detail: "Unavailable",
-        unavailable: "Approval required",
-      },
-    ],
-  }));
-  const { container } = render(
-    <SearchSelect kind="driver" name="driver_profile_id" label="Driver" />,
-  );
-  await user.click(screen.getByRole("button", { name: "Find driver" }));
-  expect(container.querySelector('input[type="hidden"]')).toHaveValue("");
-  expect(await screen.findByRole("button", { name: /Suspended person/ })).toBeDisabled();
-  for (let i = 0; i < 4; i++) await clickWhenEnabled(user, "Next");
-  expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 100 }));
-  await user.click(await screen.findByRole("button", { name: /Person 100/ }));
-  expect(container.querySelector('input[type="hidden"]')).toHaveValue("item-100");
-});
-
-describe("SearchSelect behaviour", () => {
-  it("sends the typed query, pages back, and reports the chosen option", async () => {
+describe("SearchSelect", () => {
+  it("finds drivers, picks one, and lets the choice be changed", async () => {
     const user = userEvent.setup();
-    const onSelect = vi.fn();
-    search.mockImplementation(async ({ offset }) => ({
-      total: 30,
-      items: [{ id: `vehicle-${offset}`, label: `Plate ${offset}`, detail: "Toyota · active" }],
-    }));
-    render(
-      <SearchSelect
-        kind="vehicle"
-        name="vehicle_id"
-        label="Vehicle"
-        parentId="driver-1"
-        onSelect={onSelect}
-      />,
-    );
-    await user.type(screen.getByRole("textbox", { name: "Search Vehicle" }), "ABC");
-    await user.click(screen.getByRole("button", { name: "Find vehicle" }));
-    expect(search).toHaveBeenCalledWith({
-      kind: "vehicle",
-      q: "ABC",
-      offset: 0,
-      parentId: "driver-1",
-    });
-    expect(await screen.findByText(/30 results · Final eligibility is rechecked/)).toBeVisible();
-    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
-    await clickWhenEnabled(user, "Next");
-    expect(await screen.findByRole("button", { name: /Plate 25/ })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
-    await clickWhenEnabled(user, "Previous");
-    expect(await screen.findByRole("button", { name: /Plate 0/ })).toBeVisible();
-    expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0 }));
-    await clickWhenEnabled(user, /Plate 0/);
-    expect(onSelect).toHaveBeenCalledWith("vehicle-0");
-    expect(screen.getByText("Selected: Plate 0 · Toyota · active")).toBeVisible();
+    search.mockResolvedValue({ total: 2, items: [driver(1), driver(2)] });
+    const { container } = picker();
+    const hidden = container.querySelector('input[type="hidden"]');
+    await user.type(field(), "Per");
+    await user.click(screen.getByRole("button", { name: "Find" }));
+    expect(search).toHaveBeenCalledWith({ q: "Per", offset: 0 });
+    // Nothing is chosen until a person is pressed.
+    const choice = await screen.findByRole("button", { name: /Person 2/ });
+    expect(hidden).toHaveValue("");
+    // One short list has no page buttons.
+    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+    await user.click(choice);
+    expect(hidden).toHaveValue("d2");
+    expect(screen.getByText("p2@x.test")).toBeVisible();
+    expect(screen.queryByRole("list")).toBeNull();
+    const change = screen.getByRole("button", { name: "Change" });
+    expect(change).toHaveFocus();
+    await user.click(change);
+    expect(hidden).toHaveValue("");
+    expect(field()).toHaveFocus();
   });
 
-  it("shows an unavailable list as an error instead of an empty result", async () => {
+  it("searches on Enter without sending the form around it", async () => {
     const user = userEvent.setup();
-    search.mockResolvedValue({
-      items: [],
-      total: 0,
-      error: "Selection list is unavailable. Try again.",
-    });
-    render(<SearchSelect kind="driver_correctable" name="driver_profile_id" label="Driver" />);
-    await user.click(screen.getByRole("button", { name: "Find driver" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Selection list is unavailable");
-    expect(screen.queryByText(/results ·/)).toBeNull();
+    const send = vi.fn((event: FormEvent) => event.preventDefault());
+    search.mockResolvedValue({ total: 0, items: [] });
+    render(
+      <form onSubmit={send}>
+        <SearchSelect name="driver_profile_id" label="Driver" />
+        <button>Preview</button>
+      </form>,
+    );
+    await user.type(field(), "zzz{Enter}");
+    expect(await screen.findByRole("status")).toHaveTextContent('No match for "zzz".');
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("pages through a long list with the words that were searched", async () => {
+    const user = userEvent.setup();
+    search.mockImplementation(async ({ offset }) => ({ total: 30, items: [driver(offset)] }));
+    picker();
+    await user.type(field(), "Per");
+    await user.click(screen.getByRole("button", { name: "Find" }));
+    expect(await screen.findByRole("button", { name: /Person 0/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
+    await user.type(field(), "son 9");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByRole("button", { name: /Person 25/ })).toBeVisible();
+    expect(search).toHaveBeenLastCalledWith({ q: "Per", offset: 25 });
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Previous" }));
+    expect(await screen.findByRole("button", { name: /Person 0/ })).toBeVisible();
+  });
+
+  it("shows a failed search as an error instead of an empty result", async () => {
+    const user = userEvent.setup();
+    search.mockResolvedValueOnce({ items: [], total: 0, error: UNREACHABLE });
+    picker();
+    await user.click(screen.getByRole("button", { name: "Find" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(UNREACHABLE);
+    expect(screen.queryByRole("status")).toBeNull();
+    search.mockRejectedValueOnce(new Error("offline"));
+    await user.click(screen.getByRole("button", { name: "Find" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(UNREACHABLE);
   });
 
   it("blocks a second search while one is still loading", async () => {
     let answer!: (value: unknown) => void;
     search.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
-    render(<SearchSelect kind="driver_correctable" name="driver_profile_id" label="Driver" />);
-    fireEvent.click(screen.getByRole("button", { name: "Find driver" }));
-    const loading = await screen.findByRole("button", { name: "Loading…" });
-    expect(loading).toBeDisabled();
-    fireEvent.click(loading);
+    picker();
+    fireEvent.click(screen.getByRole("button", { name: "Find" }));
+    expect(await screen.findByRole("button", { name: "Finding…" })).toBeDisabled();
+    fireEvent.keyDown(field(), { key: "Enter" });
     expect(search).toHaveBeenCalledTimes(1);
-    await act(async () => {
-      answer({ total: 1, items: [{ id: "c1", label: "Only campaign", detail: "approved" }] });
-    });
-    expect(await screen.findByRole("button", { name: /Only campaign/ })).toBeEnabled();
-  });
-
-  it("starts with a chosen option kept from the page", () => {
-    const { container } = render(
-      <SearchSelect
-        kind="driver_any"
-        name="driver_profile_id"
-        label="Driver"
-        initial={{ id: "driver-1", label: "Ada Obi", detail: "ada@example.com · Abuja" }}
-      />,
-    );
-    expect(screen.getByText(/Selected: Ada Obi · ada@example.com · Abuja/)).toBeVisible();
-    expect(container.querySelector('input[name="driver_profile_id"]')).toHaveValue("driver-1");
+    await act(async () => answer({ total: 1, items: [driver(1)] }));
+    expect(await screen.findByRole("button", { name: /Person 1/ })).toBeEnabled();
   });
 });

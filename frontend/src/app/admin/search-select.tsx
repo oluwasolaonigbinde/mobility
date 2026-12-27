@@ -1,118 +1,136 @@
 "use client";
-import { useRef, useState, useTransition } from "react";
-import { searchOperatorOptions, type SelectionKind, type SelectionOption } from "./queue-options";
 
-export function SearchSelect({
-  kind,
-  name,
-  label,
-  parentId,
-  initial,
-  onSelect,
-}: {
-  kind: SelectionKind;
-  name: string;
-  label: string;
-  parentId?: string;
-  /** A choice already made (for example from the address bar); it can still change. */
-  initial?: SelectionOption;
-  onSelect?: (id: string) => void;
-}) {
-  const [q, setQ] = useState("");
-  const [selected, setSelected] = useState<SelectionOption | undefined>(initial);
-  const [result, setResult] = useState<{
-    items: SelectionOption[];
-    total: number;
-    error?: string;
-  }>();
-  const [offset, setOffset] = useState(0);
+import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { UNREACHABLE } from "@/lib/api/form-problem";
+import { noMatch } from "@/lib/staff/query";
+import { findCorrectableDrivers, type DriverOption, type DriverOptions } from "./queue-options";
+
+const PAGE = 25;
+
+/** The driver a pay correction is for: searched by name or email, then picked from the list. */
+export function SearchSelect({ name, label }: { name: string; label: string }) {
+  const [selected, setSelected] = useState<DriverOption>();
+  const [found, setFound] = useState<DriverOptions & { q: string; offset: number }>();
   const [pending, start] = useTransition();
-  const request = useRef(0);
-  function search(nextOffset: number) {
-    const id = ++request.current;
+  const labelId = useId();
+  const search = useRef<HTMLInputElement>(null);
+  const change = useRef<HTMLButtonElement>(null);
+  /** Picking or changing swaps the field for the choice: the keyboard goes with it. */
+  const moved = useRef(false);
+  useEffect(() => {
+    if (moved.current) (selected ? change : search).current?.focus();
+  }, [selected]);
+  const pick = (driver?: DriverOption) => {
+    moved.current = true;
+    setSelected(driver);
+    setFound(undefined);
+  };
+  const find = (offset: number) => {
+    if (pending) return;
+    // The next pages are of the words searched, not of words typed since.
+    const q = offset && found ? found.q : (search.current?.value.trim() ?? "");
     start(async () => {
-      const next = await searchOperatorOptions({ kind, q, offset: nextOffset, parentId });
-      if (request.current === id) {
-        setResult(next);
-        setOffset(nextOffset);
-      }
+      const next = await findCorrectableDrivers({ q, offset }).catch(() => ({
+        items: [],
+        total: 0,
+        error: UNREACHABLE,
+      }));
+      setFound({ ...next, q, offset });
     });
-  }
+  };
+
   return (
-    <fieldset className="border-edge min-w-0 rounded-lg border p-3">
-      <legend className="text-muted px-1 text-sm">{label}</legend>
+    <div role="group" aria-labelledby={labelId} className="staff-field">
+      <span id={labelId} className="staff-field-label">
+        {label}
+      </span>
       <input type="hidden" name={name} value={selected?.id ?? ""} />
       {selected ? (
-        <p className="text-green mb-2 text-sm">
-          Selected: {selected.label} · {selected.detail}
-        </p>
-      ) : null}
-      <div className="flex flex-wrap gap-2">
-        <input
-          aria-label={`Search ${label}`}
-          maxLength={120}
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          className="border-edge bg-raised min-w-0 flex-1 rounded border p-2"
-        />
-        <button
-          type="button"
-          disabled={pending}
-          onClick={() => search(0)}
-          className="text-cyan p-2 text-sm"
-        >
-          {pending ? "Loading…" : `Find ${label.toLowerCase().replace(/^find\s+/, "")}`}
-        </button>
-      </div>
-      {result?.error ? (
-        <p role="alert" className="text-coral text-sm">
-          {result.error}
-        </p>
-      ) : result ? (
+        <div className="flex items-center justify-between gap-3 text-sm">
+          <Driver driver={selected} />
+          <button ref={change} type="button" className="staff-link min-h-10" onClick={() => pick()}>
+            Change
+          </button>
+        </div>
+      ) : (
         <>
-          <p className="text-muted my-2 text-xs">
-            {result.total} {result.total === 1 ? "result" : "results"} · Final eligibility is
-            rechecked when you submit.
-          </p>
-          <ul className="space-y-2">
-            {result.items.map((option) => (
-              <li key={option.id}>
-                <button
-                  type="button"
-                  disabled={!!option.unavailable}
-                  onClick={() => {
-                    setSelected(option);
-                    onSelect?.(option.id);
-                  }}
-                  className="border-edge w-full rounded border p-2 text-left disabled:opacity-60"
-                >
-                  <span className="block text-sm">{option.label}</span>
-                  <span className="text-muted block text-xs break-all">{option.detail}</span>
-                  {option.unavailable ? (
-                    <span className="text-coral text-xs">{option.unavailable}</span>
-                  ) : null}
-                </button>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-2 flex gap-4">
+          <div className="flex gap-2">
+            <input
+              ref={search}
+              type="search"
+              aria-label={`${label}'s name or email`}
+              placeholder="Name or email"
+              maxLength={120}
+              autoComplete="off"
+              className="flex-1"
+              onKeyDown={(event) => {
+                if (event.key !== "Enter") return;
+                // Enter searches; it must not send the form around it.
+                event.preventDefault();
+                find(0);
+              }}
+            />
             <button
               type="button"
-              disabled={pending || offset === 0}
-              onClick={() => search(Math.max(0, offset - 25))}
+              disabled={pending}
+              onClick={() => find(0)}
+              className="staff-btn staff-btn-secondary"
             >
-              Previous
-            </button>
-            <button
-              type="button"
-              disabled={pending || offset + 25 >= result.total}
-              onClick={() => search(offset + 25)}
-            >
-              Next
+              {pending ? "Finding…" : "Find"}
             </button>
           </div>
+          {found?.error ? (
+            <p role="alert" className="staff-inline-error mt-0">
+              {found.error}
+            </p>
+          ) : found && !found.items.length ? (
+            <p role="status" className="staff-field-hint">
+              {found.q ? noMatch(found.q) : "No drivers with pay to correct."}
+            </p>
+          ) : found ? (
+            <>
+              <ul className="staff-options" aria-label="Drivers found">
+                {found.items.map((driver) => (
+                  <li key={driver.id}>
+                    <button type="button" onClick={() => pick(driver)}>
+                      <Driver driver={driver} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {found.total > PAGE ? (
+                <div className="flex justify-between">
+                  <button
+                    type="button"
+                    className="staff-btn staff-btn-secondary"
+                    disabled={pending || found.offset === 0}
+                    onClick={() => find(Math.max(0, found.offset - PAGE))}
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    className="staff-btn staff-btn-secondary"
+                    disabled={pending || found.offset + PAGE >= found.total}
+                    onClick={() => find(found.offset + PAGE)}
+                  >
+                    Next
+                  </button>
+                </div>
+              ) : null}
+            </>
+          ) : null}
         </>
-      ) : null}
-    </fieldset>
+      )}
+    </div>
+  );
+}
+
+function Driver({ driver }: { driver: DriverOption }) {
+  return (
+    <span className="min-w-0">
+      <span className="block font-medium break-words">{driver.name}</span>
+      <span className="staff-sub block break-all">{driver.email}</span>
+    </span>
   );
 }

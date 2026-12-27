@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { ActionDialog, DialogField } from "@/components/staff/action-dialog";
+import { ListFoot } from "@/components/staff/list-foot";
 import { Chip, type ChipTone } from "@/components/staff/chips";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
 import { Empty, Unavailable } from "@/components/staff/states";
-import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -11,6 +11,7 @@ import { getSessionToken } from "@/lib/auth/session";
 import { formatDuration, formatMoney } from "@/lib/format";
 import { readCorrection, type CorrectionTrip } from "@/lib/payouts/corrections";
 import { payWeek, plural, shortDay } from "@/lib/staff/format";
+import { NONE } from "@/lib/staff/none";
 import { sumMoney } from "@/lib/staff/payouts";
 import { offsetOf } from "@/lib/staff/query";
 import { SearchSelect } from "../../search-select";
@@ -126,7 +127,7 @@ export async function Corrections({
             confirmLabel="Preview correction"
             action={newCorrectionAction}
           >
-            <SearchSelect kind="driver_correctable" name="driver_profile_id" label="Driver" />
+            <SearchSelect name="driver_profile_id" label="Driver" />
             <DialogField
               label="Week"
               hint="Choose any day in the week. The whole week, Monday to Sunday, is corrected."
@@ -184,7 +185,9 @@ export async function Corrections({
                 header: "Change",
                 cell: (order) => {
                   const correction = readCorrection(order.projected_delta);
-                  const change = <span className="staff-num">{changeLine(correction) ?? "—"}</span>;
+                  const change = (
+                    <span className="staff-num">{changeLine(correction) ?? NONE}</span>
+                  );
                   return correction?.trips.length ? (
                     <details>
                       <summary className="cursor-pointer">{change}</summary>
@@ -265,15 +268,15 @@ export async function Corrections({
             ]}
           />
         )}
+        {page ? (
+          <ListFoot
+            total={page.total}
+            limit={PAGE}
+            offset={offset}
+            hrefFor={(next) => payoutsHref({ ...base, offset: next })}
+          />
+        ) : null}
       </section>
-      {page ? (
-        <Pagination
-          total={page.total}
-          limit={PAGE}
-          offset={offset}
-          hrefFor={(next) => payoutsHref({ ...base, offset: next })}
-        />
-      ) : null}
     </>
   );
 }
