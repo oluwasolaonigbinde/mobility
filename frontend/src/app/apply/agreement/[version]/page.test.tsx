@@ -12,7 +12,7 @@ import AgreementPage from "./page";
 it("renders the current agreement and its trip-only GPS terms", async () => {
   render(await AgreementPage({ params: Promise.resolve({ version: "2" }) }));
   expect(screen.getByRole("heading", { name: "Driver agreement" })).toBeInTheDocument();
-  expect(screen.getByText("Terrax Media · Version 2")).toBeInTheDocument();
+  expect(screen.getByText("Version 2")).toBeInTheDocument();
   expect(screen.getByText(/GPS is tracked only while you are on a trip/)).toBeInTheDocument();
   // The owner's extension rule, word for word (REQ-397).
   expect(

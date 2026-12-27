@@ -1,10 +1,10 @@
 import { useFocusEffect, useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { CAR_STEP_DETAIL, paidToText } from "@web/lib/apply/application-rules";
+import { APPLICATION_COPY, paidToText } from "@web/lib/apply/application-rules";
 import {
   APPLICATION_REVIEW_COPY,
-  detailsCopy,
+  applicationSteps,
   isApplicationStep,
   type ApplicationContinuation,
 } from "@web/lib/apply/continuation";
@@ -17,7 +17,10 @@ import {
   takeApplicationLink,
   type ApplicationLink,
 } from "../apply/application-link";
+import { BrandWordmark } from "../components/BrandWordmark";
+import { Button } from "../components/Button";
 import { Field } from "../components/Field";
+import { FormMessage } from "../components/FormMessage";
 import { Panel } from "../components/Panel";
 import { Steps } from "../components/Steps";
 import { AppText } from "../components/Text";
@@ -25,17 +28,15 @@ import { TextLink } from "../components/TextLink";
 import type { RootStackParamList } from "../navigation/types";
 import { useApiClients, useEmailLinks } from "../runtime/hooks";
 import { APPLICATION_LINK } from "../session/link-parser";
-import { colors, text } from "../theme/tokens";
-import { DriverApplicationForms, NewCodePanel, type JoiningFleet } from "./apply/ApplicationForms";
+import { colors } from "../theme/tokens";
+import { DriverApplicationForms, NewLinkForm, type JoiningFleet } from "./apply/ApplicationForms";
+import { ApplyHeading } from "./apply/ApplyHeading";
 import { LeaveFleet } from "./apply/LeaveFleet";
 import { PersonPayeeForm } from "./apply/PersonPayeeForm";
 import { VehicleForm } from "./apply/VehicleForm";
 import { Screen } from "./Screen";
 
-/**
- * The website's /apply page (`app/apply/page.tsx`): "Apply to drive", the sign-in link
- * for existing drivers, and the application journey.
- */
+/** The website's /apply page (`app/apply/page.tsx`): the brand and the application journey. */
 export function ApplyScreen() {
   const navigation = useNavigation();
   const route = useRoute<RouteProp<RootStackParamList, "Apply">>();
@@ -44,32 +45,31 @@ export function ApplyScreen() {
   const withoutFleet = () => navigation.navigate("Apply", { fleet: undefined });
   return (
     <Screen variant="standalone">
-      <AppText variant="title">Apply to drive</AppText>
-      <AppText variant="muted" style={styles.intro}>
-        Tell us about yourself and your car. We’ll guide you through the checks.
-      </AppText>
-      <AppText style={styles.intro}>
-        There is no waiting list. We accept you once your details, documents and car pass our checks. Pay starts only once a campaign is running on your car. {PAY_DAY}
-      </AppText>
-      <TextLink
-        title="Already have a driver account? Sign in"
-        onPress={() => navigation.navigate("SignIn")}
-        style={styles.signIn}
-        textStyle={styles.signInText}
-      />
+      <BrandWordmark />
       {code && !joining ? (
-        <Panel style={styles.panel}>
-          <AppText role="status">Opening your joining link…</AppText>
-        </Panel>
+        <>
+          <ApplyHeading>Apply to drive</ApplyHeading>
+          <Panel style={styles.first}>
+            <AppText role="status">Opening your joining link…</AppText>
+          </Panel>
+        </>
       ) : joining && "problem" in joining ? (
-        <Panel style={styles.panel}>
-          <AppText role="alert">{joining.problem}</AppText>
-          <TextLink title="Apply without a fleet" onPress={withoutFleet} />
-        </Panel>
+        <>
+          <ApplyHeading>Apply to drive</ApplyHeading>
+          <Panel style={styles.first}>
+            <FormMessage text={joining.problem} />
+            <Button title="Apply without a fleet" variant="ghost" onPress={withoutFleet} />
+          </Panel>
+        </>
       ) : (
         <ApplicationJourney
           requestedStep={route.params?.step}
           fleet={joining && { ...joining, onLeave: withoutFleet }}
+          terms={
+            <AppText style={styles.terms}>
+              There is no waiting list. We accept you once your details, documents and car pass our checks. Pay starts only once a campaign is running on your car. {PAY_DAY}
+            </AppText>
+          }
         />
       )}
     </Screen>
@@ -108,7 +108,16 @@ type Continuation = Omit<ApplicationContinuation, "expires_at"> & {
  * it expires, and everything (the token, the forms and what they hold) goes when the
  * applicant leaves Apply.
  */
-export function ApplicationJourney({ requestedStep, fleet }: { requestedStep?: string; fleet?: JoiningFleet }) {
+export function ApplicationJourney({
+  requestedStep,
+  fleet,
+  terms,
+}: {
+  requestedStep?: string;
+  fleet?: JoiningFleet;
+  /** What being accepted means and when pay starts: said on applying and while we check. */
+  terms: ReactNode;
+}) {
   const { publicApi } = useApiClients();
   const [current, setCurrent] = useState<Continuation>();
   const [checking, setChecking] = useState(isApplicationStep(requestedStep));
@@ -188,89 +197,96 @@ export function ApplicationJourney({ requestedStep, fleet }: { requestedStep?: s
     ),
   );
 
-  const paste = <PasteLink onLink={(next) => void continueLink(next, true)} />;
+  const onLink = (next: ApplicationLink) => void continueLink(next, true);
+  if (!checking && !current && !failed && !linkNeeded)
+    return (
+      <DriverApplicationForms
+        fleet={fleet}
+        terms={terms}
+        paste={(sent) => (
+          <Panel style={styles.panel}>
+            <PasteLink hint={sent ? undefined : APPLY_LINK_COPY.pasteHint} onLink={onLink} />
+          </Panel>
+        )}
+      />
+    );
+  // Someone past the first step who has no working link: not a step, only a way back in.
+  if (failed || linkNeeded)
+    return (
+      <>
+        <ApplyHeading>Continue your application</ApplyHeading>
+        <Panel style={styles.first}>
+          <FormMessage text={failed ? APPLICATION_COPY.linkUnavailable : undefined} />
+          <NewLinkForm />
+          <PasteLink onLink={onLink} />
+          <SetupLinkNote />
+        </Panel>
+      </>
+    );
   // After a part is sent, the same link is asked where the applicant is now.
   const onSent = () => void continueLink(null, false);
-  const step = current?.step ?? "apply";
+  const opening = isApplicationStep(requestedStep) ? requestedStep : "apply";
+  const leave = current?.can_leave_fleet ? (
+    <LeaveFleet
+      key={current.generation}
+      accessToken={current.token}
+      fleetName={current.fleet_name!}
+      onLeft={onSent}
+    />
+  ) : null;
   return (
     <>
+      <ApplyHeading>Apply to drive</ApplyHeading>
       <View style={styles.steps}>
         <Steps
           label="Application steps"
-          items={[
-            { key: "apply", title: "Apply", detail: "Your contact details", current: step === "apply" },
-            {
-              key: "details",
-              title: "Your details",
-              detail: detailsCopy(current?.fleet_name ?? fleet?.name ?? null).title,
-              current: step === "details",
-            },
-            { key: "car", title: "Your car", detail: CAR_STEP_DETAIL, current: step === "car" },
-          ]}
+          items={applicationSteps(current?.step ?? opening, current?.fleet_name ?? fleet?.name ?? null)}
         />
       </View>
-      {checking ? (
+      {!current ? (
         <Panel style={styles.panel}>
           <AppText role="status">Opening your application…</AppText>
         </Panel>
-      ) : current ? (
-        current.step === "review" ? (
-          <Panel style={styles.panel}>
-            <AppText variant="h2">{APPLICATION_REVIEW_COPY.title}</AppText>
-            <AppText role="status" style={styles.body}>
-              {APPLICATION_REVIEW_COPY.body}
-            </AppText>
-          </Panel>
-        ) : (
-          <>
-            {current.fleet_name || current.step === "details" ? (
-              <Panel style={styles.panel}>
-                <AppText>{paidToText(current.fleet_name)}</AppText>
-                {current.can_leave_fleet ? (
-                  <LeaveFleet
-                    key={current.generation}
-                    accessToken={current.token}
-                    fleetName={current.fleet_name!}
-                    onLeft={onSent}
-                  />
-                ) : null}
-              </Panel>
-            ) : null}
-            {current.changes_reason ? (
-              <Panel style={styles.panel}>
-                <AppText variant="h2">Please make a change</AppText>
-                <AppText style={styles.body}>{current.changes_reason}</AppText>
-              </Panel>
-            ) : null}
-            {current.step === "details" ? (
+      ) : current.step === "review" ? (
+        <>
+          <AppText variant="h2" style={styles.reviewTitle}>
+            {APPLICATION_REVIEW_COPY.title}
+          </AppText>
+          <AppText role="status" style={styles.body}>
+            {APPLICATION_REVIEW_COPY.body}
+          </AppText>
+          {terms}
+        </>
+      ) : (
+        <Panel style={styles.panel}>
+          {current.changes_reason ? (
+            <View style={styles.changes}>
+              <AppText variant="h2">Changes needed</AppText>
+              <AppText style={styles.reason}>{current.changes_reason}</AppText>
+            </View>
+          ) : null}
+          {current.step === "details" ? (
+            <>
+              {current.fleet_name ? (
+                <View>
+                  <AppText>{paidToText(current.fleet_name)}</AppText>
+                  {leave}
+                </View>
+              ) : null}
               <PersonPayeeForm
                 key={current.generation}
                 accessToken={current.token}
                 fleetName={current.fleet_name}
                 onSent={onSent}
               />
-            ) : (
+            </>
+          ) : (
+            <>
               <VehicleForm key={current.generation} accessToken={current.token} cars={current.cars} onSent={onSent} />
-            )}
-          </>
-        )
-      ) : failed ? (
-        <Panel style={styles.panel}>
-          <AppText role="alert">
-            This application link isn’t available. Open the link in your latest email, or ask for a new one below.
-          </AppText>
-          <SetupLinkNote />
-          {paste}
-          <NewCodePanel />
+              {leave}
+            </>
+          )}
         </Panel>
-      ) : linkNeeded ? (
-        <Panel style={styles.panel}>
-          {paste}
-          <NewCodePanel />
-          <SetupLinkNote />
-        </Panel>
-      ) : (
-        <DriverApplicationForms fleet={fleet} between={<Panel style={styles.panel}>{paste}</Panel>} />
       )}
     </>
   );
@@ -283,12 +299,10 @@ export function ApplicationJourney({ requestedStep, fleet }: { requestedStep?: s
 function SetupLinkNote() {
   const navigation = useNavigation();
   return (
-    <>
-      <AppText variant="muted" style={styles.note}>
-        If you’ve been approved, check your email for your account set-up link.
-      </AppText>
+    <View>
+      <AppText variant="muted">{APPLICATION_COPY.approved}</AppText>
       <TextLink title="Set up your driver account" onPress={() => navigation.navigate("AccountSetup")} />
-    </>
+    </View>
   );
 }
 
@@ -298,7 +312,7 @@ function SetupLinkNote() {
  * fragment), the clipboard is cleared if it still holds the link, and the field is
  * emptied: only the token goes on, in memory.
  */
-function PasteLink({ onLink }: { onLink: (link: ApplicationLink) => void }) {
+function PasteLink({ hint, onLink }: { hint?: string; onLink: (link: ApplicationLink) => void }) {
   const links = useEmailLinks();
   const [value, setValue] = useState("");
   const [problem, setProblem] = useState<string>();
@@ -324,31 +338,30 @@ function PasteLink({ onLink }: { onLink: (link: ApplicationLink) => void }) {
     }
   }
   return (
-    <View style={styles.paste}>
-      <Field
-        label={APPLY_LINK_COPY.pasteAction}
-        value={value}
-        onChangeText={(text) => void paste(text)}
-        autoCapitalize="none"
-        autoCorrect={false}
-        keyboardType="url"
-        textContentType="URL"
-        importantForAutofill="no"
-        placeholder="https://"
-        error={problem}
-      />
-      <AppText variant="muted">{APPLY_LINK_COPY.pasteHint}</AppText>
-    </View>
+    <Field
+      label={APPLY_LINK_COPY.pasteAction}
+      hint={hint}
+      value={value}
+      onChangeText={(text) => void paste(text)}
+      autoCapitalize="none"
+      autoCorrect={false}
+      keyboardType="url"
+      textContentType="URL"
+      importantForAutofill="no"
+      placeholder="https://"
+      error={problem}
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  intro: { marginTop: 12 },
-  signIn: { alignSelf: "flex-start", marginTop: 16 },
-  signInText: { ...text.sm, color: colors.green, textDecorationLine: "underline" },
-  steps: { marginTop: 32 },
-  panel: { marginTop: 20, padding: 24 },
+  terms: { marginTop: 12 },
+  steps: { marginTop: 24 },
+  panel: { marginTop: 20, padding: 24, gap: 20 },
+  /** Straight under the heading, as on the website. */
+  first: { marginTop: 24, padding: 24, gap: 20 },
+  reviewTitle: { marginTop: 32 },
   body: { marginTop: 8 },
-  note: { marginTop: 8 },
-  paste: { marginTop: 16, gap: 8 },
+  changes: { borderLeftWidth: 4, borderLeftColor: colors.terraxGold, paddingLeft: 16 },
+  reason: { marginTop: 4 },
 });

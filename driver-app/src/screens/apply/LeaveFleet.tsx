@@ -42,7 +42,6 @@ export function LeaveFleet({
         title={`I don’t drive for ${fleetName}`}
         onPress={() => setAsking(true)}
       />
-      <AppText variant="muted">Then you’re paid yourself, and we’ll ask for your bank details.</AppText>
       {error ? (
         <AppText role="alert" style={styles.error}>
           {error}

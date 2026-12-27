@@ -743,6 +743,39 @@ describe("Problems", () => {
     expect(screen.getByText("Pause automatic payouts to move them to To pay.")).toBeVisible();
   });
 
+  it("asks to move a single unsent payment in the singular", async () => {
+    replies["/automatic/status"] = () => ({ ...status, paused: true, unsent_count: 1 });
+    await open({ tab: "problems" });
+    expect(screen.getByText("1 payment wasn't sent by the automatic run.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Move to To pay" }));
+    expect(screen.getByRole("dialog", { name: "Move 1 payment to To pay?" })).toBeVisible();
+  });
+
+  it("doesn't repeat the amount when all of a failed payment is still owed", async () => {
+    replies["/payout-lines"] = (query) =>
+      query.state === "failed"
+        ? {
+            items: [
+              line({
+                id: "f1",
+                status: "failed",
+                failed_at: "2026-11-30T10:00:00Z",
+                amount: "6000.00",
+                still_owed: "6000.00",
+              }),
+            ],
+            total: 1,
+          }
+        : { items: [], total: 0 };
+    await open({ tab: "problems" });
+    expect(
+      screen.getByText(
+        "Still owed. Ask the driver to check their bank details, then pay it from To pay.",
+      ),
+    ).toBeVisible();
+    expect(screen.getAllByText("₦6,000.00")).toHaveLength(1);
+  });
+
   it("offers Check now on a payment still sending, once it can be checked", async () => {
     await open({ tab: "problems" });
     const table = within(screen.getByRole("table", { name: "Still sending" }));

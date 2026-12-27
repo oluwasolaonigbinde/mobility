@@ -24,6 +24,13 @@ describe("driver proxy session transitions", () => {
     expect(response.headers.get("location")).toMatch(/\/login/);
   });
 
+  it("takes the page and its filters along to sign in", async () => {
+    const response = await proxy(request("/admin/drivers?status=active&q=ada%20obi", false));
+    const to = new URL(response.headers.get("location")!);
+    expect(to.pathname).toBe("/login");
+    expect(to.searchParams.get("from")).toBe("/admin/drivers?status=active&q=ada%20obi");
+  });
+
   it("clears a cookie when refresh proves the session revoked", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 401 }));
     const response = await proxy(request("/driver/track"));

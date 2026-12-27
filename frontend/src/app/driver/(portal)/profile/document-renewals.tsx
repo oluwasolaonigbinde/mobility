@@ -52,7 +52,6 @@ function RenewalForm({
   const [error, setError] = useState("");
   const [uploadStatus, setUploadStatus] = useState("");
   function changed(event: FormEvent<HTMLFormElement>) {
-    if ((event.target as HTMLInputElement).name === "bank_search") return;
     generation.current += 1;
     requestId.current = crypto.randomUUID();
     setError("");

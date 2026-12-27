@@ -729,7 +729,7 @@ export const PARITY_DISPUTE_TEXT = {
   conflict: "A dispute already exists for this trip. Refresh to see it.",
   signedOut: "You've been signed out. Sign in again.",
   /** Any other API error: approved copy, never the backend's text. */
-  other: "That didn't work. Please try again.",
+  other: "That didn't work. Try again.",
   /** The form shows the action's answer after a tick. */
   submitted: "✓ Your dispute was submitted for staff review.",
   afterLostReply: [

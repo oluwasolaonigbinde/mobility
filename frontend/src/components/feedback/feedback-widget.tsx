@@ -49,6 +49,7 @@ function FeedbackWidgetPanel() {
   const nameTouched = useRef(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const firstField = useRef<HTMLInputElement>(null);
+  const messageField = useRef<HTMLTextAreaElement>(null);
   const overlay = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const pagePath = pathname.slice(0, PAGE_MAX);
@@ -130,11 +131,14 @@ function FeedbackWidgetPanel() {
     const trimmedName = name.trim();
     const trimmedMessage = message.trim();
     const errors = {
-      name: trimmedName ? undefined : "Enter your name",
-      message: trimmedMessage ? undefined : "Enter your feedback",
+      name: trimmedName ? undefined : "Enter your name.",
+      message: trimmedMessage ? undefined : "Enter your feedback.",
     };
     setFieldErrors(errors);
-    if (errors.name || errors.message) return;
+    if (errors.name || errors.message) {
+      (errors.name ? firstField : messageField).current?.focus();
+      return;
+    }
     setPhase("sending");
     setError(undefined);
     try {
@@ -167,9 +171,6 @@ function FeedbackWidgetPanel() {
 
   if (pathname.startsWith("/feedback")) return null;
   const bottom = bottomOffset(pathname);
-  // Staff lists put amounts and actions at the right edge: on a phone the button is a small
-  // round one there, still named "Feedback".
-  const compact = pathname.startsWith("/admin");
   const panelVisible = phase === "open" || phase === "sending" || phase === "sent";
   const keyboardOpen = keyboard.inset > 80;
   const panelBottom = keyboardOpen ? `${keyboard.inset + 8}px` : bottom;
@@ -180,28 +181,18 @@ function FeedbackWidgetPanel() {
 
   return (
     <div data-feedback-widget className="font-sans">
-      {/* Lets the end of every page scroll clear of the floating button. */}
-      <div aria-hidden="true" className="h-16 shrink-0" />
       {phase === "closed" ? (
         <button
           ref={trigger}
           type="button"
           onClick={open}
           aria-haspopup="dialog"
-          className={cx(
-            "bg-ink fixed right-4 z-40 inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-medium text-white shadow-lg transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2",
-            compact && "max-sm:size-11 max-sm:justify-center max-sm:px-0",
-          )}
+          // A phone shows a small round button: words would cover what is at the right edge.
+          className="bg-ink fixed right-4 z-40 inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-medium text-white shadow-lg transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 max-sm:size-11 max-sm:justify-center max-sm:px-0"
           style={{ bottom }}
         >
-          {compact ? (
-            <>
-              <PortalIcon name="chat" className="size-5 sm:hidden" />
-              <span className="max-sm:sr-only">Feedback</span>
-            </>
-          ) : (
-            "Feedback"
-          )}
+          <PortalIcon name="chat" className="size-5 sm:hidden" />
+          <span className="max-sm:sr-only">Feedback</span>
         </button>
       ) : null}
 
@@ -214,7 +205,7 @@ function FeedbackWidgetPanel() {
           className="fixed inset-0 z-[60] cursor-crosshair bg-transparent outline-none"
           onClick={(event) => void markAt(event.clientX, event.clientY)}
         >
-          <p className="bg-ink pointer-events-none fixed top-4 left-1/2 -translate-x-1/2 rounded-full px-4 py-2 text-sm text-white shadow-lg">
+          <p className="bg-ink pointer-events-none fixed top-4 left-1/2 w-max -translate-x-1/2 rounded-full px-4 py-2 text-sm text-white shadow-lg">
             Tap the spot you want to mark
           </p>
         </div>
@@ -228,18 +219,19 @@ function FeedbackWidgetPanel() {
           className="border-edge bg-panel text-ink fixed right-4 z-40 w-[min(24rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border p-4 shadow-xl"
           style={{ bottom: panelBottom, maxHeight: panelMaxHeight }}
         >
-          <h2 id={titleId} className="font-display pr-10 text-lg font-semibold">
+          <h2
+            id={titleId}
+            className={cx(
+              "font-display pr-10 text-lg font-semibold",
+              phase === "sent" && "sr-only",
+            )}
+          >
             Send feedback
           </h2>
           {phase === "sent" ? (
-            <div className="mt-3 grid gap-3">
-              <p role="status" className="text-green text-sm font-medium">
-                Thanks — feedback sent
-              </p>
-              <Button type="button" variant="ghost" onClick={close}>
-                Close
-              </Button>
-            </div>
+            <p role="status" className="text-green py-1 pr-10 text-sm font-medium">
+              Thanks. Your feedback is sent.
+            </p>
           ) : (
             <form onSubmit={submit} noValidate className="mt-3 grid gap-3">
               <FeedbackField label="Your name" error={fieldErrors.name}>
@@ -261,19 +253,10 @@ function FeedbackWidgetPanel() {
                   />
                 )}
               </FeedbackField>
-              <FeedbackField label="Current page">
-                {(id) => (
-                  <input
-                    id={id}
-                    value={mark?.pagePath ?? pagePath}
-                    readOnly
-                    className="border-edge bg-raised text-muted h-10 rounded-lg border px-3 text-sm"
-                  />
-                )}
-              </FeedbackField>
-              <FeedbackField label="Feedback" error={fieldErrors.message}>
+              <FeedbackField label="Your feedback" error={fieldErrors.message}>
                 {(id, describedBy) => (
                   <textarea
+                    ref={messageField}
                     id={id}
                     aria-describedby={describedBy}
                     aria-invalid={fieldErrors.message ? true : undefined}
@@ -302,7 +285,8 @@ function FeedbackWidgetPanel() {
                 </label>
               </div>
               {mark ? (
-                <div className="border-edge relative overflow-hidden rounded-lg border">
+                // Small on a phone, so "Send feedback" stays on the screen.
+                <div className="border-edge relative mx-auto w-28 overflow-hidden rounded-lg border sm:w-full">
                   {/* eslint-disable-next-line @next/next/no-img-element -- local data URL preview */}
                   <img src={mark.dataUrl} alt="Marked screenshot" className="block w-full" />
                   <span
@@ -322,11 +306,11 @@ function FeedbackWidgetPanel() {
                   {error}
                 </p>
               ) : null}
-              <div className="flex flex-wrap gap-2">
+              <div className="flex gap-2">
                 <Button
                   type="button"
                   variant="ghost"
-                  className="h-10 px-3"
+                  className="px-3"
                   disabled={phase === "sending"}
                   onClick={() => {
                     if (mark) setMark(null);
@@ -336,18 +320,9 @@ function FeedbackWidgetPanel() {
                     }
                   }}
                 >
-                  {mark ? "Remove mark" : "Mark area"}
+                  {mark ? "Remove mark" : "Mark a spot"}
                 </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="h-10 px-3"
-                  disabled={phase === "sending"}
-                  onClick={close}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit" className="h-10 flex-1 px-3" disabled={phase === "sending"}>
+                <Button type="submit" className="flex-1 px-3" disabled={phase === "sending"}>
                   {phase === "sending" ? "Sending…" : "Send feedback"}
                 </Button>
               </div>
@@ -397,7 +372,7 @@ function FeedbackField({
       </label>
       {children(id, error ? errorId : undefined)}
       {error ? (
-        <p id={errorId} className="text-coral text-xs">
+        <p id={errorId} role="alert" className="text-coral text-xs">
           {error}
         </p>
       ) : null}

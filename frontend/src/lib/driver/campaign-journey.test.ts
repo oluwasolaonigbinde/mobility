@@ -134,6 +134,85 @@ describe("driver campaign journey authority projection", () => {
     });
   });
 
+  it.each([
+    ["car_in_review", "ABC-123 is being checked", "current"],
+    ["no_approved_car", "ABC-123 is not approved", "blocked"],
+    ["car_rejected", "The documents for ABC-123 were not accepted", "blocked"],
+  ] as const)("names the car when it is held by %s", (block, title, state) => {
+    const facts = readyFacts();
+    facts.vehicle = { state: "available", value: { plateNumber: "ABC-123", block } };
+
+    expect(nextStep(projectDriverCampaignJourney(facts))).toMatchObject({ state, title });
+  });
+
+  it.each([
+    ["rejected", "Your application wasn't accepted"],
+    ["suspended", "Account suspended"],
+  ] as const)("blocks a driver whose account is %s and leads to support", (value, title) => {
+    const facts = readyFacts();
+    facts.profile = { state: "available", value };
+
+    expect(nextStep(projectDriverCampaignJourney(facts))).toMatchObject({
+      state: "blocked",
+      title,
+      action: { label: "Contact support" },
+    });
+  });
+
+  it("asks for details that were never sent, and never guesses at ones it can't read", () => {
+    const facts = readyFacts();
+    facts.personPayee = { state: "absent" };
+    expect(nextStep(projectDriverCampaignJourney(facts))).toMatchObject({
+      state: "pending",
+      title: "We need your details",
+    });
+
+    facts.personPayee = { state: "unavailable" };
+    expect(nextStep(projectDriverCampaignJourney(facts))).toMatchObject({
+      state: "degraded",
+      title: "We couldn't check your documents",
+    });
+  });
+
+  it("waits for documents that aren't approved yet", () => {
+    const facts = readyFacts();
+    facts.personPayee = { state: "available", value: "documents_not_approved" };
+
+    expect(nextStep(projectDriverCampaignJourney(facts))).toMatchObject({
+      state: "pending",
+      detail: "You can't take jobs until they are.",
+    });
+  });
+
+  it("treats a driver with no job history as waiting, and two running jobs as a problem", () => {
+    const facts = readyFacts();
+    facts.activation = { state: "available", value: null };
+    facts.offers = { state: "absent" };
+    expect(nextStep(projectDriverCampaignJourney(facts))).toMatchObject({
+      id: "offer",
+      state: "pending",
+    });
+
+    facts.offers = { state: "available", value: { ...emptyOffers, active: 2 } };
+    const journey = projectDriverCampaignJourney(facts);
+    expect(journey.canStart).toBe(false);
+    expect(nextStep(journey)).toMatchObject({
+      id: "offer",
+      action: { label: "Contact support" },
+    });
+  });
+
+  it("counts the offers a driver has to answer", () => {
+    const facts = readyFacts();
+    facts.activation = { state: "available", value: null };
+    facts.offers = { state: "available", value: { ...emptyOffers, offered: 2 } };
+
+    expect(nextStep(projectDriverCampaignJourney(facts))).toMatchObject({
+      title: "You have 2 job offers",
+      action: { label: "See offers" },
+    });
+  });
+
   it("names the driver's car reason when no job is running", () => {
     const facts = readyFacts();
     facts.offers = { state: "available", value: emptyOffers };

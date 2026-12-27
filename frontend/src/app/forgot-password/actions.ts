@@ -15,6 +15,8 @@ import { env } from "@/lib/env";
 
 export interface PasswordResetRequestState {
   error?: string;
+  /** What is wrong with the typed address, shown under it. */
+  emailError?: string;
   done?: string;
   email?: string;
 }
@@ -26,7 +28,7 @@ export async function requestPasswordResetAction(
   const parsed = passwordResetRequestSchema.safeParse({ email: formData.get("email") });
   if (!parsed.success) {
     return {
-      error: parsed.error.flatten().fieldErrors.email?.[0] ?? PASSWORD_RESET_COPY.emailInvalid,
+      emailError: parsed.error.flatten().fieldErrors.email?.[0] ?? PASSWORD_RESET_COPY.emailInvalid,
       email: String(formData.get("email") ?? ""),
     };
   }

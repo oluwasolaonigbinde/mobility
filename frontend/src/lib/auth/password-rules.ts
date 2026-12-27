@@ -3,14 +3,19 @@ import { z } from "zod";
 // Change, forgot and reset password rules and wording. No framework imports, so
 // the website and the driver app share them.
 
+/** Under every "New password" field, before anyone is refused. */
+export const NEW_PASSWORD_HINT = "At least 12 characters";
+
 export const CHANGE_PASSWORD_COPY = {
-  currentPasswordMissing: "Enter your current password",
-  newPasswordShort: "Use at least 12 characters",
-  confirmPasswordMissing: "Confirm your new password",
-  passwordsDiffer: "Passwords do not match",
-  currentPasswordWrong: "Current password is incorrect",
-  changeTooManyAttempts: "Too many attempts. Please try again shortly.",
-  emptyResponse: "Unexpected empty response from the server.",
+  currentPasswordMissing: "Enter your current password.",
+  newPasswordShort: "Use at least 12 characters.",
+  confirmPasswordMissing: "Confirm your new password.",
+  passwordsDiffer: "The passwords don't match.",
+  currentPasswordWrong: "Your current password is incorrect.",
+  changeTooManyAttempts: "Too many attempts. Try again in a few minutes.",
+  /** No answer, or one without a new sign-in: the password may or may not have changed. */
+  changeUnconfirmed: "We couldn't confirm your password change. Sign in again to check.",
+  changed: "Your password is changed.",
 } as const;
 
 export const changePasswordSchema = z
@@ -25,18 +30,17 @@ export const changePasswordSchema = z
   });
 
 export const PASSWORD_RESET_COPY = {
-  emailInvalid: "Enter a valid email address",
+  emailInvalid: "Enter a valid email address.",
   requestDone:
     "If that email has an account, we've sent a link to reset your password. Check your inbox.",
   requestUnavailable: "Password recovery is temporarily unavailable. Try again later.",
   linkIncomplete: "This reset link is incomplete.",
-  linkInvalid: "This reset link is invalid, expired, or already used.",
-  passwordShort: "Use at least 12 characters",
-  passwordShortRefused: "Use at least 12 characters.",
-  passwordsDiffer: "Passwords do not match",
+  linkInvalid: "This link has expired or was already used.",
+  passwordShort: "Use at least 12 characters.",
+  passwordsDiffer: "The passwords don't match.",
   checkFields: "Check the password fields.",
-  resetFailed: "The password could not be reset. Request a new link and try again.",
-  resetDone: "Password reset completed. Sign in with your new password.",
+  resetFailed: "We couldn't set your password. Try again.",
+  resetDone: "Your password is changed. Sign in with it.",
 } as const;
 
 export const passwordResetRequestSchema = z.object({
@@ -45,7 +49,7 @@ export const passwordResetRequestSchema = z.object({
 
 /** "Forgot password" refusals by API error code; anything else is `requestUnavailable`. */
 export const PASSWORD_RESET_REQUEST_ERRORS = {
-  EMAIL_NOT_CONFIGURED: "Password reset isn't available right now. Please contact Terrax Media.",
+  EMAIL_NOT_CONFIGURED: "Password reset isn't available right now. Contact Terrax Media.",
   PASSWORD_RESET_RATE_LIMITED: "Too many requests. Wait before trying again.",
   RATE_LIMIT_UNAVAILABLE: PASSWORD_RESET_COPY.requestUnavailable,
 } as const;
@@ -61,8 +65,23 @@ export const passwordResetCompleteSchema = z
     message: PASSWORD_RESET_COPY.passwordsDiffer,
   });
 
-/** Reset refusals by API error code; anything else is `resetFailed`. */
-export const PASSWORD_RESET_COMPLETE_ERRORS = {
-  PASSWORD_RESET_INVALID: PASSWORD_RESET_COPY.linkInvalid,
-  PASSWORD_TOO_SHORT: PASSWORD_RESET_COPY.passwordShortRefused,
-} as const;
+/** What an emailed password link's form shows after a refusal: under a field, or below them. */
+export interface NewPasswordRefusal {
+  error?: string;
+  fieldErrors?: Partial<Record<"newPassword" | "confirmPassword", string>>;
+}
+
+/** The server's own length check, shown where the form's is. */
+export const NEW_PASSWORD_TOO_SHORT = {
+  fieldErrors: { newPassword: PASSWORD_RESET_COPY.passwordShort },
+} satisfies NewPasswordRefusal;
+
+export function newPasswordRefusal(
+  problem: z.ZodError<z.infer<typeof passwordResetCompleteSchema>>,
+): NewPasswordRefusal {
+  const { newPassword, confirmPassword } = problem.flatten().fieldErrors;
+  if (!newPassword && !confirmPassword) return { error: PASSWORD_RESET_COPY.checkFields };
+  return {
+    fieldErrors: { newPassword: newPassword?.[0], confirmPassword: confirmPassword?.[0] },
+  };
+}

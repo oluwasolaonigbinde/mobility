@@ -58,7 +58,7 @@ export const text = {
   lg: { fontSize: 18, lineHeight: 28 },
   xl: { fontSize: 20, lineHeight: 25 },
   "2xl": { fontSize: 24, lineHeight: 30 },
-  "4xl": { fontSize: 36, lineHeight: 40 },
+  "3xl": { fontSize: 30, lineHeight: 36 },
 } as const;
 
 /** Driver portal: headings in Poppins (`--font-display`), body in Inter (`--font-sans`). */

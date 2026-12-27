@@ -351,7 +351,7 @@ describe("Jobs page (web page.test.tsx)", () => {
       expect(Boolean(screen.queryByText("Paid to Sunrise Cabs. Ask them for your share."))).toBe(
         Boolean(paid_to),
       );
-      expect(screen.queryByText("Paid to you.")).toBeNull();
+      expect(screen.queryAllByText(/Paid to/)).toHaveLength(paid_to ? 1 : 0);
     },
   );
 
@@ -636,7 +636,7 @@ describe("job actions (web assignment-actions.test.tsx)", () => {
       }),
       "This car is already booked on another campaign for some of these dates. A car can only run one campaign at a time.",
     ],
-    [new ApiError(500, { code: "BOOM", message: "internal" }), "That didn't work. Please try again."],
+    [new ApiError(500, { code: "BOOM", message: "internal" }), "That didn't work. Try again."],
     [new TypeError("Network request failed"), "Could not reach the server."],
   ])("shows the website's wording when accepting fails (%s)", async (error, message) => {
     mockJobs([offer()]);

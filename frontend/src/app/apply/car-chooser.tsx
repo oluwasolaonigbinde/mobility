@@ -1,28 +1,34 @@
 "use client";
 import type { ApplicationCar } from "./application-journey";
 
-export function CarChooser({ cars }: { cars: ApplicationCar[] }) {
+/** The cars sent before, by plate; the only one is chosen already. */
+export function CarChooser({ cars, error }: { cars: ApplicationCar[]; error?: string }) {
   if (!cars.length) return null;
+  const choices = [
+    ...cars.map((car) => ({ id: car.vehicle_id, label: car.plate_number })),
+    { id: "", label: "A different car" },
+  ];
   return (
-    <fieldset className="border-edge rounded-lg border p-4">
-      <legend className="px-1 text-sm">Which car are you updating?</legend>
-      <div className="grid gap-3 text-sm">
-        {cars.map((car) => (
-          <label key={car.vehicle_id} className="flex items-center gap-2">
-            <input
-              type="radio"
-              name="vehicle_id"
-              value={car.vehicle_id}
-              defaultChecked={cars.length === 1}
-              required
-            />
-            {car.plate_number}
-          </label>
-        ))}
-        <label className="flex items-center gap-2">
-          <input type="radio" name="vehicle_id" value="" required />A different car
+    <fieldset>
+      <legend className="text-ink text-sm font-medium">Which car are you updating?</legend>
+      {choices.map(({ id, label }) => (
+        <label key={id} className="flex min-h-11 items-center gap-2.5 text-sm">
+          <input
+            type="radio"
+            name="vehicle_id"
+            value={id}
+            defaultChecked={Boolean(id) && cars.length === 1}
+            required
+            className="size-4 shrink-0"
+          />
+          {label}
         </label>
-      </div>
+      ))}
+      {error ? (
+        <p role="alert" className="text-coral text-xs">
+          {error}
+        </p>
+      ) : null}
     </fieldset>
   );
 }

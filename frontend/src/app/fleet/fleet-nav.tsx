@@ -19,8 +19,8 @@ export function FleetNav() {
           href={href}
           aria-current={path === href ? "page" : undefined}
           className={cx(
-            "hover:text-ink inline-flex min-h-11 items-center text-sm font-medium",
-            path === href ? "text-ink" : "text-muted",
+            "hover:text-ink inline-flex min-h-11 items-center border-y-2 border-t-transparent text-sm font-medium",
+            path === href ? "border-b-amber text-ink" : "text-muted border-b-transparent",
           )}
         >
           {label}

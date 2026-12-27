@@ -207,6 +207,12 @@ export function renewalDetails(
   return body;
 }
 
+/** The bank to choose by itself while typing: the only one the text still matches, or none. */
+export function onlyBankLeft(banks: Bank[], query: string): string {
+  const left = query.trim() ? filterBanks(banks, query) : [];
+  return left.length === 1 ? left[0]!.code : "";
+}
+
 /** The bank picker's search: by name, with GTBank and UBA as their common short names. */
 export function filterBanks(banks: Bank[], query: string): Bank[] {
   return banks.filter((bank) =>

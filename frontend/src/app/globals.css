@@ -27,7 +27,7 @@
   --color-terrax-gold: #f2c94c;
   --color-terrax-gold-ink: #7a5230;
   --color-terrax-mint: #c8f6d0;
-  --font-display: var(--font-fraunces), Georgia, serif;
+  --font-display: var(--font-poppins), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, monospace;
   --font-terrax-display: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
@@ -63,6 +63,7 @@
 @layer base {
   :root {
     color-scheme: light;
+    accent-color: var(--color-amber);
     --selection: rgb(37 111 26 / 0.18);
     --grid-line: rgb(10 28 9 / 0.04);
     --atmosphere: var(--color-bg);
@@ -105,7 +106,6 @@
 /* Staff portal (REQ-346): green rail, pale ground, white surfaces, Poppins headings and
    figures. Everything below is scoped to .admin-portal; the palette is the @theme above. */
 .admin-portal {
-  --font-display: var(--font-poppins), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --radius-panel: 0.75rem;
   --shadow-panel: 0 1px 2px rgb(10 28 9 / 0.04), 0 4px 14px -6px rgb(10 28 9 / 0.08);
@@ -131,7 +131,6 @@
 }
 .admin-portal :is(input, textarea) {
   caret-color: var(--color-amber);
-  accent-color: var(--color-amber);
 }
 .admin-portal :focus-visible {
   outline: 2px solid var(--color-amber);
@@ -2546,7 +2545,6 @@ a.staff-tile-body {
 
 .advertiser-portal,
 .driver-portal {
-  --font-display: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --radius-panel: 1.25rem;
   font-size: 1rem;
@@ -2827,7 +2825,6 @@ a.staff-tile-body {
 .staff-tick {
   width: 18px;
   height: 18px;
-  accent-color: var(--color-amber);
   cursor: pointer;
 }
 .staff-pay-lines {
@@ -3340,4 +3337,23 @@ a.staff-tile-body {
   .staff-where {
     display: none;
   }
+}
+
+/* Room at the end of every page for the floating Feedback button, in the page's own colour. */
+@media screen {
+  body:has([data-feedback-widget]) footer::after,
+  body:has([data-feedback-widget]) div > main:not(:has(~ footer))::after {
+    content: "";
+    display: block;
+    height: 4rem;
+  }
+  body:has([data-feedback-widget]) > main {
+    padding-bottom: 5.5rem;
+  }
+}
+
+/* A map's credits sit at its left, clear of the Feedback button. */
+.maplibregl-map .maplibregl-ctrl-bottom-right {
+  right: auto;
+  left: 0;
 }

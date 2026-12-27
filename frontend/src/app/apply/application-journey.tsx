@@ -1,17 +1,19 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { FormMessage } from "@/components/ui/form-message";
 import { Steps } from "@/components/ui/steps";
 import { Panel } from "@/components/ui/panel";
-import { CAR_STEP_DETAIL, paidToText } from "@/lib/apply/application-rules";
+import { APPLICATION_COPY, paidToText } from "@/lib/apply/application-rules";
 import { takeApplicationLink } from "@/lib/apply/application-link";
 import {
   APPLICATION_REVIEW_COPY,
-  detailsCopy,
+  applicationSteps,
   isApplicationStep,
   validContinuation,
   type ApplicationContinuation,
 } from "@/lib/apply/continuation";
-import { DriverApplicationForms, NewCodePanel, type JoiningFleet } from "./application-forms";
+import { ApplyHeading } from "./apply-heading";
+import { DriverApplicationForms, NewLinkForm, type JoiningFleet } from "./application-forms";
 import { LeaveFleet } from "./leave-fleet";
 import { PersonPayeeForm } from "./person-payee-form";
 import { VehicleForm } from "./vehicle-form";
@@ -25,9 +27,12 @@ type Continuation = Omit<ApplicationContinuation, "expires_at"> & {
 export function ApplicationJourney({
   requestedStep,
   fleet,
+  terms,
 }: {
   requestedStep?: string;
   fleet?: JoiningFleet;
+  /** What being accepted means and when pay starts: said on applying and while we check. */
+  terms: ReactNode;
 }) {
   const [current, setCurrent] = useState<Continuation>();
   const [checking, setChecking] = useState(isApplicationStep(requestedStep));
@@ -119,103 +124,92 @@ export function ApplicationJourney({
       window.removeEventListener("hashchange", hashChanged);
     };
   }, [requestedStep]);
-  const step = current?.step ?? "apply";
+  if (!checking && !current && !failed && !linkNeeded)
+    return <DriverApplicationForms fleet={fleet} terms={terms} />;
+  // Someone past the first step who has no working link: not a step, only a way back in.
+  if (failed || linkNeeded)
+    return (
+      <>
+        <ApplyHeading>Continue your application</ApplyHeading>
+        <Panel className="mt-6 p-6">
+          {failed ? (
+            <FormMessage className="mb-5">{APPLICATION_COPY.linkUnavailable}</FormMessage>
+          ) : null}
+          <NewLinkForm />
+          <p className="text-muted mt-5 text-sm">{APPLICATION_COPY.approved}</p>
+        </Panel>
+      </>
+    );
+  const opening = isApplicationStep(requestedStep) ? requestedStep : "apply";
+  const leave = current?.can_leave_fleet ? (
+    <LeaveFleet
+      key={current.generation}
+      accessToken={current.token}
+      fleetName={current.fleet_name!}
+      onLeft={() => reload.current()}
+    />
+  ) : null;
   return (
     <>
-      <Steps
-        label="Application steps"
-        columns
-        items={[
-          {
-            key: "apply",
-            title: "Apply",
-            detail: "Your contact details",
-            current: step === "apply",
-          },
-          {
-            key: "details",
-            title: "Your details",
-            detail: detailsCopy(current?.fleet_name ?? fleet?.name ?? null).title,
-            current: step === "details",
-          },
-          {
-            key: "car",
-            title: "Your car",
-            detail: CAR_STEP_DETAIL,
-            current: step === "car",
-          },
-        ]}
-      />
-      {checking ? (
+      <ApplyHeading>Apply to drive</ApplyHeading>
+      <div className="mt-6">
+        <Steps
+          label="Application steps"
+          items={applicationSteps(
+            current?.step ?? opening,
+            current?.fleet_name ?? fleet?.name ?? null,
+          )}
+        />
+      </div>
+      {!current ? (
         <Panel className="mt-5 p-6">
           <p role="status">Opening your application…</p>
         </Panel>
-      ) : current ? (
-        current.step === "review" ? (
-          <Panel className="mt-5 p-6">
-            <h2 className="font-display text-xl font-semibold">{APPLICATION_REVIEW_COPY.title}</h2>
-            <p role="status" className="text-ink mt-2 text-base">
-              {APPLICATION_REVIEW_COPY.body}
-            </p>
-          </Panel>
-        ) : (
-          <>
-            {current.fleet_name || current.step === "details" ? (
-              <Panel className="mt-5 p-6">
-                <p className="text-ink">{paidToText(current.fleet_name)}</p>
-                {current.can_leave_fleet ? (
-                  <LeaveFleet
-                    key={current.generation}
-                    accessToken={current.token}
-                    fleetName={current.fleet_name!}
-                    onLeft={() => reload.current()}
-                  />
-                ) : null}
-              </Panel>
-            ) : null}
-            {current.changes_reason ? (
-              <Panel className="mt-5 p-6">
-                <h2 className="font-display text-xl font-semibold">Please make a change</h2>
-                <p className="text-ink mt-2 text-base">{current.changes_reason}</p>
-              </Panel>
-            ) : null}
-            {current.step === "details" ? (
+      ) : current.step === "review" ? (
+        <>
+          <h2 className="font-display mt-8 text-xl font-semibold">
+            {APPLICATION_REVIEW_COPY.title}
+          </h2>
+          <p role="status" className="text-ink mt-2">
+            {APPLICATION_REVIEW_COPY.body}
+          </p>
+          {terms}
+        </>
+      ) : (
+        <Panel className="mt-5 p-6">
+          {current.changes_reason ? (
+            <div className="border-terrax-gold mb-5 border-l-4 pl-4">
+              <h2 className="font-display text-lg font-semibold">Changes needed</h2>
+              <p className="text-ink mt-1">{current.changes_reason}</p>
+            </div>
+          ) : null}
+          {current.step === "details" ? (
+            <>
+              {current.fleet_name ? (
+                <div className="mb-3">
+                  <p className="text-ink">{paidToText(current.fleet_name)}</p>
+                  {leave}
+                </div>
+              ) : null}
               <PersonPayeeForm
                 key={current.generation}
                 accessToken={current.token}
                 fleetName={current.fleet_name}
                 onSent={() => reload.current()}
               />
-            ) : (
+            </>
+          ) : (
+            <>
               <VehicleForm
                 key={current.generation}
                 accessToken={current.token}
                 cars={current.cars}
                 onSent={() => reload.current()}
               />
-            )}
-          </>
-        )
-      ) : failed ? (
-        <Panel className="mt-5 p-6">
-          <p role="alert">
-            This application link isn’t available. Open the link in your latest email, or ask for a
-            new one below.
-          </p>
-          <p className="text-muted mt-2 text-sm">
-            If you’ve been approved, check your email for your account set-up link.
-          </p>
-          <NewCodePanel />
+              {leave ? <div className="mt-3">{leave}</div> : null}
+            </>
+          )}
         </Panel>
-      ) : linkNeeded ? (
-        <Panel className="mt-5 p-6">
-          <NewCodePanel />
-          <p className="text-muted mt-2 text-sm">
-            If you’ve been approved, check your email for your account set-up link.
-          </p>
-        </Panel>
-      ) : (
-        <DriverApplicationForms fleet={fleet} />
       )}
     </>
   );

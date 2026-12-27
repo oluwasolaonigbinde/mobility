@@ -1,24 +1,31 @@
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
-import { acceptedCarYear, CAR_YEAR_MESSAGE } from "@web/lib/apply/car-year";
-import { createDocumentUploads } from "@web/lib/files/document-upload";
+import type { TextInputInstance } from "react-native";
+import { acceptedCarYear, CAR_YEAR_MESSAGE, MIN_CAR_YEAR } from "@web/lib/apply/car-year";
+import {
+  createDocumentUploads,
+  isPlateProblem,
+  PLATE_NEEDED,
+  SOMETHING_WENT_WRONG,
+} from "@web/lib/files/document-upload";
 import { sendVehicle, type ApplicationCar } from "../../apply/apply-data";
 import { Button } from "../../components/Button";
 import { Field } from "../../components/Field";
 import { FilePicker } from "../../components/FilePicker";
-import { Panel } from "../../components/Panel";
 import { RadioChoice } from "../../components/RadioChoice";
 import { AppText } from "../../components/Text";
 import { expoRandom } from "../../platform/expo";
 import { DOCUMENT_PICKER_TYPES, PHOTO_PICKER_TYPES, photoFileBody, sha256File, storageFetch } from "../../platform/files";
 import { uploadOnboardingDocument, type PickedDocument } from "../../profile/document-upload";
 import { useApiClients } from "../../runtime/hooks";
-import { colors, text } from "../../theme/tokens";
+import { useShowPart } from "../Screen";
 import { useFormFiles } from "./form-files";
+import { PartMessage } from "./PartMessage";
 import { useUploadStates } from "./upload-states";
 
 const FILES = ["registration", "insurance", "photo"] as const;
 type FileKey = (typeof FILES)[number];
+/** The part of the form a message belongs to; `send` is the answer to sending it all. */
+type Problem = { part: "car" | "plate" | "year" | "files" | "send"; message: string };
 const EMPTY = { plate_number: "", year: "", make: "", model: "", color: "" };
 
 /**
@@ -39,8 +46,16 @@ export function VehicleForm({
 }) {
   const { publicApi } = useApiClients();
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string>();
-  const [details, setDetails] = useState(EMPTY);
+  const [problem, setProblem] = useState<Problem>();
+  const showPart = useShowPart();
+  const plateField = useRef<TextInputInstance>(null);
+  const yearField = useRef<TextInputInstance>(null);
+  // The plate of a car we already have, still open to correction.
+  const plateOf = (id: string | undefined) => cars.find((car) => car.vehicle_id === id)?.plate_number ?? "";
+  const [details, setDetails] = useState({
+    ...EMPTY,
+    plate_number: cars.length === 1 ? cars[0]!.plate_number : "",
+  });
   // undefined: no car chosen yet; "": "A different car".
   const [vehicleId, setVehicleId] = useState<string | undefined>(
     cars.length === 1 ? cars[0]!.vehicle_id : undefined,
@@ -80,21 +95,30 @@ export function VehicleForm({
     const selectedGeneration = generation.current;
     const active = fileUploads.fence();
     const isCurrent = () => active() && selectedGeneration === generation.current;
+    // Checked from the top down, as on the website; the first thing wrong says so beside itself.
+    const refuseField = (part: "plate" | "year", message: string) => {
+      const field = part === "plate" ? plateField.current : yearField.current;
+      setProblem({ part, message });
+      showPart(field);
+      field?.focus();
+    };
+    setProblem(undefined);
+    if (cars.length && vehicleId === undefined)
+      return setProblem({ part: "car", message: "Choose the car you are updating." });
+    if (!details.plate_number.trim()) return refuseField("plate", PLATE_NEEDED);
+    const year = acceptedCarYear(details.year);
+    if (year === null) return refuseField("year", CAR_YEAR_MESSAGE);
+    const { registration, insurance, photo } = chosen.files;
+    if (!registration || !insurance || !photo)
+      return setProblem({
+        part: "files",
+        message: "Add all three files: the registration papers, the insurance certificate and a photo of the car.",
+      });
     setPending(true);
-    setError(undefined);
     const track = uploads.tracker(isCurrent);
     const deps = { api: publicApi, storageFetch, fileBody: photoFileBody, sha256: sha256File };
     await chosen.sending(async () => {
       try {
-        if (cars.length && vehicleId === undefined) throw new Error("Choose the car you are updating.");
-        const year = acceptedCarYear(details.year);
-        if (year === null) throw new Error(CAR_YEAR_MESSAGE);
-        const { registration, insurance, photo } = chosen.files;
-        if (!registration || !insurance || !photo) {
-          throw new Error(
-            "Add all three files: the registration papers, the insurance certificate and a photo of the car.",
-          );
-        }
         const context = JSON.stringify([accessToken, vehicleId ?? ""]);
         const send = (key: FileKey, file: PickedDocument) =>
           track(
@@ -132,7 +156,9 @@ export function VehicleForm({
         onSent();
       } catch (caught) {
         if (!isCurrent()) return;
-        setError(caught instanceof Error ? caught.message : "Something went wrong. Please try again.");
+        const message = caught instanceof Error ? caught.message : SOMETHING_WENT_WRONG;
+        if (isPlateProblem(message)) refuseField("plate", message);
+        else setProblem({ part: "send", message });
       } finally {
         if (fileUploads.alive()) {
           if (!isCurrent()) uploads.clearUploading();
@@ -142,57 +168,73 @@ export function VehicleForm({
     });
   }
 
+  const said = (part: Problem["part"]) => (problem?.part === part ? <PartMessage problem={problem} /> : null);
+  const fieldError = (part: "plate" | "year") => (problem?.part === part ? problem.message : undefined);
   return (
-    <Panel style={styles.panel}>
-      <AppText variant="h1">Your car</AppText>
-      <AppText variant="muted" style={styles.intro}>
-        If you change your car or its papers, we check it again before you can drive.
-      </AppText>
-      <View style={styles.form}>
-        <CarChooser
-          cars={cars}
-          value={vehicleId}
-          onChange={(id) => {
-            // A radio that is already chosen sends no change, as in the browser.
-            if (id === vehicleId) return;
-            changed(true);
-            setVehicleId(id);
-          }}
-        />
-        <Field label="Plate number" value={details.plate_number} onChangeText={set("plate_number")} autoCapitalize="characters" autoCorrect={false} />
-        <Field label="Year" value={details.year} onChangeText={set("year")} keyboardType="number-pad" maxLength={4} />
-        <Field label="Make (optional)" value={details.make} onChangeText={set("make")} />
-        <Field label="Model (optional)" value={details.model} onChangeText={set("model")} />
-        <Field label="Colour (optional)" value={details.color} onChangeText={set("color")} />
-        <FilePicker
-          label="Registration papers"
-          types={DOCUMENT_PICKER_TYPES}
-          file={chosen.files.registration}
-          state={uploads.states.registration}
-          onFile={(document) => fileChanged("registration", document)}
-        />
-        <FilePicker
-          label="Insurance certificate"
-          types={DOCUMENT_PICKER_TYPES}
-          file={chosen.files.insurance}
-          state={uploads.states.insurance}
-          onFile={(document) => fileChanged("insurance", document)}
-        />
-        <FilePicker
-          label="Photo of the car"
-          types={PHOTO_PICKER_TYPES}
-          file={chosen.files.photo}
-          state={uploads.states.photo}
-          onFile={(document) => fileChanged("photo", document)}
-        />
-        {error ? (
-          <AppText role="alert" style={styles.error}>
-            {error}
-          </AppText>
-        ) : null}
-        <Button title={pending ? "Sending…" : "Send my car"} disabled={pending} onPress={() => void submit()} />
-      </View>
-    </Panel>
+    <>
+      {cars.length ? (
+        <AppText variant="muted">
+          If you change your car or its papers, we check it again before you can drive.
+        </AppText>
+      ) : null}
+      <CarChooser
+        cars={cars}
+        value={vehicleId}
+        onChange={(id) => {
+          // A radio that is already chosen sends no change, as in the browser.
+          if (id === vehicleId) return;
+          changed(true);
+          setVehicleId(id);
+          setDetails((current) => ({ ...current, plate_number: plateOf(id) }));
+        }}
+      />
+      {said("car")}
+      <Field
+        ref={plateField}
+        label="Plate number"
+        value={details.plate_number}
+        onChangeText={set("plate_number")}
+        autoCapitalize="characters"
+        autoCorrect={false}
+        error={fieldError("plate")}
+      />
+      <Field
+        ref={yearField}
+        label={`Year (${MIN_CAR_YEAR} or newer)`}
+        value={details.year}
+        onChangeText={set("year")}
+        keyboardType="number-pad"
+        maxLength={4}
+        error={fieldError("year")}
+      />
+      <Field label="Make (optional)" value={details.make} onChangeText={set("make")} />
+      <Field label="Model (optional)" value={details.model} onChangeText={set("model")} />
+      <Field label="Colour (optional)" value={details.color} onChangeText={set("color")} />
+      <FilePicker
+        label="Registration papers"
+        types={DOCUMENT_PICKER_TYPES}
+        file={chosen.files.registration}
+        state={uploads.states.registration}
+        onFile={(document) => fileChanged("registration", document)}
+      />
+      <FilePicker
+        label="Insurance certificate"
+        types={DOCUMENT_PICKER_TYPES}
+        file={chosen.files.insurance}
+        state={uploads.states.insurance}
+        onFile={(document) => fileChanged("insurance", document)}
+      />
+      <FilePicker
+        label="Photo of the car"
+        types={PHOTO_PICKER_TYPES}
+        file={chosen.files.photo}
+        state={uploads.states.photo}
+        onFile={(document) => fileChanged("photo", document)}
+      />
+      {said("files")}
+      {said("send")}
+      <Button title={pending ? "Sending…" : "Send my car"} disabled={pending} onPress={() => void submit()} />
+    </>
   );
 }
 
@@ -223,10 +265,3 @@ export function CarChooser({
     />
   );
 }
-
-const styles = StyleSheet.create({
-  panel: { marginTop: 20, padding: 24 },
-  intro: { marginTop: 8 },
-  form: { marginTop: 24, gap: 16 },
-  error: { ...text.sm, color: colors.coral },
-});

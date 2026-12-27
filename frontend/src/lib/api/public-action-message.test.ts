@@ -16,11 +16,9 @@ it("maps a known code to approved copy and everything else to the fallback", () 
     "This page is busy. Try again in a moment.",
   );
   expect(publicActionMessage(error("OTHER"), messages, "Retry.")).toBe("Retry.");
-  expect(publicActionMessage(error("constructor"), messages)).toBe(
-    "That didn't work. Please try again.",
-  );
+  expect(publicActionMessage(error("constructor"), messages)).toBe("That didn't work. Try again.");
   expect(publicActionMessage(new TypeError("private transport URL"))).toBe(
-    "That didn't work. Please try again.",
+    "That didn't work. Try again.",
   );
   expect(log.mock.calls).toEqual([
     ...Array.from({ length: 4 }, () => ["Cardvert action failed", { status: 409 }]),

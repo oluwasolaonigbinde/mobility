@@ -45,28 +45,34 @@ describe("changePasswordAction", () => {
   });
 
   it("shows the field rules before any request", async () => {
-    await expect(changePasswordAction({}, form("", "short", ""))).resolves.toEqual({
+    await expect(changePasswordAction(false, {}, form("", "short", ""))).resolves.toEqual({
       fieldErrors: {
-        currentPassword: "Enter your current password",
-        newPassword: "Use at least 12 characters",
-        confirmPassword: "Confirm your new password",
+        currentPassword: "Enter your current password.",
+        newPassword: "Use at least 12 characters.",
+        confirmPassword: "Confirm your new password.",
       },
     });
-    await expect(changePasswordAction({}, form("old", GOOD, "different text"))).resolves.toEqual({
+    await expect(
+      changePasswordAction(false, {}, form("old", GOOD, "different text")),
+    ).resolves.toEqual({
       fieldErrors: {
         currentPassword: undefined,
         newPassword: undefined,
-        confirmPassword: "Passwords do not match",
+        confirmPassword: "The passwords don't match.",
       },
     });
     expect(mocks.post).not.toHaveBeenCalled();
   });
 
-  it("stores the new session and goes home", async () => {
+  it("stores the new session and says so, or goes home when the change was forced", async () => {
     mocks.post.mockResolvedValue({
       data: { access_token: "new", expires_in: 3600, user: { role: "driver" } },
     });
-    await expect(changePasswordAction({}, form("old", GOOD, GOOD))).rejects.toThrow(
+    await expect(changePasswordAction(false, {}, form("old", GOOD, GOOD))).resolves.toEqual({
+      done: "Your password is changed.",
+    });
+    expect(mocks.redirect).not.toHaveBeenCalled();
+    await expect(changePasswordAction(true, {}, form("old", GOOD, GOOD))).rejects.toThrow(
       "redirect:/driver",
     );
     // The visitor's address goes with the attempt, so failures count against them alone.
@@ -78,28 +84,35 @@ describe("changePasswordAction", () => {
   });
 
   it.each([
-    [{ data: undefined }, { error: "Unexpected empty response from the server." }],
+    [
+      { data: undefined },
+      { error: "We couldn't confirm your password change. Sign in again to check." },
+    ],
     [
       new ApiError(429, { code: "RATE_LIMITED", message: "x" }),
-      { error: "Too many attempts. Please try again shortly." },
+      { error: "Too many attempts. Try again in a few minutes." },
     ],
     [
       new ApiError(400, { code: "CURRENT_PASSWORD_INCORRECT", message: "x" }),
-      { fieldErrors: { currentPassword: "Current password is incorrect" } },
+      { fieldErrors: { currentPassword: "Your current password is incorrect." } },
     ],
     [
       new ApiError(500, { code: "INTERNAL", message: "backend secret" }),
-      { error: "That didn't work. Please try again." },
+      { error: "That didn't work. Try again." },
     ],
   ])("answers %j with fixed wording", async (reply, expected) => {
     if (reply instanceof ApiError) mocks.post.mockRejectedValue(reply);
     else mocks.post.mockResolvedValue(reply);
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    await expect(changePasswordAction({}, form("old", GOOD, GOOD))).resolves.toEqual(expected);
+    await expect(changePasswordAction(false, {}, form("old", GOOD, GOOD))).resolves.toEqual(
+      expected,
+    );
   });
 
-  it("rethrows an unexpected failure", async () => {
+  it("says a change that got no answer is unconfirmed", async () => {
     mocks.post.mockRejectedValue(new TypeError("fetch failed"));
-    await expect(changePasswordAction({}, form("old", GOOD, GOOD))).rejects.toThrow("fetch failed");
+    await expect(changePasswordAction(false, {}, form("old", GOOD, GOOD))).resolves.toEqual({
+      error: "We couldn't confirm your password change. Sign in again to check.",
+    });
   });
 });

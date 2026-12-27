@@ -9,11 +9,13 @@
 
 import { ApiError } from "@web/lib/api/errors";
 import {
-  PASSWORD_RESET_COMPLETE_ERRORS,
+  NEW_PASSWORD_TOO_SHORT,
   PASSWORD_RESET_COPY,
   PASSWORD_RESET_REQUEST_ERRORS,
+  newPasswordRefusal,
   passwordResetCompleteSchema,
   passwordResetRequestSchema,
+  type NewPasswordRefusal,
 } from "@web/lib/auth/password-rules";
 import type { ApiClient } from "../api/client";
 import { publicErrorMessage } from "../api/public-error";
@@ -38,6 +40,8 @@ export const RESET_COPY = {
 
 export interface ResetRequestState {
   error?: string;
+  /** What is wrong with the typed address, shown under it. */
+  emailError?: string;
   done?: string;
   email?: string;
 }
@@ -47,7 +51,7 @@ export async function requestPasswordReset(api: ApiClient, email: string): Promi
   const parsed = passwordResetRequestSchema.safeParse({ email });
   if (!parsed.success)
     return {
-      error: parsed.error.flatten().fieldErrors.email?.[0] ?? RESET_COPY.emailInvalid,
+      emailError: parsed.error.flatten().fieldErrors.email?.[0] ?? RESET_COPY.emailInvalid,
       email,
     };
   try {
@@ -61,9 +65,8 @@ export async function requestPasswordReset(api: ApiClient, email: string): Promi
   return { done: RESET_COPY.requestDone, email: parsed.data.email };
 }
 
-export interface ResetCompleteState {
-  error?: string;
-  /** The link is expired, used or wrong: offer "Send a new link". */
+export interface ResetCompleteState extends NewPasswordRefusal {
+  /** The link is expired or used: offer "Get a new link". */
   requestNewLink?: boolean;
   done?: string;
 }
@@ -73,18 +76,18 @@ export async function completePasswordReset(
   input: { token: string; newPassword: string; confirmPassword: string },
 ): Promise<ResetCompleteState> {
   const parsed = passwordResetCompleteSchema.safeParse(input);
-  if (!parsed.success)
-    return { error: parsed.error.issues[0]?.message ?? RESET_COPY.checkFields };
+  if (!parsed.success) return newPasswordRefusal(parsed.error);
   try {
     await api.POST("/api/v1/auth/password-reset/complete", {
       body: { token: parsed.data.token, new_password: parsed.data.newPassword },
     });
   } catch (error) {
+    if (error instanceof ApiError && error.code === "PASSWORD_TOO_SHORT") return NEW_PASSWORD_TOO_SHORT;
     return {
       ...(error instanceof ApiError && error.code === "PASSWORD_RESET_INVALID"
         ? { requestNewLink: true }
         : {}),
-      error: publicErrorMessage(error, PASSWORD_RESET_COMPLETE_ERRORS, RESET_COPY.resetFailed),
+      error: publicErrorMessage(error, { PASSWORD_RESET_INVALID: RESET_COPY.linkInvalid }, RESET_COPY.resetFailed),
     };
   }
   return { done: RESET_COPY.resetDone };

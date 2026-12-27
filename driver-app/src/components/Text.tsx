@@ -9,8 +9,8 @@ const variants: Record<Variant, TextStyle> = {
   small: { ...text.sm, fontFamily: fonts.sans, color: colors.ink },
   muted: { ...text.sm, fontFamily: fonts.sans, color: colors.muted },
   label: { ...text.sm, fontFamily: fonts.sansMedium, color: colors.ink },
-  // The sign-in and account pages' `text-4xl` heading.
-  title: { ...text["4xl"], fontFamily: fonts.display, color: colors.ink },
+  // The sign-in and account pages' `text-3xl` heading.
+  title: { ...text["3xl"], fontFamily: fonts.display, color: colors.ink },
   h1: { ...text["2xl"], fontFamily: fonts.display, color: colors.ink },
   h2: { ...text.xl, fontFamily: fonts.display, color: colors.ink },
   h3: { ...text.lg, fontFamily: fonts.sansSemibold, color: colors.ink },

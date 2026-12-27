@@ -86,20 +86,6 @@ export function Hero() {
                 <circle cx="230" cy="262" r="6" fill="#EE2F41" />
                 <circle cx="372" cy="120" r="6" fill="#F2C94C" />
               </svg>
-
-              <div className="terrax-float-slow border-terrax-card/15 bg-terrax-ink/85 absolute top-4 left-4 rounded-xl border px-3.5 py-2.5">
-                <div className="font-terrax-display text-terrax-gold text-[9px] tracking-[0.25em] uppercase">
-                  {HERO.imageCaption.eyebrow}
-                </div>
-                <div className="font-terrax-display text-terrax-card text-sm font-extrabold">
-                  {HERO.imageCaption.title}
-                </div>
-              </div>
-
-              <div className="border-terrax-card/15 bg-terrax-ink/85 absolute bottom-4 left-4 flex items-center gap-2 rounded-full border px-3.5 py-2">
-                <span className="bg-terrax-gold size-2 rounded-full" aria-hidden="true" />
-                <span className="text-terrax-card text-xs font-medium">{HERO.imageStatus}</span>
-              </div>
             </div>
           </div>
         </div>

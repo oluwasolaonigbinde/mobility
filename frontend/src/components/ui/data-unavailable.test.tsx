@@ -50,4 +50,21 @@ describe("section unavailable presentation", () => {
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/sample|demo|synthetic/i);
   });
+  it("adds no box of its own inside a panel", () => {
+    const { rerender } = render(
+      <DataUnavailable what="Your pay" reason="operational" retryHref="/driver" />,
+    );
+    expect(screen.getByRole("status")).toHaveClass("p-5");
+    rerender(
+      <DataUnavailable
+        what="Your pay"
+        reason="operational"
+        retryHref="/driver"
+        plain
+        className="mt-2"
+      />,
+    );
+    expect(screen.getByRole("status").className).toBe("mt-2");
+    expect(screen.getByRole("link", { name: "Try again" })).toHaveAttribute("href", "/driver");
+  });
 });

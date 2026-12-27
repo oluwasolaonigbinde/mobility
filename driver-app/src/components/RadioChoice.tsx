@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, View } from "react-native";
-import { colors, radius } from "../theme/tokens";
+import { colors } from "../theme/tokens";
 import { AppText } from "./Text";
 
 /** The website's radio fieldset: a question and its answers, one line each. */
@@ -18,8 +18,8 @@ export function RadioChoice({
   onChange: (id: string) => void;
 }) {
   return (
-    <View role="radiogroup" accessibilityLabel={label} style={styles.group}>
-      <AppText variant="small">{label}</AppText>
+    <View role="radiogroup" accessibilityLabel={label}>
+      <AppText variant="label">{label}</AppText>
       {options.map((option) => {
         const checked = value === option.id;
         return (
@@ -44,7 +44,6 @@ export function RadioChoice({
 }
 
 const styles = StyleSheet.create({
-  group: { borderWidth: 1, borderColor: colors.edge, borderRadius: radius.lg, padding: 16, gap: 4 },
   radio: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 },
   dot: {
     width: 20,

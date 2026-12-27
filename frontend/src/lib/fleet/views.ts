@@ -18,7 +18,7 @@ export const FLEET_DRIVER_STANDING: Record<
   rejected: { label: "Not accepted", tone: "coral" },
 };
 
-/** Where the owner's bank account stands and what happens next. */
+/** Where the owner's bank account stands and what happens next, on their home page. */
 export function bankAccountText({ status, bank_account: bank }: Fleet): string {
   const first = status === "pending";
   switch (bank) {
@@ -35,6 +35,16 @@ export function bankAccountText({ status, bank_account: bank }: Fleet): string {
     case "checked":
       return "Your bank account is checked. Your drivers' pay goes there.";
   }
+}
+
+/** The same on the bank account page, where the form itself asks for the details. */
+export function bankPageText(fleet: Fleet): string {
+  if (fleet.payment_returned) return PAYMENT_RETURNED_TEXT;
+  if (fleet.bank_account === "not_sent")
+    return "Once we've checked your bank account, you can invite your drivers.";
+  if (fleet.bank_account === "waiting" && fleet.status === "pending")
+    return "We're checking your bank account. Then you can invite your drivers.";
+  return bankAccountText(fleet);
 }
 
 export const FLEET_SUSPENDED_TEXT =

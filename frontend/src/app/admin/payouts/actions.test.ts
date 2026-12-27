@@ -58,7 +58,7 @@ it.each([0, 1, 2])("reports only completed work when payout step %s fails", asyn
   form.set("trip_id", "11111111-1111-4111-8111-111111111111");
   const result = await processTripAction(form);
   expect(result.error).toBe(
-    "That didn't work. Please try again." +
+    "That didn't work. Try again." +
       (failedStep ? ` (completed: ${completed.slice(0, failedStep).join(" · ")})` : ""),
   );
   expect(mocks.post).toHaveBeenCalledTimes(failedStep + 1);

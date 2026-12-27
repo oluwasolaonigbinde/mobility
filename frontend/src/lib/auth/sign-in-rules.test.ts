@@ -19,12 +19,16 @@ it("validates sign-in fields with the website's wording", () => {
 });
 
 it("maps every sign-in failure to fixed wording, never backend text", () => {
-  expect(signInFailureMessage(apiError(429, { retry_after_seconds: 30 }))).toBe(
-    "Too many attempts. Try again in 30 seconds.",
-  );
-  expect(signInFailureMessage(apiError(429))).toBe(
-    "Too many attempts. Try again in a few seconds.",
-  );
+  for (const [seconds, wait] of [
+    [840, "14 minutes"],
+    [61, "2 minutes"],
+    [60, "1 minute"],
+    [30, "1 minute"],
+    [undefined, "a few minutes"],
+  ])
+    expect(signInFailureMessage(apiError(429, { retry_after_seconds: seconds }))).toBe(
+      `Too many attempts. Try again in ${wait}.`,
+    );
   expect(signInFailureMessage(apiError(401))).toBe(SIGN_IN_COPY.invalidCredentials);
   expect(signInFailureMessage(apiError(403))).toBe(SIGN_IN_COPY.invalidCredentials);
   expect(signInFailureMessage(apiError(503))).toBe(SIGN_IN_COPY.signInUnavailable);

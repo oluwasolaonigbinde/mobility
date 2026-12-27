@@ -12,6 +12,7 @@ import {
   ONBOARDING_ACCESS_ERRORS,
   parseApplication,
   parseOnboardingAccess,
+  refusedPhone,
   typedContactValues,
   type ApplicationFieldErrors,
   type TypedContact,
@@ -22,8 +23,9 @@ import { env } from "@/lib/env";
 export interface DriverApplicationState {
   error?: string;
   fieldErrors?: ApplicationFieldErrors;
-  submitted?: boolean;
-  /** Typed contact details kept after a failed send so the form doesn't clear. */
+  /** The address the next link goes to, once the application is sent. */
+  sentTo?: string;
+  /** What was typed, for a failed send and for sending again from a different email. */
   values?: TypedContact;
 }
 
@@ -33,6 +35,8 @@ function typedValues(formData: FormData): DriverApplicationState["values"] {
 
 export interface DriverOnboardingAccessState {
   error?: string;
+  /** What is wrong with the typed address, shown under it. */
+  emailError?: string;
   done?: string;
   email?: string;
 }
@@ -63,9 +67,17 @@ export async function submitDriverApplicationAction(
       body: parsed.data,
     });
     if (!data) return { error: APPLICATION_COPY.sendFailed, values: typedValues(formData) };
-    return { submitted: true };
+    return {
+      sentTo: parsed.data.email,
+      values: typedContactValues(
+        (name) => (name === "email" ? "" : formData.get(name)),
+        formData.getAll("usual_areas"),
+      ),
+    };
   } catch (error) {
     unstable_rethrow(error);
+    const fieldErrors = refusedPhone(error);
+    if (fieldErrors) return { fieldErrors, values: typedValues(formData) };
     return {
       values: typedValues(formData),
       error:
@@ -82,7 +94,7 @@ export async function requestDriverOnboardingAccessAction(
 ): Promise<DriverOnboardingAccessState> {
   const parsed = parseOnboardingAccess(formData.get("email"));
   if (!parsed.success) {
-    return { error: parsed.error, email: String(formData.get("email") ?? "") };
+    return { emailError: parsed.error, email: String(formData.get("email") ?? "") };
   }
 
   try {

@@ -242,7 +242,7 @@ describe("driver portal shell", () => {
     expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
     expect(await screen.findByText("Ada Driver")).toBeTruthy();
     await fireEvent.press(screen.getByRole("link", { name: "Change password" }));
-    expect(await screen.findByText("Choose a password you don’t use anywhere else.")).toBeTruthy();
+    expect(await screen.findByText("At least 12 characters")).toBeTruthy();
     await fireEvent.press(screen.getByRole("link", { name: "Back to Profile" }));
     expect(await screen.findByText("Ada Driver")).toBeTruthy();
     expect(openURL).not.toHaveBeenCalled();

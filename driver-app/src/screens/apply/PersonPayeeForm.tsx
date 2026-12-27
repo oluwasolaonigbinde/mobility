@@ -1,35 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
-import { ninProblem } from "@web/lib/apply/application-rules";
+import type { TextInputInstance } from "react-native";
+import { bankDetailsProblem, ninProblem } from "@web/lib/apply/application-rules";
 import { detailsCopy } from "@web/lib/apply/continuation";
 import { DRIVER_AGREEMENT_VERSION } from "@web/lib/driver-agreement";
 import { createDocumentUploads } from "@web/lib/files/document-upload";
 import { sendPersonPayee } from "../../apply/apply-data";
 import { Button } from "../../components/Button";
 import { DriverAgreement } from "../../components/driver/DriverAgreement";
-import { Field } from "../../components/Field";
 import { FilePicker } from "../../components/FilePicker";
-import { Panel } from "../../components/Panel";
+import { PasswordField } from "../../components/PasswordField";
 import { AppText } from "../../components/Text";
 import { expoRandom } from "../../platform/expo";
 import { DOCUMENT_PICKER_TYPES, PHOTO_PICKER_TYPES, photoFileBody, sha256File, storageFetch } from "../../platform/files";
 import { uploadOnboardingDocument, type PickedDocument } from "../../profile/document-upload";
 import { useApiClients } from "../../runtime/hooks";
-import { colors, text } from "../../theme/tokens";
+import { useShowPart } from "../Screen";
 import { ApplicationBankDetails, NO_BANK_DETAILS, type BankDetails } from "./ApplicationBankDetails";
 import { useFormFiles } from "./form-files";
+import { PartMessage } from "./PartMessage";
 import { useUploadStates } from "./upload-states";
 
 const FILES = ["license", "photo"] as const;
 type FileKey = (typeof FILES)[number];
-
-/** The checked account, or why it can't be sent yet, as the website's form says it. */
-function checkedBankDetails({ bank_check_outcome: outcome, bank_check_receipt: receipt, ...details }: BankDetails) {
-  if (!receipt || !details.account_name) throw new Error("Check your bank account name first.");
-  if (outcome === "resolved" && !details.account_name_confirmed)
-    throw new Error("Confirm that the account name is yours.");
-  return { ...details, bank_check_receipt: receipt };
-}
+/** The part of the form a message belongs to; `send` is the answer to sending it all. */
+type Problem = { part: "nin" | "bank" | "files" | "agreement" | "send"; message: string };
 
 /**
  * The website's `app/apply/person-payee-form.tsx`: NIN, bank details, the two files and
@@ -37,8 +31,9 @@ function checkedBankDetails({ bank_check_outcome: outcome, bank_check_receipt: r
  * no bank details: the fleet is paid for their jobs. The NIN and the bank details
  * live only in this form's memory: they are never written to the phone, a log or
  * navigation params, and they go when the form does (a send, leaving Apply, or a newer
- * link). `onSent` runs once the server has them; the journey then shows the next step. The request id and the uploads are kept across
- * retries of the same choices, exactly as on the website.
+ * link). `onSent` runs once the server has them; the journey then shows the next step.
+ * The request id and the uploads are kept across retries of the same choices, exactly
+ * as on the website.
  */
 export function PersonPayeeForm({
   accessToken,
@@ -52,8 +47,10 @@ export function PersonPayeeForm({
   const copy = detailsCopy(fleetName);
   const { publicApi } = useApiClients();
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string>();
+  const [problem, setProblem] = useState<Problem>();
+  const showPart = useShowPart();
   const [nin, setNin] = useState("");
+  const ninField = useRef<TextInputInstance>(null);
   const [agreed, setAgreed] = useState(false);
   const uploads = useUploadStates(FILES);
   const submissionRequestId = useRef(expoRandom.randomUUID());
@@ -85,20 +82,30 @@ export function PersonPayeeForm({
     const selectedGeneration = generation.current;
     const active = fileUploads.fence();
     const isCurrent = () => active() && selectedGeneration === generation.current;
-    setPending(true);
-    setError(undefined);
-    const track = uploads.tracker(isCurrent);
+    // Checked from the top down, as on the website; the first thing wrong says so beside itself.
     const details = bank.current;
+    const { license, photo } = chosen.files;
+    setProblem(undefined);
+    const wrongNin = ninProblem(nin);
+    if (wrongNin) {
+      setProblem({ part: "nin", message: wrongNin });
+      showPart(ninField.current);
+      return ninField.current?.focus();
+    }
+    const missing = fleetName ? undefined : bankDetailsProblem(details);
+    if (missing) return setProblem({ part: "bank", message: missing });
+    if (!license || !photo)
+      return setProblem({ part: "files", message: "Add your driving licence and a photo of you." });
+    if (!agreed) return setProblem({ part: "agreement", message: "Read and agree to the driver agreement." });
+    setPending(true);
+    const track = uploads.tracker(isCurrent);
+    const { bank_code, account_number, account_name, bank_check_receipt, account_name_confirmed } = details;
+    const account = fleetName
+      ? null
+      : { bank_code, account_number, account_name, bank_check_receipt, account_name_confirmed };
     const deps = { api: publicApi, storageFetch, fileBody: photoFileBody, sha256: sha256File };
     await chosen.sending(async () => {
       try {
-        const problem = ninProblem(nin);
-        if (problem) throw new Error(problem);
-        const license = chosen.files.license;
-        const photo = chosen.files.photo;
-        if (!license || !photo) throw new Error("Add your driving licence and a photo of you.");
-        if (!agreed) throw new Error("Read and agree to the driver agreement.");
-        const account = fleetName ? null : checkedBankDetails(details);
         const [licenseId, photoId] = await Promise.all([
           track(
             "license",
@@ -134,7 +141,10 @@ export function PersonPayeeForm({
         onSent();
       } catch (caught) {
         if (!isCurrent()) return;
-        setError(caught instanceof Error ? caught.message : "Something went wrong. Please try again.");
+        setProblem({
+          part: "send",
+          message: caught instanceof Error ? caught.message : "Something went wrong. Try again.",
+        });
       } finally {
         if (fileUploads.alive()) {
           if (!isCurrent()) uploads.clearUploading();
@@ -144,65 +154,54 @@ export function PersonPayeeForm({
     });
   }
 
+  const said = (part: Problem["part"]) => (problem?.part === part ? <PartMessage problem={problem} /> : null);
   return (
-    <Panel style={styles.panel}>
-      <AppText variant="h1">{copy.title}</AppText>
-      <AppText variant="muted" style={styles.intro}>
-        {copy.intro}
-      </AppText>
-      <View style={styles.form}>
-        <Field
-          label="NIN (11 digits)"
-          value={nin}
-          onChangeText={(value) => {
-            changed();
-            setNin(value);
-          }}
-          secureTextEntry
-          keyboardType="number-pad"
-          maxLength={11}
-          autoComplete="off"
-          autoCorrect={false}
-          importantForAutofill="no"
-        />
-        {fleetName ? null : (
-          <ApplicationBankDetails accessToken={accessToken} onDetails={onBankDetails} onEdit={changed} />
-        )}
-        <FilePicker
-          label="Driver's licence"
-          types={DOCUMENT_PICKER_TYPES}
-          file={chosen.files.license}
-          state={uploads.states.license}
-          onFile={(document) => fileChanged("license", document)}
-        />
-        <FilePicker
-          label="Photo of you"
-          types={PHOTO_PICKER_TYPES}
-          file={chosen.files.photo}
-          state={uploads.states.photo}
-          onFile={(document) => fileChanged("photo", document)}
-        />
-        <DriverAgreement
-          agreed={agreed}
-          onAgreed={(value) => {
-            changed();
-            setAgreed(value);
-          }}
-        />
-        {error ? (
-          <AppText role="alert" style={styles.error}>
-            {error}
-          </AppText>
-        ) : null}
-        <Button title={pending ? "Sending…" : "Send my details"} disabled={pending} onPress={() => void submit()} />
-      </View>
-    </Panel>
+    <>
+      <AppText variant="muted">{copy.intro}</AppText>
+      <PasswordField
+        ref={ninField}
+        label="NIN (11 digits)"
+        secret="NIN"
+        value={nin}
+        onChangeText={(value) => {
+          changed();
+          setNin(value);
+        }}
+        keyboardType="number-pad"
+        maxLength={11}
+        autoComplete="off"
+        importantForAutofill="no"
+        error={problem?.part === "nin" ? problem.message : undefined}
+      />
+      {fleetName ? null : (
+        <ApplicationBankDetails accessToken={accessToken} onDetails={onBankDetails} onEdit={changed} />
+      )}
+      {said("bank")}
+      <FilePicker
+        label="Driving licence"
+        types={DOCUMENT_PICKER_TYPES}
+        file={chosen.files.license}
+        state={uploads.states.license}
+        onFile={(document) => fileChanged("license", document)}
+      />
+      <FilePicker
+        label="Photo of you"
+        types={PHOTO_PICKER_TYPES}
+        file={chosen.files.photo}
+        state={uploads.states.photo}
+        onFile={(document) => fileChanged("photo", document)}
+      />
+      {said("files")}
+      <DriverAgreement
+        agreed={agreed}
+        onAgreed={(value) => {
+          changed();
+          setAgreed(value);
+        }}
+      />
+      {said("agreement")}
+      {said("send")}
+      <Button title={pending ? "Sending…" : "Send my details"} disabled={pending} onPress={() => void submit()} />
+    </>
   );
 }
-
-const styles = StyleSheet.create({
-  panel: { marginTop: 20, padding: 24 },
-  intro: { marginTop: 8 },
-  form: { marginTop: 24, gap: 16 },
-  error: { ...text.sm, color: colors.coral },
-});

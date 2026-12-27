@@ -367,7 +367,7 @@ describe("Your documents (website document-renewals.tsx)", () => {
     await choose(index ? "Insurance" : "Driving licence");
     api.POST.mockRejectedValueOnce(new TypeError("Network request failed"));
     await fireEvent.press(sendButtons()[index]!);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Please try again.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
     const first = posts()[0]![1].body;
     expect(Object.keys(first).sort()).toEqual(
       ["client_request_id", "expected_submission_id", index ? "insurance_file_id" : "driver_license_file_id"].sort(),
@@ -430,7 +430,7 @@ describe("Your documents (website document-renewals.tsx)", () => {
     await choose("Driving licence", phoneFile({ uri: "content://documents/same" }));
     api.POST.mockRejectedValueOnce(new ApiError(503, { code: "TRY_AGAIN_SOON", message: "x" }));
     await fireEvent.press(sendButtons()[0]!);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Please try again.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
     const first = upload.mock.calls[0]!;
     await choose("Driving licence", phoneFile({ uri: "content://documents/same" }));
     expect(screen.queryByRole("alert")).toBeNull();
@@ -489,7 +489,7 @@ describe("Your documents (website document-renewals.tsx)", () => {
     expect(await screen.findByLabelText("Replace Driving licence")).toBeTruthy();
     await choose("Driving licence", phoneFile({ type: "application/pdf", name: "licence.pdf" }));
     await fireEvent.press(sendButtons()[0]!);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Please try again.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
     expect(sent).toBe(false);
     await fireEvent.press(sendButtons()[0]!);
     expect(await screen.findByText("Terrax Media is reviewing your changes.")).toBeTruthy();
@@ -602,15 +602,15 @@ describe("the app's document rules", () => {
     });
     await open();
     expect(await screen.findByText("Driver agreement")).toBeTruthy();
-    expect(screen.getByText("• You work as an independent contractor.")).toBeTruthy();
+    expect(screen.getByText("You work as an independent contractor.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Send for review" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Read and agree to the driver agreement.");
     expect(api.POST).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("link", { name: "Read the full agreement" }));
-    expect(await screen.findByText("Terrax Media · Version 2")).toBeTruthy();
+    expect(await screen.findByText("Version 2")).toBeTruthy();
     expect(screen.getByText(/GPS is tracked only while you are on a trip\. Start a trip/)).toBeTruthy();
     await fireEvent.press(screen.getByRole("link", { name: "Back" }));
-    await waitFor(() => expect(screen.queryByText("Terrax Media · Version 2")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Version 2")).toBeNull());
     expect(openURL).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("checkbox", { name: "I agree" }));
     await fireEvent.press(screen.getByRole("button", { name: "Send for review" }));

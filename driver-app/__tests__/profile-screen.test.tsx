@@ -401,7 +401,7 @@ describe("Your details (website profile-form.tsx and updateProfileAction)", () =
     );
     await renderScreen(ProfileScreen);
     await fireEvent.press(await screen.findByRole("button", { name: "Save details" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("That didn't work. Please try again.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("That didn't work. Try again.");
     await fireEvent.press(screen.getByRole("button", { name: "Save details" }));
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent("Could not reach the server. Please try again."),

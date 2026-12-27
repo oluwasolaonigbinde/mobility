@@ -508,7 +508,7 @@ describe("Dispute (web actions.test.ts and dispute-form.test.tsx)", () => {
     });
     expect(api.POST).toHaveBeenCalledTimes(1);
     await act(async () => fail(new ApiError(422, { code: "VALIDATION_ERROR", message: "x" })));
-    expect(await screen.findByRole("alert")).toHaveTextContent("That didn't work. Please try again.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("That didn't work. Try again.");
   });
 
   it.each([401, 403])("does not retry a revoked or unauthorized session (%s)", async (status) => {
@@ -526,7 +526,7 @@ describe("Dispute (web actions.test.ts and dispute-form.test.tsx)", () => {
     await openTrip(PARITY_DISPUTE.before.items[0]!.trip_session_id);
     await fireEvent.changeText(message(), "Please review.");
     await fireEvent.press(screen.getByRole("button", { name: "Submit dispute" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("That didn't work. Please try again.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("That didn't work. Try again.");
   });
 
   it("refuses an id that is not a trip check's before any call", async () => {
