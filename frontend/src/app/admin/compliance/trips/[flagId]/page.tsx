@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ActionDialog, DialogField } from "@/components/staff/action-dialog";
 import { Chip } from "@/components/staff/chips";
 import { RecordHeader } from "@/components/staff/record-header";
+import { RecordUnavailable } from "@/components/staff/record-unavailable";
 import {
   ActionBar,
   Facts,
@@ -53,7 +54,15 @@ export default async function TripReviewPage({ params }: { params: Promise<{ fla
       data ? (data.items.find((item) => item.id === flagId) ?? null) : undefined,
     )
     .catch(adminValueFailure);
-  if (flag === undefined) return <Unavailable what="this review" retryHref={retry} />;
+  if (flag === undefined)
+    return (
+      <RecordUnavailable
+        back={backFallback("trips_review", access.departments)}
+        title="Trip review"
+        what="this review"
+        retryHref={retry}
+      />
+    );
   if (flag === null) notFound();
   const canRoute = access.can("routes.view");
   // The queue (its place and arrows) is Compliance's; Customer Service opens one trip.

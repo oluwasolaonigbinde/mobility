@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { RecordHeader } from "@/components/staff/record-header";
+import { RecordUnavailable } from "@/components/staff/record-unavailable";
 import { QueuePosition } from "@/components/staff/review-layout";
 import { Unavailable } from "@/components/staff/states";
 import { adminValueFailure } from "@/lib/api/admin-read";
@@ -42,7 +43,15 @@ export default async function CarReviewPage({
       }),
     queuePlace("cars", vehicleId),
   ]);
-  if (!vehicle) return <Unavailable what="this car" retryHref={retry} />;
+  if (!vehicle)
+    return (
+      <RecordUnavailable
+        back={backFallback("cars_review", access.departments)}
+        title="Car review"
+        what="this car"
+        retryHref={retry}
+      />
+    );
   const [documents, driver] = await Promise.all([
     api
       .GET("/api/v1/admin/drivers/{driver_profile_id}/documents", {

@@ -121,6 +121,8 @@ it("says the review is unavailable when the flag cannot be read", async () => {
   mocks.routes["/api/v1/admin/fraud-flags"] = new Error("offline");
   await page();
   expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load this review.");
+  expect(screen.getByRole("heading", { level: 1, name: "Trip review" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Reviews" })).toBeVisible();
 });
 
 it("counts the trip's other open flags, less the one being reviewed only while it is open", async () => {

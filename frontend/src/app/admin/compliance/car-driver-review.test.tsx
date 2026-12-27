@@ -202,6 +202,8 @@ it("says a car review is unavailable when the car or its documents cannot be rea
   mocks.routes[VEHICLE] = new Error("offline");
   await carPage();
   expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load this car.");
+  expect(screen.getByRole("heading", { level: 1, name: "Car review" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Reviews" })).toBeVisible();
 });
 
 it("is not found for a malformed car id or a car the server does not know", async () => {
@@ -271,6 +273,8 @@ it("says a driver review is unavailable when the driver or documents cannot be r
   mocks.routes[PROFILE] = new Error("offline");
   await driverPage();
   expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load this driver.");
+  expect(screen.getByRole("heading", { level: 1, name: "Driver review" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Reviews" })).toBeVisible();
 });
 
 it("is not found for a malformed driver id or a driver the server does not know", async () => {

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { RecordHeader } from "@/components/staff/record-header";
+import { RecordUnavailable } from "@/components/staff/record-unavailable";
 import { QueuePosition } from "@/components/staff/review-layout";
 import { Unavailable } from "@/components/staff/states";
 import { adminValueFailure } from "@/lib/api/admin-read";
@@ -52,7 +53,15 @@ export default async function DriverReviewPage({
     queuePlace("drivers", driverId),
   ]);
   const retry = `/admin/compliance/drivers/${driverId}`;
-  if (!driver) return <Unavailable what="this driver" retryHref={retry} />;
+  if (!driver)
+    return (
+      <RecordUnavailable
+        back={backFallback("drivers_review", access.departments)}
+        title="Driver review"
+        what="this driver"
+        retryHref={retry}
+      />
+    );
   const person = documents?.person_payee;
   const applying = driver.stage === "applied";
   const waiting =

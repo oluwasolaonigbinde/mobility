@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { RecordHeader } from "@/components/staff/record-header";
+import { RecordUnavailable } from "@/components/staff/record-unavailable";
 import { Facts, Panel, QueuePosition } from "@/components/staff/review-layout";
 import { Unavailable } from "@/components/staff/states";
 import { adminValueFailure } from "@/lib/api/admin-read";
@@ -50,7 +51,15 @@ export default async function InstallationReviewPage({
     queuePlace("installations", submissionId),
   ]);
   const retry = `/admin/compliance/installations/${submissionId}?job=${jobId}`;
-  if (!job || !evidence) return <Unavailable what="these photos" retryHref={retry} />;
+  if (!job || !evidence)
+    return (
+      <RecordUnavailable
+        back={backFallback("installations_review", access.departments)}
+        title="Installation photos"
+        what="these photos"
+        retryHref={retry}
+      />
+    );
   const submission = evidence.items.find((item) => item.id === submissionId);
   if (!submission) notFound();
   const creatives = await api

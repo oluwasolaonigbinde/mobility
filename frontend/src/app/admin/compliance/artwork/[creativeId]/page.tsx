@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { RecordHeader } from "@/components/staff/record-header";
+import { RecordUnavailable } from "@/components/staff/record-unavailable";
 import { Facts, Panel, QueuePosition } from "@/components/staff/review-layout";
-import { Unavailable } from "@/components/staff/states";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
@@ -66,7 +66,14 @@ export default async function ArtworkReviewPage({
   ]);
   const retry = `/admin/compliance/artwork/${creativeId}?campaign=${campaignId}`;
   if (!creatives || !campaign || !designs)
-    return <Unavailable what="this artwork" retryHref={retry} />;
+    return (
+      <RecordUnavailable
+        back={backFallback("artwork_review", access.departments)}
+        title="Artwork review"
+        what="this artwork"
+        retryHref={retry}
+      />
+    );
   const creative = creatives.items.find((item) => item.id === creativeId);
   if (!creative) notFound();
   const newDesign = designs.find((change) => change.creative_id === creativeId);
