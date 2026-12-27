@@ -207,8 +207,6 @@ it("offers Compliance the approval with Ask for changes named beside it", async 
   expect(screen.queryByRole("button", { name: /More/ })).toBeNull();
   // Only approved, active or paused campaigns can be cancelled.
   expect(screen.queryByRole("button", { name: "Cancel campaign" })).toBeNull();
-  // A phone names the current stage in words too.
-  expect(screen.getByText("Stage 1 of 4: In review", { exact: false })).toBeInTheDocument();
 });
 
 it("says a budget pause in three words, and keeps the chip for states off the progress line", async () => {
@@ -232,8 +230,7 @@ it("says a budget pause in three words, and keeps the chip for states off the pr
   cleanup();
   setup({ status: "cancelled" });
   const { container } = await page();
-  // The status chip, and Production: it waits for nothing any more.
-  expect(screen.getAllByText("Cancelled")).toHaveLength(2);
+  expect(screen.getByText("Cancelled")).toHaveClass("staff-chip");
   // No progress line, and no empty box in its place.
   expect(container.querySelector(".staff-record-route")).toBeNull();
 });
@@ -389,10 +386,17 @@ it("lists cars to offer as Find cars opens, before any area is chosen", async ()
   expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/campaign-assignments/recommendations", {
     params: { query: { campaign_id: id, area: undefined, limit: 25, offset: 25 } },
   });
-  expect(screen.getByText("KJA-1 · Toyota · Corolla")).toBeVisible();
-  expect(screen.getByText(/whose job here has ended, isn't listed/)).toBeVisible();
+  expect(screen.getByRole("cell", { name: "KJA-1 Toyota Corolla" })).toBeVisible();
+  expect(screen.getByText(/already had an offer or a job here aren't listed/)).toBeVisible();
+  // It stands in for the campaign's own cars, and the button that opened it is gone.
+  expect(screen.queryByRole("table", { name: "Cars on this campaign" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Find cars" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Close" })).toHaveAttribute(
+    "href",
+    `/admin/campaigns/${id}?tab=cars`,
+  );
   // Who is near the campaign is said as such; the others show where they do drive.
-  expect(screen.getByRole("cell", { name: "Usually drives near: Jabi, Wuse II" })).toBeVisible();
+  expect(screen.getByRole("cell", { name: "Jabi, Wuse II Near this campaign" })).toBeVisible();
   expect(screen.getByRole("cell", { name: "Kubwa" })).toBeVisible();
   expect(screen.getByRole("link", { name: /Next/ })).toHaveAttribute(
     "href",
@@ -411,8 +415,8 @@ it("filters Find cars by area and offers each candidate a job", async () => {
     "href",
     `/admin/campaigns/${id}?tab=cars&find=1&area=wuse_ii&offset=25`,
   );
-  expect(screen.getByText("KJA-1 · Toyota · Corolla")).toBeVisible();
-  expect(screen.getAllByRole("button", { name: "Offer" })).toHaveLength(2);
+  expect(screen.getByRole("cell", { name: "KJA-1 Toyota Corolla" })).toBeVisible();
+  expect(screen.getAllByRole("button", { name: "Offer a job" })).toHaveLength(2);
 });
 
 it("ignores an area that is not in the list", async () => {
@@ -426,8 +430,10 @@ it("ignores an area that is not in the list", async () => {
 it("offers Find cars only when the server's offer rule allows an offer on the campaign", async () => {
   // Allowed: approved, pay terms, usable artwork, target area (the server's answer).
   setup({ caps: ["assignments.manage"] });
-  await page({ tab: "cars", find: "1" });
+  await page({ tab: "cars" });
   expect(screen.getByRole("link", { name: "Find cars" })).toBeVisible();
+  cleanup();
+  await page({ tab: "cars", find: "1" });
   expect(screen.getByRole("search", { name: "Find cars" })).toBeVisible();
   cleanup();
   mocks.get.mockClear();
@@ -439,7 +445,7 @@ it("offers Find cars only when the server's offer rule allows an offer on the ca
   await page({ tab: "cars", find: "1" });
   expect(screen.queryByRole("link", { name: "Find cars" })).toBeNull();
   expect(screen.queryByRole("search", { name: "Find cars" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Offer" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Offer a job" })).toBeNull();
   expect(mocks.get).not.toHaveBeenCalledWith(
     "/api/v1/admin/campaign-assignments/recommendations",
     expect.anything(),
@@ -537,7 +543,7 @@ it("orders reports newest first and shows Version and Status only when they diff
       ? { data: { items, total: items.length } }
       : normal(path, options),
   );
-  await page({ tab: "results" });
+  await page({ tab: "reports" });
   const table = within(screen.getByRole("table", { name: "Reports" }));
   const cells = table
     .getAllByRole("row")
@@ -559,7 +565,7 @@ it("orders reports newest first and shows Version and Status only when they diff
       status: "queued",
     },
   ];
-  await page({ tab: "results" });
+  await page({ tab: "reports" });
   const again = within(screen.getByRole("table", { name: "Reports" }));
   expect(again.getByRole("columnheader", { name: "Version" })).toBeVisible();
   expect(again.getByRole("columnheader", { name: "Status" })).toBeVisible();
@@ -724,24 +730,24 @@ const money = (over: object) =>
   }) as never;
 
 it.each([
-  [true, "Can start after 27 Dec 2026, 15:05"],
-  [false, "Waiting for funding approval · Can start after 27 Dec 2026, 15:05"],
-])("says when printing can start during the 24 hours (approved: %s)", async (approved, line) => {
+  [true, ["Can start after 27 Dec 2026, 15:05"]],
+  [false, ["Waiting for funding approval", "Can start after 27 Dec 2026, 15:05"]],
+])("says when printing can start during the 24 hours (approved: %s)", async (approved, lines) => {
   setup({
     commercial: money({ funding_approved: approved, printing_from: "2026-12-27T14:05:00Z" }),
   });
   await page();
-  expect(screen.getByText(line)).toBeVisible();
+  for (const line of lines) expect(screen.getByText(line)).toBeVisible();
 });
 
-it("says that production was cancelled, even when it had started", async () => {
+it("says nothing of production once the campaign is cancelled, even when it had started", async () => {
   setup({
     status: "cancelled",
     commercial: money({ production_start: { started_at: "2026-12-01T09:00:00Z" } }),
   });
   await page();
-  // The status chip, and Production.
-  expect(screen.getAllByText("Cancelled")).toHaveLength(2);
+  expect(screen.getByText("Cancelled")).toHaveClass("staff-chip");
+  expect(screen.queryByText("Production")).toBeNull();
   expect(screen.queryByText(/^Started/)).toBeNull();
 });
 

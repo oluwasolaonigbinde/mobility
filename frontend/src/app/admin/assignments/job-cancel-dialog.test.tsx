@@ -16,7 +16,7 @@ it("withdraws an offer that was not accepted, in its own words", () => {
   fireEvent.click(screen.getByRole("button", { name: "Withdraw offer" }));
   const dialog = within(screen.getByRole("dialog"));
   expect(dialog.getByRole("heading", { name: "Withdraw this offer?" })).toBeVisible();
-  expect(dialog.getByText("Ada Obi · KJA-1 · Wuse Blitz")).toBeVisible();
+  expect(dialog.getByText("Ada Obi, KJA-1, on Wuse Blitz.")).toBeVisible();
   expect(dialog.queryByText(/can no longer accept/)).toBeNull();
   expect(dialog.getByRole("button", { name: "Withdraw offer" })).toBeVisible();
 });
@@ -39,7 +39,7 @@ it("names only what the page doesn't, and asks for an empty reason in its own wo
   );
   fireEvent.click(screen.getByRole("button", { name: "Withdraw offer" }));
   const dialog = within(screen.getByRole("dialog"));
-  expect(dialog.getByText("Bisi Adewale · ABJ-822-RP")).toBeVisible();
+  expect(dialog.getByText("Bisi Adewale, ABJ-822-RP.")).toBeVisible();
   fireEvent.click(dialog.getByRole("button", { name: "Withdraw offer" }));
   expect(dialog.getByRole("alert")).toHaveTextContent("Enter a reason.");
   expect(dialog.getByRole("textbox", { name: "Reason" })).toHaveAttribute("aria-invalid", "true");

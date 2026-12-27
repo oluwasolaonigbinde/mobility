@@ -4,22 +4,34 @@ import { useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 
 /**
- * Re-run refusals the server gives a reason for, in staff words. Trying again gives the same
- * answer, so each says what is missing; any other refusal keeps the general message.
+ * Refusals the server gives a reason for, in staff words. Trying again gives the same
+ * answer, so each says what is missing.
  */
 export const RERUN_REFUSALS: Record<string, string> = {
   REPORT_NOT_DUE:
-    "No report is due yet, or its daily figures aren't ready. Re-run works once the first weekly or final report is due and its figures are in.",
+    "No report is due yet, or its daily figures aren't ready. Try again once the first weekly or final report is due and its figures are in.",
   REPORT_REQUEST_CONFLICT: "This request was already used for another report. Refresh the page.",
   CAMPAIGN_NOT_FOUND: "This campaign can't be found. Refresh the page.",
 };
+
+/** The request may have arrived: its number is kept, so checking never prepares a second one. */
+const UNCERTAIN = "We couldn't confirm this request. Check the list before trying again.";
 
 function subscribeToStorage(callback: () => void) {
   window.addEventListener("storage", callback);
   return () => window.removeEventListener("storage", callback);
 }
 
-export function RerunReportForm({ campaignId, staffId }: { campaignId: string; staffId: string }) {
+export function RerunReportForm({
+  campaignId,
+  staffId,
+  first = false,
+}: {
+  campaignId: string;
+  staffId: string;
+  /** No report is listed yet, though one is due. */
+  first?: boolean;
+}) {
   const router = useRouter();
   const [pendingId, setRequestId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -37,6 +49,48 @@ export function RerunReportForm({ campaignId, staffId }: { campaignId: string; s
     () => null,
   );
   const requestId = pendingId || previous;
+  const clearRequest = () => {
+    setRequestId(null);
+    try {
+      sessionStorage.removeItem(storageKey);
+    } catch {
+      /* optional */
+    }
+  };
+  /** Sends the request and says what came of it. */
+  async function send(identity: string): Promise<string> {
+    let response: Response;
+    let body: { error?: { code?: string; message?: string } } | null;
+    try {
+      response = await fetch(`/api/admin/campaigns/${campaignId}/reports/re-run`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ client_request_id: identity }),
+      });
+      body = await response.json();
+    } catch {
+      // No answer, or one that can't be read, decides nothing.
+      return UNCERTAIN;
+    }
+    if (response.ok) {
+      clearRequest();
+      router.refresh();
+      return "The report is being prepared.";
+    }
+    // A department refusal is final for this person; keep the request id as it was.
+    if (body?.error?.code === "FORBIDDEN_DEPARTMENT" && body.error.message)
+      return body.error.message;
+    if (response.status < 400 || response.status >= 500) return UNCERTAIN;
+    // A refusal is certain: nothing was requested.
+    clearRequest();
+    const code = body?.error?.code;
+    return (
+      (code && Object.hasOwn(RERUN_REFUSALS, code) ? RERUN_REFUSALS[code] : undefined) ??
+      // The route has already put its own public words in place of the server's.
+      (body?.error?.message?.trim() || undefined) ??
+      "This report couldn't be requested. Try again."
+    );
+  }
   async function rerun() {
     const identity = requestId || crypto.randomUUID();
     setRequestId(identity);
@@ -46,52 +100,14 @@ export function RerunReportForm({ campaignId, staffId }: { campaignId: string; s
     } catch {
       /* State retains it. */
     }
-    try {
-      const response = await fetch(`/api/admin/campaigns/${campaignId}/reports/re-run`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ client_request_id: identity }),
-      });
-      const body = (await response.json()) as { error?: { code?: string; message?: string } };
-      if (!response.ok) {
-        // A department refusal is final for this person; keep the request id as it was.
-        if (body?.error?.code === "FORBIDDEN_DEPARTMENT" && body.error.message)
-          throw new Error(body.error.message);
-        if (response.status >= 400 && response.status < 500) {
-          setRequestId(null);
-          try {
-            sessionStorage.removeItem(storageKey);
-          } catch {
-            /* optional */
-          }
-          // A refusal with a known reason is certain: nothing was requested, and it says why.
-          const code = body?.error?.code;
-          if (code && Object.hasOwn(RERUN_REFUSALS, code)) throw new Error(RERUN_REFUSALS[code]);
-        }
-        throw new Error("We couldn't confirm this request. Check the list before trying again.");
-      }
-      setRequestId(null);
-      try {
-        sessionStorage.removeItem(storageKey);
-      } catch {
-        /* optional */
-      }
-      setMessage("Report requested. Refresh the list when it is ready.");
-      router.refresh();
-    } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "We couldn't confirm this. Check the list before trying again.",
-      );
-    } finally {
-      setBusy(false);
-    }
+    setMessage(await send(identity));
+    setBusy(false);
   }
   return (
     <div className="mb-4 flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
       <p role="status" className="text-muted text-sm">
-        {message || (previous ? "Check the previous request before re-running again." : "")}
+        {message ||
+          (previous ? "Your last request may have gone through. Check the list first." : "")}
       </p>
       <button
         type="button"
@@ -99,7 +115,13 @@ export function RerunReportForm({ campaignId, staffId }: { campaignId: string; s
         disabled={busy}
         onClick={() => void rerun()}
       >
-        {busy ? "Checking…" : requestId ? "Check request" : "Re-run"}
+        {busy
+          ? "Checking…"
+          : requestId
+            ? "Check request"
+            : first
+              ? "Prepare report"
+              : "Prepare again"}
       </button>
     </div>
   );

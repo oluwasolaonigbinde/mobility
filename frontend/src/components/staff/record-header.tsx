@@ -13,8 +13,10 @@ export function RecordHeader({
   back,
   titleHref,
   sub,
+  note,
   aside,
   tabs,
+  brief = false,
 }: {
   title: string;
   status?: ReactNode;
@@ -30,9 +32,13 @@ export function RecordHeader({
   titleHref?: string;
   /** One plain line under the title (the company of a campaign). */
   sub?: ReactNode;
+  /** What someone waits for here, under the title and beside the buttons that answer it. */
+  note?: ReactNode;
   /** Beside the breadcrumb: the queue position. */
   aside?: ReactNode;
   tabs?: ReactNode;
+  /** On a phone, leave out the route line: tabs after the first say the state beside the title. */
+  brief?: boolean;
 }) {
   return (
     <header className={tabs ? "mb-2" : "mb-8"}>
@@ -57,10 +63,15 @@ export function RecordHeader({
             {status}
           </div>
           {sub ? <p className="staff-record-sub">{sub}</p> : null}
+          {note}
         </div>
         {primary ? <div className="staff-record-actions">{primary}</div> : null}
       </div>
-      {children ? <div className="staff-record-route">{children}</div> : null}
+      {children ? (
+        <div className={brief ? "staff-record-route max-sm:hidden" : "staff-record-route"}>
+          {children}
+        </div>
+      ) : null}
       {tabs ? <div className="mt-6">{tabs}</div> : null}
     </header>
   );
