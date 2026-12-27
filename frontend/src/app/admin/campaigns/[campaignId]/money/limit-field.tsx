@@ -5,7 +5,7 @@ import { DialogField } from "@/components/staff/action-dialog";
 import { formatMoney } from "@/lib/format";
 
 /**
- * Approve funding's driver pay limit, filled with what is needed. A lower one is allowed, as
+ * The driver pay limit of an approval, filled with what is needed. A lower one is allowed, as
  * the money paid may not reach that figure, but the field says what it leaves out.
  */
 export function LimitField({

@@ -26,7 +26,7 @@ export function HeldUpNote({
     : `${stop === "driver_pay" ? "Some jobs" : "Jobs"} can't start`;
   const why =
     stop === "driver_pay" && canRaise
-      ? "Driver pay limit too low. Raise it with Approve funding"
+      ? "Driver pay limit too low. Raise it with Change driver pay limit"
       : HOLD_UPS[stop];
   return (
     <section className="staff-surface staff-note flex-wrap" aria-label={chip}>

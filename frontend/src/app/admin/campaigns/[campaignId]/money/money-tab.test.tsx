@@ -198,7 +198,7 @@ describe("Money tab: the next step", () => {
     expect(section("Quotation").getByText("Ten cars on the island")).toBeVisible();
     fireEvent.click(buttons[0]!);
     const dialog = within(screen.getByRole("dialog", { name: "Quotation for Marula Kitchens" }));
-    expect(dialog.getByLabelText("Quote reference")).toHaveValue("TX-4B8E2C55");
+    expect(dialog.getByLabelText("Quotation reference")).toHaveValue("TX-4B8E2C55");
     expect(dialog.getByLabelText("VAT (%)")).toHaveValue("7.5");
     expect(dialog.getByLabelText("Starts")).toHaveValue("2026-12-10");
   });
@@ -272,8 +272,9 @@ describe("Money tab: the next step", () => {
     fireEvent.click(screen.getByRole("button", { name: "Issue invoice" }));
     const dialog = within(screen.getByRole("dialog", { name: "Issue invoice for ₦2,500,000.00?" }));
     expect(dialog.getByText("VAT 7.5%")).toBeVisible();
-    expect(dialog.getByRole("button", { name: "Issue" })).toBeVisible();
-    expect(screen.getByRole("region", { name: "Campaign money" })).toHaveTextContent(
+    expect(dialog.getByRole("button", { name: "Issue invoice" })).toBeVisible();
+    // No invoice yet: nothing says "none" for what it would hold.
+    expect(screen.getByRole("region", { name: "Campaign money" }).textContent).toBe(
       "Quoted₦2,500,000.00",
     );
   });
@@ -295,7 +296,7 @@ describe("Money tab: the next step", () => {
     });
     const band = screen.getByRole("region", { name: "Campaign money" });
     expect(band).toHaveTextContent("Owing₦1,500,000.00");
-    expect(section("Invoice").getAllByText("TXM-2026-000010").at(-1)).toBeVisible();
+    expect(section("Invoice").getByText("TXM-2026-000010, issued Mon 30 Nov")).toBeVisible();
     // The server issued the invoice at acceptance: paying is the next step, never issuing.
     expect(screen.queryByRole("button", { name: "Issue invoice" })).toBeNull();
     expect(screen.getByRole("button", { name: "Record payment" })).toHaveClass("staff-btn-primary");
@@ -349,21 +350,21 @@ describe("Money tab: the next step", () => {
     // What the limit lacks after what is spare, the total to enter, and by when.
     expect(
       screen.getByText(
-        /A change needs ₦20,000.00 more driver pay limit: it is ₦100,000.00, the new total is ₦120,000.00. Approve it before Mon 11 Jan, 00:00, when the campaign ends./,
+        /A change needs ₦20,000.00 more driver pay limit: it is ₦100,000.00, the new total is ₦120,000.00. Raise the limit before the campaign ends, Mon 11 Jan, 00:00./,
       ),
     ).toBeVisible();
     expect(screen.getByRole("link", { name: "See change" })).toHaveAttribute(
       "href",
       `/admin/campaigns/${CAMPAIGN}?tab=changes`,
     );
-    const approve = screen.getByRole("button", { name: "Approve funding" });
+    const approve = screen.getByRole("button", { name: "Change driver pay limit" });
     expect(approve).toHaveClass("staff-btn-primary");
     fireEvent.click(approve);
     expect(screen.getByLabelText("Driver pay limit (₦)")).toHaveValue("120000.00");
     expect(
       screen.getByText("The new total, not the amount to add. It is ₦100,000.00 now."),
     ).toBeVisible();
-    expect(section("Funding").getByText("Approved")).toBeVisible();
+    expect(section("Funding").getByText("Approved Wed 2 Dec")).toBeVisible();
   });
 
   it("fills in the driver pay every job needs, and asks for it when the limit is too low", async () => {
@@ -388,10 +389,10 @@ describe("Money tab: the next step", () => {
     await open({ commercialOver: { ...paid, financial_authority: authority } });
     expect(
       section("Funding").getByText(
-        "The accepted and running jobs need a driver pay limit of ₦250,000.00 in total: it is ₦50,000.00 now. Finance approves the new total.",
+        "The accepted and running jobs need a driver pay limit of ₦250,000.00 in total: it is ₦50,000.00 now. Finance must raise it.",
       ),
     ).toBeVisible();
-    const approve = screen.getByRole("button", { name: "Approve funding" });
+    const approve = screen.getByRole("button", { name: "Change driver pay limit" });
     expect(approve).toHaveClass("staff-btn-primary");
     fireEvent.click(approve);
     expect(limit()).toHaveValue("250000.00");
@@ -400,7 +401,7 @@ describe("Money tab: the next step", () => {
     const enough = { ...authority, max_driver_liability: "250000.00" };
     await open({ commercialOver: { ...paid, financial_authority: enough } });
     expect(screen.queryByText(/need a driver pay limit/)).toBeNull();
-    expect(screen.getByRole("button", { name: "Approve funding" })).not.toHaveClass(
+    expect(screen.getByRole("button", { name: "Change driver pay limit" })).not.toHaveClass(
       "staff-btn-primary",
     );
   });
@@ -420,7 +421,7 @@ describe("Money tab: the next step", () => {
     fireEvent.change(limit(), { target: { value: "199999.99" } });
     expect(status()).toBe("Jobs need ₦200,000.00. With less, some can't start.");
     // Not refused: the money paid may not reach that figure.
-    expect(screen.getByRole("button", { name: "Approve" })).toBeEnabled();
+    expect(screen.getAllByRole("button", { name: "Approve funding" }).at(-1)).toBeEnabled();
     for (const value of ["200000", "", "300000"]) {
       fireEvent.change(limit(), { target: { value } });
       expect(status()).toBe("Jobs need ₦200,000.00 in total.");
@@ -483,13 +484,13 @@ describe("Money tab: the next step", () => {
     });
     const funding = screen.getByRole("region", { name: "Funding" });
     expect(funding).toHaveTextContent(
-      "A change is waiting for driver pay, before Mon 11 Jan, 00:00, when the campaign ends. See change",
+      "A change is waiting for driver pay, before the campaign ends, Mon 11 Jan, 00:00. See change",
     );
     expect(funding).toHaveTextContent(
-      "The jobs and the waiting change need a driver pay limit of ₦250,000.00 in total: it is ₦150,000.00 now. Finance approves the new total.",
+      "The jobs and the waiting change need a driver pay limit of ₦250,000.00 in total: it is ₦150,000.00 now. Finance must raise it.",
     );
     expect(funding).not.toHaveTextContent(/covers|200,000/);
-    const approve = screen.getByRole("button", { name: "Approve funding" });
+    const approve = screen.getByRole("button", { name: "Change driver pay limit" });
     expect(approve).toHaveClass("staff-btn-primary");
     fireEvent.click(approve);
     expect(screen.getByLabelText("Driver pay limit (₦)")).toHaveValue("250000.00");
@@ -545,7 +546,7 @@ describe("Money tab: the next step", () => {
     const campaignOver = { status: "active" };
     await open({ campaignOver, commercialOver });
     expect(screen.getByRole("region", { name: "Jobs held up" })).toHaveTextContent(
-      "Some jobs can't start. Driver pay limit too low. Raise it with Approve funding.",
+      "Some jobs can't start. Driver pay limit too low. Raise it with Change driver pay limit.",
     );
     cleanup();
     await open({ campaignOver, commercialOver, caps: [] });
@@ -630,7 +631,7 @@ describe("Money tab: the next step", () => {
       cleanup();
       replies["/campaign-change-requests/pending"] = () => ({ items, total: items.length });
       await open({ commercialOver });
-      return screen.getByRole("button", { name: "Approve funding" });
+      return screen.getByRole("button", { name: "Change driver pay limit" });
     };
     const first = /that goes first: Operations must approve or reject it\. Until then the free/;
 
@@ -733,9 +734,9 @@ describe("Money tab: the next step", () => {
     });
     await open({ commercialOver: { revisions: [quote], terms, invoices: [invoice()] } });
     expect(screen.getByRole("region", { name: "Funding" })).toHaveTextContent(
-      "₦1,000,000.00 of ₦2,500,000.00 paid. The rest must be paid before funding can be approved. A change is waiting for that, before Mon 11 Jan, 00:00, when the campaign ends. See change",
+      "₦1,000,000.00 of ₦2,500,000.00 paid. The rest must be paid before funding can be approved. A change is waiting for that, before the campaign ends, Mon 11 Jan, 00:00. See change",
     );
-    expect(screen.queryByText(/Approve it/)).toBeNull();
+    expect(screen.queryByText(/Approve the funding|Raise the limit/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Approve funding" })).toBeNull();
   });
 
@@ -795,8 +796,8 @@ describe("Money tab: the next step", () => {
     cleanup();
     await open({ commercialOver: approved });
     expect(screen.queryByText(/no longer counts/)).toBeNull();
-    expect(screen.getByText("Most that drivers can be owed")).toBeVisible();
-    expect(screen.getByRole("region", { name: "Funding" })).toHaveTextContent("ApprovedTue 1 Dec");
+    expect(screen.getByText("Total for all drivers")).toBeVisible();
+    expect(screen.getByRole("region", { name: "Funding" })).toHaveTextContent("Approved Tue 1 Dec");
   });
 
   it("offers no approval for a price of zero, and says who gives it a price", async () => {
@@ -823,7 +824,7 @@ describe("Money tab: the next step", () => {
         financial_authority: { currency: "NGN", max_driver_liability: "1.00" },
       },
     });
-    expect(screen.getByRole("button", { name: "Approve funding" })).not.toHaveClass(
+    expect(screen.getByRole("button", { name: "Change driver pay limit" })).not.toHaveClass(
       "staff-btn-primary",
     );
     expect(get.mock.calls.filter(([path]) => path.endsWith("/money-queues"))).toEqual([]);
@@ -883,7 +884,7 @@ describe("Money tab: a new design's own money", () => {
       "fitting",
       "tax_percentage",
     ]);
-    expect(dialog.getByLabelText("Quote reference")).toHaveValue("TX-5C8E2C55");
+    expect(dialog.getByLabelText("Quotation reference")).toHaveValue("TX-5C8E2C55");
     expect(dialog.getByLabelText(/^Printing before VAT/)).toHaveValue("");
     expect(dialog.getByLabelText("VAT (%)")).toHaveValue("7.5");
     expect(
@@ -912,7 +913,7 @@ describe("Money tab: a new design's own money", () => {
     await show({ ...accepted, step: "awaiting_payment" });
     fireEvent.click(section("New design").getByRole("button", { name: "Issue invoice" }));
     const issue = screen.getByRole("dialog", { name: "Issue invoice for ₦64,500.00?" });
-    fireEvent.click(within(issue).getByRole("button", { name: "Issue" }));
+    fireEvent.click(within(issue).getByRole("button", { name: "Issue invoice" }));
     await vi.waitFor(() => expect(issueInvoiceAction).toHaveBeenCalledOnce());
     expect(vi.mocked(issueInvoiceAction).mock.calls[0]![0].get("commercial_terms_id")).toBe(
       "terms-2",
@@ -931,7 +932,7 @@ describe("Money tab: a new design's own money", () => {
     expect(pay.getByText("For invoice TXM-2026-000011: new design.")).toBeVisible();
     for (const label of ["Payer name", "Bank reference", "Receipt or bank advice number"])
       fireEvent.change(pay.getByLabelText(label), { target: { value: "x" } });
-    fireEvent.click(pay.getByRole("button", { name: "Record" }));
+    fireEvent.click(pay.getByRole("button", { name: "Record payment" }));
     await vi.waitFor(() => expect(recordPaymentAction).toHaveBeenCalledOnce());
     const sent = Object.fromEntries(vi.mocked(recordPaymentAction).mock.calls[0]![0]);
     expect(sent).toMatchObject({ commercial_terms_id: "terms-2", balance: "64500.00" });
@@ -1018,8 +1019,7 @@ describe("Money tab: a new design's own money", () => {
         { step: "awaiting_payment", close_block },
         { campaignOver: { status }, commercialOver: { unapplied_receipts } },
       );
-      fireEvent.click(section("Payments").getByRole("button", { name: /^More actions/ }));
-      fireEvent.click(screen.getByRole("menuitem", { name: "Reverse" }));
+      fireEvent.click(section("Payments").getByRole("button", { name: /^Reverse payment/ }));
       const dialog = within(screen.getByRole("dialog"));
       expect(Boolean(dialog.queryByLabelText("Returned to the advertiser"))).toBe(offered);
     },
@@ -1092,9 +1092,27 @@ describe("Money tab: a new design's own money", () => {
     );
     const design = section("New design");
     expect(design.queryByRole("button", { name: "Record payment" })).toBeNull();
-    fireEvent.click(design.getByRole("button", { name: "More invoice actions" }));
-    expect(screen.getByRole("menuitem", { name: "Add credit note" })).toBeVisible();
-    expect(screen.queryByRole("menuitem", { name: "Add debit note" })).toBeNull();
+    expect(design.getByRole("button", { name: "Add credit note" })).toBeVisible();
+    expect(design.queryByRole("button", { name: "Add debit note" })).toBeNull();
+  });
+
+  it("says which request each is when there is more than one", async () => {
+    replies["/design-changes"] = () => ({
+      items: [
+        change({ created_at: "2026-12-18T09:00:00Z" }),
+        change({
+          id: "6d8e2c55-8a8b-4c8f-9f15-1d2f1a4f7a21",
+          step: "finished",
+          created_at: "2026-12-10T09:00:00Z",
+        }),
+      ],
+    });
+    await open({ campaignOver: { status: "active" } });
+    expect(screen.getByText("Asked for Fri 18 Dec")).toBeVisible();
+    expect(screen.getByText("Asked for Thu 10 Dec")).toBeVisible();
+    cleanup();
+    await show({ created_at: "2026-12-18T09:00:00Z" });
+    expect(screen.queryByText(/^Asked for/)).toBeNull();
   });
 
   it("shows nothing before Compliance approves the design or for an unpriced close", async () => {
@@ -1134,19 +1152,17 @@ describe("Money tab: payments", () => {
     expect(table.getByText("Received")).toBeVisible();
     expect(table.getByText("Reversed")).toBeVisible();
     expect(table.getByText("Online")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "More actions for the Tue 1 Dec payment" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Reverse" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reverse payment received Tue 1 Dec" }));
     const dialog = within(
       screen.getByRole("dialog", { name: "Reverse ₦1,000,000.00 received Tue 1 Dec?" }),
     );
     expect(dialog.getByLabelText("Returned to the advertiser")).toBeVisible();
     expect(dialog.getByText("The advertiser sees this.")).toBeVisible();
     fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "More actions for the Sun 29 Nov payment" }),
-    );
-    expect(screen.getByRole("menuitem", { name: "Not received" })).toBeVisible();
-    expect(screen.queryByRole("menuitem", { name: "Refund" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Mark as not received received Sun 29 Nov" }),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: /refund/i })).toBeNull();
   });
 
   it("lists a late online payment that was not applied, so it can be returned", async () => {
@@ -1194,8 +1210,7 @@ describe("Money tab: payments", () => {
     const table = section("Payments");
     expect(table.queryByText("Not applied")).toBeNull();
     expect(table.getByText("₦50.00 left over, return it outside Cardvert")).toBeVisible();
-    fireEvent.click(table.getByRole("button", { name: "More actions for the Tue 1 Dec payment" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Reverse" }));
+    fireEvent.click(table.getByRole("button", { name: "Reverse payment received Tue 1 Dec" }));
     const dialog = within(screen.getByRole("dialog"));
     expect(dialog.getByLabelText("Never arrived")).toBeVisible();
     expect(dialog.queryByLabelText("Returned to the advertiser")).toBeNull();
@@ -1207,9 +1222,13 @@ describe("Money tab: payments", () => {
     expect(section("Payments").getByRole("link", { name: /Try again/ })).toBeVisible();
   });
 
-  it("shows no payments plainly", async () => {
-    await open({ commercialOver: { revisions: [quote], terms } });
+  it("shows no payments plainly, and no section while nothing can be paid", async () => {
+    await open({ commercialOver: { revisions: [quote], terms, invoices: [invoice()] } });
     expect(section("Payments").getByText("No payments.")).toBeVisible();
+    cleanup();
+    await open({ commercialOver: { revisions: [quote] } });
+    expect(screen.queryByRole("region", { name: "Payments" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Invoice" })).toBeNull();
   });
 });
 
@@ -1295,6 +1314,8 @@ describe("Money tab: opened from a list (REQ-359 F)", () => {
   });
 
   it("reads the linked payment by id and shows it marked first, even past the first 100", async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
     replies["/receipts"] = (query) =>
       query.receipt_id
         ? {
@@ -1321,6 +1342,9 @@ describe("Money tab: opened from a list (REQ-359 F)", () => {
     expect(rows[0]).toHaveAttribute("data-marked");
     expect(rows[0]).toHaveTextContent("The payment you opened:");
     expect(rows[0]).toHaveTextContent("Mon 5 Oct");
+    // The page opens on it, however far down Payments is.
+    expect(scrolled).toHaveBeenCalledOnce();
+    expect(scrolled.mock.contexts[0]).toBe(rows[0]);
     expect(rows.slice(1).every((row) => !row.hasAttribute("data-marked"))).toBe(true);
   });
 
@@ -1447,10 +1471,9 @@ describe("Money tab: a cancelled campaign", () => {
       refund_due: "900000.00",
       amount: "900000.00",
     });
-    // No Refund item under the payment's More: the main button covers it.
-    fireEvent.click(screen.getByRole("button", { name: "More actions for the Tue 1 Dec payment" }));
-    expect(screen.queryByRole("menuitem", { name: "Refund" })).toBeNull();
-    expect(screen.getByRole("menuitem", { name: "Reverse" })).toBeVisible();
+    // No refund on the payment's own row: the main button covers it.
+    expect(section("Payments").queryByRole("button", { name: /refund/i })).toBeNull();
+    expect(section("Payments").getByRole("button", { name: /^Reverse payment/ })).toBeVisible();
     const closeOut = section("Close-out");
     expect(closeOut.getByText("Emeka Nwankwo")).toBeVisible();
     expect(closeOut.getByText("₦1,503.37")).toBeVisible();
@@ -1554,7 +1577,8 @@ describe("Money tab: a cancelled campaign", () => {
       .getAllByRole("row")
       .slice(1)
       .map((row) => within(row).getAllByRole("cell").at(-1)!.textContent);
-    expect(unpaid).toEqual(["₦0.00", "₦0.00"]);
+    // The label is for a phone, where the column names are gone.
+    expect(unpaid).toEqual(["Not yet paid ₦0.00", "Not yet paid ₦0.00"]);
     // Earnings less cash would say ₦10,000.00 and -₦3,000.00.
     expect(closeOut.queryByText("₦10,000.00")).toBeNull();
     expect(closeOut.getByText("Driver pay not yet paid").nextElementSibling).toHaveTextContent(
@@ -1604,6 +1628,18 @@ describe("Money tab: pay terms, pauses and other logins", () => {
     expect(screen.getByLabelText(/^Weekly amount \(₦\)/)).toHaveValue("");
   });
 
+  it("says a single pay entry in one line, without a table", async () => {
+    await open({ commercialOver: { revisions: [quote], terms } });
+    const pay = section("Pay terms");
+    expect(
+      pay.getByText(
+        /^₦61,500\.00 a week for 40 hours in the campaign area, since Sun 1 Nov( 2026)?\.$/,
+      ),
+    ).toBeVisible();
+    expect(pay.getByText("Launch rate")).toBeVisible();
+    expect(pay.queryByRole("table")).toBeNull();
+  });
+
   it("says when pay terms can't be read, and when there are none", async () => {
     replies["/payout-rules"] = () => new Error("down");
     const { unmount } = await open();
@@ -1648,15 +1684,9 @@ describe("Money tab: pay terms, pauses and other logins", () => {
     });
     const invoiceSection = section("Invoice");
     expect(invoiceSection.getByText("Part paid")).toBeVisible();
-    const facts = invoiceSection.getByText("Number").closest("dl")!;
-    expect(within(facts as HTMLElement).getByText("TXM-2026-000019")).toHaveClass(
-      "whitespace-nowrap",
-    );
+    expect(invoiceSection.getByText("TXM-2026-000019, issued Mon 30 Nov")).toBeVisible();
     // Total, received and owing live in the band above.
-    expect([...facts.querySelectorAll("dt")].map((term) => term.textContent)).toEqual([
-      "Number",
-      "Issued",
-    ]);
+    expect(document.querySelector('[aria-labelledby="money-invoice"] dl')).toBeNull();
     // The chip is the server's state for the invoice, the one the Invoices list shows:
     // a cancelled campaign's unpaid invoice reads Cancelled, never Owing.
     for (const [over, chip] of [
@@ -1689,12 +1719,13 @@ describe("Money tab: pay terms, pauses and other logins", () => {
         financial_authority: {
           currency: "NGN",
           max_driver_liability: "150000.00",
+          effective_from: "2026-12-02T09:00:00Z",
         },
       },
     });
     // The driver pay limit is in the band, not said again under Funding.
     expect(section("Funding").queryByText("Driver pay limit")).toBeNull();
-    expect(section("Funding").getByText("Approved")).toBeVisible();
+    expect(section("Funding").getByText("Approved Wed 2 Dec")).toBeVisible();
   });
 
   it("approves funding with what was received, and no 0.00 limit when none is set", async () => {
@@ -1726,9 +1757,7 @@ describe("Money tab: pay terms, pauses and other logins", () => {
       },
       caps: [],
     });
-    expect(
-      screen.getByText("Paused by budget: ₦2,500,000.00 spent of ₦2,500,000.00."),
-    ).toBeVisible();
+    expect(screen.getByText("₦2,500,000.00 spent of ₦2,500,000.00.")).toBeVisible();
   });
 
   it("gives a login without money capabilities the figures and no buttons", async () => {
@@ -1746,7 +1775,7 @@ describe("Money tab: pay terms, pauses and other logins", () => {
 
   it("shows every figure as unavailable when the campaign's money can't be read", async () => {
     await open({ missing: true });
-    expect(section("Campaign money").getAllByText("Unavailable")).toHaveLength(5);
+    expect(section("Campaign money").getAllByText("Unavailable")).toHaveLength(4);
     expect(screen.getByRole("link", { name: /Try again/ })).toBeVisible();
   });
 });

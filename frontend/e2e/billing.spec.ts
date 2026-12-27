@@ -196,7 +196,7 @@ test("quotation acceptance and invoice facts survive role changes and reloads", 
   await adminCampaign(page, campaignName);
   await page.getByRole("button", { name: "Write quotation" }).click();
   const write = page.getByRole("dialog", { name: `Quotation for ${campaignName}` });
-  await write.getByLabel("Quote reference").fill(quoteReference);
+  await write.getByLabel("Quotation reference").fill(quoteReference);
   await write.getByLabel("Service").fill("Vehicle media placement");
   await expect(write.getByLabel("Number of campaigns")).toHaveValue("1");
   await write.getByLabel("Price each before VAT (₦)").fill("100000");

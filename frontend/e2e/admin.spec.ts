@@ -448,7 +448,7 @@ test("Driver payouts has five tabs and lists what was paid", async ({ page }) =>
   ).toBeVisible();
 });
 
-test("weekly pay terms show their history and publishing controls", async ({ page }) => {
+test("weekly pay terms show what is paid and how to change it", async ({ page }) => {
   await loginAsAdmin(page);
   await openCampaign(page, "Marula Kitchens — Abuja Lunch Routes");
   await page
@@ -457,13 +457,12 @@ test("weekly pay terms show their history and publishing controls", async ({ pag
     .click();
   await page.waitForURL("**tab=money*");
   const terms = page.getByRole("region", { name: "Pay terms" });
-  await expect(terms.getByRole("table", { name: "Pay history" })).toBeVisible();
-  await expect(terms.getByRole("columnheader", { name: "From", exact: true })).toBeVisible();
-  await expect(terms.getByText(/a week for 40 hours in the campaign area/)).toBeVisible();
+  // The seed sets the pay once, so one line says it all; a second entry adds the history table.
+  await expect(terms.getByText(/a week for 40 hours in the campaign area, since /)).toBeVisible();
   await terms.getByRole("button", { name: "Change pay terms" }).click();
   const change = page.getByRole("dialog", { name: "Change pay terms" });
   await expect(change.getByLabel("Weekly amount (₦)")).toBeVisible();
-  await expect(change.getByRole("button", { name: "Publish" })).toBeVisible();
+  await expect(change.getByRole("button", { name: "Save pay terms" })).toBeVisible();
 });
 
 test("Corrections offers a new correction and lists the orders", async ({ page }) => {

@@ -1,11 +1,6 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
-import {
-  ActionDialog,
-  DialogField,
-  MoreMenu,
-  type MoreItem,
-} from "@/components/staff/action-dialog";
+import { Fragment, type ReactNode } from "react";
+import { ActionDialog, DialogField, type MoreItem } from "@/components/staff/action-dialog";
 import { Chip, type ChipTone } from "@/components/staff/chips";
 import { DataTable, type Column } from "@/components/staff/data-table";
 import { FiguresBand } from "@/components/staff/figures-band";
@@ -21,6 +16,7 @@ import { InvoiceDocument, watCalendarDate } from "@/lib/billing/invoice-document
 import { carDays, guaranteeWords, quotedGuarantee } from "@/lib/campaigns/guarantee";
 import { vatRateToPercentage } from "@/lib/billing/vat-percentage";
 import type { StaffAccess } from "@/lib/staff/access";
+import { formatDay } from "@/lib/format";
 import { plural, shortDay } from "@/lib/staff/format";
 import {
   changeDeadline,
@@ -29,6 +25,7 @@ import {
   isOwnDateChange,
   whoActsNext,
 } from "@/lib/staff/campaign-changes";
+import { NamedActions } from "@/lib/staff/named-actions";
 import { moneyActions, type MoneyAction, type MoneyState } from "@/lib/staff/record-actions";
 import {
   approveFundingAction,
@@ -44,6 +41,7 @@ import { GuaranteeFields } from "./guarantee-fields";
 import { LimitField } from "./limit-field";
 import {
   IssueInvoice,
+  issuedAs,
   money,
   NotesMenu,
   NotesTable,
@@ -185,7 +183,9 @@ export async function MoneyTab({
     return (
       <div className="grid gap-6">
         <Figures />
-        <Unavailable what="the campaign's money" retryHref={here} />
+        <div className="staff-surface">
+          <Unavailable what="the campaign's money" retryHref={here} />
+        </div>
       </div>
     );
 
@@ -291,6 +291,8 @@ export async function MoneyTab({
     refundDue: Boolean(terms && refundPayments.length),
   };
   const { primary, applies } = moneyActions(can, state);
+  // The advertiser's money is approved once; after that only the driver pay limit changes.
+  const fundingAction = commercial.funding_approved ? "Change driver pay limit" : "Approve funding";
   // The last limit, unless it is above the money received, or the higher total needed; empty
   // when there is neither.
   const suggestedLimit = Math.max(
@@ -326,9 +328,9 @@ export async function MoneyTab({
       ) : null,
     approve_funding: (variant) => (
       <ActionDialog
-        label="Approve funding"
+        label={fundingAction}
         variant={variant}
-        title="Approve funding"
+        title={fundingAction}
         description={
           invoice ? (
             <Facts
@@ -336,7 +338,7 @@ export async function MoneyTab({
             />
           ) : undefined
         }
-        confirmLabel="Approve"
+        confirmLabel={commercial.funding_approved ? "Save limit" : "Approve funding"}
         action={approveFundingAction}
         hidden={{ campaign_id: campaign.id }}
       >
@@ -382,16 +384,83 @@ export async function MoneyTab({
     ? dialogs.record_refund(primary === "record_refund" ? "primary" : "secondary")
     : null;
 
+  /** What funding, or a change it pays for, waits for and who acts. */
+  const fundingWait = (): ReactNode => {
+    if (owing && !closed && invoice)
+      return (
+        <p className="staff-note">
+          <span>
+            {plain(invoice.funded_amount, invoice.currency)} of{" "}
+            {plain(invoice.effective_obligation_amount, invoice.currency)} paid.{" "}
+            {Number(invoice.funded_amount) ? "The rest" : "The full price"} must be paid before{" "}
+            {commercial.funding_approved ? "anything new can start" : "funding can be approved"}.{" "}
+            {waiting ? (
+              <>
+                A change is waiting for that, {changeDeadline(waiting)}. {seeChange}
+              </>
+            ) : null}
+          </span>
+        </p>
+      );
+    if (noPrice && !closed)
+      return (
+        <p className="staff-note">
+          The price is {plain("0", invoice.currency)}, so funding can&apos;t be approved and nothing
+          can start. Finance must add a debit note, and the advertiser must pay it.
+        </p>
+      );
+    if (waiting)
+      return (
+        <p className="staff-note">
+          <span>
+            {Number(waiting.driver_pay?.short_amount)
+              ? `A change needs ${driverPayNeeded(waiting.driver_pay!, terms?.currency)}. ${commercial.funding_approved ? "Raise the limit" : "Approve the funding"}`
+              : limitShort
+                ? "A change is waiting for driver pay,"
+                : "The driver pay limit now covers a waiting change. Operations must apply it"}{" "}
+            {changeDeadline(waiting)}.{" "}
+            {ready.length > 1
+              ? `${ready.length} changes are waiting and this one goes first. Each new total stands alone: don't add them up. `
+              : null}
+            {seeChange}
+          </span>
+        </p>
+      );
+    if (undecided && canApply.length)
+      return (
+        <p className="staff-note">
+          <span>
+            The advertiser asked to change the dates, and that goes first: {whoActsNext(undecided)}.
+            Until then the free extra time needs no money. {seeChange}
+          </span>
+        </p>
+      );
+    if (outOfDate)
+      return (
+        <p className="staff-note">
+          <span>
+            A waiting change can no longer be applied: the campaign changed after it was requested.
+            Operations must reject it. {seeChange}
+          </span>
+        </p>
+      );
+    return null;
+  };
+
+  // The header already says the campaign is paused, out of budget; here is by how much.
+  const spent = campaign.pause?.kind === "budget" ? commercial.budget_check : undefined;
+  const fundingNote = fundingWait();
+  // A payment on no invoice yet (or a list that couldn't be read) shows whatever else is missing.
+  const showPayments = Boolean(invoice || receiptRows.length || receipts === undefined);
+
   return (
     <div className="grid gap-6">
-      {headPrimary || campaign.pause?.kind === "budget" ? (
+      {headPrimary || spent ? (
         <div className="staff-money-head">
           <p className="staff-head-line">
-            {campaign.pause?.kind === "budget" && commercial.budget_check
-              ? `Paused by budget: ${plain(commercial.budget_check.billing_spend_amount, commercial.budget_check.currency)} spent of ${plain(commercial.budget_check.campaign_budget_amount, commercial.budget_check.currency)}.`
-              : campaign.pause?.kind === "budget"
-                ? "Paused by budget."
-                : null}
+            {spent
+              ? `${plain(spent.billing_spend_amount, spent.currency)} spent of ${plain(spent.campaign_budget_amount, spent.currency)}.`
+              : null}
           </p>
           {headPrimary ? dialogs[headPrimary]("primary") : null}
         </div>
@@ -435,74 +504,68 @@ export async function MoneyTab({
         <QuotationFacts commercial={commercial} count={count} />
       </section>
 
-      <section className="staff-surface" aria-labelledby="money-invoice">
-        <SectionHead
-          id="money-invoice"
-          title="Invoice"
-          chip={
-            invoice ? (
-              // The server's own state for the invoice, the one the Invoices list shows.
-              <Chip tone={invoiceState(invoice.state).tone}>
-                {invoiceState(invoice.state).label}
-              </Chip>
-            ) : undefined
-          }
-        >
+      {terms || invoice || linked ? (
+        <section className="staff-surface" aria-labelledby="money-invoice">
+          <SectionHead
+            id="money-invoice"
+            title="Invoice"
+            // Total, received and owing are in the band above; not said twice.
+            detail={invoice ? issuedAs(invoice) : undefined}
+            chip={
+              invoice ? (
+                // The server's own state for the invoice, the one the Invoices list shows.
+                <Chip tone={invoiceState(invoice.state).tone}>
+                  {invoiceState(invoice.state).label}
+                </Chip>
+              ) : undefined
+            }
+          >
+            {invoice ? (
+              <InfoDialog
+                label="Open invoice"
+                title={invoice.invoice_number ?? "Invoice"}
+                print
+                openParam={linked?.id === invoice.id ? "invoice" : undefined}
+              >
+                <InvoiceDocument
+                  invoice={invoice}
+                  terms={terms ?? null}
+                  campaignName={campaign.name}
+                />
+              </InfoDialog>
+            ) : null}
+            {/* An earlier invoice a list linked to; a new design's opens in its own section. */}
+            {linked && linked.id !== invoice?.id && !linked.design_change_id ? (
+              <InfoDialog
+                label={`Open ${linked.invoice_number ?? "invoice"}`}
+                title={linked.invoice_number ?? "Invoice"}
+                print
+                openParam="invoice"
+              >
+                <InvoiceDocument
+                  invoice={linked}
+                  terms={linked.commercial_terms_id === terms?.id ? terms : null}
+                  campaignName={campaign.name}
+                />
+              </InfoDialog>
+            ) : null}
+            {action("issue_invoice")}
+            {invoice && can("invoices.manage") ? <NotesMenu invoice={invoice} /> : null}
+          </SectionHead>
           {invoice ? (
-            <InfoDialog
-              label="Open invoice"
-              title={invoice.invoice_number ?? "Invoice"}
-              print
-              openParam={linked?.id === invoice.id ? "invoice" : undefined}
-            >
-              <InvoiceDocument
-                invoice={invoice}
-                terms={terms ?? null}
-                campaignName={campaign.name}
-              />
-            </InfoDialog>
-          ) : null}
-          {/* An earlier invoice a list linked to; a new design's opens in its own section. */}
-          {linked && linked.id !== invoice?.id && !linked.design_change_id ? (
-            <InfoDialog
-              label={`Open ${linked.invoice_number ?? "invoice"}`}
-              title={linked.invoice_number ?? "Invoice"}
-              print
-              openParam="invoice"
-            >
-              <InvoiceDocument
-                invoice={linked}
-                terms={linked.commercial_terms_id === terms?.id ? terms : null}
-                campaignName={campaign.name}
-              />
-            </InfoDialog>
-          ) : null}
-          {action("issue_invoice")}
-          {invoice && can("invoices.manage") ? <NotesMenu invoice={invoice} /> : null}
-        </SectionHead>
-        {invoice ? (
-          <>
-            {/* Total, received and owing are in the band above; not said twice. */}
-            <Facts
-              items={[
-                {
-                  label: "Number",
-                  value: <span className="whitespace-nowrap">{invoice.invoice_number}</span>,
-                },
-                { label: "Issued", value: shortDay(invoice.issued_at) },
-              ]}
-            />
             <NotesTable invoice={invoice} />
-          </>
-        ) : terms && !commercial.issuing_available && !cancelled ? (
-          <Empty>Terrax&apos;s invoice details are missing.</Empty>
-        ) : (
-          <Empty>No invoice yet.</Empty>
-        )}
-      </section>
+          ) : terms && !commercial.issuing_available && !cancelled ? (
+            <Empty>Terrax&apos;s invoice details are missing.</Empty>
+          ) : (
+            <Empty>No invoice yet.</Empty>
+          )}
+        </section>
+      ) : null}
 
       {!designs ? (
-        <Unavailable what="new designs" retryHref={here} />
+        <div className="staff-surface">
+          <Unavailable what="new designs" retryHref={here} />
+        </div>
       ) : (
         designs.map((change) => (
           <DesignMoney
@@ -513,88 +576,60 @@ export async function MoneyTab({
               (item) => item.design_change_id === change.id && item.status !== "draft",
             )}
             linked={linked?.design_change_id === change.id}
+            several={designs.length > 1}
             issuingAvailable={commercial.issuing_available}
             can={can}
           />
         ))
       )}
 
-      <section className="staff-surface" aria-labelledby="money-payments">
-        <SectionHead id="money-payments" title="Payments">
-          {action("record_payment")}
-        </SectionHead>
-        {receipts === undefined ? (
-          <Unavailable what="payments" retryHref={here} />
-        ) : (
-          <DataTable
-            caption="Payments"
-            rows={receiptRows}
-            rowKey={(row) => row.id}
-            empty={<Empty>No payments.</Empty>}
-            marked={(row) => row.id === marked?.id}
-            columns={paymentColumns({
-              campaignId: campaign.id,
-              can,
-              markedId: marked?.id,
-            })}
-          />
-        )}
-      </section>
+      {showPayments ? (
+        <section className="staff-surface" aria-labelledby="money-payments">
+          <SectionHead id="money-payments" title="Payments">
+            {action("record_payment")}
+          </SectionHead>
+          {receipts === undefined ? (
+            <Unavailable what="payments" retryHref={here} />
+          ) : (
+            <DataTable
+              caption="Payments"
+              rows={receiptRows}
+              rowKey={(row) => row.id}
+              stack="rows"
+              empty={<Empty>No payments.</Empty>}
+              marked={(row) => row.id === marked?.id}
+              columns={paymentColumns({
+                campaignId: campaign.id,
+                can,
+                markedId: marked?.id,
+              })}
+            />
+          )}
+        </section>
+      ) : null}
 
       {/* An ended or cancelled campaign without funding has nothing to say here. */}
       {terms && !(closed && !authority && !waiting) ? (
         <section className="staff-surface" aria-labelledby="money-funding">
-          <SectionHead id="money-funding" title="Funding">
+          <SectionHead
+            id="money-funding"
+            title="Funding"
+            // The driver pay limit is in the band above.
+            detail={
+              authority && (commercial.funding_approved || closed)
+                ? `Approved ${shortDay(authority.effective_from)}`
+                : undefined
+            }
+          >
             {action("approve_funding")}
           </SectionHead>
-          {owing && !closed && invoice ? (
-            <p className="staff-note">
-              {plain(invoice.funded_amount, invoice.currency)} of{" "}
-              {plain(invoice.effective_obligation_amount, invoice.currency)} paid.{" "}
-              {Number(invoice.funded_amount) ? "The rest" : "The full price"} must be paid before{" "}
-              {commercial.funding_approved ? "anything new can start" : "funding can be approved"}.{" "}
-              {waiting ? (
-                <>
-                  A change is waiting for that, {changeDeadline(waiting)}, when the campaign ends.{" "}
-                  {seeChange}
-                </>
-              ) : null}
-            </p>
-          ) : noPrice && !closed ? (
-            <p className="staff-note">
-              The price is {plain("0", invoice.currency)}, so funding can&apos;t be approved and
-              nothing can start. Finance must add a debit note, and the advertiser must pay it.
-            </p>
-          ) : waiting ? (
-            <p className="staff-note">
-              {Number(waiting.driver_pay?.short_amount)
-                ? `A change needs ${driverPayNeeded(waiting.driver_pay!, terms.currency)}. Approve it`
-                : limitShort
-                  ? "A change is waiting for driver pay,"
-                  : "The driver pay limit now covers a waiting change. Operations must apply it"}{" "}
-              {changeDeadline(waiting)}, when the campaign ends.{" "}
-              {ready.length > 1
-                ? `${ready.length} changes are waiting and this one goes first. Each new total stands alone: don't add them up. `
-                : null}
-              {seeChange}
-            </p>
-          ) : undecided && canApply.length ? (
-            <p className="staff-note">
-              The advertiser asked to change the dates, and that goes first:{" "}
-              {whoActsNext(undecided)}. Until then the free extra time needs no money. {seeChange}
-            </p>
-          ) : outOfDate ? (
-            <p className="staff-note">
-              A waiting change can no longer be applied: the campaign changed after it was
-              requested. Operations must reject it. {seeChange}
-            </p>
-          ) : null}
+          {fundingNote}
           {limitShort && !closed && !Number(waiting?.driver_pay?.short_amount) ? (
             <p className="staff-note">
               {forChange ? "The jobs and the waiting change" : "The accepted and running jobs"} need
               a driver pay limit of {plain(String(neededLimit), terms.currency)} in total: it is{" "}
-              {plain(authority?.max_driver_liability ?? "0", terms.currency)} now. Finance approves
-              the new total.
+              {plain(authority?.max_driver_liability ?? "0", terms.currency)} now. Finance must
+              raise it.
             </p>
           ) : null}
           {authority && !commercial.funding_approved && !closed ? (
@@ -603,12 +638,9 @@ export async function MoneyTab({
               payment behind it was reversed. Finance must approve the funding again
               {state.paidInFull ? "" : " once the full price is paid"}.
             </p>
-          ) : authority ? (
-            // The driver pay limit is in the band above.
-            <Facts items={[{ label: "Approved", value: shortDay(authority.effective_from) }]} />
-          ) : (
+          ) : !authority && !fundingNote ? (
             <Empty>No funding approved yet.</Empty>
-          )}
+          ) : null}
         </section>
       ) : null}
 
@@ -634,43 +666,47 @@ function Figures({
   balance?: string;
 }) {
   const quoted = commercial?.terms ?? commercial?.revisions.at(-1);
+  const authority = commercial?.financial_authority;
+  // Nothing is priced yet. A read that failed still shows its figures, as Unavailable.
+  if (commercial && !quoted && !invoice && !authority) return null;
   const dash = commercial ? "—" : undefined;
+  const limit = {
+    label: "Driver pay limit",
+    value: authority ? money(authority.max_driver_liability, authority.currency) : dash,
+    note: authority
+      ? commercial?.funding_approved
+        ? "Total for all drivers"
+        : "From the approval that no longer counts"
+      : undefined,
+  };
   return (
     <FiguresBand
       label="Campaign money"
       phone="list"
-      figures={[
-        { label: "Quoted", value: quoted ? money(quoted.gross_amount, quoted.currency) : dash },
-        {
-          label: "Invoiced",
-          value: invoice ? money(invoice.effective_obligation_amount, invoice.currency) : dash,
-        },
-        {
-          label: "Received",
-          value: invoice ? money(invoice.funded_amount, invoice.currency) : dash,
-        },
-        {
-          label: "Owing",
-          value: invoice && balance ? money(balance, invoice.currency) : dash,
-          note: commercial?.invoices.some((item) => item.design_change_id)
-            ? "Campaign invoice only, not new designs"
-            : undefined,
-        },
-        {
-          label: "Driver pay limit",
-          value: commercial?.financial_authority
-            ? money(
-                commercial.financial_authority.max_driver_liability,
-                commercial.financial_authority.currency,
-              )
-            : dash,
-          note: commercial?.financial_authority
-            ? commercial.funding_approved
-              ? "Most that drivers can be owed"
-              : "From the approval that no longer counts"
-            : undefined,
-        },
-      ]}
+      figures={
+        commercial && !invoice
+          ? [
+              ...(quoted
+                ? [{ label: "Quoted", value: money(quoted.gross_amount, quoted.currency) }]
+                : []),
+              ...(authority ? [limit] : []),
+            ]
+          : [
+              {
+                label: "Invoiced",
+                value: money(invoice?.effective_obligation_amount, invoice?.currency),
+              },
+              { label: "Received", value: money(invoice?.funded_amount, invoice?.currency) },
+              {
+                label: "Owing",
+                value: invoice && balance ? money(balance, invoice.currency) : dash,
+                note: commercial?.invoices.some((item) => item.design_change_id)
+                  ? "Campaign invoice only, not new designs"
+                  : undefined,
+              },
+              limit,
+            ]
+      }
     />
   );
 }
@@ -788,7 +824,7 @@ function QuotationDialog({
         previous_production_scope: JSON.stringify(scope),
       }}
     >
-      <DialogField label="Quote reference">
+      <DialogField label="Quotation reference">
         <input
           name="quote_reference"
           required
@@ -798,9 +834,8 @@ function QuotationDialog({
       </DialogField>
       {lines.map((line, index) => {
         const production = line.kind === "production";
-        return (
-          <fieldset key={index} className="staff-fieldset">
-            <legend>{production ? "Printing and fitting (optional)" : "Campaign"}</legend>
+        const fields = (
+          <>
             <input
               type="hidden"
               name="line_code"
@@ -837,7 +872,16 @@ function QuotationDialog({
                 defaultValue={String(line.unit_amount ?? line.amount ?? "")}
               />
             </DialogField>
+          </>
+        );
+        // The campaign's own fields run on; the optional part stands apart, after a line.
+        return production ? (
+          <fieldset key={index} className="staff-fieldset staff-fieldset-apart">
+            <legend>Printing and fitting (optional)</legend>
+            {fields}
           </fieldset>
+        ) : (
+          <Fragment key={index}>{fields}</Fragment>
         );
       })}
       <DialogField label="VAT (%)">
@@ -848,22 +892,24 @@ function QuotationDialog({
           defaultValue={vatRateToPercentage(latest?.tax_rate ?? "0.075") ?? ""}
         />
       </DialogField>
-      <DialogField label="Starts">
-        <input
-          name="campaign_start_date"
-          type="date"
-          required
-          defaultValue={String(scope.campaign_start_date ?? watCalendarDate(campaign.start_at))}
-        />
-      </DialogField>
-      <DialogField label="Ends">
-        <input
-          name="campaign_end_date"
-          type="date"
-          required
-          defaultValue={String(scope.campaign_end_date ?? watCalendarDate(campaign.end_at))}
-        />
-      </DialogField>
+      <div className="staff-two">
+        <DialogField label="Starts">
+          <input
+            name="campaign_start_date"
+            type="date"
+            required
+            defaultValue={String(scope.campaign_start_date ?? watCalendarDate(campaign.start_at))}
+          />
+        </DialogField>
+        <DialogField label="Ends">
+          <input
+            name="campaign_end_date"
+            type="date"
+            required
+            defaultValue={String(scope.campaign_end_date ?? watCalendarDate(campaign.end_at))}
+          />
+        </DialogField>
+      </div>
       <GuaranteeFields
         asked={latest ? Boolean(guarantee) : request.request_details.guarantee === true}
         guarantee={guarantee}
@@ -887,13 +933,13 @@ function paymentColumns({
     if (["received", "unapplied"].includes(row.status) && can("receipts.manage"))
       list.push({
         kind: "dialog",
-        label: "Reverse",
+        label: "Reverse payment",
         title:
           `Reverse ${plain(row.amount, row.currency)} received ${shortDay(row.observed_at) ?? ""}?`.replace(
             " ?",
             "?",
           ),
-        confirmLabel: "Reverse",
+        confirmLabel: "Reverse payment",
         tone: "danger",
         action: reverseAction,
         hidden: receipt,
@@ -919,7 +965,7 @@ function paymentColumns({
     if (row.status === "reversed" && can("receipts.manage"))
       list.push({
         kind: "dialog",
-        label: "Not received",
+        label: "Mark as not received",
         title: "Mark as not received?",
         confirmLabel: "Mark as not received",
         tone: "danger",
@@ -940,10 +986,10 @@ function paymentColumns({
         </span>
       ),
     },
-    { key: "for", header: "For", cell: (row) => row.paidFor || "—" },
+    { key: "for", header: "Paid for", cell: (row) => row.paidFor || "—" },
     {
-      key: "how",
-      header: "How",
+      key: "method",
+      header: "Method",
       cell: (row) => (row.method === "online" ? "Online" : "Bank transfer"),
     },
     {
@@ -957,16 +1003,12 @@ function paymentColumns({
       key: "amount",
       header: "Amount",
       align: "end",
-      cell: (row) => (
-        <>
-          {money(row.amount, row.currency)}
-          {row.leftOver && row.status === "received" ? (
-            <span className="staff-sub">
-              {plain(row.leftOver, row.currency)} left over, return it outside Cardvert
-            </span>
-          ) : null}
-        </>
-      ),
+      cell: (row) => money(row.amount, row.currency),
+      notes: (row) => [
+        row.leftOver && row.status === "received"
+          ? `${plain(row.leftOver, row.currency)} left over, return it outside Cardvert`
+          : null,
+      ],
     },
     {
       key: "actions",
@@ -975,10 +1017,7 @@ function paymentColumns({
       cell: (row) => {
         const list = items(row);
         return list.length ? (
-          <MoreMenu
-            label={`More actions for the ${shortDay(row.observed_at) ?? ""} payment`}
-            items={list}
-          />
+          <NamedActions links name={`received ${shortDay(row.observed_at) ?? ""}`} items={list} />
         ) : null;
       },
     },
@@ -1028,6 +1067,8 @@ function PayTerms({
   here: string;
 }) {
   const now = history ? currentPay(history) : undefined;
+  // One entry, already in effect, is said in full above; a table would only repeat it.
+  const alone = history?.length === 1 ? now : undefined;
   return (
     <section className="staff-surface" aria-labelledby="money-pay-terms">
       <SectionHead id="money-pay-terms" title="Pay terms">
@@ -1037,7 +1078,7 @@ function PayTerms({
             label={now ? "Change pay terms" : "Set pay terms"}
             title={now ? "Change pay terms" : "Set pay terms"}
             description="Drivers keep the pay they accepted."
-            confirmLabel="Publish"
+            confirmLabel="Save pay terms"
             action={changePayTermsAction}
             hidden={{ campaign_id: campaignId }}
           >
@@ -1059,40 +1100,52 @@ function PayTerms({
       ) : (
         <>
           {now ? (
-            <p className="staff-head-line staff-section-pad">
-              {plain(String(now.weekly_amount_naira), now.currency)} a week for 40 hours in the
-              campaign area.
-            </p>
+            <div className="staff-note">
+              <div className="grid gap-1">
+                <p>
+                  {plain(String(now.weekly_amount_naira), now.currency)} a week for 40 hours in the
+                  campaign area{alone ? `, since ${formatDay(alone.effective_from)}` : ""}.
+                </p>
+                {alone?.reason ? <p className="text-muted">{alone.reason}</p> : null}
+              </div>
+            </div>
           ) : null}
-          <DataTable
-            caption="Pay history"
-            rows={history}
-            rowKey={(row) => row.id}
-            empty={<Empty>No pay terms yet.</Empty>}
-            columns={[
-              {
-                key: "from",
-                header: "From",
-                cell: (row) => <span className="staff-num">{shortDay(row.effective_from)}</span>,
-              },
-              {
-                key: "rate",
-                header: "Weekly amount",
-                align: "end",
-                cell: (row) => money(String(row.weekly_amount_naira), row.currency),
-              },
-              {
-                key: "reason",
-                header: "Reason",
-                cell: (row) => <span className="staff-clip">{row.reason}</span>,
-              },
-            ]}
-          />
+          {alone ? null : (
+            <DataTable
+              caption="Pay history"
+              rows={history}
+              rowKey={(row) => row.id}
+              stack="rows"
+              empty={<Empty>No pay terms yet.</Empty>}
+              columns={[
+                {
+                  key: "from",
+                  header: "From",
+                  cell: (row) => <span className="staff-num">{formatDay(row.effective_from)}</span>,
+                },
+                {
+                  key: "rate",
+                  header: "Weekly amount",
+                  align: "end",
+                  phone: "amount",
+                  cell: (row) => money(String(row.weekly_amount_naira), row.currency),
+                },
+                {
+                  key: "reason",
+                  header: "Reason",
+                  cell: (row) => row.reason,
+                },
+              ]}
+            />
+          )}
         </>
       )}
     </section>
   );
 }
+
+/** A phone row has no column headings, so an amount among others carries its own. */
+const phoneLabel = (label: string) => <span className="sm:hidden">{label} </span>;
 
 function CloseOut({
   position,
@@ -1109,6 +1162,33 @@ function CloseOut({
   const cancellation = position?.cancellation;
   // Campaign money is in one currency; the campaign total uses the rows' own.
   const currency = position?.items[0]?.currency ?? cancellation?.currency;
+  const facts = [
+    // Every driver's, not only the rows shown: the server's own figure. With no driver pay at
+    // all the list below says so.
+    ...(position && (position.items.length || Number(position.unpaid_amount))
+      ? [{ label: "Driver pay not yet paid", value: money(position.unpaid_amount, currency) }]
+      : []),
+    ...(cancellation
+      ? [
+          {
+            label: "Refund due",
+            value:
+              cancellation.refund_still_due === null
+                ? undefined
+                : money(String(cancellation.refund_still_due), cancellation.currency),
+          },
+          ...(cancellation.owed_back !== null && Number(cancellation.owed_back) > 0
+            ? [
+                {
+                  // Refunds paid on payments that never arrived: the advertiser repays them.
+                  label: "Owed back by the advertiser",
+                  value: money(String(cancellation.owed_back), cancellation.currency),
+                },
+              ]
+            : []),
+        ]
+      : []),
+  ];
   return (
     <section className="staff-surface" aria-labelledby="money-close-out">
       <SectionHead id="money-close-out" title="Close-out">
@@ -1118,32 +1198,7 @@ function CloseOut({
         <Unavailable what="the close-out" retryHref={here} />
       ) : (
         <>
-          <Facts
-            items={[
-              // Every driver's, not only the rows shown: the server's own figure.
-              { label: "Driver pay not yet paid", value: money(position.unpaid_amount, currency) },
-              ...(cancellation
-                ? [
-                    {
-                      label: "Refund due",
-                      value:
-                        cancellation.refund_still_due === null
-                          ? undefined
-                          : money(String(cancellation.refund_still_due), cancellation.currency),
-                    },
-                    ...(cancellation.owed_back !== null && Number(cancellation.owed_back) > 0
-                      ? [
-                          {
-                            // Refunds paid on payments that never arrived: the advertiser repays them.
-                            label: "Owed back by the advertiser",
-                            value: money(String(cancellation.owed_back), cancellation.currency),
-                          },
-                        ]
-                      : []),
-                  ]
-                : []),
-            ]}
-          />
+          {facts.length ? <Facts items={facts} /> : null}
           {(cancellation?.payments ?? []).some(
             (item) => item.split && Number(item.refund_due) > 0,
           ) ? (
@@ -1155,6 +1210,7 @@ function CloseOut({
             caption="Driver pay on this campaign"
             rows={position.items}
             rowKey={(row) => `${row.driver_profile_id}:${row.currency}`}
+            stack="rows"
             empty={<Empty>No driver pay on this campaign.</Empty>}
             columns={[
               {
@@ -1170,20 +1226,35 @@ function CloseOut({
                 key: "earned",
                 header: "Earned",
                 align: "end",
-                cell: (row) => money(String(row.earned_net), row.currency),
+                cell: (row) => (
+                  <>
+                    {phoneLabel("Earned")}
+                    {money(String(row.earned_net), row.currency)}
+                  </>
+                ),
               },
               {
                 key: "paid",
                 header: "Paid",
                 align: "end",
-                cell: (row) => money(String(row.cash_paid), row.currency),
+                cell: (row) => (
+                  <>
+                    {phoneLabel("Paid")}
+                    {money(String(row.cash_paid), row.currency)}
+                  </>
+                ),
               },
               {
                 key: "unpaid",
                 header: "Not yet paid",
                 align: "end",
                 // The server's figure: earned less cash paid and recovery offsets, never below zero.
-                cell: (row) => money(row.unpaid_amount, row.currency),
+                cell: (row) => (
+                  <>
+                    {phoneLabel("Not yet paid")}
+                    {money(row.unpaid_amount, row.currency)}
+                  </>
+                ),
               },
             ]}
           />
@@ -1193,12 +1264,13 @@ function CloseOut({
             </p>
           ) : null}
           {settlements.length ? (
-            <>
-              <h3 className="staff-panel-head text-[0.9375rem] font-semibold">Refunds</h3>
+            <div className="staff-day border-edge border-t">
+              <h3>Refunds</h3>
               <DataTable
                 caption="Refunds"
                 rows={settlements}
                 rowKey={(row) => row.id}
+                stack="rows"
                 empty={null}
                 columns={[
                   {
@@ -1209,7 +1281,12 @@ function CloseOut({
                   {
                     key: "reference",
                     header: "Bank reference",
-                    cell: (row) => row.external_reference,
+                    cell: (row) => (
+                      <>
+                        {phoneLabel("Bank reference")}
+                        {row.external_reference}
+                      </>
+                    ),
                   },
                   {
                     key: "amount",
@@ -1219,7 +1296,7 @@ function CloseOut({
                   },
                 ]}
               />
-            </>
+            </div>
           ) : null}
         </>
       )}

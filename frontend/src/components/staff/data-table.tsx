@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { PortalIcon } from "@/components/brand/portal-icon";
 import { AutoApplyForm } from "./auto-apply-form";
+import { MarkedRow } from "./marked-row";
 import { ToolbarMore } from "./toolbar-more";
 
 export interface Column<Row> {
@@ -62,7 +63,7 @@ export function DataTable<Row>({
   empty: ReactNode;
   /** On a phone: label beside each value, one compact line, or a two-line row. */
   stack?: "labels" | "compact" | "rows";
-  /** The row the person came to see (a link that named it): shown marked. */
+  /** The row the person came to see (a link that named it): marked, and scrolled to on arrival. */
   marked?: (row: Row) => boolean;
 }) {
   if (!rows.length) return <>{empty}</>;
@@ -74,9 +75,13 @@ export function DataTable<Row>({
     ...shown.filter((column) => !isAction(column)),
     ...shown.filter((column) => isAction(column)),
   ];
+  const found = marked && rows.find(marked);
   return (
     <table className="staff-table" data-stack={stack}>
-      <caption className="sr-only">{caption}</caption>
+      <caption className="sr-only">
+        {caption}
+        {found ? <MarkedRow key={rowKey(found)} /> : null}
+      </caption>
       <thead>
         <tr>
           {used.map((column) => (

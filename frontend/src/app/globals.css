@@ -752,6 +752,10 @@ h2.staff-record-title {
   padding: 16px;
   border-bottom: 1px solid var(--color-edge);
 }
+/* A section whose heading says it all: no line under it. */
+.staff-panel-head:last-child {
+  border-bottom: 0;
+}
 .staff-grid-wide {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -2121,6 +2125,9 @@ a.staff-tile-body {
 .staff-artwork-grid .staff-tiles {
   padding: 12px 12px 0;
 }
+.staff-artwork-foot .staff-chip[data-tone="quiet"] {
+  font-size: 0.875rem;
+}
 .staff-artwork-foot {
   display: flex;
   align-items: center;
@@ -2377,6 +2384,18 @@ a.staff-tile-body {
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--color-muted);
+}
+/* An optional part of a form, set apart from the fields before it. */
+.staff-fieldset-apart {
+  gap: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-edge);
+}
+.staff-fieldset-apart legend {
+  /* Out of the border, onto a line of its own. */
+  float: left;
+  width: 100%;
+  margin-bottom: 0;
 }
 .staff-two {
   display: grid;
@@ -2889,6 +2908,9 @@ a.staff-tile-body {
   padding: 12px 16px 0;
 }
 @media (min-width: 640px) {
+  .staff-panel-head .staff-section-actions {
+    column-gap: 16px;
+  }
   .staff-section-pad {
     padding-inline: 24px;
   }
@@ -3005,6 +3027,10 @@ a.staff-tile-body {
   gap: 8px;
   margin: 0 0 16px;
   font-size: 0.875rem;
+}
+/* In a record's header it stands right under the title. */
+.staff-head .staff-request-note {
+  margin: 10px 0 0;
 }
 .staff-inline-error {
   margin-top: 4px;
