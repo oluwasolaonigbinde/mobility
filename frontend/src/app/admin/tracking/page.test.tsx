@@ -73,19 +73,16 @@ it("is its own page: names a tracking alert by its live count and lists the trip
   await page();
   expect(screen.getByRole("heading", { level: 1, name: "Tracking" })).toBeVisible();
   expect(screen.getByRole("heading", { name: "Trips not reporting" })).toBeVisible();
-  expect(screen.getByText(/1 trip has not ended properly · raised/)).toBeVisible();
+  expect(screen.getByText(/^Alert raised \d+ days ago$/)).toBeVisible();
   expect(screen.getByRole("button", { name: "Mark followed up" })).toBeVisible();
   const trips = within(screen.getByRole("table", { name: "Trips not reporting" }));
   expect(trips.getByRole("link", { name: "Ada Obi" })).toHaveAttribute(
     "href",
     "/admin/drivers/d1?tab=trips",
   );
-  expect(trips.getByText("None")).toBeVisible();
-  expect(
-    screen.getByText(
-      "An alert stays open until someone marks it followed up. The trips table lists every trip not reporting its location now, whether or not an alert names it.",
-    ),
-  ).toBeVisible();
+  expect(trips.getByText("No location yet")).toBeVisible();
+  // The only alert is the one about these trips: no second panel.
+  expect(screen.queryByRole("region", { name: "Alerts" })).toBeNull();
   expect(screen.queryByText(/Showing the oldest/)).toBeNull();
 });
 
@@ -108,7 +105,11 @@ it("reads up to 100 open alerts and says when there are more than it shows", asy
       query: { alert_status: "open", department: "operations", oldest_first: true, limit: 100 },
     },
   });
-  expect(screen.getByText("Showing the oldest 1 of 140 alerts.")).toBeVisible();
+  expect(
+    within(screen.getByRole("region", { name: "Alerts" })).getByText(
+      "Showing the oldest 1 of 140 alerts.",
+    ),
+  ).toBeVisible();
 });
 
 it("keeps listing the trips not reporting after their alert is resolved", async () => {
@@ -159,7 +160,11 @@ it("lists other tracking alerts with their reason, resolvable by Operations", as
     total: 1,
   };
   await page();
-  const alert = within(screen.getByRole("region", { name: "12 location updates refused" }));
+  const alert = within(
+    within(screen.getByRole("region", { name: "Alerts" })).getByRole("listitem"),
+  );
+  expect(alert.getByText("12 location updates refused")).toBeVisible();
+  expect(alert.getByText(/^Raised \d+ days ago$/)).toBeVisible();
   expect(alert.getByText("A quarter or more of updates in 15 minutes")).toBeVisible();
   expect(alert.getByRole("button", { name: "Mark followed up" })).toBeVisible();
   const row = within(screen.getByRole("table", { name: "Trips not reporting" })).getAllByRole(
@@ -170,7 +175,7 @@ it("lists other tracking alerts with their reason, resolvable by Operations", as
     "/admin/drivers/d1?tab=trips",
   );
   expect(within(row).getByRole("link", { name: "Campaign" })).toBeVisible();
-  expect(row).toHaveTextContent("None");
+  expect(row).toHaveTextContent("No location yet");
 });
 
 it("offers no Mark followed up to staff who cannot operate campaigns, and says all trips report", async () => {
@@ -185,7 +190,9 @@ it("offers no Mark followed up to staff who cannot operate campaigns, and says a
     ],
   };
   await page();
-  expect(screen.getByRole("region", { name: "GPS check is not working" })).toBeVisible();
+  expect(
+    within(screen.getByRole("region", { name: "Alerts" })).getByText("GPS check is not working"),
+  ).toBeVisible();
   expect(screen.queryByRole("button", { name: "Mark followed up" })).toBeNull();
   expect(screen.getByText("Every trip is reporting its location.")).toBeVisible();
 });
@@ -210,10 +217,9 @@ it("names a tracking alert it has no words for by its kind, without a reason", a
     total: 1,
   };
   await page();
-  const other = screen.getByRole("region", { name: "Automatic payouts could not run" });
-  expect(within(other).getByRole("heading")).toHaveTextContent("Automatic payouts could not run");
-  expect(other.querySelector(".staff-note")).toBeNull();
-  expect(screen.getByText(/System check needs attention · raised/)).toBeVisible();
+  const other = within(screen.getByRole("region", { name: "Alerts" })).getByRole("listitem");
+  expect(other).toHaveTextContent(/^Automatic payouts could not runRaised \d+ days ago$/);
+  expect(screen.getByText(/^Alert raised \d+ days ago$/)).toBeVisible();
   const row = within(screen.getByRole("table", { name: "Trips not reporting" })).getAllByRole(
     "row",
   )[1]!;

@@ -146,7 +146,7 @@ it("marks any active car whose approval has passed red, whatever the filter", as
   expect(chip(rows[0]!)).toHaveTextContent("Approval expired");
   expect(chip(rows[0]!)).toHaveAttribute("data-tone", "red");
   expect(chip(rows[1]!)).toHaveTextContent("Active");
-  expect(chip(rows[1]!)).toHaveAttribute("data-tone", "green");
+  expect(chip(rows[1]!)).toHaveAttribute("data-tone", "quiet");
   // Only an active car's ended approval is news; a suspended car says Suspended.
   expect(chip(rows[2]!)).toHaveTextContent("Suspended");
 });
@@ -160,7 +160,7 @@ it("searches all cars and opens each car on its driver's Cars tab", async () => 
     "href",
     "/admin/drivers/d1?tab=cars",
   );
-  expect(screen.getByText("Toyota · Corolla · Blue")).toBeVisible();
+  expect(screen.getByText("Toyota Corolla, blue")).toBeVisible();
   expect(screen.getByRole("link", { name: "Wuse Blitz" })).toHaveAttribute(
     "href",
     "/admin/campaigns/c1?tab=cars",

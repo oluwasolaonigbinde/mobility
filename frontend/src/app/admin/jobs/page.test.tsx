@@ -354,7 +354,7 @@ it("shows a car not driving, since when, and Remove from campaign", async () => 
   fireEvent.click(within(row!).getByRole("button", { name: "Remove from campaign" }));
   const dialog = within(screen.getByRole("dialog"));
   expect(dialog.getByRole("heading", { name: "Remove this car from the campaign?" })).toBeVisible();
-  expect(dialog.getByText("Ada Obi · KJA-123 · Wuse Blitz")).toBeVisible();
+  expect(dialog.getByText("Ada Obi, KJA-123, on Wuse Blitz.")).toBeVisible();
 });
 
 it("says a car on the not-driving list was never driven, and marks a running job not driving on other lists", async () => {
