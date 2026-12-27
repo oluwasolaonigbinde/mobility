@@ -46,6 +46,12 @@ it.each([true, false])(
     expect(screen.queryByText("QR scans")).toBeNull();
   },
 );
+it("puts an ended campaign's four figures on one line of a laptop", () => {
+  const { container } = render(<PerformanceCard {...data} cars={undefined} />);
+  expect(container.querySelector("dl")!.children).toHaveLength(4);
+  expect(container.querySelector("dl")).toHaveClass("grid-cols-2", "lg:grid-cols-4");
+});
+
 it("replaces chart for unreleased days", () => {
   render(
     <PerformanceCard

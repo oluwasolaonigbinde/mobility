@@ -317,16 +317,17 @@ function ReportRow({
   ownTab: boolean;
 }) {
   const kind = advertiserReportKind(report.kind);
-  const name = report.campaigns.map((campaign) => campaign.name).join(", ");
+  const title = ownTab ? kind : report.campaigns.map((campaign) => campaign.name).join(", ");
+  const dates = formatDateRange(report.start_date, report.end_date);
   return (
     <li className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between md:px-5">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h2 className="min-w-0 font-semibold break-words">{ownTab ? kind : name}</h2>
+          <h2 className="min-w-0 font-semibold break-words">{title}</h2>
           {report.version > 1 ? <StatusChip>Updated</StatusChip> : null}
         </div>
         <p className="text-muted mt-1 flex flex-wrap gap-x-5 text-sm">
-          <span>{formatDateRange(report.start_date, report.end_date)}</span>
+          <span>{dates}</span>
           {ownTab ? null : <span>{kind}</span>}
         </p>
       </div>
@@ -336,6 +337,7 @@ function ReportRow({
             <a
               key={format}
               className={buttonClass("ghost")}
+              aria-label={`${label}, ${title}, ${dates}`}
               href={`/api/advertiser/reports/${report.id}/download?format=${format}&legacy=${report.legacy}`}
             >
               {label}

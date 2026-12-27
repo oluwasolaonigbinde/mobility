@@ -106,7 +106,13 @@ export function PerformanceCard({
           <StatusChip className="shrink-0 whitespace-nowrap">{windowLabel}</StatusChip>
         </header>
       )}
-      <dl className={cx("grid grid-cols-2 gap-4 sm:grid-cols-3", compact && "lg:grid-cols-5")}>
+      <dl
+        className={cx(
+          "grid grid-cols-2 gap-4",
+          cars === undefined ? "lg:grid-cols-4" : "sm:grid-cols-3",
+          compact && "lg:grid-cols-5",
+        )}
+      >
         <Figure label="Estimated views" value={formatCount(estimatedViews)}>
           <Trend value={viewChange} />
           {estimatedViews === null ? null : (

@@ -65,6 +65,7 @@ export default async function AdvertiserOverviewPage() {
       : null;
   const company = me.advertiser_organization?.name ?? me.user.full_name;
   const empty = inventory.available && !inventory.data.length;
+  const noneRunning = inventory.available && !campaigns.length;
   return (
     <div className="animate-rise mx-auto max-w-6xl">
       <section className="portal-hero mb-6">
@@ -83,7 +84,7 @@ export default async function AdvertiserOverviewPage() {
         </div>
         <div className="portal-hero-art" aria-hidden="true" />
       </section>
-      {empty ? null : (
+      {noneRunning ? null : (
         <section
           aria-label="Running campaign figures"
           className="rounded-panel border-edge bg-edge shadow-panel mb-8 grid grid-cols-2 gap-px overflow-hidden border lg:grid-cols-4"

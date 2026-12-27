@@ -6,15 +6,12 @@ export function BudgetRemaining({ campaign }: { campaign: BudgetCampaign }) {
   const amount = "font-display text-base sm:text-xl font-semibold whitespace-nowrap";
   if (!["active", "paused", "finished", "cancelled"].includes(campaign.status))
     return <p className={amount}>{wholeMoney(budget, currency)}</p>;
+  if (budget === null) return <p className={amount}>—</p>;
   return (
     <div>
-      <p className={amount}>
-        {wholeMoney(remaining, currency)}
-        {remaining === null ? null : " left"}
-      </p>
-      <p className="text-muted text-sm whitespace-nowrap">
-        {remaining === null ? "Budget" : "of"} {wholeMoney(budget, currency)}
-      </p>
+      {/* D159: what is left of a cancelled or budget-paused campaign is a dash. */}
+      <p className={amount}>{wholeMoney(remaining, currency)} left</p>
+      <p className="text-muted text-sm whitespace-nowrap">of {wholeMoney(budget, currency)}</p>
     </div>
   );
 }

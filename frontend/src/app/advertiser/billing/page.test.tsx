@@ -188,7 +188,7 @@ describe("AdvertiserBillingPage", () => {
     const payForm = within(toPay).getByRole("button", { name: "Pay online" }).closest("form")!;
     expect(within(payForm).queryByText(/Pay by card or bank transfer/)).not.toBeInTheDocument();
     const invoiceHistory = screen.getByRole("region", { name: "Invoice history" });
-    expect(within(invoiceHistory).getByRole("link", { name: "Lunch Routes" })).toHaveAttribute(
+    expect(within(invoiceHistory).getByRole("link", { name: /^Lunch Routes/ })).toHaveAttribute(
       "href",
       "/advertiser/billing/campaign-1/invoices/00000000-0000-0000-0000-000000000041",
     );
@@ -432,7 +432,7 @@ describe("AdvertiserBillingPage money rules", () => {
       expect(screen.getByText("Nothing to pay right now.")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Pay online" })).toBeNull();
       const history = screen.getByRole("region", { name: "Invoice history" });
-      expect(within(history).getByRole("link", { name: "Campaign 1" })).toBeInTheDocument();
+      expect(within(history).getByRole("link", { name: /^Campaign 1/ })).toBeInTheDocument();
     },
   );
 

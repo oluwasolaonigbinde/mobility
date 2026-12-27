@@ -206,8 +206,10 @@ it("shows each campaign's own remaining budget, never a total, and a dash when i
           budget_amount: null,
         }),
         row("missing", { budget_amount: "invalid" }),
+        // D159: what is left is a dash, with the budget under it.
+        row("paused", { status: "paused", pause_kind: "budget" }),
       ],
-      total: 3,
+      total: 4,
     },
   });
   render(await CampaignsPage({ searchParams: Promise.resolve({}) }));
@@ -215,7 +217,8 @@ it("shows each campaign's own remaining budget, never a total, and a dash when i
   const cell = (id: string) =>
     screen.getByRole("link", { name: `Campaign ${id}` }).closest("tr")!.lastElementChild!;
   expect(cell("full")).toHaveTextContent("₦1,000 leftof ₦1,000");
-  expect(cell("daily")).toHaveTextContent("—Budget —");
-  expect(cell("missing")).toHaveTextContent("—Budget —");
+  expect(cell("daily")).toHaveTextContent(/^—$/);
+  expect(cell("missing")).toHaveTextContent(/^—$/);
+  expect(cell("paused")).toHaveTextContent(/^— leftof ₦1,000$/);
   expect(document.body).not.toHaveTextContent("₦1,025.00");
 });

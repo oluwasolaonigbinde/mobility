@@ -124,7 +124,9 @@ describe("invoiceRows", () => {
       settlements: [{ ...settlement, disposition: "refund_recorded" }],
     });
 
-    expect(screen.getByRole("link", { name: "Lunch Routes" })).toHaveAttribute(
+    expect(
+      screen.getByRole("link", { name: "Lunch Routes Invoice INV-2026-0001" }),
+    ).toHaveAttribute(
       "href",
       "/advertiser/billing/00000000-0000-0000-0000-000000000002/invoices/00000000-0000-0000-0000-000000000001",
     );
@@ -153,7 +155,7 @@ describe("invoiceRows", () => {
     const { container } = rows({
       invoices: [invoice, { ...invoice, id: "second", design_change_id: "design-1" }],
     });
-    expect(screen.getByRole("link", { name: "New design for Lunch Routes" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^New design for Lunch Routes/ })).toBeInTheDocument();
     expect(container.querySelectorAll("#campaign-campaign-9")).toHaveLength(1);
   });
 

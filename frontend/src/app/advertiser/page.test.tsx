@@ -114,6 +114,8 @@ it("does not call an account with a draft brand new", async () => {
   mocks.get.mockResolvedValue({ data: { items: [{ ...campaign, status: "draft" }], total: 1 } });
   render(await Home());
   expect(screen.getByText("No campaigns running.")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "All campaigns" })).toBeInTheDocument();
+  expect(screen.queryByLabelText("Running campaign figures")).toBeNull();
   expect(screen.queryByText("Set up your first campaign.")).toBeNull();
 });
 it("loads every owned campaign without campaign, car or time selectors", async () => {

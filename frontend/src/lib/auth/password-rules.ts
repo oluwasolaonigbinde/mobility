@@ -29,7 +29,7 @@ export const PASSWORD_RESET_COPY = {
   requestDone:
     "If that email has an account, we've sent a link to reset your password. Check your inbox.",
   requestUnavailable: "Password recovery is temporarily unavailable. Try again later.",
-  linkIncomplete: "This reset link is incomplete. Request a new one.",
+  linkIncomplete: "This reset link is incomplete.",
   linkInvalid: "This reset link is invalid, expired, or already used.",
   passwordShort: "Use at least 12 characters",
   passwordShortRefused: "Use at least 12 characters.",

@@ -182,13 +182,13 @@ export function invoiceRows({
           <Link
             data-row-link
             href={`/advertiser/billing/${invoice.campaign_id}/invoices/${invoice.id}`}
-            className="hover:text-amber font-medium"
+            className="group block"
           >
-            {invoiceTitle(invoice, campaign.name)}
+            <span className="block font-medium">{invoiceTitle(invoice, campaign.name)}</span>{" "}
+            <span className="text-green block text-sm font-semibold group-hover:underline">
+              {invoice.invoice_number ? `Invoice ${invoice.invoice_number}` : "Draft invoice"}
+            </span>
           </Link>
-          <p className="text-muted text-sm">
-            {invoice.invoice_number ? `Invoice ${invoice.invoice_number}` : "Draft invoice"}
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {invoiceStatusLabel(invoice) === "Paid" ? null : (

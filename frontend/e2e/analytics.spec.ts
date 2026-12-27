@@ -30,7 +30,7 @@ test("report keeps issued CSV and PDF downloads for the golden campaign", async 
   await expect(page.getByRole("button", { name: "Create a report" })).toBeVisible();
   await expect(page.getByText(/integrity check/i)).not.toBeVisible();
   await expect(page.getByRole("link", { name: "Spreadsheet (CSV)" }).first()).toBeVisible();
-  await expect(page.getByRole("link", { name: "PDF", exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: /^PDF, / }).first()).toBeVisible();
   await expect(
     page.getByText(/we only show a result when at least three cars drove/),
   ).toBeVisible();

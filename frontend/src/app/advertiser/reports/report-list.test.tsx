@@ -207,11 +207,13 @@ it("checks an uncertain response with the identical request instead of making a 
 it("offers both immutable downloads when ready and retains the old-issued identity", async () => {
   fetchMock.mockImplementation(async () => Response.json({ ...empty, total: 1, items: [report] }));
   show();
-  expect(await screen.findByRole("link", { name: "Spreadsheet (CSV)" })).toHaveAttribute(
+  // Each download says which report it belongs to.
+  const named = "Lagos launch, 1 Oct 2026 to 7 Oct 2026";
+  expect(await screen.findByRole("link", { name: `Spreadsheet (CSV), ${named}` })).toHaveAttribute(
     "href",
     "/api/advertiser/reports/issued/download?format=csv&legacy=true",
   );
-  expect(screen.getByRole("link", { name: "PDF" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: `PDF, ${named}` })).toHaveAttribute(
     "href",
     "/api/advertiser/reports/issued/download?format=pdf&legacy=true",
   );
