@@ -118,12 +118,12 @@ it("names the fleet that is paid, and the person can say they don't drive for it
   expect(screen.queryByRole("button", { name: /I don’t drive for/ })).toBeNull();
 });
 it.each([true, false])(
-  "says who is paid only with the details, but still lets the person leave the fleet at the car step: %s",
+  "says who is paid at the car step too, and lets the person leave the fleet there when they can: %s",
   async (canLeave) => {
     answers({ step: "car", fleet_name: "Eko Cabs", can_leave_fleet: canLeave });
     await journey("/apply#application_access_token=one-link");
     expect(await screen.findByText("Car form one-link 0")).toBeInTheDocument();
-    expect(screen.queryByText(/Paid to/)).toBeNull();
+    expect(screen.getByText("Paid to Eko Cabs. Ask them for your share.")).toBeInTheDocument();
     expect(screen.queryAllByRole("button", { name: "I don’t drive for Eko Cabs" })).toHaveLength(
       canLeave ? 1 : 0,
     );

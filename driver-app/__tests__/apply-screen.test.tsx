@@ -169,7 +169,7 @@ describe("A fleet's joining link", () => {
   });
 
   it.each([true, false])(
-    "says who is paid only with the details, but still lets the person leave the fleet at the car step: %s",
+    "says who is paid at the car step too, and lets the person leave the fleet there when they can: %s",
     async (canLeave) => {
       publicApi.POST.mockImplementation(async (path: string) => ({
         data:
@@ -180,7 +180,7 @@ describe("A fleet's joining link", () => {
       await open("car");
       await paste(linkFor("one-link", "car"));
       expect(await screen.findByText("Car form one-link 0")).toBeTruthy();
-      expect(screen.queryByText(/Paid to/)).toBeNull();
+      expect(screen.getByText("Paid to Eko Cabs. Ask them for your share.")).toBeTruthy();
       expect(screen.queryAllByRole("button", { name: "I don’t drive for Eko Cabs" })).toHaveLength(canLeave ? 1 : 0);
     },
   );
