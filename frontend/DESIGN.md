@@ -333,7 +333,7 @@ and `Pagination` from `src/components/ui`. Advertiser screens use `src/component
 - **`FilterChips`:** secondary filters inside a view ("Needs a reply / Resolved / All"). 36 px pills that wrap; the active one is solid green.
 
 ### Tables and phone rows (`DataTable`)
-- A real `<table class="staff-table">` with a screen-reader `caption`, `scope="col"` headers, and `aria-sort` on a sortable column. Header 0.75rem 600 muted; cells 14 px by 16 px (24 px at the outer edges from 640 px); hairline between rows; wash on hover. Amounts are `align: "end"`. The row's name is a `staff-row-link` (ink, 600, underline on hover). A secondary line under a value uses `staff-sub`. Facts about a state (why it waits, by when) go in the column's `notes`, one fact a line, never joined with dots.
+- A real `<table class="staff-table">` with a screen-reader `caption`, `scope="col"` headers, and `aria-sort` on a sortable column. Header 0.75rem 600 muted; cells 14 px by 16 px (24 px at the outer edges from 640 px); hairline between rows; wash on hover. Amounts are `align: "end"`. The row's name is a `staff-row-link` (ink, 600, underline on hover). A secondary line under a value uses `staff-sub`. Facts about a state (why it waits, by when) go in the column's `notes`, one fact a line, never joined with dots. The row a link opened (`marked`) is tinted and scrolled to the middle of the screen on arrival.
 - An action column that no row uses is left out. A sort control renders only when the page can sort by that column.
 - **Under 640 px**, choose with `stack`:
   - `"labels"` (default): each row becomes label and value pairs; the header is visually hidden and each cell shows its `data-label`.
@@ -351,7 +351,7 @@ One surface holding a `<dl>` of figures divided by hairlines: label, value, and 
 ### Page, section and record heads
 - **Page head** (`staff-head`): the `h1` and the page's action at the right. A line under the title appears only when it changes what the person does.
 - **Section head** (`staff-section-head`, `staff-panel-head`): an `h2`, optionally a state chip beside it (`staff-section-name`), a count (`staff-title-count`), and that section's actions (`staff-section-actions`) at the right.
-- **`RecordHeader`:** back link to the parent list, title, status chip, an optional plain sub-line, `primary` (the one main action plus `MoreMenu`), the route line as children, and `tabs`.
+- **`RecordHeader`:** back link to the parent list, title, status chip, an optional plain sub-line (a campaign's company), `note` (what someone waits for here, with its chip), `primary` (the one main action plus `MoreMenu`), the route line as children, and `tabs`. `brief`, for the tabs after the first, leaves the route line out on a phone; give the state as a chip beside the title there.
 
 ### Route line (`RouteLine`)
 The signature component. An ordered list drawn as a road: done stops are solid green with a tick, the current stop is gold with a pin and `aria-current="step"`, later stops are outlined. Each stop names the stage and may carry a date, a count or an owner. A stop is a link only when it opens a list. On a record under 640 px only the current stop is named; `wrap` lays pipeline stops two per row. Show only stages the record actually stores. `staff-progress` is the short one-bar form for a table cell.
@@ -368,6 +368,7 @@ The signature component. An ordered list drawn as a road: done stops are solid g
 - **Validation:** the app's own sentence, not the browser bubble. The first bad field gets `aria-invalid="true"`, a red border and focus, and the message is built from its label: "Enter a reason.", "Choose a …", "Check the …".
 - **Wording:** the title names the effect and the subject. A yes/no confirmation is a question ("Approve Marula Kitchens?", "Suspend Ada Obi?", "Send ₦20,336.51 to Tunde Adebayo again?"); a form is the action's name ("Record refund", "Record payment", "Ask for changes"). The confirm button repeats the verb ("Approve", "Record refund", "Issue", "Start job"). Dismiss is "Cancel", or "Back" where "Cancel" would read as the action. Hints are one short sentence about a consequence or a limit ("The advertiser sees this.", "Up to ₦1,000,000.00.").
 - **`MoreMenu`:** a secondary button named "More actions" (shown as the three-dot icon, plus "More" from 640 px) opening a `role="menuitem"` list; arrow keys move, Escape closes and returns focus, a click outside closes. Destructive items are red. In a table its name includes the row ("More actions for …").
+- **`NamedActions`:** up to two other actions as named buttons, three or more under `MoreMenu`. `links` shows them as plain links, for a table row or beside a section's heading.
 - **`InfoDialog`:** the same dialog for read-only detail.
 
 ### Inputs / Fields
