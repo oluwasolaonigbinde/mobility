@@ -108,9 +108,10 @@ function NotificationItemRow({
             if (!notification.read_at) onRead(notification.id);
             onOpen();
           }}
-          className="min-w-0 flex-1 hover:underline"
+          className="flex min-w-0 flex-1 items-center gap-2 hover:underline"
         >
-          {words}
+          <div className="min-w-0 flex-1">{words}</div>
+          <PortalIcon name="right" className="text-muted size-5 shrink-0" />
         </Link>
       ) : (
         <div className="min-w-0 flex-1">{words}</div>
