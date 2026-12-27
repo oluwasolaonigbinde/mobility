@@ -189,8 +189,7 @@ describe("driver portal shell", () => {
     expect(await screen.findByText("Paid 10 Oct")).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Earnings" }).props.accessibilityState).toMatchObject({ selected: true });
 
-    await fireEvent.press(screen.getByRole("button", { name: "Trips" }));
-    await fireEvent.press(screen.getByRole("link", { name: "Trip 1" }));
+    await fireEvent.press(screen.getByRole("link", { name: /9 Oct 2026/ }));
     expect(await screen.findByText("₦9,700.00")).toBeTruthy();
     expect(screen.getByRole("header", { name: "Trip earnings" })).toBeTruthy();
 
@@ -232,7 +231,6 @@ describe("driver portal shell", () => {
         };
       if (path === "/api/v1/driver/contact")
         return { data: { verification_available: false, phone: null } };
-      if (path === "/api/v1/driver/earnings/summary") return { data: { totals_by_currency: [] } };
       return { data: { items: [], total: 0 } };
     });
     await renderApp();

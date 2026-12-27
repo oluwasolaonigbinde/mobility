@@ -41,13 +41,15 @@ describe("driver Phone check (D38b)", () => {
     probes.checkAll.mockReset().mockResolvedValue(undefined);
   });
 
-  it("shows plain yes/no rows and no probe codes or raw report", async () => {
+  it("shows only what is known, the problems first, and no probe codes or raw report", async () => {
     const { rerender } = render(<PhoneCheck />);
 
     expect(screen.getByRole("heading", { name: "Phone settings check" })).toBeInTheDocument();
     // Installation is observed passively; the others wait for the explicit press.
     expect(within(row("Cardvert is on your home screen")).getByText("No")).toBeInTheDocument();
-    expect(within(row("Location is allowed")).getByText("Not checked yet")).toBeInTheDocument();
+    expect(screen.queryByText("Location is allowed")).not.toBeInTheDocument();
+    expect(screen.queryByText("Not checked yet")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Help" })).toHaveAttribute("href", "/driver/help");
     expect(document.body.textContent).not.toMatch(/R14-A|LOCATION_UNPROBED|contractVersion/);
 
     probes.snapshot = {
@@ -74,17 +76,18 @@ describe("driver Phone check (D38b)", () => {
     ]) {
       expect(within(row(label)).getByText("Yes")).toBeInTheDocument();
     }
+    const answers = screen.getAllByText(/^(Yes|No)$/).map((answer) => answer.textContent);
+    expect(answers).toEqual([...answers].sort());
+    expect(answers[0]).toBe("No");
     expect(screen.getByRole("button", { name: "Check again" })).toBeInTheDocument();
   });
 
-  it("copies plain readiness results for support and says when copying fails", async () => {
+  it("copies every plain result, checked or not, and says when copying fails", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
     render(<PhoneCheck />);
 
-    await act(async () =>
-      fireEvent.click(screen.getByRole("button", { name: "Copy for support" })),
-    );
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy result" })));
     expect(writeText).toHaveBeenCalledWith(
       expect.stringContaining("Cardvert is on your home screen: No"),
     );
@@ -92,13 +95,15 @@ describe("driver Phone check (D38b)", () => {
       expect.stringContaining("Location is allowed: Not checked yet"),
     );
     expect(writeText.mock.calls[0]?.[0]).not.toMatch(/contractVersion|r14-a|latitude|longitude/);
-    expect(screen.getByRole("status")).toHaveTextContent("Copied");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Copied. Paste it into your message to Terrax Media.",
+    );
 
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
-    await act(async () =>
-      fireEvent.click(screen.getByRole("button", { name: "Copy for support" })),
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy result" })));
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Couldn't copy. Take a screenshot and send it instead.",
     );
-    expect(screen.getByRole("status")).toHaveTextContent("Couldn't copy on this phone");
   });
 
   it("always shows the plain Phone check", () => {

@@ -5,6 +5,7 @@ import { ServiceWorkerRegister } from "@/components/driver/sw-register";
 import { requireRole } from "@/lib/auth/current-user";
 import { NotificationCenter } from "@/components/notifications/notification-center";
 import { BrandWordmark } from "@/components/shell/brand-wordmark";
+import { OpenRowsMain } from "@/components/ui/open-rows";
 
 export default async function DriverPortalLayout({ children }: { children: ReactNode }) {
   const me = await requireRole("driver");
@@ -30,9 +31,9 @@ export default async function DriverPortalLayout({ children }: { children: React
         </div>
       </header>
 
-      <main className="flex-1 px-4 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))]">
+      <OpenRowsMain className="flex-1 px-4 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))]">
         {children}
-      </main>
+      </OpenRowsMain>
 
       <TabBar />
     </div>

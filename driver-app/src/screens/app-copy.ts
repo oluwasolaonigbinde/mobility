@@ -62,7 +62,7 @@ export const APP_COPY = {
   evidenceLabel: "Trip records can be checked on this phone",
   evidenceFix: "Update Cardvert, then check again. If it still says No, contact Terrax Media.",
 
-  // Home and Help ("Phone setup"): the website's "Add Cardvert to your Home Screen" line, for the app.
+  // Home, and the "Phone settings check" row in Help: the website's "Add Cardvert to your Home Screen" line, for the app.
   phonePrompt: "Set up this phone so Cardvert can record your trips with the screen off.",
 
   // Jobs: a phone offers the gallery beside the camera; a browser's file input does both.

@@ -1,5 +1,12 @@
 import type { CapabilitySnapshot } from "./capability-contract";
 
+/** The result a driver can send to Terrax Media, on the website and in the app. */
+export const PHONE_CHECK_COPY = {
+  button: "Copy result",
+  copied: "Copied. Paste it into your message to Terrax Media.",
+  failed: "Couldn't copy. Take a screenshot and send it instead.",
+} as const;
+
 export type ReadinessRow = { label: string; ok: boolean; fix: string; passive?: boolean };
 
 /**

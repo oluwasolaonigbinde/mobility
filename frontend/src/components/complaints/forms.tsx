@@ -139,7 +139,7 @@ export function RaiseComplaintForm({
         </SelectField>
       ) : null}
       <MessageField label="Tell us what happened" />
-      <Button type="submit" disabled={pending} className="self-start">
+      <Button type="submit" disabled={pending} className="w-full sm:w-auto sm:self-start">
         {pending ? "Sending…" : "Send message"}
       </Button>
       <p className="text-muted text-sm">
@@ -165,7 +165,7 @@ export function ComplaintMessageForm({
     <form action={formAction} className="flex flex-col gap-3">
       <input type="hidden" name="complaint_id" value={complaintId} />
       <MessageField label="Your reply" />
-      <Button type="submit" disabled={pending} className="self-start">
+      <Button type="submit" disabled={pending} className="w-full sm:w-auto sm:self-start">
         {pending ? "Sending…" : "Send message"}
       </Button>
       <Feedback state={state} />

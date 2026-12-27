@@ -60,6 +60,13 @@ describe("complainant Help page", () => {
     expect(row).toHaveAttribute("href", `/driver/help/${ID}`);
     expect(within(row).getByText("Terrax Media replied")).toBeInTheDocument();
     expect(within(row).getByText(/^3 Sept? 2026$/)).toBeInTheDocument();
+    // The driver's messages come before the reading matter, and one row opens the phone check.
+    const pay = screen.getByRole("heading", { level: 2, name: "How you're paid" });
+    expect(row.compareDocumentPosition(pay)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getByRole("link", { name: /^Phone settings check/ })).toHaveAttribute(
+      "href",
+      "/driver/capabilities",
+    );
     // The form opens in place, and only when it is asked for.
     expect(screen.queryByLabelText("What is it about?")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Send a message" }));

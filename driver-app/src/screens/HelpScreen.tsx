@@ -6,7 +6,7 @@ import { CATEGORY_LABELS, COMPLAINANT_STATUS } from "@web/lib/complaints/labels"
 import { formatDate } from "@web/lib/format";
 import { Button } from "../components/Button";
 import { CurrentJobProblem } from "../components/CurrentJobProblem";
-import { Disclosure } from "../components/Disclosure";
+import { Icon } from "../components/Icon";
 import { Panel } from "../components/Panel";
 import { LoadingBlocks } from "../components/Skeleton";
 import { StatusChip } from "../components/StatusChip";
@@ -15,7 +15,7 @@ import { TextLink } from "../components/TextLink";
 import { loadHelp, type HelpData } from "../help/help-data";
 import type { HelpStackParamList } from "../navigation/types";
 import { useApiClients, useSession } from "../runtime/hooks";
-import { colors, fonts } from "../theme/tokens";
+import { colors, fonts, text } from "../theme/tokens";
 import { APP_COPY } from "./app-copy";
 import { RaiseComplaintForm } from "./help/ComplaintForms";
 import { Screen } from "./Screen";
@@ -39,8 +39,8 @@ export function HelpUnavailable({ what, onRetry }: { what: string; onRetry?: () 
 /**
  * The website's driver Help page (`driver/(portal)/help/page.tsx` and
  * `ComplaintHelpPage`): the form to send a message, opened in place by its button or from
- * the start when nothing was sent yet, the job's pay line, Phone setup and the driver's
- * messages. A row opens its conversation inside Help; a sent message opens its new one.
+ * the start when nothing was sent yet, the driver's messages, how they are paid and the
+ * way to Phone settings check. A row opens its conversation inside Help; a sent message opens its new one.
  */
 export function HelpScreen() {
   const { api } = useApiClients();
@@ -77,7 +77,7 @@ export function HelpScreen() {
       ) : null}
       {formOpen && result.state === "ready" ? (
         <Panel>
-          <AppText variant="h3" style={[styles.display, styles.formTitle]}>
+          <AppText variant="h2" style={[text.lg, styles.formTitle]}>
             Send a message
           </AppText>
           <RaiseComplaintForm
@@ -108,20 +108,9 @@ function HelpContent({
   const [all, setAll] = useState(false);
   return (
     <>
-      <Panel>
-        <AppText variant="small" style={styles.payText}>
-          {data.payText}
-        </AppText>
-      </Panel>
-      <Disclosure summary="Phone setup" style={styles.details}>
-        <AppText variant="muted" style={styles.detailsText}>
-          {APP_COPY.phonePrompt}
-        </AppText>
-        <TextLink title="Check this phone" onPress={() => navigation.navigate("PhoneCheck")} />
-      </Disclosure>
       <Panel style={styles.listPanel}>
         <View style={styles.listHeader}>
-          <AppText variant="h3" style={styles.display}>
+          <AppText variant="h2" style={text.lg}>
             Your messages
           </AppText>
         </View>
@@ -154,6 +143,27 @@ function HelpContent({
           </View>
         )}
       </Panel>
+      <Panel>
+        <AppText variant="h2" style={text.lg}>
+          How you&apos;re paid
+        </AppText>
+        <AppText variant="small" style={styles.payText}>
+          {data.payText}
+        </AppText>
+      </Panel>
+      <Panel style={styles.listPanel}>
+        <Pressable
+          accessibilityRole="link"
+          onPress={() => navigation.navigate("PhoneCheck")}
+          style={({ pressed }) => [styles.phoneRow, pressed ? styles.pressed : null]}
+        >
+          <View style={styles.phoneText}>
+            <AppText style={styles.phoneTitle}>Phone settings check</AppText>
+            <AppText variant="muted">{APP_COPY.phonePrompt}</AppText>
+          </View>
+          <Icon name="right" color={colors.muted} />
+        </Pressable>
+      </Panel>
     </>
   );
 }
@@ -180,12 +190,12 @@ function ComplaintRow({ item, first, onOpen }: { item: Summary; first: boolean; 
 
 const styles = StyleSheet.create({
   heading: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: 12 },
-  payText: { lineHeight: 24 },
-  details: { borderWidth: 1, borderColor: colors.edge, borderRadius: 8, padding: 16 },
-  detailsText: { marginTop: 8 },
+  payText: { marginTop: 8, lineHeight: 24 },
+  phoneRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 20, paddingVertical: 14 },
+  phoneText: { flex: 1, gap: 2 },
+  phoneTitle: { ...text.base, fontFamily: fonts.sansMedium, color: colors.ink },
   listPanel: { padding: 0, overflow: "hidden" },
   listHeader: { paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.edge },
-  display: { fontFamily: fonts.display },
   empty: { padding: 20 },
   missing: { paddingHorizontal: 20, paddingVertical: 24 },
   unavailable: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8 },
