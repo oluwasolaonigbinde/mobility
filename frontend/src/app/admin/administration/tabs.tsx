@@ -17,7 +17,6 @@ export function AdministrationTabs({ system }: { system?: number }) {
   return (
     <ViewTabs
       label="Administration"
-      fit
       items={TABS.map((tab) => ({
         ...tab,
         active: tab.href === current,

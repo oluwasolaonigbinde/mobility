@@ -73,7 +73,7 @@ describe("EditCampaignPage", () => {
     get.mockRejectedValue(new ApiError(503, { code: "UNAVAILABLE", message: "private detail" }));
     render(await EditCampaignPage(input));
 
-    expect(screen.getByText("Campaign unavailable")).toBeInTheDocument();
+    expect(screen.getByText(/^This campaign couldn't be loaded\./)).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent("private detail");
   });
 });

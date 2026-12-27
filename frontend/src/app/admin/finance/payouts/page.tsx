@@ -80,27 +80,25 @@ async function PayoutsHead({
   const status = await read;
   return (
     <header className="staff-head">
-      <div className="min-w-0">
-        <h1>Driver payouts</h1>
-        <p className="staff-head-line">
-          {status ? switchSentence(status) : "Automatic payouts: unavailable."}
-        </p>
+      <h1>Driver payouts</h1>
+      <div className="staff-switch">
+        <p>{status ? switchSentence(status) : "Automatic payouts: unavailable."}</p>
+        {status && canSwitch ? (
+          <ActionDialog
+            label={status.paused ? "Resume" : "Pause"}
+            className={`staff-btn staff-btn-small ${status.paused ? "staff-btn-primary" : "staff-btn-danger"}`}
+            tone={status.paused ? "primary" : "danger"}
+            title={status.paused ? "Resume automatic payouts?" : "Pause automatic payouts?"}
+            confirmLabel={status.paused ? "Resume" : "Pause"}
+            action={switchAutomaticAction}
+            hidden={{ intent: status.paused ? "resume" : "pause" }}
+          >
+            <DialogField label="Reason">
+              <textarea name="reason" required minLength={3} maxLength={500} />
+            </DialogField>
+          </ActionDialog>
+        ) : null}
       </div>
-      {status && canSwitch ? (
-        <ActionDialog
-          label={status.paused ? "Resume" : "Pause"}
-          variant={status.paused ? "primary" : "danger"}
-          tone={status.paused ? "primary" : "danger"}
-          title={status.paused ? "Resume automatic payouts?" : "Pause automatic payouts?"}
-          confirmLabel={status.paused ? "Resume" : "Pause"}
-          action={switchAutomaticAction}
-          hidden={{ intent: status.paused ? "resume" : "pause" }}
-        >
-          <DialogField label="Reason">
-            <textarea name="reason" required minLength={3} maxLength={500} />
-          </DialogField>
-        </ActionDialog>
-      ) : null}
     </header>
   );
 }
@@ -116,7 +114,6 @@ async function PayoutTabs({
   const href = (id: PayoutTab) => `/admin/finance/payouts${id === "to-pay" ? "" : `?tab=${id}`}`;
   return (
     <ViewTabs
-      fit
       label="Driver payouts"
       items={PAYOUT_TABS.map((item) => ({
         href: href(item.id),

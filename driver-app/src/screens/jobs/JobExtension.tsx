@@ -83,9 +83,14 @@ export function JobExtension({
 }
 
 const styles = StyleSheet.create({
-  box: { marginTop: 16, borderWidth: 1, borderColor: colors.edge, borderRadius: 12, padding: 16 },
+  box: {
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: colors.edge,
+    paddingVertical: 16,
+  },
   message: { lineHeight: 24 },
   stop: { width: "100%", minHeight: 44, marginTop: 12 },
-  until: { ...text.xs, marginTop: 8, color: colors.muted },
-  error: { ...text.xs, marginTop: 8, color: colors.coral },
+  until: { ...text.sm, marginTop: 8, color: colors.muted },
+  error: { ...text.sm, marginTop: 8, color: colors.coral },
 });

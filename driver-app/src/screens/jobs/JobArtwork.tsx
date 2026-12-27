@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppState, Image, StyleSheet, View, type NativeEventSubscription } from "react-native";
 import { jobDesigns, type DriverAssignment } from "@web/lib/driver/assignments";
 import { frozenJob } from "@web/lib/driver/frozen-job";
@@ -24,14 +24,12 @@ export function JobVisual({ a }: { a: DriverAssignment }) {
   return (
     <View style={styles.visual}>
       {jobDesigns(a).map(({ title, design }) => (
-        <Fragment key={title}>
-          <AppText variant="label" style={styles.heading}>
-            {title}
-          </AppText>
+        <View key={title} style={styles.design}>
+          <AppText variant="label">{title}</AppText>
           <JobArtwork key={design?.id} assignmentId={a.id} design={design} />
-        </Fragment>
+        </View>
       ))}
-      <JobAreas job={frozenJob(a.offer_terms)} flush />
+      <JobAreas job={frozenJob(a.offer_terms)} />
     </View>
   );
 }
@@ -122,8 +120,7 @@ function JobArtwork({ assignmentId, design }: { assignmentId: string; design: Dr
         {failed ? <AppText style={styles.unavailable}>Artwork preview unavailable</AppText> : null}
       </View>
       {design && !showImage ? (
-        <View style={styles.document}>
-          <AppText style={styles.note}>Preview shows image files</AppText>
+        <View>
           <TextLink
             title="Open this job’s advert"
             onPress={() => void (opening ? undefined : openDocument())}
@@ -141,25 +138,24 @@ function JobArtwork({ assignmentId, design }: { assignmentId: string; design: Dr
 }
 
 const styles = StyleSheet.create({
-  visual: {
-    marginTop: 16,
-    overflow: "hidden",
-    borderWidth: 1,
-    borderColor: colors.edge,
-    borderRadius: 16,
-  },
-  heading: { backgroundColor: "#f8f3e7", paddingHorizontal: 16, paddingTop: 16, paddingBottom: 12, ...text.base },
+  visual: { marginTop: 16, gap: 16 },
   // The website's 640×300 van scene, in its evening colours, holding the artwork.
   frame: {
     aspectRatio: 640 / 300,
+    borderRadius: 12,
+    overflow: "hidden",
     backgroundColor: "#7a5230",
     alignItems: "center",
     justifyContent: "center",
   },
   image: { width: "72%", height: "72%", backgroundColor: "#ffffff" },
-  unavailable: { position: "absolute", bottom: 8, color: "#ffffff", ...text.sm },
-  note: { ...text.sm, color: colors.muted, paddingHorizontal: 16, paddingTop: 12 },
-  document: { paddingHorizontal: 12 },
+  unavailable: {
+    position: "absolute",
+    bottom: 8,
+    color: "#ffffff",
+    ...text.sm,
+  },
+  design: { gap: 8 },
   documentLink: { color: colors.green, textDecorationLine: "underline" },
   problem: { ...text.xs, color: colors.coral, paddingBottom: 8 },
 });

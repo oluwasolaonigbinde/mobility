@@ -84,7 +84,7 @@ export async function BankChecks({ query, canCheck }: { query: PayoutQuery; canC
                     <>
                       <span className="font-medium">{fleet.name}</span>
                       <span className="staff-sub">
-                        {[fleet.contact_name, fleet.contact_phone].filter(Boolean).join(" · ")}
+                        {[fleet.contact_name, fleet.contact_phone].filter(Boolean).join(", ")}
                       </span>
                       <span className="staff-sub break-all">{fleet.contact_email}</span>
                     </>

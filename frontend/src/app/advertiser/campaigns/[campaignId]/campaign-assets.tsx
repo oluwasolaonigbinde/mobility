@@ -230,7 +230,7 @@ export async function CampaignAssets({
               />
             ) : (
               <DataUnavailable
-                title="Design changes unavailable"
+                what="Your new design"
                 reason="operational"
                 retryHref={`/advertiser/campaigns/${campaignId}`}
                 className="mt-5"

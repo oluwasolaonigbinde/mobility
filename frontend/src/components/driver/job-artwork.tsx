@@ -4,11 +4,9 @@ import type { DriverAssignment } from "@/lib/driver/assignments";
 export function JobArtwork({
   assignmentId,
   design,
-  compact,
 }: {
   assignmentId?: string;
   design: DriverAssignment["car_design"];
-  compact: boolean;
 }) {
   const source =
     assignmentId && design
@@ -17,7 +15,7 @@ export function JobArtwork({
   const image = design?.creative_type === "image";
   return (
     <div>
-      <div className={`overflow-hidden ${compact ? "h-48" : "h-56"}`}>
+      <div className="h-56 overflow-hidden rounded-xl">
         <VanPreview
           source={image ? source : null}
           label={
@@ -28,17 +26,14 @@ export function JobArtwork({
         />
       </div>
       {source && !image ? (
-        <>
-          <p className="text-muted px-4 pt-3 text-sm">Preview shows image files</p>
-          <a
-            className="text-green inline-block p-3 text-sm underline"
-            href={source}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Open this job’s advert
-          </a>
-        </>
+        <a
+          className="text-green mt-2 inline-flex min-h-11 items-center text-sm underline"
+          href={source}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Open this job’s advert
+        </a>
       ) : null}
     </div>
   );

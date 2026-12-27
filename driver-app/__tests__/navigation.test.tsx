@@ -1,7 +1,13 @@
 jest.mock("../src/runtime/hooks", () => jest.requireActual("./helpers/screen-hooks").hooksModule);
-jest.mock("@web/lib/driver/campaign-journey-loader", () => ({ loadCampaignJourney: jest.fn() }));
-jest.mock("@web/lib/driver/daily-earnings-loader", () => ({ loadDailyEarnings: jest.fn() }));
-jest.mock("../src/tracking/phone-check", () => ({ readPhoneReadiness: jest.fn() }));
+jest.mock("@web/lib/driver/campaign-journey-loader", () => ({
+  loadCampaignJourney: jest.fn(),
+}));
+jest.mock("@web/lib/driver/daily-earnings-loader", () => ({
+  loadDailyEarnings: jest.fn(),
+}));
+jest.mock("../src/tracking/phone-check", () => ({
+  readPhoneReadiness: jest.fn(),
+}));
 
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Linking } from "react-native";
@@ -18,7 +24,9 @@ import { api, engineState, resetHooks, setEngine, setSession, wrap } from "./hel
 let openURL: jest.SpyInstance;
 beforeEach(() => {
   resetHooks();
-  api.GET.mockResolvedValue({ data: { user: { id: "driver-1", full_name: "Ada Driver" } } });
+  api.GET.mockResolvedValue({
+    data: { user: { id: "driver-1", full_name: "Ada Driver" } },
+  });
   (loadCampaignJourney as jest.Mock).mockResolvedValue({
     journey: { canStart: false, steps: [] },
     activationAssignment: null,
@@ -69,7 +77,13 @@ describe("root routing by session status", () => {
 
   it("keeps the portal and Track while a trip records after a lapse, with a way to sign in", async () => {
     setSession({ status: "lapsed", lapseReason: "expired" });
-    setEngine(engineState({ trip: { id: "trip-1" }, capture: "running", sessionUsable: false }));
+    setEngine(
+      engineState({
+        trip: { id: "trip-1" },
+        capture: "running",
+        sessionUsable: false,
+      }),
+    );
     await renderApp();
     expect(screen.getByRole("tab", { name: "Track" })).toBeTruthy();
     await fireEvent.press(screen.getByRole("tab", { name: "Track" }));
@@ -115,7 +129,7 @@ describe("driver portal shell", () => {
     expect(screen.queryByRole("link", { name: "Help" })).toBeNull();
     expect(screen.getByRole("button", { name: "Notifications" })).toBeTruthy();
     expect(screen.getByText("Cardvert")).toBeTruthy();
-    expect(await screen.findByRole("header", { name: "Here’s your next step." })).toBeTruthy();
+    expect(await screen.findByRole("header", { name: /^Hello, / })).toBeTruthy();
   });
 
   it("switches to the native Track screen", async () => {
@@ -132,7 +146,9 @@ describe("driver portal shell", () => {
       path === "/api/v1/me"
         ? { data: { user: { id: "driver-1", full_name: "Ada Driver" } } }
         : path === "/api/v1/driver/installation-evidence/policy"
-          ? { data: { required_views: ["front"], evidence_validity_hours: 168 } }
+          ? {
+              data: { required_views: ["front"], evidence_validity_hours: 168 },
+            }
           : path === "/api/v1/driver/campaign-assignments/active"
             ? { data: { assignment: null, photo_status: "ready" } }
             : path === "/api/v1/driver/profile"
@@ -187,9 +203,35 @@ describe("driver portal shell", () => {
   it("switches to the native Profile screen, with Sign out, and opens Change password natively (stage 4)", async () => {
     api.GET.mockImplementation(async (path: string) => {
       if (path === "/api/v1/driver/profile")
-        return { data: { user_id: "driver-1", full_name: "Ada Driver", email: "ada@example.com", onboarding_status: "active", usual_areas: ["wuse_ii"], work_blocks: [], painting: { campaigns: 0, needed: 12, painted: 0, due_milestone: null } } };
-      if (path === "/api/v1/driver/documents") return { data: { person_payee: { status: "approved", agreement_version: "2", agreement_accepted_at: "2026-10-12T12:00:00Z" }, vehicles: [] } };
-      if (path === "/api/v1/driver/contact") return { data: { verification_available: false, phone: null } };
+        return {
+          data: {
+            user_id: "driver-1",
+            full_name: "Ada Driver",
+            email: "ada@example.com",
+            onboarding_status: "active",
+            usual_areas: ["wuse_ii"],
+            work_blocks: [],
+            painting: {
+              campaigns: 0,
+              needed: 12,
+              painted: 0,
+              due_milestone: null,
+            },
+          },
+        };
+      if (path === "/api/v1/driver/documents")
+        return {
+          data: {
+            person_payee: {
+              status: "approved",
+              agreement_version: "2",
+              agreement_accepted_at: "2026-10-12T12:00:00Z",
+            },
+            vehicles: [],
+          },
+        };
+      if (path === "/api/v1/driver/contact")
+        return { data: { verification_available: false, phone: null } };
       if (path === "/api/v1/driver/earnings/summary") return { data: { totals_by_currency: [] } };
       return { data: { items: [], total: 0 } };
     });
@@ -218,7 +260,9 @@ describe("driver portal shell", () => {
               ? { data: { unread_count: 0 } }
               : path === "/api/v1/notifications"
                 ? { data: { items: [], total: 0, limit: 20, offset: 0 } }
-                : { data: { user: { id: "driver-1", full_name: "Ada Driver" } } },
+                : {
+                    data: { user: { id: "driver-1", full_name: "Ada Driver" } },
+                  },
     );
     await renderApp();
     await fireEvent.press(screen.getByRole("tab", { name: "Help" }));
@@ -228,7 +272,7 @@ describe("driver portal shell", () => {
     for (const label of ["Home", "Jobs", "Track", "Earnings", "Profile"])
       expect(screen.getByRole("tab", { name: label }).props.accessibilityState).toMatchObject({ selected: false });
     await fireEvent.press(screen.getAllByRole("button", { name: "Notifications" })[0]!);
-    expect(await screen.findByText("You are all caught up.")).toBeTruthy();
+    expect(await screen.findByText("No new notifications.")).toBeTruthy();
     expect(openURL).not.toHaveBeenCalled();
   });
 

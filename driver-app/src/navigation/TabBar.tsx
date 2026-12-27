@@ -19,6 +19,8 @@ export const TABS = [
   { name: "Help", label: "Help", icon: "help" },
 ] as const satisfies readonly { name: string; label: string; icon: IconName }[];
 
+/** Its line, padding, icon and label; the phone's own bottom inset comes on top. */
+export const TAB_BAR_HEIGHT = 57;
 
 export function TabBar({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();

@@ -32,7 +32,7 @@ export default async function NewCampaignPage({
   const api = createApiClient(await getSessionToken());
   const recoveryUnavailable = () => (
     <DataUnavailable
-      title="Your saved draft couldn't be confirmed"
+      what="Your saved draft"
       reason="protocol"
       retryHref={`/advertiser/campaigns/new?${campaignId ? "campaignId" : "requestId"}=${campaignId ?? requestId}`}
     />

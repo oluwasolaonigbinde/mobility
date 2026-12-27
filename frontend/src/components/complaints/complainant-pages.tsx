@@ -198,10 +198,7 @@ export async function ComplaintConversationPage({
     return (
       <div className="mx-auto flex max-w-3xl flex-col gap-4">
         {back}
-        <EmptyState
-          title="Conversation not found"
-          body="This conversation doesn't exist or isn't part of your account."
-        />
+        <EmptyState title="This conversation isn't on your account." />
       </div>
     );
   }

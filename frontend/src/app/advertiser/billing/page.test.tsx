@@ -153,7 +153,7 @@ describe("AdvertiserBillingPage", () => {
       return ready(path);
     });
     render(await AdvertiserBillingPage({}));
-    expect(screen.getByRole("status", { name: "Billing unavailable" })).toBeInTheDocument();
+    expect(screen.getByText(/^Your invoices couldn't be loaded\./)).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "To pay" })).toBeNull();
   });
 
@@ -362,7 +362,7 @@ describe("AdvertiserBillingPage money rules", () => {
     async (change) => {
       mockBilling([], [invoice(change)]);
       render(await AdvertiserBillingPage({}));
-      expect(screen.getByRole("status", { name: "Billing unavailable" })).toBeInTheDocument();
+      expect(screen.getByText(/^Your invoices couldn't be loaded\./)).toBeInTheDocument();
       expect(screen.queryByText("Nothing to pay right now.")).toBeNull();
     },
   );
@@ -418,7 +418,7 @@ describe("AdvertiserBillingPage money rules", () => {
   ])("shows billing as unavailable when %s", async (_name, second) => {
     mockPages([{ items: many(1, 100), total: 101 }, second], () => []);
     render(await AdvertiserBillingPage({}));
-    expect(screen.getByRole("status", { name: "Billing unavailable" })).toBeInTheDocument();
+    expect(screen.getByText(/^Your invoices couldn't be loaded\./)).toBeInTheDocument();
   });
 
   it("offers online payment only for NGN invoices", async () => {

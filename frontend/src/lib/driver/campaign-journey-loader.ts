@@ -3,7 +3,6 @@ import type { ApiClient } from "@/lib/api/client-type";
 import { ApiError } from "@/lib/api/errors";
 import { readDriverCurrentJob } from "@/lib/api/navigation";
 import { jobExtension, jobVisual, type JobExtensionView } from "./assignments";
-import { fleetNote } from "./profile-views";
 import { driverJobConflictMessage } from "./driver-read";
 import {
   isCarBlock,
@@ -34,8 +33,6 @@ export interface LoadedDriverCampaignJourney {
   /** What the running job says once it was carried on to a later date. */
   extension: JobExtensionView | null;
   needsUsualAreas: boolean | null;
-  /** Why no job or trip can start, when it is the driver's fleet (D235). */
-  fleetNote: string | null;
   currentJobError?: string;
 }
 
@@ -174,8 +171,7 @@ export async function loadCampaignJourney(api: ApiClient): Promise<LoadedDriverC
   // instead of "can't start yet" until a later refresh. The server still checks Start.
   const startsNextTrip =
     journey.canStart ||
-    (journey.hasCurrentTrip &&
-      journey.steps.every((step) => step.id === "tracking" || step.state === "complete"));
+    (journey.hasCurrentTrip && journey.steps.every((step) => step.state === "complete"));
 
   return {
     journey,
@@ -194,7 +190,6 @@ export async function loadCampaignJourney(api: ApiClient): Promise<LoadedDriverC
       activeAssignment.state === "available" && activeAssignment.value.assignment
         ? jobExtension(activeAssignment.value.assignment)
         : null,
-    fleetNote: fleetNote(blocks),
     needsUsualAreas: profile.state === "available" ? !profile.value.usual_areas.length : null,
   };
 }

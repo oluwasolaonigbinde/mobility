@@ -137,7 +137,7 @@ it.each(["failed", "empty", "duplicate", "changed-total", "oversized"])(
         },
       });
     render(await CampaignsPage({ searchParams: Promise.resolve({}) }));
-    expect(screen.getByRole("status", { name: "Campaigns unavailable" })).toBeInTheDocument();
+    expect(screen.getByText(/^Your campaigns couldn't be loaded\./)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "First campaign" })).toBeNull();
     expect(screen.queryByText("No campaigns yet")).toBeNull();
   },

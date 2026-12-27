@@ -14,6 +14,7 @@ import {
   type ReactNode,
 } from "react";
 import { PortalIcon } from "@/components/brand/portal-icon";
+import { openRow } from "@/components/ui/open-row";
 import { SessionLogoutButton } from "@/components/driver/logout-button";
 import { ChangePasswordForm } from "@/components/auth/change-password-form";
 import {
@@ -456,7 +457,12 @@ export function StaffFrame({
             </div>
           </div>
         </header>
-        <main id="main" tabIndex={-1} className="staff-content focus:outline-none">
+        <main
+          id="main"
+          tabIndex={-1}
+          className="staff-content focus:outline-none"
+          onClick={openRow}
+        >
           {where && !namedByTitle ? <p className="staff-where">{where.label}</p> : null}
           {children}
         </main>

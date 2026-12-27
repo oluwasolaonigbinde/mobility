@@ -1,4 +1,5 @@
 import type { components } from "@/lib/api/schema";
+import { FULL_WEEK_NOTE } from "@/lib/driver/weekly-pay";
 import { formatDate, formatDuration, formatMoneyExact } from "@/lib/format";
 
 export type Fleet = components["schemas"]["FleetRead"];
@@ -39,20 +40,19 @@ export function bankAccountText({ status, bank_account: bank }: Fleet): string {
 export const FLEET_SUSPENDED_TEXT =
   "Your fleet is suspended. Your drivers can't take jobs or start trips. A trip already running can finish, and pay already earned is still sent.";
 
-/** Beside each driver's hours, which may be more than a week pays for. */
-export const FLEET_HOURS_NOTE =
-  "For each driver, only the first 40 hours in a week, Monday to Sunday, are paid.";
+/** The hours a driver's week pays for at most. */
+const PAID_WEEK_SECONDS = 40 * 3600;
 
 export const PAYMENT_RETURNED_TEXT = "The bank returned a payment. Check your bank details.";
 
 /** Where a driver's week of pay is, each part with its amount. */
-function weekLines({
+function weekParts({
   transfers,
   returned,
   not_sent,
   went_to_overpaid,
   currency,
-}: DriverWeek): string[] {
+}: DriverWeek): { amount: string; status: string }[] {
   const money = (value: string) => formatMoneyExact(value, currency);
   return [
     ...transfers.map(({ status, amount, transfer_amount, paid_at }) => {
@@ -62,13 +62,15 @@ function weekLines({
         Number(transfer_amount) === Number(amount)
           ? ""
           : `, part of a ${money(transfer_amount)} transfer`;
-      return `${money(amount)} · ${words}${whole}`;
+      return { amount: money(amount), status: `${words}${whole}` };
     }),
-    ...(Number(returned) > 0 ? [`${money(returned)} · Returned by the bank, not paid yet`] : []),
-    ...(Number(not_sent) > 0 ? [`${money(not_sent)} · Not sent yet`] : []),
-    ...(Number(went_to_overpaid) > 0
-      ? [`${money(went_to_overpaid)} · Not sent: it settled an earlier overpayment`]
-      : []),
+    ...[
+      [returned, "Returned by the bank, not paid yet"],
+      [not_sent, "Not sent yet"],
+      [went_to_overpaid, "Not sent: it settled an earlier overpayment"],
+    ]
+      .filter(([amount]) => Number(amount) > 0)
+      .map(([amount, status]) => ({ amount: money(amount!), status: status! })),
   ];
 }
 
@@ -79,11 +81,13 @@ export function presentFleetPay({ weeks, overpaid }: FleetPay) {
     weeks: [...byWeek].map(([start, drivers]) => ({
       key: start,
       title: `Week of ${formatDate(start)}`,
+      // Said only where a driver's hours are more than the week pays for.
+      note: drivers.some((week) => week.seconds > PAID_WEEK_SECONDS) ? FULL_WEEK_NOTE : null,
       drivers: drivers.map((week) => ({
         key: `${week.driver_profile_id}:${week.currency}`,
         name: week.full_name,
         hours: formatDuration(week.seconds),
-        lines: weekLines(week),
+        parts: weekParts(week),
       })),
     })),
     overpaid: overpaid.map((row) => ({

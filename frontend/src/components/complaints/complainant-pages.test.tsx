@@ -143,7 +143,7 @@ describe("complainant conversation page", () => {
     const { unmount } = render(
       await ComplaintConversationPage({ party: "driver", complaintId: ID }),
     );
-    expect(screen.getByText("Conversation not found")).toBeInTheDocument();
+    expect(screen.getByText("This conversation isn't on your account.")).toBeInTheDocument();
     unmount();
 
     mocks.get.mockRejectedValueOnce(new Error("offline"));

@@ -14,19 +14,10 @@ export interface TabItem {
 
 /**
  * Primary view switch for a page ("Complaints / Driver contact"). URL-driven links with
- * aria-current, spread across the width. A row too long for the screen wraps onto another
+ * aria-current and sized to their labels. A row too long for the screen wraps onto another
  * line, so every tab shows whole: a row cut at the edge hid tabs and halved labels.
  */
-export function ViewTabs({
-  label,
-  items,
-  fit = false,
-}: {
-  label: string;
-  items: TabItem[];
-  /** Size each tab to its label, left-aligned, instead of spreading across the width. */
-  fit?: boolean;
-}) {
+export function ViewTabs({ label, items }: { label: string; items: TabItem[] }) {
   return (
     <nav aria-label={label} className="staff-tabs border-edge mb-5 border-b">
       <div className="flex flex-wrap">
@@ -38,7 +29,6 @@ export function ViewTabs({
             aria-current={item.active ? "page" : undefined}
             className={cx(
               "-mb-px flex items-center justify-center gap-2 border-b-2 px-4 py-3 text-[0.9375rem] font-medium whitespace-nowrap transition-colors sm:px-5",
-              !fit && "flex-1",
               item.active
                 ? "border-amber text-ink"
                 : "text-muted hover:text-ink hover:border-edge-strong border-transparent",

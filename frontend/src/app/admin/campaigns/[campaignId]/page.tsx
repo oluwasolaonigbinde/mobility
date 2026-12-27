@@ -354,7 +354,6 @@ export default async function CampaignPage({
         }
         tabs={
           <ViewTabs
-            fit
             label="Campaign"
             items={TABS.map((item) => ({
               href: item.id === "overview" ? root : `${root}?tab=${item.id}`,

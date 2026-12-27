@@ -91,7 +91,6 @@ export default async function CampaignsPage({
         <h1>Campaigns</h1>
       </header>
       <ViewTabs
-        fit
         label="Campaigns"
         items={[
           { href: "/admin/campaigns", label: "Campaigns", active: !deciding },

@@ -76,9 +76,10 @@ it("lists each driver's name, car, plate and standing", async () => {
   render(await FleetPage());
   expect(screen.getByRole("heading", { level: 1, name: "Eko Cabs" })).toBeVisible();
   const [ada, musa] = screen.getAllByRole("listitem");
-  expect(ada).toHaveTextContent("Ada ObiABC-123 · Toyota CorollaActive");
+  // Only a standing that isn't the normal one is said.
+  expect(ada).toHaveTextContent(/^Ada ObiABC-123, Toyota Corolla$/);
   expect(musa).toHaveTextContent("Musa BelloNo car yetWaiting");
-  expect(screen.queryByRole("heading", { name: "Your bank account" })).toBeNull();
+  expect(screen.queryByText(/bank/i)).toBeNull();
 });
 
 it.each([
@@ -92,8 +93,11 @@ it.each([
   render(await FleetPage());
   expect(screen.getByText(text)).toBeVisible();
   expect(Boolean(screen.queryByRole("link", { name: "Send bank details" }))).toBe(send);
-  expect(Boolean(screen.queryByRole("button", { name: "Copy link" }))).toBe(status === "active");
-  expect(screen.getByText(/No drivers yet/)).toBeVisible();
+  expect(Boolean(screen.queryByRole("button", { name: "Copy joining link" }))).toBe(
+    status === "active",
+  );
+  // A fleet still being set up has nothing to list.
+  expect(Boolean(screen.queryByText(/No drivers yet/))).toBe(status === "active");
 });
 
 it("says what a suspended fleet can still do", async () => {
@@ -149,9 +153,7 @@ it("shows each week's hours and pay for each driver, and where the money is", as
       "We paid you ₦900.00 too much for Ada Obi's jobs. It comes off your next pay for Ada Obi.",
     ),
   ).toBeVisible();
-  expect(
-    screen.getByText(/only the first 40 hours in a week, Monday to Sunday, are paid\.$/),
-  ).toBeVisible();
+  expect(screen.queryByText(/first 40 hours/)).toBeNull();
   const [latest, earlier] = screen
     .getAllByText(/^Week of/)
     .map((title) => title.closest("details")!);
@@ -159,20 +161,28 @@ it("shows each week's hours and pay for each driver, and where the money is", as
   expect(earlier).not.toHaveAttribute("open");
   expect(latest).toHaveTextContent("Week of 3 Aug 2026");
   const [first, second] = within(latest!).getAllByRole("listitem");
-  expect([...first!.querySelectorAll("p")].map((line) => line.textContent)).toEqual([
-    "Ada Obi",
-    "40 h in the campaign area",
-    "₦60,000.00 · Paid 10 Aug 2026, part of a ₦80,000.00 transfer",
-    "₦500.00 · Being sent",
-    "₦300.00 · Returned by the bank, not paid yet",
-    "₦250.00 · Not sent yet",
-    "₦1,500.00 · Not sent: it settled an earlier overpayment",
+  const lines = (row: Element) =>
+    [...row.querySelectorAll("p")].map((line) =>
+      [...line.children].map((part) => part.textContent).join(": "),
+    );
+  expect(lines(first!)).toEqual([
+    "Ada Obi: 40 h in the campaign area",
+    "Paid 10 Aug 2026, part of a ₦80,000.00 transfer: ₦60,000.00",
+    "Being sent: ₦500.00",
+    "Returned by the bank, not paid yet: ₦300.00",
+    "Not sent yet: ₦250.00",
+    "Not sent: it settled an earlier overpayment: ₦1,500.00",
   ]);
-  expect([...second!.querySelectorAll("p")].map((line) => line.textContent)).toEqual([
-    "Musa Bello",
-    "1 h 30 min in the campaign area",
-    "₦80,000.00 · Paid 10 Aug 2026",
+  expect(lines(second!)).toEqual([
+    "Musa Bello: 1 h 30 min in the campaign area",
+    "Paid 10 Aug 2026: ₦80,000.00",
   ]);
+});
+
+it("says why hours went unpaid, only in a week where they did", async () => {
+  have({}, { weeks: [{ ...ada, seconds: 151_200 }], overpaid: [] });
+  render(await FleetPage());
+  expect(screen.getByText(/first 40 hours/)).toBeVisible();
 });
 
 it("says when there is no pay yet, and never calls unread pay none", async () => {
@@ -224,12 +234,13 @@ it("copies the joining link, or says how to", async () => {
   const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error());
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
   render(await FleetPage());
-  expect(screen.getByText(/\/apply\?fleet=abc123$/)).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+  expect(screen.queryByText(/\/apply\?fleet=/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Copy joining link" }));
   expect(await screen.findByText("Link copied.")).toBeVisible();
   expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/apply?fleet=abc123`);
-  fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+  fireEvent.click(screen.getByRole("button", { name: "Copy joining link" }));
   expect(await screen.findByText(/We couldn't copy it/)).toBeVisible();
+  expect(screen.getByText(/\/apply\?fleet=abc123$/)).toBeVisible();
 });
 
 it("replaces the joining link only after a yes", async () => {

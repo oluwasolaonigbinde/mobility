@@ -12,7 +12,9 @@ jest.mock("../src/platform/expo", () => {
   let n = 0;
   const values = new Map<string, string>();
   return {
-    expoRandom: { randomUUID: () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}` },
+    expoRandom: {
+      randomUUID: () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`,
+    },
     expoSecrets: {
       getItem: async (key: string) => values.get(key) ?? null,
       setItem: async (key: string, value: string) => void values.set(key, value),
@@ -167,7 +169,12 @@ afterAll(() => setTempFileSystem(null));
 
 describe("Jobs page (web page.test.tsx)", () => {
   it("shows unavailable rather than a successful empty history on provider failure", async () => {
-    api.GET.mockRejectedValue(new ApiError(503, { code: "PROVIDER_UNAVAILABLE", message: "provider unavailable" }));
+    api.GET.mockRejectedValue(
+      new ApiError(503, {
+        code: "PROVIDER_UNAVAILABLE",
+        message: "provider unavailable",
+      }),
+    );
     await renderJobs();
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(/your jobs can't be shown/i);
@@ -195,14 +202,19 @@ describe("Jobs page (web page.test.tsx)", () => {
     await renderJobs();
     expect(await screen.findByText("Job offers appear here once Terrax Media assigns your car.")).toBeTruthy();
     expect(screen.getByText("No jobs yet")).toBeTruthy();
-    expect(api.GET).toHaveBeenCalledWith(LIST, { params: { query: { limit: 50 } } });
+    expect(api.GET).toHaveBeenCalledWith(LIST, {
+      params: { query: { limit: 50 } },
+    });
   });
 
   it("passes the latest owned rejection reason through to the photo task", async () => {
     mockJobs([job({ id: ASSIGNMENT_ID })], {
       history: [
         { status: "rejected", rejection_reason: "Older revision reason" },
-        { status: "rejected", rejection_reason: "Retake the branding close-up." },
+        {
+          status: "rejected",
+          rejection_reason: "Retake the branding close-up.",
+        },
       ],
     });
     await renderJobs();
@@ -236,19 +248,24 @@ describe("Jobs page (web page.test.tsx)", () => {
     let failing = true;
     api.GET.mockImplementation(async (path: string, options: unknown) => {
       if (path === ACTIVE && failing)
-        throw new ApiError(503, { code: "UNAVAILABLE", message: "Temporarily unavailable" });
+        throw new ApiError(503, {
+          code: "UNAVAILABLE",
+          message: "Temporarily unavailable",
+        });
       return normal(path, options);
     });
     await renderJobs();
     expect(await screen.findByText("Photo status is unavailable")).toBeTruthy();
     expect(screen.queryByText("No jobs yet")).toBeNull();
     failing = false;
-    await fireEvent.press(screen.getByRole("button", { name: "Reconnect and try again →" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("No jobs yet")).toBeTruthy();
   });
 
   it("shows photo status unavailable when the current job's photo task can't be read", async () => {
-    mockJobs([], { active: { assignment: job(), photo_status: "unavailable" } as never });
+    mockJobs([], {
+      active: { assignment: job(), photo_status: "unavailable" } as never,
+    });
     await renderJobs();
     expect(await screen.findByText("Photo status is unavailable")).toBeTruthy();
   });
@@ -293,8 +310,14 @@ describe("Jobs page (web page.test.tsx)", () => {
         offer_terms_sha256: "f".repeat(64),
         offer_terms: {
           currency: "NGN",
-          payout: { revision_id: "r-1", formula_version: "payout_v5", weekly_amount_naira: "61500.00" },
-          zones: { target: [{ id: "z-1", name: "Wuse II", wkt: "MULTIPOLYGON EMPTY" }] },
+          payout: {
+            revision_id: "r-1",
+            formula_version: "payout_v5",
+            weekly_amount_naira: "61500.00",
+          },
+          zones: {
+            target: [{ id: "z-1", name: "Wuse II", wkt: "MULTIPOLYGON EMPTY" }],
+          },
         },
         campaign: { name: "Abuja offer" },
       }),
@@ -307,19 +330,30 @@ describe("Jobs page (web page.test.tsx)", () => {
     expect(screen.queryByText("Offer")).toBeNull();
   });
 
-  it.each([[null], ["Sunrise Cabs"]])("says who is paid for a job only when it's a fleet: %s", async (paid_to) => {
-    mockJobs([
-      job({
-        status: "offered",
-        paid_to,
-        offer_terms: { currency: "NGN", payout: { formula_version: "payout_v5", weekly_amount_naira: "61500.00" } },
-      }),
-    ]);
-    await renderJobs();
-    await screen.findByText(/a week for 40 hours/);
-    expect(Boolean(screen.queryByText("Paid to Sunrise Cabs. Ask them for your share."))).toBe(Boolean(paid_to));
-    expect(screen.queryByText("Paid to you.")).toBeNull();
-  });
+  it.each([[null], ["Sunrise Cabs"]])(
+    "says who is paid for a job only when it's a fleet: %s",
+    async (paid_to) => {
+      mockJobs([
+        job({
+          status: "offered",
+          paid_to,
+          offer_terms: {
+            currency: "NGN",
+            payout: {
+              formula_version: "payout_v5",
+              weekly_amount_naira: "61500.00",
+            },
+          },
+        }),
+      ]);
+      await renderJobs();
+      await screen.findByText(/a week for 40 hours/);
+      expect(Boolean(screen.queryByText("Paid to Sunrise Cabs. Ask them for your share."))).toBe(
+        Boolean(paid_to),
+      );
+      expect(screen.queryByText("Paid to you.")).toBeNull();
+    },
+  );
 
   it("says when the driver's fleet isn't active, and never hides jobs over that read", async () => {
     const note = "Your fleet isn't active right now, so you can't take jobs or start trips. Ask them about it.";
@@ -373,7 +407,13 @@ describe("Jobs page (web page.test.tsx)", () => {
   });
 
   it("shows an unended past job's chip and when it began", async () => {
-    mockJobs([job({ status: "expired", accepted_at: "2026-10-04T09:00:00Z", expired_at: undefined })]);
+    mockJobs([
+      job({
+        status: "expired",
+        accepted_at: "2026-10-04T09:00:00Z",
+        expired_at: undefined,
+      }),
+    ]);
     await renderJobs();
     expect(await screen.findByText("Accepted 4 Oct 2026 · Car ABC-123")).toBeTruthy();
     expect(screen.getByText("Expired")).toBeTruthy();
@@ -427,8 +467,14 @@ describe("Jobs page (web page.test.tsx)", () => {
           service_area: { city: "Abuja" },
           creative: { name: "Launch artwork" },
           zones: { target: [{ id: "z1", name: "Wuse II" }], exclusion: [] },
-          payout: { formula_version: "payout_v5", weekly_amount_naira: "61500.00" },
-          eligibility: { stationary_window_seconds: 300, max_ping_gap_seconds: 120 },
+          payout: {
+            formula_version: "payout_v5",
+            weekly_amount_naira: "61500.00",
+          },
+          eligibility: {
+            stationary_window_seconds: 300,
+            max_ping_gap_seconds: 120,
+          },
         },
         campaign: { name: "Abuja routes", start_at: "2027-01-01T08:00:00Z", end_at: "2027-02-01T08:00:00Z" },
       }),
@@ -445,7 +491,10 @@ describe("Jobs page (web page.test.tsx)", () => {
   it("sends a running job with approved photos to Home", async () => {
     mockJobs([job({ status: "active" })], {
       history: [{ status: "approved", approved_until: "2999-01-01T00:00:00Z" }],
-      active: { assignment: job({ status: "active" }), photo_status: "ready" } as never,
+      active: {
+        assignment: job({ status: "active" }),
+        photo_status: "ready",
+      } as never,
     });
     await renderJobs();
     expect(await screen.findByText("You’re ready to drive. Start your trip on the Home tab.")).toBeTruthy();
@@ -538,7 +587,11 @@ describe("job actions (web assignment-actions.test.tsx)", () => {
     await renderJobs();
     // The page shows no actions for an accepted job; the component's own line is for other callers.
     await screen.findByText("Abuja launch");
-    expect(screen.queryByRole("button", { name: /activate|Accept job|Decline offer/i })).toBeNull();
+    expect(
+      screen.queryByRole("button", {
+        name: /activate|Accept job|Decline offer/i,
+      }),
+    ).toBeNull();
   });
 
   it("names the campaign in an on-page deactivation confirmation, behind Job options and More", async () => {
@@ -570,11 +623,17 @@ describe("job actions (web assignment-actions.test.tsx)", () => {
 
   it.each([
     [
-      new ApiError(409, { code: "VEHICLE_APPROVAL_REQUIRED", message: "internal" }),
+      new ApiError(409, {
+        code: "VEHICLE_APPROVAL_REQUIRED",
+        message: "internal",
+      }),
       "Your car isn't ready for this job. Check your documents in Profile or contact Terrax Media.",
     ],
     [
-      new ApiError(409, { code: "VEHICLE_BOOKED_FOR_THESE_DATES", message: "internal" }),
+      new ApiError(409, {
+        code: "VEHICLE_BOOKED_FOR_THESE_DATES",
+        message: "internal",
+      }),
       "This car is already booked on another campaign for some of these dates. A car can only run one campaign at a time.",
     ],
     [new ApiError(500, { code: "BOOM", message: "internal" }), "That didn't work. Please try again."],
@@ -599,7 +658,12 @@ describe("job actions (web assignment-actions.test.tsx)", () => {
       new_design: { id: "new", creative_type: "image" },
     });
     mockJobs([carried]);
-    api.POST.mockRejectedValue(new ApiError(409, { code: "JOB_STOP_NOT_AVAILABLE", message: "internal" }));
+    api.POST.mockRejectedValue(
+      new ApiError(409, {
+        code: "JOB_STOP_NOT_AVAILABLE",
+        message: "internal",
+      }),
+    );
     await renderJobs();
     await fireEvent.press(await screen.findByRole("button", { name: "Stop now" }));
     expect(screen.queryByRole("button", { name: "Job options" })).toBeNull();
@@ -665,7 +729,10 @@ describe("installation photos (web installation-evidence-actions.test.tsx)", () 
         { view: "close_up", stored_file_id: "close-file" },
       ],
       undefined,
-      { deviceId: expect.stringMatching(/^00000000-/), randomUUID: expect.any(Function) },
+      {
+        deviceId: expect.stringMatching(/^00000000-/),
+        randomUUID: expect.any(Function),
+      },
     );
     // Sent: the phone's copies are deleted and the page reloads.
     expect(fs.deleteFile.mock.calls).toEqual([
@@ -745,7 +812,10 @@ describe("installation photos (web installation-evidence-actions.test.tsx)", () 
   });
 
   it("asks for new photos when the approved ones have expired", async () => {
-    mockJobs([job({ status: "active" })], { views: ["front"], history: [{ status: "expired" }] });
+    mockJobs([job({ status: "active" })], {
+      views: ["front"],
+      history: [{ status: "expired" }],
+    });
     await renderJobs();
     expect(await screen.findByText(/New photos are due/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Send installation photos" })).toBeTruthy();
@@ -767,7 +837,9 @@ describe("installation photos (web installation-evidence-actions.test.tsx)", () 
   });
 
   it("has no daily photo task after weekly photos are approved", async () => {
-    mockJobs([job({ status: "active" })], { history: [{ status: "approved" }] });
+    mockJobs([job({ status: "active" })], {
+      history: [{ status: "approved" }],
+    });
     await renderJobs();
     await screen.findByText("Abuja launch");
     expect(screen.queryByRole("button", { name: "Send installation photos" })).toBeNull();
@@ -927,7 +999,11 @@ describe("installation photos (web installation-evidence-actions.test.tsx)", () 
     pick.mockResolvedValueOnce({ denied: true });
     await fireEvent.press(screen.getByRole("button", { name: "Take photo: Front" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(escape(APP_COPY.cameraDenied));
-    await fireEvent.press(screen.getByRole("button", { name: `${APP_COPY.chooseFromGallery}: Front` }));
+    await fireEvent.press(
+      screen.getByRole("button", {
+        name: `${APP_COPY.chooseFromGallery}: Front`,
+      }),
+    );
     expect(pick).toHaveBeenLastCalledWith("gallery");
     expect(await screen.findByText("shot-2.jpg")).toBeTruthy();
     pick.mockResolvedValueOnce(null);
@@ -945,7 +1021,10 @@ describe("the advert on the car", () => {
 
   it("shows the job's image artwork from a temporary file, deleted when the card goes away", async () => {
     mockJobs([withArtwork("image")]);
-    artwork.mockResolvedValue({ mime: "image/png", bytes: new Uint8Array([1]) });
+    artwork.mockResolvedValue({
+      mime: "image/png",
+      bytes: new Uint8Array([1]),
+    });
     (writeArtworkFile as jest.Mock).mockImplementation(() => {
       trackTempFile("file:///cache/cardvert-artwork/job.png", "artwork");
       return "file:///cache/cardvert-artwork/job.png";
@@ -971,7 +1050,11 @@ describe("the advert on the car", () => {
     ]);
     await renderJobs();
     // Above its picture, and as an answer to which design the photos show.
-    expect(await screen.findAllByText("The old design", { includeHiddenElements: true })).toHaveLength(2);
+    expect(
+      await screen.findAllByText("The old design", {
+        includeHiddenElements: true,
+      }),
+    ).toHaveLength(2);
     expect(screen.queryByText("The advert on your car")).toBeNull();
     await waitFor(() => expect(artwork.mock.calls.map((call) => call[2])).toEqual(["old", "new"]));
   });
@@ -1014,10 +1097,13 @@ describe("the advert on the car", () => {
 
   it("opens a PDF advert in the phone's viewer only when asked", async () => {
     mockJobs([withArtwork("pdf")]);
-    artwork.mockResolvedValue({ mime: "application/pdf", bytes: new Uint8Array([1]) });
+    artwork.mockResolvedValue({
+      mime: "application/pdf",
+      bytes: new Uint8Array([1]),
+    });
     (writeArtworkFile as jest.Mock).mockReturnValue("file:///cache/cardvert-artwork/job.pdf");
     await renderJobs();
-    expect(await screen.findByText("Preview shows image files")).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Open this job’s advert" })).toBeTruthy();
     expect(artwork).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("link", { name: "Open this job’s advert" }));
     await waitFor(() =>
@@ -1037,7 +1123,10 @@ describe("the advert on the car", () => {
         return { remove };
       });
       mockJobs([withArtwork("pdf")]);
-      artwork.mockResolvedValue({ mime: "application/pdf", bytes: new Uint8Array([1]) });
+      artwork.mockResolvedValue({
+        mime: "application/pdf",
+        bytes: new Uint8Array([1]),
+      });
       (writeArtworkFile as jest.Mock).mockImplementation(() => {
         trackTempFile("file:///cache/cardvert-artwork/job.pdf", "artwork");
         return "file:///cache/cardvert-artwork/job.pdf";
@@ -1089,7 +1178,16 @@ describe("the advert on the car", () => {
   });
 
   it("shows the job areas inside the advert block", async () => {
-    mockJobs([job({ offer_terms: { zones: { target: [{ name: "Wuse II" }], exclusion: [{ name: "Airport" }] } } })]);
+    mockJobs([
+      job({
+        offer_terms: {
+          zones: {
+            target: [{ name: "Wuse II" }],
+            exclusion: [{ name: "Airport" }],
+          },
+        },
+      }),
+    ]);
     await renderJobs();
     const areas = await screen.findByLabelText("Job areas");
     expect(within(areas).getByText("Wuse II")).toBeTruthy();

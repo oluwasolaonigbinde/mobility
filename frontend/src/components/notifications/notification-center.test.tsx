@@ -78,10 +78,14 @@ describe("NotificationCenter", () => {
     );
     renderCentre();
     fireEvent.click(screen.getByRole("button", { name: /notifications/i }));
-    const link = await screen.findByRole("link", { name: "Open PalmPay Wuse Blitz" });
+    const link = await screen.findByRole("link", { name: /^Notice campaign/ });
     expect(link).toHaveAttribute("href", "/advertiser/campaigns/123");
     fireEvent.click(link);
     expect(screen.queryByRole("region", { name: "Notifications" })).not.toBeInTheDocument();
+    // A notice that was opened has been read.
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith("/api/notifications/campaign/read", { method: "POST" }),
+    );
   });
 
   it("closes the panel when the page changes", async () => {
@@ -135,7 +139,7 @@ describe("NotificationCenter", () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
   });
 
-  it("does not offer Open for notices without an authorized destination", async () => {
+  it("links no notice without an authorized destination", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn((path: string) =>
@@ -147,7 +151,7 @@ describe("NotificationCenter", () => {
     renderCentre();
     fireEvent.click(screen.getByRole("button", { name: /notifications/i }));
     await screen.findByText("Notice generic");
-    expect(screen.queryByRole("link", { name: /^Open/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
   it("offers a compact bell with an accessible name and the unread count", async () => {
     vi.stubGlobal(
@@ -182,7 +186,7 @@ describe("NotificationCenter", () => {
     renderCentre();
     const trigger = screen.getByRole("button", { name: /^notifications/i });
     fireEvent.click(trigger);
-    await screen.findByText("You are all caught up.");
+    await screen.findByText("No new notifications.");
     expect(screen.queryByText("Notice read-1")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Mark read" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Close notification panel" }));
@@ -265,10 +269,10 @@ describe("NotificationCenter", () => {
         await screen.findByText("Notice n41");
       }
       fireEvent.click(screen.getByRole("button", { name: "Mark all read" }));
-      await screen.findByText("You are all caught up.");
+      await screen.findByText("No new notifications.");
       expect(screen.queryByRole("button", { name: "Mark read" })).not.toBeInTheDocument();
       expect(trigger).toHaveTextContent(/^Notifications$/);
-      expect(screen.getByRole("button", { name: "Mark all read" })).toBeDisabled();
+      expect(screen.queryByRole("button", { name: "Mark all read" })).not.toBeInTheDocument();
     },
   );
 
@@ -291,7 +295,7 @@ describe("NotificationCenter", () => {
     await screen.findByText("Notice n1");
     fireEvent.click(screen.getByRole("button", { name: "Mark read" }));
     fireEvent.click(screen.getByRole("button", { name: "Mark all read" }));
-    const email = screen.getByLabelText("Also send updates by email");
+    const email = await screen.findByLabelText(/^Send updates by email too/);
     await waitFor(() => expect(email).toBeChecked());
     fireEvent.click(email);
 
@@ -329,14 +333,12 @@ describe("NotificationCenter", () => {
     fireEvent.click(screen.getByRole("button", { name: /notifications/i }));
     await screen.findByText("Notice n20");
     expect(screen.queryByText("Notice n21")).not.toBeInTheDocument();
-    expect(screen.getByText(/Showing 20 of 25/)).toHaveTextContent(
-      "Mark all read includes older ones",
-    );
+    expect(screen.getByText("Mark all read includes older ones")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Show older" }));
     await screen.findByText("Notice n25");
     expect(screen.getAllByText("Notice n20")).toHaveLength(1);
-    expect(screen.getByText("Showing 25 of 25")).toBeInTheDocument();
+    expect(screen.queryByText("Mark all read includes older ones")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Show older" })).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith("/api/notifications?limit=20&offset=20", {});
   });
@@ -442,14 +444,13 @@ describe("NotificationCenter", () => {
     vi.stubGlobal("fetch", fetchMock);
     const { unmount } = renderCentre();
     fireEvent.click(screen.getByRole("button", { name: /notifications/i }));
-    await screen.findByText("You are all caught up.");
-    expect(screen.queryByText("Company notification settings")).not.toBeInTheDocument();
+    await screen.findByText("No new notifications.");
+    expect(screen.queryByText("For everyone in your company")).not.toBeInTheDocument();
     unmount();
 
     renderCentre(true);
     fireEvent.click(screen.getByRole("button", { name: /notifications/i }));
-    await screen.findByText("Updates always appear here.");
-    const email = screen.getByLabelText("Also send updates by email");
+    const email = await screen.findByLabelText(/^Send updates by email too/);
     await waitFor(() => expect(email).toBeChecked());
     fireEvent.click(email);
     await waitFor(() =>
@@ -511,19 +512,17 @@ describe("NotificationCenter", () => {
     fireEvent.click(screen.getByRole("button", { name: /notifications/i }));
     await screen.findByText("Trip verified");
     fireEvent.click(screen.getByRole("button", { name: "Mark read" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Could not mark the notification as read.",
-    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't mark it read.");
     expect(screen.getByText("Trip verified")).toBeVisible();
     expect(screen.getByRole("button", { name: /^notifications/i })).toHaveTextContent("1");
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(readAttempts).toBe(2));
 
-    const email = screen.getByLabelText("Also send updates by email");
+    const email = await screen.findByLabelText(/^Send updates by email too/);
     fireEvent.click(email);
     await waitFor(() => expect(preferenceAttempts).toBe(1));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not save email preferences.");
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't save your email setting.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(preferenceAttempts).toBe(2));
   });
 
@@ -558,8 +557,8 @@ describe("NotificationCenter", () => {
     act(() => window.dispatchEvent(new Event("offline")));
 
     expect(screen.queryByText("Trip payment on hold")).not.toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent(/reconnect to load current notifications/i);
-    expect(screen.getByRole("button", { name: "Mark all read" })).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent(/Reconnect to see your notifications/);
+    expect(screen.queryByRole("button", { name: "Mark all read" })).not.toBeInTheDocument();
   });
 
   it("clears role-scoped notification state and redirects on session revocation", async () => {

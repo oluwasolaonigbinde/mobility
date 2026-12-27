@@ -61,11 +61,19 @@ describe("basic components", () => {
     expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(true);
   });
 
-  it("Notice uses the web's unavailable wording and retries", async () => {
+  it("Notice says what couldn't be loaded and retries", async () => {
     const onRetry = jest.fn();
-    await render(<Notice title="Today’s earnings unavailable" detail="Try again." onRetry={onRetry} />);
-    expect(screen.getByText("Can't load this right now")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Reconnect and try again →" }));
+    await render(
+      <Notice
+        title="Earnings unavailable"
+        detail="We couldn't load what you've earned."
+        onRetry={onRetry}
+      />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Earnings unavailableWe couldn't load what you've earned.",
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
     expect(onRetry).toHaveBeenCalled();
   });
 });

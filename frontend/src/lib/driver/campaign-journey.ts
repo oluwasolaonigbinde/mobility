@@ -4,6 +4,9 @@ import { DRIVER_WORK_BLOCK_WORDS, type DriverWorkBlock } from "./profile-views";
 export const TRIPS_PAUSED =
   "New trips are paused for now. This page will show when you can drive again.";
 
+/** A driver who can work and has neither a job nor an offer. */
+const NO_JOB = "No job yet";
+
 export type JourneyRead<T> =
   { state: "available"; value: T } | { state: "absent" } | { state: "unavailable" };
 
@@ -80,228 +83,192 @@ export interface DriverJourneyFacts {
 
 export type JourneyStepState = "complete" | "current" | "pending" | "blocked" | "degraded";
 
-export interface DriverJourneyStep {
-  id: "application" | "person_payee" | "vehicle" | "offer" | "activation" | "tracking";
+export interface DriverAction {
   label: string;
-  state: JourneyStepState;
-  title: string;
-  detail: string;
   href: string;
 }
 
+type StepId = "application" | "person_payee" | "vehicle" | "offer" | "activation" | "tracking";
+
+/** A step that is done says nothing; any other says what is wrong, or what comes next. */
+export type DriverJourneyStep = { id: StepId; state: "complete" } | DriverOpenStep;
+
+export interface DriverOpenStep {
+  id: StepId;
+  state: Exclude<JourneyStepState, "complete">;
+  title: string;
+  detail: string;
+  /** The one thing the driver can do about it; absent when they can only wait. */
+  action?: DriverAction;
+}
+
+export const CONTACT_SUPPORT: DriverAction = { label: "Contact support", href: "/driver/help" };
+const TRY_AGAIN: DriverAction = { label: "Try again", href: "/driver" };
+const RENEWALS = "/driver/profile#documents";
+
+/** Two sources that disagree: only a person can put it right. */
+const JOB_PROBLEM = {
+  state: "degraded",
+  title: "There's a problem with your job",
+  detail: "Contact support so we can fix it.",
+  action: CONTACT_SUPPORT,
+} as const;
+
 export interface DriverCampaignJourney {
-  standing: "READY" | "TRACKING" | "PENDING" | "BLOCKED" | "DEGRADED";
-  summary: string;
   canStart: boolean;
   hasCurrentTrip: boolean;
   steps: DriverJourneyStep[];
 }
 
 function profileStep(source: DriverJourneyFacts["profile"]): DriverJourneyStep {
-  const base = {
-    id: "application" as const,
-    label: "Application & account",
-    href: "/driver/profile",
-  };
+  const id = "application";
   if (source.state === "unavailable")
     return {
-      ...base,
+      id,
       state: "degraded",
-      title: "Account status unavailable",
-      detail: "Cardvert couldn't check your driver account right now.",
+      title: "We couldn't check your account",
+      detail: "You can't start a trip until we can.",
+      action: TRY_AGAIN,
     };
-  if (source.state === "absent")
+  if (source.state === "absent" || source.value === "pending")
     return {
-      ...base,
-      state: "pending",
-      title: "Application received",
-      detail: "We'll email you when it has been checked.",
-    };
-  if (source.value === "active")
-    return {
-      ...base,
-      state: "complete",
-      title: "Account active",
-      detail: "Your driver account is set up.",
-    };
-  if (source.value === "pending")
-    return {
-      ...base,
+      id,
       state: "current",
-      title: "Application under review",
-      detail: "Terrax Media hasn't approved your driver profile yet.",
+      title: "Your application is being checked",
+      detail: "We'll email you when it's done.",
     };
+  if (source.value === "active") return { id, state: "complete" };
   return {
-    ...base,
+    id,
     state: "blocked",
-    title: source.value === "rejected" ? "Application rejected" : "Account suspended",
-    detail: "You can't take campaign work or record trips right now.",
+    title: source.value === "rejected" ? "Your application wasn't accepted" : "Account suspended",
+    detail: "You can't take jobs or start trips.",
+    action: CONTACT_SUPPORT,
   };
 }
 
-const PERSON_BLOCK_NEXT: Partial<Record<PersonBlock, string>> = {
-  fleet_not_active: "You can't take jobs or start trips. Ask them about it.",
-  bank_details_missing: "You can't take jobs until we've checked them. Send them in Profile.",
+/** What to do about each reason that waits on the driver; the others wait on someone else. */
+const PERSON_BLOCK_NEXT: Record<PersonBlock, { detail: string; action?: DriverAction }> = {
+  fleet_not_active: { detail: "You can't take jobs or start trips. Ask them about it." },
+  documents_in_review: { detail: "You can't take jobs until they're approved." },
+  documents_not_approved: { detail: "You can't take jobs until they are." },
+  bank_details_missing: {
+    detail: "You can't take jobs until we've checked them.",
+    action: { label: "Send bank details", href: RENEWALS },
+  },
+  licence_expired: {
+    detail: "You can't take jobs or start trips until you renew it.",
+    action: { label: "Send new licence", href: RENEWALS },
+  },
+  documents_expired: {
+    detail: "You can't take jobs or start trips until you renew it.",
+    action: { label: "Send new documents", href: RENEWALS },
+  },
+  documents_rejected: {
+    detail: "You can't take jobs or start trips until you send new ones.",
+    action: { label: "Send new documents", href: RENEWALS },
+  },
 };
 
 function personPayeeStep(source: DriverJourneyFacts["personPayee"]): DriverJourneyStep {
-  const base = {
-    id: "person_payee" as const,
-    label: "Your details",
-    href: "/driver/profile",
-  };
+  const id = "person_payee";
   if (source.state === "unavailable")
     return {
-      ...base,
+      id,
       state: "degraded",
-      title: "Review status unavailable",
-      detail: "Cardvert couldn't check your details right now.",
+      title: "We couldn't check your documents",
+      detail: "You can't start a trip until we can.",
+      action: TRY_AGAIN,
     };
   if (source.state === "absent")
     return {
-      ...base,
+      id,
       state: "pending",
-      title: "Details not sent yet",
-      detail: "Use the link in your application email to send them.",
+      title: "We need your details",
+      detail: "Send them with the link in your application email.",
     };
-  if (source.value === null)
-    return {
-      ...base,
-      state: "complete",
-      title: "Your details are approved",
-      detail: "Nothing more to do here.",
-    };
-  const title = DRIVER_WORK_BLOCK_WORDS[source.value];
-  if (source.value === "documents_in_review" || source.value === "documents_not_approved")
-    return {
-      ...base,
-      state: source.value === "documents_in_review" ? "current" : "pending",
-      title,
-      detail: "You can't take campaign work until they're approved.",
-    };
+  if (source.value === null) return { id, state: "complete" };
   return {
-    ...base,
-    state: "blocked",
-    title,
-    detail: PERSON_BLOCK_NEXT[source.value] ?? "Renew in Profile.",
+    id,
+    state:
+      source.value === "documents_in_review"
+        ? "current"
+        : source.value === "documents_not_approved"
+          ? "pending"
+          : "blocked",
+    title: DRIVER_WORK_BLOCK_WORDS[source.value],
+    ...PERSON_BLOCK_NEXT[source.value],
   };
 }
 
 function vehicleStep(source: DriverJourneyFacts["vehicle"]): DriverJourneyStep {
-  const base = { id: "vehicle" as const, label: "Car approval", href: "/driver/profile" };
+  const id = "vehicle";
   if (source.state === "unavailable")
     return {
-      ...base,
+      id,
       state: "degraded",
-      title: "Car status unavailable",
-      detail: "Cardvert couldn't check your car's approval right now.",
+      title: "We couldn't check your car",
+      detail: "You can't start a trip until we can.",
+      action: TRY_AGAIN,
     };
-  if (source.state === "absent")
-    return {
-      ...base,
-      state: "pending",
-      title: "Car not approved yet",
-      detail: "You need an approved car with current documents.",
-    };
-
-  const { plateNumber, block } = source.value;
-  if (block === null)
-    return {
-      ...base,
-      state: "complete",
-      title: plateNumber ? `${plateNumber} approved` : "Car approved",
-      detail: plateNumber
-        ? "The car for this campaign is approved."
-        : "You have a car ready for campaign work.",
-    };
+  const { plateNumber, block } =
+    source.state === "absent" ? { block: "no_approved_car" as const } : source.value;
+  if (block === null) return { id, state: "complete" };
   if (block === "car_in_review")
     return {
-      ...base,
+      id,
       state: "current",
       title: plateNumber ? `${plateNumber} is being checked` : DRIVER_WORK_BLOCK_WORDS[block],
-      detail: "You can't take campaign work until it's approved.",
+      detail: "You can't take jobs until it's approved.",
     };
-  if (plateNumber && block === "no_approved_car")
+  if (block === "no_approved_car")
     return {
-      ...base,
+      id,
       state: "blocked",
-      title: `${plateNumber} is not approved`,
-      detail: "This car can't be used for campaign work until it's approved again.",
+      title: plateNumber ? `${plateNumber} is not approved` : DRIVER_WORK_BLOCK_WORDS[block],
+      detail: "You can't take jobs or start trips without an approved car.",
+      action: CONTACT_SUPPORT,
     };
   return {
-    ...base,
+    id,
     state: "blocked",
-    title: plateNumber
-      ? block === "car_approval_expired"
-        ? `${plateNumber} approval expired`
-        : `${plateNumber} documents not accepted`
-      : DRIVER_WORK_BLOCK_WORDS[block],
-    detail: "Renew in Profile.",
+    title: !plateNumber
+      ? DRIVER_WORK_BLOCK_WORDS[block]
+      : block === "car_approval_expired"
+        ? `The approval for ${plateNumber} has expired`
+        : `The documents for ${plateNumber} were not accepted`,
+    detail: "You can't take jobs or start trips until you send new documents.",
+    action: { label: "Send car documents", href: RENEWALS },
   };
 }
 
-function offerDetail(offers: OfferAuthority): string {
-  const parts = [
-    offers.offered ? `${offers.offered} new offer${offers.offered === 1 ? "" : "s"} to review` : "",
-    offers.accepted ? `${offers.accepted} accepted, waiting to start` : "",
-    offers.expired ? `${offers.expired} expired` : "",
-    offers.declined ? `${offers.declined} declined` : "",
-  ].filter(Boolean);
-  return parts.length ? parts.join(" · ") : "No offers right now.";
-}
-
 function offerStep(source: DriverJourneyFacts["offers"]): DriverJourneyStep {
-  const base = { id: "offer" as const, label: "Campaign offer", href: "/driver/assignments" };
+  const id = "offer";
   if (source.state === "unavailable")
     return {
-      ...base,
+      id,
       state: "degraded",
-      title: "Offer status unavailable",
-      detail: "Cardvert couldn't check your offers right now.",
+      title: "We couldn't check your jobs",
+      detail: "You can't start a trip until we can.",
+      action: TRY_AGAIN,
     };
-  if (source.state === "absent")
+  const { active, accepted, offered } =
+    source.state === "absent" ? { active: 0, accepted: 0, offered: 0 } : source.value;
+  if (active > 1) return { id, ...JOB_PROBLEM };
+  if (active === 1 || accepted > 0) return { id, state: "complete" };
+  if (offered > 0)
     return {
-      ...base,
-      state: "pending",
-      title: "No campaign offers",
-      detail: "You don't have any offers yet.",
-    };
-  if (source.value.active > 1)
-    return {
-      ...base,
-      state: "degraded",
-      title: "Job needs attention",
-      detail: "There's a problem with your job. Please contact support.",
-    };
-  if (source.value.active === 1)
-    return {
-      ...base,
-      state: "complete",
-      title: "Offer accepted",
-      detail: source.value.offered
-        ? `Your accepted job is running · ${offerDetail(source.value)}`
-        : "Your accepted job is running.",
-    };
-  if (source.value.accepted > 0)
-    return {
-      ...base,
-      state: "complete",
-      title: "Offer accepted",
-      detail: offerDetail(source.value),
-    };
-  if (source.value.offered > 0)
-    return {
-      ...base,
+      id,
       state: "current",
-      title: "Offer waiting for your decision",
-      detail: offerDetail(source.value),
+      title: offered === 1 ? "You have a job offer" : `You have ${offered} job offers`,
+      detail: "Answer before it expires.",
+      action: { label: offered === 1 ? "See offer" : "See offers", href: "/driver/assignments" },
     };
   return {
-    ...base,
+    id,
     state: "pending",
-    title:
-      source.value.expired > 0 ? "No current offer — previous offer expired" : "No current offer",
-    detail: offerDetail(source.value),
+    title: NO_JOB,
+    detail: "You're all set. We'll message you when a job is ready.",
   };
 }
 
@@ -310,138 +277,60 @@ function activationStep({
   offers,
   tripsPaused,
 }: DriverJourneyFacts): DriverJourneyStep {
-  const base = {
-    id: "activation" as const,
-    label: "Campaign start",
-    href: "/driver/assignments",
-  };
+  const id = "activation";
   if (activation.state === "unavailable")
     return {
-      ...base,
+      id,
       state: "degraded",
-      title: "Campaign start status unavailable",
-      detail: "A new trip can't start until this is checked.",
+      title: "We couldn't check your job",
+      detail: "You can't start a trip until we can.",
+      action: TRY_AGAIN,
     };
   if (activation.state === "absent" || activation.value === null) {
-    const accepted = offers.state === "available" ? offers.value.accepted : 0;
-    if (offers.state === "available" && offers.value.active > 0)
-      return {
-        ...base,
-        state: "degraded",
-        title: "Job needs attention",
-        detail: "There's a problem with your job. Please contact support.",
-      };
+    if (offers.state === "available" && offers.value.active > 0) return { id, ...JOB_PROBLEM };
+    const accepted = offers.state === "available" && offers.value.accepted > 0;
     return {
-      ...base,
-      state: accepted > 0 ? "current" : "pending",
-      title: accepted > 0 ? "Waiting for your job to start" : "Not started",
-      detail: "Your job starts once your installation photos are approved.",
+      id,
+      state: accepted ? "current" : "pending",
+      title: accepted ? "Your job hasn't started yet" : "No job running",
+      detail: "It starts once your installation photos are approved.",
+      action: { label: "See job", href: "/driver/assignments" },
     };
   }
-  if (offers.state !== "available" || offers.value.active !== 1)
-    return {
-      ...base,
-      state: "degraded",
-      title: "Job needs attention",
-      detail: "There's a problem with your job. Please contact support.",
-    };
-  const running = `${activation.value.campaignName} is running on ${activation.value.plateNumber}.`;
-  if (tripsPaused) return { ...base, state: "pending", title: TRIPS_PAUSED, detail: running };
-  return {
-    ...base,
-    state: "complete",
-    title: "Job started",
-    detail: running,
-  };
+  if (offers.state !== "available" || offers.value.active !== 1) return { id, ...JOB_PROBLEM };
+  if (tripsPaused) return { id, state: "pending", title: TRIPS_PAUSED, detail: "" };
+  return { id, state: "complete" };
 }
 
 export function projectDriverCampaignJourney(facts: DriverJourneyFacts): DriverCampaignJourney {
-  const steps = [
+  const unread = facts.trip.state === "unavailable";
+  const hasCurrentTrip = facts.trip.state === "available" && facts.trip.value !== null;
+  const steps: DriverJourneyStep[] = [
     profileStep(facts.profile),
     personPayeeStep(facts.personPayee),
     vehicleStep(facts.vehicle),
     offerStep(facts.offers),
     activationStep(facts),
-  ];
-  const hasCurrentTrip = facts.trip.state === "available" && facts.trip.value !== null;
-  const prerequisitesComplete = steps.every((step) => step.state === "complete");
-  const canStart =
-    facts.trip.state === "available" && facts.trip.value === null && prerequisitesComplete;
-  const tracking: DriverJourneyStep =
-    facts.trip.state === "unavailable"
+    // A trip may be running that we can't see, so none can start.
+    unread
       ? {
           id: "tracking",
-          label: "Ready to drive",
           state: "degraded",
-          title: "Trip status unavailable",
-          detail: "Cardvert can't tell whether a trip is already running, so Start is paused.",
-          href: "/driver/track",
+          title: "We couldn't check whether a trip is running",
+          detail: "You can't start a trip until we can.",
+          action: TRY_AGAIN,
         }
-      : hasCurrentTrip
-        ? {
-            id: "tracking",
-            label: "Ready to drive",
-            state: "current",
-            title: "Trip in progress",
-            detail: "Open Track to keep recording or to end the trip.",
-            href: "/driver/track",
-          }
-        : canStart
-          ? {
-              id: "tracking",
-              label: "Ready to drive",
-              state: "current",
-              title: "Set up to drive",
-              detail: "Your car is ready. Press Start trip when you are ready to drive.",
-              href: "/driver/track",
-            }
-          : {
-              id: "tracking",
-              label: "Ready to drive",
-              state: "pending",
-              title: "Not ready yet",
-              detail: "Finish the steps above before you can start a trip.",
-              href: "/driver/track",
-            };
-  const allSteps = [...steps, tracking];
-
-  if (hasCurrentTrip)
-    return {
-      standing: "TRACKING",
-      summary: "A trip is in progress. Keep Cardvert open on screen while you drive.",
-      canStart: false,
-      hasCurrentTrip: true,
-      steps: allSteps,
-    };
-  if (allSteps.some((step) => step.state === "degraded"))
-    return {
-      standing: "DEGRADED",
-      summary: "We couldn't check your details, so trips are paused. Refresh to try again.",
-      canStart: false,
-      hasCurrentTrip: false,
-      steps: allSteps,
-    };
-  if (allSteps.some((step) => step.state === "blocked"))
-    return {
-      standing: "BLOCKED",
-      summary: "Something below needs attention before you can take campaign work.",
-      canStart: false,
-      hasCurrentTrip: false,
-      steps: allSteps,
-    };
-  if (canStart)
-    return {
-      standing: "READY",
-      summary: "Your setup is done. Press Start trip when you are ready to drive.",
-      canStart: true,
-      hasCurrentTrip: false,
-      steps: allSteps,
-    };
+      : { id: "tracking", state: "complete" },
+  ];
   return {
-    standing: "PENDING",
-    summary: "A few steps are still in progress before you can start trips.",
-    canStart: false,
-    hasCurrentTrip: false,
-    steps: allSteps,
+    canStart: !hasCurrentTrip && steps.every((step) => step.state === "complete"),
+    hasCurrentTrip,
+    steps,
   };
+}
+
+/** What stands between the driver and a trip: what couldn't be read first, then in order. */
+export function nextStep({ steps }: DriverCampaignJourney): DriverOpenStep | undefined {
+  const open = steps.filter((step) => step.state !== "complete");
+  return open.find((step) => step.state === "degraded") ?? open[0];
 }

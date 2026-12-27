@@ -168,7 +168,6 @@ export default async function CompanyPage({
         tabs={
           tabs.length > 1 ? (
             <ViewTabs
-              fit
               label="Company"
               items={tabs.map((item) => ({
                 href: tabHref(item.id),

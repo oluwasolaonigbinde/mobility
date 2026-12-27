@@ -75,7 +75,7 @@ describe("payAction", () => {
         currency: "NGN",
       },
     });
-    expect(result.done).toBe("Sending 2 payments · ₦30,000.00");
+    expect(result.done).toBe("Sending 2 payments, ₦30,000.00");
     expect(result.done).not.toMatch(/paid/i);
     expect(result.link).toEqual({
       href: "/admin/finance/payouts?tab=paid&status=sending",
@@ -85,8 +85,8 @@ describe("payAction", () => {
   });
 
   it.each([
-    [1, "Sending 1 payment · ₦30,000.00"],
-    [2, "Sending 1 of 2 payments · ₦30,000.00. The rest went against money owed back."],
+    [1, "Sending 1 payment, ₦30,000.00"],
+    [2, "Sending 1 of 2 payments, ₦30,000.00. The rest went against money owed back."],
   ])("counts the payments sent for %i chosen", async (chosen, words) => {
     mocks.post.mockResolvedValue({
       data: { transfer_count: 1, total_amount: "30000.00", currency: "NGN", queued: true },

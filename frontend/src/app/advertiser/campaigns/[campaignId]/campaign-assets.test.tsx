@@ -125,7 +125,7 @@ it("keeps Change the design off a campaign before production", async () => {
 });
 it("says so when the design changes couldn't be loaded", async () => {
   render(await CampaignAssets(props({ locked: true, designs: undefined })));
-  expect(screen.getByText("Design changes unavailable")).toBeInTheDocument();
+  expect(screen.getByText(/^Your new design couldn't be loaded\./)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Send new design" })).toBeNull();
 });
 

@@ -99,7 +99,7 @@ describe("payPlan", () => {
     ]);
     expect(plan.owedBack).toBeUndefined();
     expect(plan.newAccount).toBeUndefined();
-    expect(plan.summary).toBe("1 payment · ₦10,500.00");
+    expect(plan.summary).toBe("1 payment, ₦10,500.00");
   });
 
   it("names the fleet where it is paid for the driver's jobs", () => {

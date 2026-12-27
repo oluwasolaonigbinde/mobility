@@ -18,7 +18,7 @@ export function JobExtension({ view }: { view: JobExtensionView | null }) {
   const stop = view?.stop;
 
   return (
-    <div className="border-edge mt-4 rounded-xl border p-4">
+    <div className="border-edge border-y py-4">
       {view ? (
         <p className="text-sm leading-6">{view.message}</p>
       ) : stopped ? (
@@ -38,7 +38,7 @@ export function JobExtension({ view }: { view: JobExtensionView | null }) {
           >
             {pending ? "Working…" : stop.label}
           </Button>
-          <p className="text-muted mt-2 text-xs">{stop.until}</p>
+          <p className="text-muted mt-2 text-sm">{stop.until}</p>
           <ConfirmationDialog
             open={confirming}
             onOpenChange={setConfirming}
@@ -61,7 +61,7 @@ export function JobExtension({ view }: { view: JobExtensionView | null }) {
         </>
       ) : null}
       {error ? (
-        <p role="alert" className="text-coral mt-2 text-xs">
+        <p role="alert" className="text-coral mt-2 text-sm">
           {error}
         </p>
       ) : null}

@@ -109,8 +109,7 @@ test("advertiser changes the shared email preference while in-app stays mandator
   test.skip(testInfo.project.name !== "chromium", "serialize the persistent preference mutation");
   await login(page, accounts[1]);
   await page.getByRole("button", { name: /notifications/i }).click();
-  await expect(page.getByText("Updates always appear here.")).toBeVisible();
-  const emailToggle = page.getByLabel("Also send updates by email");
+  const emailToggle = page.getByLabel(/^Send updates by email too/);
   const expected = false;
   if ((await emailToggle.isChecked()) !== expected) {
     await emailToggle.click();
@@ -118,6 +117,5 @@ test("advertiser changes the shared email preference while in-app stays mandator
   await expect(emailToggle).toBeChecked({ checked: expected });
   await page.reload();
   await page.getByRole("button", { name: /notifications/i }).click();
-  await expect(page.getByLabel("Also send updates by email")).toBeChecked({ checked: expected });
-  await expect(page.getByText("Updates always appear here.")).toBeVisible();
+  await expect(page.getByLabel(/^Send updates by email too/)).toBeChecked({ checked: expected });
 });

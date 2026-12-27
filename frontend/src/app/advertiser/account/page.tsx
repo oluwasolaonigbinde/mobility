@@ -44,7 +44,7 @@ export default async function AccountPage({
           <CompanyProfileForm company={company.data} action={updateCompanyAction} />
         ) : (
           <DataUnavailable
-            title="Company details unavailable"
+            what="Your company details"
             reason={company.reason}
             retryHref="/advertiser/account"
           />

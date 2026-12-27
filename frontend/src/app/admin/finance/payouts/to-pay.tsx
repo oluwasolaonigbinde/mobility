@@ -10,7 +10,7 @@ import { ToPayTable } from "./to-pay-table";
 
 const PAGE = 25;
 
-/** One row per driver: "By hand" (what the automatic run will not pay) by default, or all. */
+/** One row per driver: what the automatic run will not pay by default, or all. */
 export async function ToPay({ query, canPay }: { query: PayoutQuery; canPay: boolean }) {
   const all = query.show === "all";
   const q = searchOf(query.q);
@@ -28,14 +28,16 @@ export async function ToPay({ query, canPay }: { query: PayoutQuery; canPay: boo
         label="Find pay"
         q={q ?? ""}
         searchLabel="Driver"
+        placeholder="Driver name"
+        autoApply
         filters={[
           {
             name: "show",
             label: "Show",
             value: all ? "all" : "",
             options: [
-              { value: "", label: "By hand" },
-              { value: "all", label: "All" },
+              { value: "", label: "To pay by hand" },
+              { value: "all", label: "All, with automatic" },
             ],
           },
         ]}

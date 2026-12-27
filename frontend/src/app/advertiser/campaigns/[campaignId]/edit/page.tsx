@@ -31,7 +31,7 @@ export default async function EditCampaignPage({
     if (result.reason === "missing") notFound();
     return (
       <DataUnavailable
-        title="Campaign unavailable"
+        what="This campaign"
         reason={result.reason}
         retryHref={`${campaignHref}/edit`}
       />

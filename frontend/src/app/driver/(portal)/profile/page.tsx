@@ -136,7 +136,7 @@ export default async function DriverProfilePage() {
                 </p>
               ))}
 
-              <Panel className="p-5">
+              <Panel className="scroll-mt-20 p-5" id="details">
                 <h2 className="font-display mb-4 text-lg font-semibold">Your details</h2>
                 <Link
                   href="/driver/change-password"

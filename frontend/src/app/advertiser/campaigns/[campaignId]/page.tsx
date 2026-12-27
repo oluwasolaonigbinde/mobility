@@ -65,7 +65,7 @@ export default async function CampaignDetailPage({
   );
   if (!loaded.available) {
     if (loaded.reason === "missing") notFound();
-    return <DataUnavailable title="Campaign unavailable" reason={loaded.reason} retryHref={base} />;
+    return <DataUnavailable what="This campaign" reason={loaded.reason} retryHref={base} />;
   }
   const campaign = loaded.data;
   const showPerformance = ["approved", "active", "paused", "finished", "cancelled"].includes(
@@ -125,7 +125,7 @@ export default async function CampaignDetailPage({
   const cancellation =
     !cancellable || !cancellations ? null : !cancellations.available ? (
       <DataUnavailable
-        title="Cancellation request unavailable"
+        what="Your cancellation request"
         reason={cancellations.reason}
         retryHref={base}
         className="mt-6"
@@ -426,7 +426,7 @@ export default async function CampaignDetailPage({
                 />
               ) : (
                 <DataUnavailable
-                  title="Quotation unavailable"
+                  what="Your quotation"
                   reason={commercial.reason}
                   retryHref={base}
                 />
@@ -452,7 +452,7 @@ export default async function CampaignDetailPage({
               ) : null
             ) : (
               <DataUnavailable
-                title="Campaign updates unavailable"
+                what="Campaign updates"
                 reason={history.reason}
                 retryHref={base}
                 className="mt-6"
@@ -487,11 +487,7 @@ export default async function CampaignDetailPage({
                   />
                 ) : null
               ) : (
-                <DataUnavailable
-                  title="Campaign changes unavailable"
-                  reason={changes.reason}
-                  retryHref={base}
-                />
+                <DataUnavailable what="Campaign changes" reason={changes.reason} retryHref={base} />
               )}
               {cancellation}
             </div>

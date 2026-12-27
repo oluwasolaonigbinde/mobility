@@ -53,5 +53,5 @@ it("treats a foreign or missing campaign as not found", async () => {
 it("gives an explicit retry state on an unavailable service", async () => {
   mocks.get.mockRejectedValue(new ApiError(503, { code: "UNAVAILABLE", message: "Unavailable" }));
   render(await CampaignReportPage({ params: Promise.resolve({ campaignId: "campaign" }) }));
-  expect(screen.getByText("Reports unavailable")).toBeInTheDocument();
+  expect(screen.getByText(/^Your reports couldn't be loaded\./)).toBeInTheDocument();
 });

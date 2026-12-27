@@ -72,9 +72,7 @@ it.each(["absent", "cross-tenant"])(
         new ApiError(404, { code: "CAMPAIGN_NOT_FOUND", message: "Unavailable" }),
       );
     render(await Page({ searchParams: Promise.resolve({ campaignId: id }) }));
-    expect(
-      screen.getByRole("status", { name: "Your saved draft couldn't be confirmed" }),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/^Your saved draft couldn't be loaded\./)).toBeInTheDocument();
     expect(screen.queryByTestId("wizard")).toBeNull();
   },
 );
@@ -98,9 +96,7 @@ it.each(["campaign", "areas"])(
 it("shows unavailable authority without presenting a create fallback", async () => {
   mocks.get.mockRejectedValue(new ApiError(503, { code: "UNAVAILABLE", message: "Unavailable" }));
   render(await Page({ searchParams: Promise.resolve({ requestId: id }) }));
-  expect(
-    screen.getByRole("status", { name: "Your saved draft couldn't be confirmed" }),
-  ).toBeInTheDocument();
+  expect(screen.getByText(/^Your saved draft couldn't be loaded\./)).toBeInTheDocument();
   expect(screen.queryByTestId("wizard")).toBeNull();
 });
 it.each(["approved", "paused"])(

@@ -64,7 +64,8 @@ export interface NotificationFeed {
   unread: number;
   list: ListState;
   items: NotificationItem[] | undefined;
-  total: number;
+  /** Reads the list again after it failed. */
+  reloadList: () => void;
   hasMore: boolean;
   loadingMore: boolean;
   loadMore: () => void;
@@ -240,7 +241,7 @@ export function useNotificationFeed(api: ApiClient, { enabled, open }: { enabled
     unread: live ? (count ?? 0) : 0,
     list: live ? list : { state: "idle" },
     items: loaded ? unreadNotices(loaded) : undefined,
-    total: lastPage?.total ?? 0,
+    reloadList: readList,
     hasMore: lastPage ? nextNotificationOffset(lastPage) !== undefined : false,
     loadingMore,
     loadMore,

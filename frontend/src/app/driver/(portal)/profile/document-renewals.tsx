@@ -285,7 +285,7 @@ function OwnedDocumentRenewals({ driverId, fleetName }: Owner) {
   const bankAsk = bankProblem(person);
   const personTarget = personRenewal(person);
   return (
-    <Panel className="p-5">
+    <Panel className="scroll-mt-20 p-5" id="documents">
       <h2 className="font-medium">Your documents</h2>
       <section className="mt-4">
         <h3 className="font-medium">{fleetName ? "Identity" : "Identity and bank details"}</h3>

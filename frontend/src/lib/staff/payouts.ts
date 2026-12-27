@@ -146,7 +146,7 @@ export function payPlan(rows: readonly PayRow[]) {
       : count === 1
         ? `The bank refused the last payment to this account. ${askForBankDetails(rows[0]!)} first.`
         : `For ${refused} of ${count} payments, the bank refused the last payment to the same account. Ask the driver or fleet to check the bank details first.`,
-    summary: `${paymentWords(count)} · ${money(total)}`,
+    summary: `${paymentWords(count)}, ${money(total)}`,
   };
 }
 

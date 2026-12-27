@@ -63,6 +63,13 @@ beforeEach(() => {
     },
   });
 });
+/** The buttons and links that open something other than Earnings. */
+const actions = () =>
+  screen
+    .queryAllByRole("link")
+    .map((link) => link.textContent)
+    .filter((name) => name !== "See all");
+
 it("places the existing safe Start control under today's job and car", async () => {
   render(await Home());
   expect(screen.getByText("Abuja launch")).toBeVisible();
@@ -74,33 +81,27 @@ it("places the existing safe Start control under today's job and car", async () 
   expect(screen.queryByText("Go to Start")).not.toBeInTheDocument();
 });
 
-it("says the fleet isn't active, and points to Jobs instead of Profile", async () => {
-  const fleetNote =
-    "Your fleet isn't active right now, so you can't take jobs or start trips. Ask them about it.";
+it("says the fleet isn't active, with nothing for the driver to press", async () => {
   mocks.journey.mockResolvedValue({
     ...ready,
     activationAssignment: null,
     trackerAssignment: null,
-    fleetNote,
     journey: {
       canStart: false,
       steps: [
         {
           id: "person_payee",
-          state: "current",
+          state: "blocked",
           title: "Your fleet isn't active right now",
-          href: "/driver/profile",
+          detail: "You can't take jobs or start trips. Ask them about it.",
         },
       ],
     },
   });
   render(await Home());
-  expect(screen.getByText(fleetNote)).toBeVisible();
-  expect(screen.getByRole("link", { name: "See jobs" })).toHaveAttribute(
-    "href",
-    "/driver/assignments",
-  );
-  expect(screen.queryByRole("link", { name: "Your fleet isn't active right now" })).toBeNull();
+  expect(screen.getByRole("heading", { name: "Your fleet isn't active right now" })).toBeVisible();
+  expect(screen.getByText("You can't take jobs or start trips. Ask them about it.")).toBeVisible();
+  expect(actions()).toEqual([]);
 });
 
 it("shows the support message for two live jobs without offering Start", async () => {
@@ -116,6 +117,10 @@ it("shows the support message for two live jobs without offering Start", async (
     "Two jobs are live on your account. Please contact support so we can fix it.",
   );
   expect(screen.queryByRole("button", { name: "Start trip" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Contact support" })).toHaveAttribute(
+    "href",
+    "/driver/help",
+  );
 });
 
 it("keeps an unknown offer status quiet and never offers Start without readiness", async () => {
@@ -128,17 +133,16 @@ it("keeps an unknown offer status quiet and never offers Start without readiness
         {
           id: "offer",
           state: "degraded",
-          title: "Offer status unavailable",
-          detail: "Cardvert couldn't check your offers right now.",
-          href: "/driver/assignments",
+          title: "We couldn't check your jobs",
+          detail: "You can't start a trip until we can.",
+          action: { label: "Try again", href: "/driver" },
         },
       ],
     },
   });
   render(await Home());
-  expect(screen.getByText(/Offer status unavailable/)).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Check details" })).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "Offer status unavailable" })).toBeNull();
+  expect(screen.getByText("We couldn't check your jobs")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Try again" })).toHaveAttribute("href", "/driver");
   expect(screen.queryByRole("button", { name: "Start trip" })).toBeNull();
 });
 
@@ -166,45 +170,42 @@ it("says a running job was carried on, and offers the earlier date", async () =>
   expect(screen.getByRole("button", { name: "Stop on 31 January" })).toBeVisible();
 });
 
-it("welcomes a waiting driver with the Terrax van and only confirmed completed steps", async () => {
-  mocks.journey.mockResolvedValue({
-    ...ready,
-    activationAssignment: null,
-    needsUsualAreas: false,
-    journey: {
-      canStart: false,
-      steps: [
-        { id: "application", state: "complete" },
-        { id: "person_payee", state: "pending" },
-        { id: "vehicle", state: "complete" },
-        { id: "offer", state: "current", title: "No current offer", href: "/driver/assignments" },
-      ],
-    },
-  });
-  // A pending earlier step stays the next action, so don't claim a waiting state.
-  const first = render(await Home());
-  expect(screen.queryByRole("img", { name: "Terrax Media van illustration" })).toBeNull();
-  first.unmount();
-  mocks.journey.mockResolvedValue({
-    ...ready,
-    activationAssignment: null,
-    needsUsualAreas: false,
-    journey: {
-      canStart: false,
-      steps: [
-        { id: "application", state: "complete" },
-        { id: "person_payee", state: "complete" },
-        { id: "vehicle", state: "complete" },
-        { id: "offer", state: "current", title: "No current offer", href: "/driver/assignments" },
-      ],
-    },
-  });
+const PAY_STARTS = "Pay starts only once a campaign is running on your car.";
+const noJob = {
+  ...ready,
+  activationAssignment: null,
+  trackerAssignment: null,
+  visualAssignment: null,
+  needsUsualAreas: false,
+  journey: {
+    canStart: false,
+    steps: [
+      {
+        id: "offer",
+        state: "pending",
+        title: "No job yet",
+        detail: "You're all set. We'll message you when a job is ready.",
+      },
+    ],
+  },
+};
+it("tells a driver with no job what happens next and when pay starts", async () => {
+  mocks.journey.mockResolvedValue(noJob);
   render(await Home());
-  expect(screen.getByRole("img", { name: "Terrax Media van illustration" })).toBeInTheDocument();
-  expect(screen.getByText("Your driver account is active")).toBeInTheDocument();
-  expect(screen.getByText("Your details are approved")).toBeInTheDocument();
-  expect(screen.getByText("Your car is approved")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "See jobs" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "No job yet" })).toBeVisible();
+  expect(screen.getByText("You're all set. We'll message you when a job is ready.")).toBeVisible();
+  expect(screen.getByText(PAY_STARTS)).toBeVisible();
+  expect(document.body).not.toHaveTextContent(/waiting list|queue/i);
+  expect(actions()).toEqual([]);
+});
+it("asks a driver with no job for their areas when they are missing", async () => {
+  mocks.journey.mockResolvedValue({ ...noJob, needsUsualAreas: true });
+  render(await Home());
+  expect(screen.getByRole("link", { name: "Add where you drive" })).toHaveAttribute(
+    "href",
+    "/driver/profile#details",
+  );
+  expect(screen.getByText(PAY_STARTS)).toBeVisible();
 });
 it("never borrows areas from a different job or lets visual failure remove safe Start", async () => {
   mocks.journey.mockResolvedValue({
@@ -243,61 +244,65 @@ it("keeps an active trip on Track", async () => {
   );
   expect(mocks.tracker).not.toHaveBeenCalled();
 });
-it("shows only the blocking next step", async () => {
+it("shows only the blocking next step, with its one action", async () => {
   mocks.journey.mockResolvedValue({
     ...ready,
     journey: {
       canStart: false,
       steps: [
+        { id: "application", state: "complete" },
         {
-          state: "current",
           id: "person_payee",
-          title: "Check your bank details",
-          href: "/driver/profile",
+          state: "blocked",
+          title: "We need your bank details",
+          detail: "You can't take jobs until we've checked them.",
+          action: { label: "Send bank details", href: "/driver/profile#documents" },
+        },
+        {
+          id: "vehicle",
+          state: "blocked",
+          title: "You have no approved car",
+          detail: "You can't take jobs or start trips without an approved car.",
         },
       ],
     },
   });
   render(await Home());
-  expect(screen.getByRole("link", { name: "Check your bank details" })).toHaveAttribute(
+  expect(screen.getByText("We need your bank details")).toBeVisible();
+  expect(screen.queryByText("You have no approved car")).toBeNull();
+  expect(screen.getByRole("link", { name: "Send bank details" })).toHaveAttribute(
     "href",
-    "/driver/profile",
+    "/driver/profile#documents",
   );
-  expect(screen.queryByText("Getting ready to drive")).not.toBeInTheDocument();
+  expect(actions()).toEqual(["Send bank details"]);
 });
 it.each([
-  ["Here’s your current job.", ready],
-  ["You’re on a trip now.", { ...ready, currentTrip: { id: "trip" } }],
-  [
-    "No job yet.",
-    {
-      ...ready,
-      activationAssignment: null,
-      journey: {
-        canStart: false,
-        steps: [
-          { state: "current", id: "offer", title: "No current offer", href: "/driver/assignments" },
-        ],
-      },
-    },
-  ],
-] as const)("leads with the factual heading %s, never a slogan", async (heading, work) => {
+  ["Abuja launch", ready],
+  ["Abuja launch", { ...ready, currentTrip: { id: "trip" } }],
+  ["No job yet", noJob],
+] as const)("leads with the fact %s, never a slogan", async (heading, work) => {
   mocks.journey.mockResolvedValue(work);
   render(await Home());
-  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(heading);
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Hello, Ada");
+  expect(screen.getAllByRole("heading", { level: 2 })[0]).toHaveTextContent(heading);
   expect(document.body).not.toHaveTextContent(/make today count/i);
   // Only a driver with no job is told when pay starts.
-  expect(
-    screen.queryAllByText("Pay starts only once a campaign is running on your car."),
-  ).toHaveLength(heading === "No job yet." ? 1 : 0);
+  expect(screen.queryAllByText(PAY_STARTS)).toHaveLength(work === noJob ? 1 : 0);
 });
 it("fails closed for unavailable photo authority", async () => {
   mocks.journey.mockResolvedValue({ ...ready, photoStatus: "unavailable" });
   render(await Home());
-  expect(screen.getByRole("link", { name: "Check photo status" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Check photos" })).toHaveAttribute(
+    "href",
+    "/driver/assignments",
+  );
   expect(mocks.tracker).not.toHaveBeenCalled();
 });
-const PAY_DAY = "Paid every week, usually on Monday, for the week that ended on Sunday.";
+/** The Earnings card's rows as "label: amount". */
+const rows = () =>
+  screen
+    .queryAllByRole("definition")
+    .map((amount) => `${amount.previousElementSibling!.textContent}: ${amount.textContent}`);
 const payment = (over: Record<string, unknown>) => ({
   id: "p1",
   status: "paid",
@@ -308,7 +313,7 @@ const payment = (over: Record<string, unknown>) => ({
   weeks: [],
   ...over,
 });
-it("shows the last payment and when money comes, without payment-operation copy", async () => {
+it("shows the last payment, without payment-operation copy", async () => {
   mocks.earnings.mockResolvedValue({
     state: "ready",
     data: {
@@ -321,8 +326,8 @@ it("shows the last payment and when money comes, without payment-operation copy"
     },
   });
   render(await Home());
-  expect(screen.getByText("₦50,000.00 · Paid 9 Sept")).toBeVisible();
-  expect(screen.getByText(PAY_DAY)).toBeVisible();
+  expect(rows()).toEqual(["Paid 9 Sept: ₦50,000.00"]);
+  expect(screen.getByRole("link", { name: "See all" })).toHaveAttribute("href", "/driver/earnings");
   expect(
     screen.queryByText(/Ready to be paid|Still being checked|first payment|Payment pending/i),
   ).not.toBeInTheDocument();
@@ -349,13 +354,12 @@ it("leads with the last payment when today's amount is zero", async () => {
     },
   });
   render(await Home());
-  expect(screen.getByText("₦50,000.00 · Being sent")).toBeVisible();
-  expect(screen.queryByText(/Today ₦/)).not.toBeInTheDocument();
+  expect(rows()).toEqual(["Being sent: ₦50,000.00"]);
 });
 it("shows an honest empty money state without a zero Today headline", async () => {
   render(await Home());
-  expect(screen.getByText("No earnings yet")).toBeVisible();
-  expect(screen.queryByText(/Today ₦/)).not.toBeInTheDocument();
+  expect(screen.getByText("No earnings yet.")).toBeVisible();
+  expect(rows()).toEqual([]);
 });
 it.each(["Being checked", "On hold – contact support", "Being sent"])(
   "shows where today's money stands: %s",
@@ -381,7 +385,7 @@ it.each(["Being checked", "On hold – contact support", "Being sent"])(
       },
     });
     render(await Home());
-    expect(screen.getByText("Today ₦7,143.00")).toBeVisible();
+    expect(rows()).toEqual([`Today${status}: ₦7,143.00`]);
     expect(screen.getByText(status)).toBeVisible();
   },
 );
@@ -407,8 +411,7 @@ it("keeps the last payment under today's earnings", async () => {
     },
   });
   render(await Home());
-  expect(screen.getByText("Today ₦7,143.00")).toBeVisible();
-  expect(screen.getByText("₦50,000.00 · Paid 9 Sept")).toBeVisible();
+  expect(rows()).toEqual(["Today: ₦7,143.00", "Paid 9 Sept: ₦50,000.00"]);
 });
 it("adds this week's earnings under today's", async () => {
   mocks.earnings.mockResolvedValue({
@@ -440,8 +443,7 @@ it("adds this week's earnings under today's", async () => {
     },
   });
   render(await Home());
-  expect(screen.getByText("Today ₦7,143.00")).toBeVisible();
-  expect(screen.getByText("This week ₦21,429.00")).toBeVisible();
+  expect(rows()).toEqual(["TodayBeing checked: ₦7,143.00", "This week: ₦21,429.00"]);
 });
 it("leads with pay from earlier weeks, then the last payment and money owed", async () => {
   mocks.earnings.mockResolvedValue({
@@ -468,22 +470,22 @@ it("leads with pay from earlier weeks, then the last payment and money owed", as
     },
   });
   render(await Home());
-  const lines = [
-    "₦38,100.00 from earlier weeks, not paid yet",
-    "₦50,000.00 · Returned by the bank 9 Sept",
+  expect(rows()).toEqual([
+    "Unpaid from earlier weeks: ₦38,100.00",
+    "Returned by the bank 9 Sept: ₦50,000.00",
+  ]);
+  const notes = [
     "You still owe ₦12,200.00 from corrected pay. It comes off the next pay sent to you.",
     "Sunrise Cabs was paid ₦300.00 too much for your jobs. It comes off their next pay for your jobs.",
     "Pay for jobs you accept while in Sunrise Cabs goes to them. Ask them for your share. Pay for your other jobs comes to you.",
   ].map((text) => screen.getByText(text));
-  expect(lines[0]).toHaveClass("text-2xl");
-  expect(lines[0]!.nextElementSibling).toBe(lines[1]);
-  for (const at of [2, 3, 4]) expect(lines[at - 1]!.nextElementSibling).toBe(lines[at]);
+  for (const at of [1, 2]) expect(notes[at - 1]!.nextElementSibling).toBe(notes[at]);
 });
 it("withholds money when complete history is unavailable", async () => {
   mocks.earnings.mockResolvedValue({ state: "unavailable" });
   render(await Home());
-  expect(screen.getByRole("alert")).toHaveTextContent("Today’s earnings unavailable");
-  expect(screen.queryByText(/Today ₦/)).not.toBeInTheDocument();
+  expect(screen.getByText(/^Your earnings couldn.t be loaded\./)).toBeInTheDocument();
+  expect(rows()).toEqual([]);
 });
 it("redirects an expired earnings session", async () => {
   mocks.earnings.mockResolvedValue({ state: "auth" });
@@ -502,8 +504,7 @@ it("says new trips are paused instead of offering one, and keeps the driver's ow
           id: "activation",
           state: "pending",
           title: "New trips are paused for now. This page will show when you can drive again.",
-          detail: "Abuja launch is running on ABC-123.",
-          href: "/driver/assignments",
+          detail: "",
         },
       ],
     },

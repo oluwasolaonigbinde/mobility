@@ -453,7 +453,6 @@ export default async function DriverPage({
         }
         tabs={
           <ViewTabs
-            fit
             label="Driver"
             items={TABS.map((item) => ({
               href: item.id === "overview" ? root : `${root}?tab=${item.id}`,

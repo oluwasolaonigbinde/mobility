@@ -46,7 +46,6 @@ export default async function AdvertiserPaymentsPage({
         <h1>Advertiser payments</h1>
       </header>
       <ViewTabs
-        fit
         label="Advertiser payments"
         items={PAYMENT_TABS.map((item) => ({
           href: tabHref(item),

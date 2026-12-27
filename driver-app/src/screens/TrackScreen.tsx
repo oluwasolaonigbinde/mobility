@@ -1,3 +1,4 @@
+import { nextStep } from "@web/lib/driver/campaign-journey";
 import { loadCampaignJourney } from "@web/lib/driver/campaign-journey-loader";
 import { LoadingBlocks } from "../components/Skeleton";
 import { Notice } from "../components/Notice";
@@ -53,10 +54,7 @@ export function TrackScreen() {
         {!work.currentJobError ? (
           <TripTracker
             assignment={work.trackerAssignment}
-            startUnavailableMessage={
-              work.journey.steps.find((step) => step.state !== "complete" && step.id !== "tracking")
-                ?.title ?? "Check Jobs before starting."
-            }
+            startUnavailableMessage={nextStep(work.journey)?.title ?? "Check Jobs before starting."}
             pausedCampaignName={work.activationAssignment?.campaignName}
           />
         ) : null}

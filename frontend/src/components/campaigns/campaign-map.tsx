@@ -14,9 +14,12 @@ export type MapPosition = { longitude: number; latitude: number };
 export function CampaignMap({
   areas,
   positions = [],
+  legend = true,
 }: {
   areas: Area[];
   positions?: MapPosition[];
+  /** Off where the area names beside the map carry its colours. */
+  legend?: boolean;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
@@ -161,9 +164,9 @@ export function CampaignMap({
       {failed ? (
         <p className="bg-white px-3 py-2 text-xs">Map unavailable · campaign areas shown</p>
       ) : null}
-      {areas.some((area) => area.zone_type === "exclusion") ? (
+      {legend && areas.some((area) => area.zone_type === "exclusion") ? (
         <p className="border-edge shrink-0 border-t bg-white px-3 py-2 text-xs">
-          Green: where to drive · Hatched red: avoid
+          Green: where to drive. Hatched red: avoid.
         </p>
       ) : null}
     </div>

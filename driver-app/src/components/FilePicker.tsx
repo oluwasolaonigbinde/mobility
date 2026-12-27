@@ -17,8 +17,8 @@ const stateText: Record<Exclude<FilePickerState, "idle">, string> = {
 };
 
 /**
- * The website's `components/ui/file-picker.tsx`: the label, the chosen file's name (or
- * "No file chosen"), its upload state, and Remove. A browser's file input offers the
+ * The website's `components/ui/file-picker.tsx`: the label, the chosen file's name, its
+ * upload state, and Remove. A browser's file input offers the
  * camera and the phone's files from one button; the app shows both, as Profile's
  * renewals do. `types` is the website's `accept`. The file itself is the form's.
  */
@@ -58,9 +58,7 @@ export function FilePicker({
             <AppText variant="small" numberOfLines={2}>
               {file.name}
             </AppText>
-          ) : (
-            <AppText style={styles.empty}>No file chosen</AppText>
-          )}
+          ) : null}
           {state !== "idle" ? (
             <AppText
               style={[
@@ -121,7 +119,6 @@ const styles = StyleSheet.create({
   },
   failed: { borderColor: "rgba(176, 32, 48, 0.6)" },
   name: { gap: 2 },
-  empty: { ...text.sm, fontFamily: fonts.sans, color: colors.faint },
   state: { ...text.xs, fontFamily: fonts.sans, color: colors.muted },
   stateFailed: { color: colors.coral },
   stateDone: { color: colors.green },

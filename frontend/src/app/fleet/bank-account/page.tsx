@@ -11,7 +11,11 @@ export default async function FleetBankAccountPage() {
   const read = await readFleet();
   if (!read.available)
     return (
-      <DataUnavailable title="Bank account" reason={read.reason} retryHref="/fleet/bank-account" />
+      <DataUnavailable
+        what="Your bank account"
+        reason={read.reason}
+        retryHref="/fleet/bank-account"
+      />
     );
   const fleet = read.data;
   const settled =
@@ -21,7 +25,7 @@ export default async function FleetBankAccountPage() {
   return (
     <div className="grid gap-6">
       <h1 className="font-display text-3xl font-semibold">Bank account</h1>
-      <Panel className="p-6">
+      <Panel className="p-5 sm:p-6">
         <p role="status">
           {fleet.payment_returned ? PAYMENT_RETURNED_TEXT : bankAccountText(fleet)}
         </p>
@@ -30,7 +34,7 @@ export default async function FleetBankAccountPage() {
           <details key={fleet.bank_account} className="mt-5">
             <summary className="text-green cursor-pointer text-sm">Use a different account</summary>
             <p className="text-muted mt-3 text-sm">
-              We check a new account before we pay into it. Your transfers wait until then.
+              Your transfers wait until we&apos;ve checked the new account.
             </p>
             {form}
           </details>
