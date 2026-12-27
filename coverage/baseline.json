@@ -359,12 +359,12 @@
       ]
     },
     "frontend": {
-      "branch_covered": 12092,
-      "branch_percent": 90.6243,
-      "branch_total": 13343,
-      "line_covered": 11363,
-      "line_percent": 95.4633,
-      "line_total": 11903,
+      "branch_covered": 12108,
+      "branch_percent": 90.8055,
+      "branch_total": 13334,
+      "line_covered": 11390,
+      "line_percent": 95.5377,
+      "line_total": 11922,
       "paths": [
         "frontend/src/app/.well-known/assetlinks.json/route.ts",
         "frontend/src/app/admin/administration/access.ts",
@@ -644,6 +644,7 @@
         "frontend/src/app/fleet/actions.ts",
         "frontend/src/app/fleet/bank-account/bank-account-form.tsx",
         "frontend/src/app/fleet/bank-account/page.tsx",
+        "frontend/src/app/fleet/fleet-nav.tsx",
         "frontend/src/app/fleet/joining-link.tsx",
         "frontend/src/app/fleet/layout.tsx",
         "frontend/src/app/fleet/loading.tsx",
@@ -690,6 +691,7 @@
         "frontend/src/components/driver/data-unavailable.tsx",
         "frontend/src/components/driver/driver-agreement.tsx",
         "frontend/src/components/driver/fresh-authority.tsx",
+        "frontend/src/components/driver/job-areas.tsx",
         "frontend/src/components/driver/job-artwork.tsx",
         "frontend/src/components/driver/job-extension.tsx",
         "frontend/src/components/driver/job-visual.tsx",
@@ -752,6 +754,7 @@
         "frontend/src/components/ui/empty-state.tsx",
         "frontend/src/components/ui/field.tsx",
         "frontend/src/components/ui/file-picker.tsx",
+        "frontend/src/components/ui/open-row.ts",
         "frontend/src/components/ui/page-header.tsx",
         "frontend/src/components/ui/pagination.tsx",
         "frontend/src/components/ui/panel.tsx",
@@ -843,6 +846,7 @@
         "frontend/src/lib/driver/earnings-parity-fixtures.ts",
         "frontend/src/lib/driver/earnings-views.ts",
         "frontend/src/lib/driver/frozen-job.ts",
+        "frontend/src/lib/driver/home.ts",
         "frontend/src/lib/driver/load-campaign-journey.ts",
         "frontend/src/lib/driver/load-daily-earnings.ts",
         "frontend/src/lib/driver/profile-views.ts",
@@ -910,29 +914,30 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "79b0c7eb6cf581656f81fd53b9d15a3b9e09e0a85167fbea73b4fa9255d30a2d",
+  "eligible_inventory_sha256": "65dcbe5b100623eede646030f93e156dd715ed71d28b9eb2fdb8c73a184e93d3",
   "global": {
-    "branch_covered": 19528,
-    "branch_percent": 89.541,
-    "branch_total": 21809,
-    "line_covered": 46706,
-    "line_percent": 96.0278,
-    "line_total": 48638
+    "branch_covered": 19544,
+    "branch_percent": 89.6514,
+    "branch_total": 21800,
+    "line_covered": 46733,
+    "line_percent": 96.0458,
+    "line_total": 48657
   },
   "policy_sha256": "eb581ab9abe0f9a4b4a7f8c249de642d5a6ea7a5429ca5cc3847da216ca80f8a",
   "refresh": {
     "inventory_changes": {
       "added": [
-        "app/services/money_notices.py",
-        "frontend/src/app/admin/campaigns/[campaignId]/money/limit-field.tsx",
-        "frontend/src/components/staff/held-up-note.tsx"
+        "frontend/src/app/fleet/fleet-nav.tsx",
+        "frontend/src/components/driver/job-areas.tsx",
+        "frontend/src/components/ui/open-row.ts",
+        "frontend/src/lib/driver/home.ts"
       ],
       "removed": []
     },
-    "previous_baseline_sha256": "9412eca61ffef0dc0e891f829e9a3d9fa48be14f63d6d24a777638155e180713",
-    "reason": "REQ-422: company credit removed; every campaign is paid in full first"
+    "previous_baseline_sha256": "ead841c78ec4c952b77cbf08ed269dfa1951a242239c2d5d125b922adbb50713",
+    "reason": "REQ-429: shared screen parts, fleet page, Driver payouts and driver's Home"
   },
-  "source_parent_sha": "ae7f6f29d6b9e38fe7148b54873fef32c74c3dbb",
-  "source_sha256": "5fb108c1c6a9f66640c88dacbaa61040fce21a5d3a27119a9995a70462424e97",
+  "source_parent_sha": "8c428bb9e144bfab60bf49d317ccf72acf027471",
+  "source_sha256": "4997030b87b0a5de1050e74e056adbdc72df91902259885ac635f19137f92180",
   "version": 3
 }
