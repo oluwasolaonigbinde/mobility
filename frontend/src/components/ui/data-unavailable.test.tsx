@@ -34,8 +34,8 @@ describe("section unavailable presentation", () => {
     expect(document.body).not.toHaveTextContent(/privacy|floor|unavailable/i);
   });
   it.each([
-    ["forbidden", "Your account doesn't have access to this."],
-    ["missing", "This couldn't be found."],
+    ["forbidden", "Your reports can't be shown. Your account doesn't have access."],
+    ["missing", "Your reports couldn't be found."],
   ] as const)("explains %s concisely without a pointless retry", (reason, detail) => {
     render(
       <DataUnavailable

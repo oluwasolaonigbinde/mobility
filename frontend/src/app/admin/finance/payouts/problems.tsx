@@ -132,7 +132,11 @@ export async function Problems({
         {returnedWords(line)}
         {line.still_owed ? (
           <span className="staff-sub">
-            {formatMoney(line.still_owed, line.currency)} is still owed. {returnedNext(line)}
+            {/* The amount is in its own column; a different figure here is only for part of it. */}
+            {Number(line.still_owed) === Number(line.amount)
+              ? "Still owed."
+              : `${formatMoney(line.still_owed, line.currency)} is still owed.`}{" "}
+            {returnedNext(line)}
           </span>
         ) : null}
       </>,
@@ -333,7 +337,7 @@ export async function Problems({
           (next) => href({ sending: next }),
           { who: "Driver", day: "Sent" },
         )}
-        {[failed, alerts, stuck].every((page) => page?.total === 0) ? (
+        {!unsentCount && [failed, alerts, stuck].every((page) => page?.total === 0) ? (
           <section className="staff-surface" aria-label="Problems">
             <Empty>No problems.</Empty>
           </section>

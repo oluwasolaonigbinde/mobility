@@ -79,7 +79,10 @@ test("Problems opens from its own address and sends failed pay back through To p
     "aria-current",
     "page",
   );
-  for (const row of await page.getByRole("row").filter({ hasText: "is still owed" }).all())
+  for (const row of await page
+    .getByRole("row")
+    .filter({ hasText: /still owed/i })
+    .all())
     await expect(row.getByRole("link", { name: "Find in To pay" })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   // One page, each list under its own heading; a list with nothing in it is left out.

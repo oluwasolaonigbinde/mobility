@@ -462,6 +462,7 @@ export function StaffFrame({
           tabIndex={-1}
           className="staff-content focus:outline-none"
           onClick={openRow}
+          onAuxClick={openRow}
         >
           {where && !namedByTitle ? <p className="staff-where">{where.label}</p> : null}
           {children}

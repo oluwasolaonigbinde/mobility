@@ -36,17 +36,20 @@ export function presentHomeWork(work: LoadedDriverCampaignJourney): HomeWork {
     ...rest,
   });
 
+  const next = nextStep(work.journey);
   if (work.currentTrip)
-    return card("You're on a trip now.", [], {
-      action: { label: "View live trip", href: "/driver/track" },
-    });
+    // Something that stops the next trip is said now, not after this one ends.
+    return card(
+      "You're on a trip now.",
+      next?.state === "blocked" ? [`${next.title}.`, next.detail] : [],
+      { action: { label: "View live trip", href: "/driver/track" } },
+    );
   if (work.currentJobError)
     return card(job ? "" : "Your job", [], {
       alert: work.currentJobError,
       action: CONTACT_SUPPORT,
     });
 
-  const next = nextStep(work.journey);
   const photos: DriverAction | undefined =
     photoStatus === "installation_required"
       ? {
@@ -74,7 +77,9 @@ export function presentHomeWork(work: LoadedDriverCampaignJourney): HomeWork {
           },
         )
       : card(next.title, [next.detail, PAY_STARTS]);
-  return card(next.title, [next.detail], {
+  // Putting this right doesn't restart paused trips.
+  const paused = work.tripsPaused && next.id !== "activation" ? [TRIPS_PAUSED] : [];
+  return card(next.title, [next.detail, ...paused], {
     action: next.id === "activation" && photos ? photos : next.action,
   });
 }

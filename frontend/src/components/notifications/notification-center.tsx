@@ -252,6 +252,17 @@ export function NotificationCenter({
   const loadedPages = isOnline && !notifications.isError ? notifications.data?.pages : undefined;
   // Newer notices can shift offsets between pages; show each notice once.
   const shownItems = loadedPages ? unreadNotices(loadedPages) : undefined;
+  // The badge counts notices the loaded list doesn't have: read the list again, once for each
+  // new count.
+  const behind = Boolean(shownItems && !shownItems.length && unread > 0);
+  const catchingUp =
+    notifications.isFetching ||
+    count.isFetching ||
+    notifications.dataUpdatedAt < count.dataUpdatedAt;
+  const { refetch } = notifications;
+  useEffect(() => {
+    if (behind) void refetch();
+  }, [behind, count.dataUpdatedAt, refetch]);
   const showPreferences: Preferences | undefined =
     isOnline && !preferences.isError ? preferences.data : undefined;
 
@@ -373,7 +384,7 @@ export function NotificationCenter({
             <p role="alert" className="py-4 text-sm">
               You&apos;re offline. Reconnect to see your notifications.
             </p>
-          ) : notifications.isError ? (
+          ) : notifications.isError || (behind && !catchingUp) ? (
             <p role="alert" className="py-4 text-sm">
               Your notifications couldn&apos;t be loaded.{" "}
               <button
@@ -384,8 +395,7 @@ export function NotificationCenter({
                 Try again
               </button>
             </p>
-          ) : !shownItems || (!shownItems.length && unread > 0) ? (
-            // An empty list beside a badge is still catching up: never "none" yet.
+          ) : !shownItems || behind ? (
             <p className="text-muted py-4 text-sm">Loading notifications…</p>
           ) : !shownItems.length ? (
             <p className="text-muted py-4 text-sm">No new notifications.</p>

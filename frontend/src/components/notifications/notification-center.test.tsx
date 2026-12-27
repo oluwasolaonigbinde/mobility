@@ -226,6 +226,36 @@ describe("NotificationCenter", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/notifications?limit=20&offset=0", {});
   });
 
+  it("reads the open list again when a new notice is counted, once for each count", async () => {
+    vi.useFakeTimers();
+    let items: ReturnType<typeof notice>[] = [];
+    let counted = 0;
+    const lists = vi.fn();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: string) => {
+        if (input === "/api/notifications/unread-count") return response({ unread_count: counted });
+        lists();
+        return response({ items, total: items.length, limit: 20, offset: 0 });
+      }),
+    );
+    renderCentre();
+    fireEvent.click(screen.getByRole("button", { name: /notifications/i }));
+    await act(async () => vi.advanceTimersByTimeAsync(10));
+    expect(screen.getByText("No new notifications.")).toBeVisible();
+
+    // The list still lags behind the count: one more read, then a way to try again.
+    counted = 1;
+    await act(async () => vi.advanceTimersByTimeAsync(45_000));
+    expect(lists).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+
+    items = [notice("new")];
+    await act(async () => vi.advanceTimersByTimeAsync(45_000));
+    expect(screen.getByText("Notice new")).toBeVisible();
+    expect(lists).toHaveBeenCalledTimes(3);
+  });
+
   it.each(["single", "all"])(
     "removes %s read notices and keeps unread pagination correct",
     async (mode) => {

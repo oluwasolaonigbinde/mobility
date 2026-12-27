@@ -574,6 +574,51 @@ it("signed out mid-trip: reads nothing and points at the recording trip", async 
   expect(await screen.findByText("route:Portal/Track")).toBeTruthy();
 });
 
+it("says what stops the next trip while one is running", async () => {
+  journey.mockResolvedValue({
+    ...ready,
+    currentTrip: { id: "trip" },
+    journey: {
+      canStart: false,
+      steps: [
+        {
+          id: "person_payee",
+          state: "blocked",
+          title: "Your fleet, Sunrise Cabs, is suspended",
+          detail: "You can't take jobs or start trips. Ask them about it.",
+        },
+      ],
+    },
+  });
+  await open();
+  expect(screen.getByText("You're on a trip now.")).toBeTruthy();
+  expect(screen.getByText("Your fleet, Sunrise Cabs, is suspended.")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "View live trip" })).toBeTruthy();
+});
+
+it("says new trips are paused beside a step the driver can put right", async () => {
+  journey.mockResolvedValue({
+    ...ready,
+    trackerAssignment: null,
+    tripsPaused: true,
+    journey: {
+      canStart: false,
+      steps: [
+        {
+          id: "person_payee",
+          state: "blocked",
+          title: "Your driving licence has expired",
+          detail: "You can't take jobs or start trips until you renew it.",
+          action: { label: "Send new licence", href: "/driver/profile#documents" },
+        },
+      ],
+    },
+  });
+  await open();
+  expect(screen.getByText(/^New trips are paused for now\./)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Send new licence" })).toBeTruthy();
+});
+
 it("says new trips are paused instead of offering one, and keeps the driver's own step", async () => {
   const paused = {
     ...ready,

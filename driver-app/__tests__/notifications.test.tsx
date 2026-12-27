@@ -149,6 +149,31 @@ describe("notification bell", () => {
     });
   });
 
+  it("reads the open list again when a new notice is counted, once for each count", async () => {
+    jest.useFakeTimers();
+    let counted = 0;
+    const count = () => ({ data: { unread_count: counted } });
+    serve([], { count });
+    await renderScreen(Bell);
+    await fireEvent.press(bell());
+    await act(async () => undefined);
+    expect(screen.getByText("No new notifications.")).toBeTruthy();
+
+    // The list still lags behind the count: one more read, then a way to try again.
+    counted = 1;
+    await act(async () => jest.advanceTimersByTime(45_000));
+    await act(async () => undefined);
+    expect(calls(LIST)).toBe(2);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+
+    serve([notice("new")], { count });
+    api.GET.mockClear();
+    await act(async () => jest.advanceTimersByTime(45_000));
+    await act(async () => undefined);
+    expect(screen.getByText("Notice new")).toBeTruthy();
+    expect(calls(LIST)).toBe(1);
+  });
+
   it("opens a notice's page from the whole notice, reads it and closes the panel", async () => {
     serve([
       notice("a", {

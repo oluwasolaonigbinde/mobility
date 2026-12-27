@@ -6,7 +6,7 @@ const opened = vi.fn((event: React.MouseEvent) => event.preventDefault());
 
 function List() {
   return (
-    <main onClick={openRow}>
+    <main onClick={openRow} onAuxClick={openRow}>
       <table>
         <tbody>
           <tr>
@@ -68,8 +68,15 @@ it("leaves the row's own controls, the cells that hold them and a row with no li
   // A near miss beside a button must not open the row.
   fireEvent.click(screen.getByText("due"));
   fireEvent.click(screen.getByText("No link here"));
-  fireEvent.click(screen.getByText("Lagos"), { button: 1 });
+  fireEvent(screen.getByText("Lagos"), new MouseEvent("auxclick", { bubbles: true, button: 2 }));
   expect(opened).not.toHaveBeenCalled();
+});
+
+it("opens a new tab with the middle button, as the link does", () => {
+  render(<List />);
+  fireEvent(screen.getByText("Lagos"), new MouseEvent("auxclick", { bubbles: true, button: 1 }));
+  expect(opened).toHaveBeenCalledOnce();
+  expect(opened.mock.calls[0]![0]).toMatchObject({ ctrlKey: true });
 });
 
 it("opens nothing while text is being selected", () => {

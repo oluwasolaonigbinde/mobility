@@ -168,7 +168,7 @@ function Earnings({ money, onOpen }: { money: HomeEarnings; onOpen: () => void }
                 </AppText>
               ))}
             </View>
-            <AppText variant={index ? "body" : "h1"} style={index ? styles.amount : null}>
+            <AppText variant={index ? "body" : "h1"} style={[styles.figure, index ? styles.amount : null]}>
               {row.amount}
             </AppText>
           </View>
@@ -191,7 +191,9 @@ const styles = StyleSheet.create({
   words: { gap: 8 },
   action: { marginTop: 20 },
   muted: { color: colors.muted },
+  // The 44-point "See all" doesn't push the heading down.
   earningsHead: {
+    marginVertical: -8,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -201,11 +203,11 @@ const styles = StyleSheet.create({
   row: {
     marginTop: 12,
     flexDirection: "row",
-    flexWrap: "wrap",
     justifyContent: "space-between",
     columnGap: 16,
   },
   label: { flexShrink: 1 },
+  figure: { flexShrink: 0 },
   amount: { fontFamily: fonts.sansMedium },
   note: { marginTop: 12, lineHeight: 24 },
 });

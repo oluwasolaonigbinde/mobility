@@ -92,8 +92,8 @@ function Earnings({ money }: { money: HomeEarnings }) {
       {money.rows.length ? (
         <dl className="mt-3 grid gap-3">
           {money.rows.map((row, index) => (
-            <div key={row.label + row.amount} className="flex flex-wrap justify-between gap-x-4">
-              <dt className="text-muted">
+            <div key={row.label + row.amount} className="flex justify-between gap-x-4">
+              <dt className="text-muted min-w-0">
                 {row.label}
                 {row.lines?.map((line) => (
                   <span key={line.text} className="block text-sm">
@@ -104,8 +104,8 @@ function Earnings({ money }: { money: HomeEarnings }) {
               <dd
                 className={
                   index
-                    ? "font-medium tabular-nums"
-                    : "font-display text-2xl font-semibold tabular-nums"
+                    ? "shrink-0 font-medium tabular-nums"
+                    : "font-display shrink-0 text-2xl font-semibold tabular-nums"
                 }
               >
                 {row.amount}

@@ -218,7 +218,7 @@ describe("To pay", () => {
       within(show)
         .getAllByRole("option")
         .map((option) => option.textContent),
-    ).toEqual(["To pay by hand", "All, with automatic"]);
+    ).toEqual(["To pay by hand", "By hand and automatic"]);
     expect(screen.queryByText("Needs you")).toBeNull();
   });
 

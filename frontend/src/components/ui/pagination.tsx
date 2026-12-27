@@ -16,6 +16,16 @@ export function Pagination({
   offset: number;
   hrefFor: (offset: number) => string;
 }) {
+  // The list got shorter since this address was made: lead back to its last page.
+  const last = Math.max(0, Math.ceil(total / limit) - 1) * limit;
+  if (offset > last)
+    return (
+      <nav aria-label="Pagination" className="mt-4">
+        <Link href={hrefFor(last)} className={buttonClass("ghost")}>
+          Previous
+        </Link>
+      </nav>
+    );
   if (total <= limit) return null;
   const link = (label: string, to: number) =>
     to >= 0 && to < total ? (

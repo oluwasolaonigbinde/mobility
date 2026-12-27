@@ -47,6 +47,7 @@ export async function Paid({ query }: { query: PayoutQuery }) {
         label="Find payments"
         q={q ?? ""}
         searchLabel="Driver"
+        placeholder="Driver name"
         autoApply
         hidden={{ tab: "paid", ...(driver ? { driver } : {}) }}
         filters={[

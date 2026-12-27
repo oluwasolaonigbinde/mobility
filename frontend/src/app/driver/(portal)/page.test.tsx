@@ -492,6 +492,51 @@ it("redirects an expired earnings session", async () => {
   await expect(Home()).rejects.toThrow("redirect:/login");
 });
 
+it("says what stops the next trip while one is running", async () => {
+  mocks.journey.mockResolvedValue({
+    ...ready,
+    currentTrip: { id: "trip" },
+    journey: {
+      canStart: false,
+      steps: [
+        {
+          id: "person_payee",
+          state: "blocked",
+          title: "Your fleet, Sunrise Cabs, is suspended",
+          detail: "You can't take jobs or start trips. Ask them about it.",
+        },
+      ],
+    },
+  });
+  render(await Home());
+  expect(screen.getByText("You're on a trip now.")).toBeVisible();
+  expect(screen.getByText("Your fleet, Sunrise Cabs, is suspended.")).toBeVisible();
+  expect(screen.getByRole("link", { name: "View live trip" })).toBeVisible();
+});
+
+it("says new trips are paused beside a step the driver can put right", async () => {
+  mocks.journey.mockResolvedValue({
+    ...ready,
+    trackerAssignment: null,
+    tripsPaused: true,
+    journey: {
+      canStart: false,
+      steps: [
+        {
+          id: "person_payee",
+          state: "blocked",
+          title: "Your driving licence has expired",
+          detail: "You can't take jobs or start trips until you renew it.",
+          action: { label: "Send new licence", href: "/driver/profile#documents" },
+        },
+      ],
+    },
+  });
+  render(await Home());
+  expect(screen.getByText(/^New trips are paused for now\./)).toBeVisible();
+  expect(screen.getByRole("link", { name: "Send new licence" })).toBeVisible();
+});
+
 it("says new trips are paused instead of offering one, and keeps the driver's own step", async () => {
   const paused = {
     ...ready,

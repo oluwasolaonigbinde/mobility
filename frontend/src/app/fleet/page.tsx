@@ -54,7 +54,7 @@ export default async function FleetPage() {
       {fleet.status === "pending" && !fleet.drivers.length ? null : (
         <Panel className="p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-            <h2 className={`${HEADING} leading-11`}>Drivers</h2>
+            <h2 className={`${HEADING} sm:flex sm:min-h-11 sm:items-center`}>Drivers</h2>
             {fleet.join_code ? <JoiningLink code={fleet.join_code} /> : null}
           </div>
           {fleet.drivers.length ? (
@@ -100,7 +100,9 @@ function Pay({ pay }: { pay: ReturnType<typeof presentFleetPay> }) {
     <Panel className="p-5 sm:p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4">
         <h2 className={HEADING}>Pay</h2>
-        <p className="text-muted text-sm">Paid every week, usually on Monday</p>
+        <p className="text-muted text-sm">
+          Paid every week, usually on Monday, one transfer for each driver
+        </p>
       </div>
       {pay.overpaid.map((row) => (
         <p key={row.key} className="mt-3">
@@ -115,7 +117,10 @@ function Pay({ pay }: { pay: ReturnType<typeof presentFleetPay> }) {
               {week.note ? <p className="text-muted mt-2 text-sm">{week.note}</p> : null}
               <ul className="mt-2 grid gap-3">
                 {week.drivers.map((driver) => (
-                  <li key={driver.key} className="sm:grid sm:grid-cols-2 sm:gap-4">
+                  <li
+                    key={driver.key}
+                    className="sm:grid sm:grid-cols-2 sm:items-baseline sm:gap-4"
+                  >
                     <p className="flex flex-wrap justify-between gap-x-4 sm:block">
                       <span className="wrap-anywhere">{driver.name}</span>
                       <span className="text-muted text-sm sm:block">
@@ -126,7 +131,7 @@ function Pay({ pay }: { pay: ReturnType<typeof presentFleetPay> }) {
                       {driver.parts.map((part) => (
                         <p
                           key={part.status}
-                          className="flex justify-between gap-4 max-sm:mt-0.5 sm:min-h-6"
+                          className="flex items-baseline justify-between gap-4 max-sm:mt-0.5"
                         >
                           <span className="text-muted text-sm">{part.status}</span>
                           <span className="shrink-0 font-medium tabular-nums">{part.amount}</span>

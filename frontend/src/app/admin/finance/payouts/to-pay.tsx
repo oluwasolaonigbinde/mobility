@@ -37,7 +37,7 @@ export async function ToPay({ query, canPay }: { query: PayoutQuery; canPay: boo
             value: all ? "all" : "",
             options: [
               { value: "", label: "To pay by hand" },
-              { value: "all", label: "All, with automatic" },
+              { value: "all", label: "By hand and automatic" },
             ],
           },
         ]}
