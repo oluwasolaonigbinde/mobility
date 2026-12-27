@@ -490,14 +490,14 @@ export function ZonesEditor({
                         </div>
                       </form>
                     ) : (
-                      <div className="flex items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                         <button
                           type="button"
                           onClick={() => {
                             setSelectedId(zone.id);
                             zoomToZone(zone);
                           }}
-                          className="min-w-0 text-left"
+                          className="min-w-0 flex-[1_1_7rem] text-left"
                         >
                           <span className="block text-sm font-medium [overflow-wrap:anywhere]">
                             {zone.name}
