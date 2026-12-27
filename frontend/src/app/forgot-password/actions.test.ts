@@ -34,7 +34,7 @@ describe("requestPasswordResetAction", () => {
     const form = new FormData();
     form.set("email", "not-an-email");
     await expect(requestPasswordResetAction({}, form)).resolves.toEqual({
-      error: "Enter a valid email address.",
+      emailError: "Enter a valid email address.",
       email: "not-an-email",
     });
     expect(mocks.post).not.toHaveBeenCalled();

@@ -566,7 +566,7 @@ rules. Profile is native too, so Home's and Track's Profile links, a journey ste
 link to `/driver/profile` and Change password's "Back to Profile" open the Profile
 tab; Change password opens inside the portal from "Your details".
 
-Since stage 5 Apply is native: Sign in's "Start an application →" opens it, and the
+Since stage 5 Apply is native: Sign in's "Apply to drive" opens it, and the
 driver agreement ("Read the full agreement", on Apply and on Profile) opens inside the
 app over the form, so nothing typed is lost.
 
@@ -609,7 +609,7 @@ including a non-driver account ("This app is for Cardvert drivers."), shows Sign
 | Apply | `app/apply/page.tsx`, `application-journey.tsx`, `application-forms.tsx`, `actions.ts`, `lib/apply/application-rules.ts`, `lib/apply/continuation.ts` | "Your contact details", "Email me a link" and the three steps. The link from the email is pasted ("Paste the link from your email") and read by `link-parser.ts`; only its token is kept, in the screen's memory, sent only in request bodies with no bearer, and forgotten on expiry and on leaving Apply. Shows the website's states: details or car form, requested change, in review, link not available |
 | Your details (Apply) | `app/apply/person-payee-form.tsx`, `app/apply/upload-states.ts`, `components/driver/application-bank-details.tsx`, `components/ui/file-picker.tsx` | NIN, bank (server list, account name checked with the token and confirmed with "This is me", typed only when the check is unavailable), licence and photo uploads with the application token, agreement. NIN, bank details and files are cleared after a send and on leaving; camera copies are deleted after upload, on leaving (after any running send) and on sign-in or account switch |
 | Your car (Apply) | `app/apply/vehicle-form.tsx`, `car-chooser.tsx` | Which car (the only car is preselected), its details and three files with the application token; choosing another car drops the last car's uploads (a camera photo already deleted is then chosen again) |
-| Account setup | `app/driver-account-setup/page.tsx`, `setup-link.tsx`, `setup-form.tsx`, `actions.ts`, `lib/auth/account-setup-rules.ts` | "Paste the link from your email" (or an App Link), then the website's set-password form, errors and pending state, then "Continue to sign in". An incomplete link shows the website's alert and "Return to application information"; a spent link is forgotten and a new one can be pasted. The token stays in the screen's memory and goes only in the body of `driver-account-setup/complete`, with no bearer. Apply's note for approved applicants opens it |
+| Account setup | `app/driver-account-setup/page.tsx`, `components/auth/password-link-page.tsx`, `app/reset-password/actions.ts`, `lib/auth/account-setup-rules.ts` | "Paste the link from your email" (or an App Link), then the website's set-password form, errors and pending state, then "Sign in". An incomplete link shows the website's alert, with a mail link to Terrax Media; a spent link is forgotten and a new one can be pasted. The token stays in the screen's memory and goes only in the body of `driver-account-setup/complete`, with no bearer. Apply's note for approved applicants opens it |
 | Driver agreement | `app/apply/agreement/[version]/page.tsx`, `components/driver/driver-agreement.tsx`, `lib/driver-agreement.ts` | Opens as a sheet over the form ("Back" closes it); an unknown version shows the website's not-found wording |
 
 Lines with no web counterpart are in `src/screens/app-copy.ts` (screens) and

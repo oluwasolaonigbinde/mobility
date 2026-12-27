@@ -5,8 +5,9 @@ import { colors } from "../theme/tokens";
 
 /**
  * The web `<main>` well. `portal`: the driver portal's 16px sides, 20px top and 16 gap.
- * `standalone`: the sign-in and account pages, a centred column at most 384 wide
- * (`max-w-sm`) with 24px padding, on their own with no portal header.
+ * `standalone`: the sign-in, account and application pages, a column at most 384 wide
+ * (`max-w-sm`) with 24px padding, on their own with no portal header. Like the website's
+ * AuthPage it starts at the top, so an error or a done message never moves the heading.
  */
 export function Screen({
   children,
@@ -31,7 +32,7 @@ export function Screen({
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={[
         standalone ? styles.standalone : styles.content,
-        standalone ? { paddingTop: Math.max(insets.top, 24), paddingBottom: Math.max(insets.bottom, 24) } : null,
+        standalone ? { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 } : null,
       ]}
       refreshControl={
         onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} colors={[colors.amber]} /> : undefined
@@ -45,6 +46,6 @@ export function Screen({
 const styles = StyleSheet.create({
   scroll: { flex: 1, backgroundColor: colors.bg },
   content: { paddingHorizontal: 16, paddingTop: 20, paddingBottom: 24, gap: 16 },
-  standalone: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 24 },
+  standalone: { paddingHorizontal: 24 },
   column: { width: "100%", maxWidth: 384, alignSelf: "center" },
 });

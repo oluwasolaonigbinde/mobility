@@ -1,10 +1,10 @@
 import { expect, it } from "vitest";
 import {
   CHANGE_PASSWORD_COPY,
-  PASSWORD_RESET_COMPLETE_ERRORS,
   PASSWORD_RESET_COPY,
   PASSWORD_RESET_REQUEST_ERRORS,
   changePasswordSchema,
+  newPasswordRefusal,
   passwordResetCompleteSchema,
   passwordResetRequestSchema,
 } from "./password-rules";
@@ -61,8 +61,19 @@ it("names each refusal by API error code", () => {
   expect(PASSWORD_RESET_REQUEST_ERRORS.RATE_LIMIT_UNAVAILABLE).toBe(
     PASSWORD_RESET_COPY.requestUnavailable,
   );
-  expect(PASSWORD_RESET_COMPLETE_ERRORS).toEqual({
-    PASSWORD_RESET_INVALID: PASSWORD_RESET_COPY.linkInvalid,
-    PASSWORD_TOO_SHORT: PASSWORD_RESET_COPY.passwordShort,
+});
+
+it("puts a refused new password's message under its field, and a bad token's below", () => {
+  const good = "a long new password";
+  const refusal = (input: { token: string; newPassword: string; confirmPassword: string }) =>
+    newPasswordRefusal(passwordResetCompleteSchema.safeParse(input).error!);
+  expect(refusal({ token: "t", newPassword: "short", confirmPassword: "short" })).toEqual({
+    fieldErrors: { newPassword: PASSWORD_RESET_COPY.passwordShort },
+  });
+  expect(refusal({ token: "t", newPassword: good, confirmPassword: "" })).toEqual({
+    fieldErrors: { confirmPassword: PASSWORD_RESET_COPY.passwordsDiffer },
+  });
+  expect(refusal({ token: "", newPassword: good, confirmPassword: good })).toEqual({
+    error: PASSWORD_RESET_COPY.checkFields,
   });
 });

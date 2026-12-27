@@ -38,6 +38,10 @@ export function AuthPage({
   );
 }
 
+/** The look of a link under the form, for a button that sits beside one. */
+export const authLinkClass =
+  "text-amber hover:text-amber-soft inline-flex min-h-11 items-center font-medium";
+
 /** One line under the form: a question, if one is needed, and the page that answers it. */
 export function AuthLink({
   href,
@@ -51,10 +55,7 @@ export function AuthLink({
   return (
     <p>
       {question ? <>{question} </> : null}
-      <Link
-        href={href}
-        className="text-amber hover:text-amber-soft inline-flex min-h-11 items-center font-medium"
-      >
+      <Link href={href} className={authLinkClass}>
         {children}
       </Link>
     </p>

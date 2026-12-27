@@ -1,13 +1,8 @@
 import type { Metadata } from "next";
-import { AuthPage } from "@/components/auth/auth-page";
-import { ResetPasswordLink } from "./reset-link";
+import { PasswordLinkPage } from "@/components/auth/password-link-page";
 
 export const metadata: Metadata = { title: "Choose a new password", referrer: "no-referrer" };
 
 export default function ResetPasswordPage() {
-  return (
-    <AuthPage title="Choose a new password">
-      <ResetPasswordLink />
-    </AuthPage>
-  );
+  return <PasswordLinkPage purpose="reset" />;
 }

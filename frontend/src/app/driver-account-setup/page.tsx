@@ -1,19 +1,8 @@
 import type { Metadata } from "next";
-import { AuthPage } from "@/components/auth/auth-page";
-import { DriverAccountSetupLink } from "./setup-link";
+import { PasswordLinkPage } from "@/components/auth/password-link-page";
 
-export const metadata: Metadata = {
-  title: "Set up your driver account",
-  referrer: "no-referrer",
-};
+export const metadata: Metadata = { title: "Set up your driver account", referrer: "no-referrer" };
 
 export default function DriverAccountSetupPage() {
-  return (
-    <AuthPage
-      title="Set up your driver account"
-      intro="Choose a password to finish setting up your driver account."
-    >
-      <DriverAccountSetupLink />
-    </AuthPage>
-  );
+  return <PasswordLinkPage purpose="driver" />;
 }

@@ -47,7 +47,10 @@ describe("forgot password", () => {
 
   it("validates the email and maps refusals to the website's wording", async () => {
     const { api, backend } = setup();
-    await expect(requestPasswordReset(api, "nope")).resolves.toEqual({ error: RESET_COPY.emailInvalid, email: "nope" });
+    await expect(requestPasswordReset(api, "nope")).resolves.toEqual({
+      emailError: RESET_COPY.emailInvalid,
+      email: "nope",
+    });
     expect(backend.calls).toHaveLength(0);
     for (const [code, message] of [
       ["EMAIL_NOT_CONFIGURED", RESET_COPY.requestNotConfigured],
@@ -66,8 +69,12 @@ describe("forgot password", () => {
 describe("reset password", () => {
   it("validates the passwords before any request", async () => {
     const { api, backend } = setup();
-    await expect(completePasswordReset(api, { token: "t", newPassword: "short", confirmPassword: "short" })).resolves.toEqual({ error: RESET_COPY.passwordShort });
-    await expect(completePasswordReset(api, { token: "t", newPassword: GOOD, confirmPassword: "other" })).resolves.toEqual({ error: RESET_COPY.passwordsDiffer });
+    await expect(completePasswordReset(api, { token: "t", newPassword: "short", confirmPassword: "short" })).resolves.toEqual({
+      fieldErrors: { newPassword: RESET_COPY.passwordShort },
+    });
+    await expect(completePasswordReset(api, { token: "t", newPassword: GOOD, confirmPassword: "other" })).resolves.toEqual({
+      fieldErrors: { confirmPassword: RESET_COPY.passwordsDiffer },
+    });
     await expect(completePasswordReset(api, { token: " ", newPassword: GOOD, confirmPassword: GOOD })).resolves.toMatchObject({ error: expect.any(String) });
     expect(backend.calls).toHaveLength(0);
   });
@@ -113,12 +120,16 @@ describe("reset password", () => {
     await flow.pasteLink(link("good-token"));
     backend.failNext("/password-reset/complete", { status: 400, code: "PASSWORD_TOO_SHORT" });
     await flow.complete(GOOD, GOOD);
-    expect(flow.getState()).toEqual({ hasLink: true, pending: false, error: RESET_COPY.passwordShort });
+    expect(flow.getState()).toEqual({
+      hasLink: true,
+      pending: false,
+      fieldErrors: { newPassword: RESET_COPY.passwordShort },
+    });
     backend.failNext("/password-reset/complete", "network");
     await flow.complete(GOOD, GOOD);
     expect(flow.getState()).toEqual({ hasLink: true, pending: false, error: RESET_COPY.resetFailed });
     await flow.complete(GOOD, "mismatch");
-    expect(flow.getState().error).toBe(RESET_COPY.passwordsDiffer);
+    expect(flow.getState().fieldErrors?.confirmPassword).toBe(RESET_COPY.passwordsDiffer);
     await flow.complete(GOOD, GOOD);
     expect(flow.getState().done).toBe(RESET_COPY.resetDone);
   });

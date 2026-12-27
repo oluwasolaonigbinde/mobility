@@ -9,8 +9,13 @@ import { PasswordField } from "@/components/ui/password-field";
 
 const initialState: ChangePasswordState = {};
 
-export function ChangePasswordForm() {
-  const [state, action, pending] = useActionState(changePasswordAction, initialState);
+/** Afterwards it says the password is changed; `forced` goes to the person's home page instead. */
+export function ChangePasswordForm({ forced = false }: { forced?: boolean }) {
+  const [state, action, pending] = useActionState(
+    changePasswordAction.bind(null, forced),
+    initialState,
+  );
+  if (state.done) return <FormMessage tone="success">{state.done}</FormMessage>;
   return (
     <form action={action} className="flex flex-col gap-5" noValidate>
       <PasswordField
@@ -37,7 +42,7 @@ export function ChangePasswordForm() {
       />
       <FormMessage>{state.error}</FormMessage>
       <Button type="submit" disabled={pending} className="w-full">
-        {pending ? "Updating password…" : "Update password"}
+        {pending ? "Changing password…" : "Change password"}
       </Button>
     </form>
   );

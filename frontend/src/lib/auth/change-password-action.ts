@@ -13,10 +13,13 @@ import { env } from "@/lib/env";
 
 export interface ChangePasswordState {
   error?: string;
+  done?: string;
   fieldErrors?: Partial<Record<"currentPassword" | "newPassword" | "confirmPassword", string>>;
 }
 
+/** `forced`: the person was stopped until they changed it, so they go on to their home page. */
 export async function changePasswordAction(
+  forced: boolean,
   _previous: ChangePasswordState,
   formData: FormData,
 ): Promise<ChangePasswordState> {
@@ -60,5 +63,6 @@ export async function changePasswordAction(
     }
     return { error: CHANGE_PASSWORD_COPY.changeUnconfirmed };
   }
-  redirect(home);
+  if (forced) redirect(home);
+  return { done: CHANGE_PASSWORD_COPY.changed };
 }

@@ -358,8 +358,9 @@ The account button at the bottom of the menu opens two choices:
 
 - **Change password** (with a key icon) opens a **Change password** pop-up with **Current
   password**, **New password** (at least 12 characters, different from the current one) and
-  **Confirm new password**, and the button **Update password**. On success the person stays
-  signed in here and is signed out on every other device. Messages include "Your current password
+  **Confirm new password**, and the button **Change password**. On success the pop-up says "Your
+  password is changed.", and the person stays signed in here and is signed out on every other
+  device. Messages include "Your current password
   is incorrect.", "Too many attempts. Try again in a few minutes." and, when no answer came back,
   "We couldn't confirm your password change. Sign in again to check."
 - **Sign out** (with a sign-out icon) signs the person out on every device and returns to the
@@ -472,8 +473,8 @@ person enters the temporary password as **Current password** and chooses a new o
 **Sign out**. After the change the person lands on their home page.
 
 **Forgotten password.** The sign-in page has **Forgot password?**. A staff login that is Active
-can ask for a reset link by email ("If the account can be recovered, reset instructions will be
-sent."). The link works once, for 30 minutes. Setting the new password signs the person out on
+can ask for a reset link by email ("If that email has an account, we've sent a link to reset your
+password. Check your inbox."). The link works once, for 30 minutes. Setting the new password signs the person out on
 every device. If email is not connected the page says "Password reset isn't available right now.
 Contact Terrax Media." A Super Admin can set a new temporary password for another staff
 member from that person's page in Administration (**Set temporary password**); the person then
