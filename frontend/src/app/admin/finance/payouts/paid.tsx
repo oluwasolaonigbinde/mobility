@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
+import { ListFoot } from "@/components/staff/list-foot";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { ToFleet } from "@/components/staff/to-fleet";
 import { TransferTrips } from "@/components/staff/transfer-trips";
-import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
@@ -11,7 +11,7 @@ import { formatMoney } from "@/lib/format";
 import { shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
 import type { PayoutLine } from "@/lib/staff/payouts";
-import { offsetOf, oneOf, searchOf } from "@/lib/staff/query";
+import { noMatch, offsetOf, oneOf, searchOf } from "@/lib/staff/query";
 import { payoutsHref, type PayoutQuery } from "./query";
 
 const PAGE = 25;
@@ -93,7 +93,7 @@ export async function Paid({ query }: { query: PayoutQuery }) {
             empty={
               <Empty>
                 {q
-                  ? `No match for "${q}".`
+                  ? noMatch(q)
                   : month === "this"
                     ? "No payments this month."
                     : month === "last"
@@ -163,15 +163,15 @@ export async function Paid({ query }: { query: PayoutQuery }) {
             ]}
           />
         )}
+        {page ? (
+          <ListFoot
+            total={page.total}
+            limit={PAGE}
+            offset={offset}
+            hrefFor={(next) => payoutsHref({ ...base, offset: next })}
+          />
+        ) : null}
       </section>
-      {page ? (
-        <Pagination
-          total={page.total}
-          limit={PAGE}
-          offset={offset}
-          hrefFor={(next) => payoutsHref({ ...base, offset: next })}
-        />
-      ) : null}
     </>
   );
 }

@@ -14,6 +14,7 @@ import { carLook, carWords } from "@/lib/staff/car-states";
 import { shortDay } from "@/lib/staff/format";
 import { NamedActions } from "@/lib/staff/named-actions";
 import { NONE } from "@/lib/staff/none";
+import { noMatch } from "@/lib/staff/query";
 import { carStatusAction } from "../fleet-actions";
 
 export const metadata: Metadata = { title: "Cars" };
@@ -24,16 +25,16 @@ const PAGE = 25;
 /** The Status choices, in menu order: car statuses and two approval windows. */
 const CHOICES: { value: string; label: string; empty: string }[] = [
   { value: "", label: "All", empty: "No cars yet." },
-  { value: "active", label: "Active", empty: "No cars match." },
-  { value: "pending", label: "In review", empty: "No cars match." },
+  { value: "active", label: "Active", empty: "No cars with this status." },
+  { value: "pending", label: "In review", empty: "No cars with this status." },
   {
     value: "expiring",
     label: "Approval ends in 14 days",
     empty: "No approvals end in the next 14 days.",
   },
   { value: "expired", label: "Approval expired", empty: "No car's approval has expired." },
-  { value: "suspended", label: "Suspended", empty: "No cars match." },
-  { value: "inactive", label: "Retired", empty: "No cars match." },
+  { value: "suspended", label: "Suspended", empty: "No cars with this status." },
+  { value: "inactive", label: "Retired", empty: "No cars with this status." },
 ];
 
 function listQuery(status: string | undefined) {
@@ -120,7 +121,7 @@ export default async function CarsPage({
               rows={page.items}
               rowKey={(car) => car.id}
               stack="rows"
-              empty={<Empty>{q ? "No cars match." : (chosen?.empty ?? CHOICES[0]!.empty)}</Empty>}
+              empty={<Empty>{q ? noMatch(q) : (chosen?.empty ?? CHOICES[0]!.empty)}</Empty>}
               columns={[
                 {
                   key: "car",
@@ -170,7 +171,11 @@ export default async function CarsPage({
                   phone: "amount",
                   cell: (car) => {
                     const look = carLook(car, inReview(car), now);
-                    return <Chip tone={look.tone}>{look.label}</Chip>;
+                    return (
+                      <span className={look.tone === "quiet" ? "max-sm:hidden" : undefined}>
+                        <Chip tone={look.tone}>{look.label}</Chip>
+                      </span>
+                    );
                   },
                 },
                 {

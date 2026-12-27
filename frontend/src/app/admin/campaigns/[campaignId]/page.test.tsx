@@ -786,8 +786,8 @@ const money = (over: object) =>
   }) as never;
 
 it.each([
-  [true, ["Can start after 27 Dec 2026, 15:05"]],
-  [false, ["Waiting for funding approval", "Can start after 27 Dec 2026, 15:05"]],
+  [true, ["Can start after Sun 27 Dec, 15:05"]],
+  [false, ["Waiting for funding approval", "Can start after Sun 27 Dec, 15:05"]],
 ])("says when printing can start during the 24 hours (approved: %s)", async (approved, lines) => {
   setup({
     commercial: money({ funding_approved: approved, printing_from: "2026-12-27T14:05:00Z" }),

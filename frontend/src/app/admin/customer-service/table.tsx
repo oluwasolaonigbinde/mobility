@@ -1,14 +1,15 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { DataTable, TableToolbar, type ToolbarFilter } from "@/components/staff/data-table";
+import { ListFoot } from "@/components/staff/list-foot";
 import { Empty, Unavailable } from "@/components/staff/states";
-import { Pagination } from "@/components/ui/pagination";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import { STAFF_TOPIC } from "@/lib/complaints/labels";
 import { counted, readSourceCounts, sourceCount } from "@/lib/staff/counts";
 import { moneyFigure, shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
+import { noMatch } from "@/lib/staff/query";
 import { sumSources } from "@/lib/staff/workspaces";
 import { ContactView } from "./contact";
 import { EnquiryLine } from "./enquiries";
@@ -68,8 +69,7 @@ const EMPTY: Record<InboxView["type"], Record<InboxStatus, string>> = {
 };
 
 /** What a view says when it has no rows. */
-const emptyWords = (view: InboxView) =>
-  view.q ? `No match for "${view.q}".` : EMPTY[view.type][view.status];
+const emptyWords = (view: InboxView) => (view.q ? noMatch(view.q) : EMPTY[view.type][view.status]);
 
 /** The Status dropdown, the same for every Type; Messages add From and Topic. */
 function filtersOf(view: InboxView): ToolbarFilter[] {
@@ -353,15 +353,15 @@ export async function InboxTable({ view, can }: { view: InboxView; can: { record
             ]}
           />
         )}
+        {page ? (
+          <ListFoot
+            total={page.total}
+            limit={PAGE}
+            offset={view.offset}
+            hrefFor={(offset) => viewHref(view, { offset })}
+          />
+        ) : null}
       </section>
-      {page ? (
-        <Pagination
-          total={page.total}
-          limit={PAGE}
-          offset={view.offset}
-          hrefFor={(offset) => viewHref(view, { offset })}
-        />
-      ) : null}
     </>
   );
 }

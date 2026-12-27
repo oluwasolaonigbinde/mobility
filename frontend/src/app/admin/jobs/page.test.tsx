@@ -392,7 +392,7 @@ it("hides every action and the Action column from staff who cannot manage jobs",
   expect(screen.getByText("Car approval expired", { selector: ".staff-chip" })).toBeVisible();
 });
 
-it("says each list's empty state, and No jobs match for a search", async () => {
+it("says each list's empty state, and the words of a search that found nothing", async () => {
   lists = {};
   const empties: [string, string][] = [
     ["", "No current jobs."],
@@ -411,7 +411,7 @@ it("says each list's empty state, and No jobs match for a search", async () => {
   expect(screen.getByRole("option", { name: "Offer sent" })).toBeVisible();
   document.body.innerHTML = "";
   await page({ q: "nobody" });
-  expect(screen.getByText("No jobs match.")).toBeVisible();
+  expect(screen.getByText('No match for "nobody".')).toBeVisible();
   expect(screen.getByRole("link", { name: "Clear" })).toHaveAttribute("href", "/admin/jobs");
 });
 

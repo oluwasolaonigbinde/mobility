@@ -158,7 +158,10 @@ export default async function InstallationReviewPage({
                           .filter(Boolean)
                           .join(": ") || undefined,
                     },
-                    { label: "Campaign starts", value: shortDay(job.campaign?.start_at) },
+                    {
+                      label: "Campaign starts",
+                      value: shortDay(job.campaign?.start_at) ?? "No date yet",
+                    },
                   ]}
                 />
               </Panel>

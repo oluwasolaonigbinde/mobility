@@ -1,6 +1,6 @@
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
+import { ListFoot } from "@/components/staff/list-foot";
 import { Empty, Unavailable } from "@/components/staff/states";
-import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { counted, sourceCount, type readSourceCounts } from "@/lib/staff/counts";
 import { offsetOf, oneOf } from "@/lib/staff/query";
@@ -78,10 +78,10 @@ export async function Funding({
             columns={fundingLedger(rows)}
           />
         )}
+        {rows && read ? (
+          <ListFoot total={read.total} limit={PAGE} offset={offset} hrefFor={href} />
+        ) : null}
       </section>
-      {rows && read ? (
-        <Pagination total={read.total} limit={PAGE} offset={offset} hrefFor={href} />
-      ) : null}
     </>
   );
 }

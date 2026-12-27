@@ -424,7 +424,13 @@ const inFleet = {
   ...driver,
   current_job: null,
   fleet_name: "Eko Cabs",
-  fleet: { id: "f1", name: "Eko Cabs", status: "active", contact_name: "Bola Ade" },
+  fleet: {
+    id: "f1",
+    name: "Eko Cabs",
+    status: "active",
+    contact_name: "Bola Ade",
+    contact_email: "bola@eko.example",
+  },
   own_account: null,
 };
 

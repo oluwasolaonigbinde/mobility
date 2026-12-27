@@ -7,6 +7,7 @@ import {
   DialogField,
   type ActionDialogProps,
 } from "@/components/staff/action-dialog";
+import { ListFoot } from "@/components/staff/list-foot";
 import { ActivityList } from "@/components/staff/activity-list";
 import { Chip } from "@/components/staff/chips";
 import { MailLink, PhoneLink } from "@/components/staff/contact-links";
@@ -16,7 +17,6 @@ import { RecordUnavailable } from "@/components/staff/record-unavailable";
 import { Facts } from "@/components/staff/review-layout";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { CountryOptions } from "@/components/ui/country-options";
-import { Pagination } from "@/components/ui/pagination";
 import { ViewTabs } from "@/components/ui/tabs";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient, type ApiClient } from "@/lib/api/client";
@@ -31,7 +31,7 @@ import { readActivity } from "@/lib/staff/activity";
 import { CAMPAIGN_STATUS } from "@/lib/staff/campaign-status";
 import { companyStatus, inviteEnds } from "@/lib/staff/companies";
 import { dayRange, shortDay } from "@/lib/staff/format";
-import { NONE } from "@/lib/staff/none";
+import { NONE, NOT_GIVEN } from "@/lib/staff/none";
 import { offsetOf } from "@/lib/staff/query";
 import { companyActions, type CompanyAction } from "@/lib/staff/record-actions";
 import { readAdvertiserCompany } from "../../entity-reads";
@@ -285,7 +285,7 @@ function actionDialogs(
         "Its people can't use their Cardvert pages and its notifications stop, until you restore it. Their logins still work.",
       confirmLabel: "Suspend",
       tone: "danger",
-      variant: "secondary",
+      variant: "danger",
       action: companyStatusAction,
       hidden: { ...id, status: "suspended" },
     },
@@ -304,7 +304,7 @@ function actionDialogs(
             description: `${record.login.email ?? "This person"} can't sign in until you restore the login. The company stays as it is.`,
             confirmLabel: "Suspend",
             tone: "danger" as const,
-            variant: "secondary" as const,
+            variant: "danger" as const,
             action: loginStatusAction,
             hidden: { ...id, user_id: login.id, status: "suspended" },
           },
@@ -321,8 +321,6 @@ function actionDialogs(
       : {}),
   };
 }
-
-const NOT_GIVEN = <span className="text-muted">Not given</span>;
 
 /** A contact's name, email and phone, each on its own line to read, press or copy. */
 function Contact({
@@ -366,7 +364,10 @@ function Overview({
 }) {
   const items: { label: string; value: ReactNode; private?: boolean }[] = [
     // The login's state is the page's status; its email is here.
-    { label: "Login", value: record.login.email },
+    {
+      label: "Login",
+      value: record.login.email ? <MailLink address={record.login.email} /> : undefined,
+    },
     {
       label: "How they joined",
       value: record.joined === "registered_online" ? "Registered online" : "Added by staff",
@@ -400,7 +401,7 @@ function Overview({
               ),
               private: true,
             },
-            { label: "Address", value: addressOf(profile) || NOT_GIVEN, private: true },
+            { label: "Address", value: addressOf(profile), private: true },
             ...(profile.industry ? [{ label: "Industry", value: profile.industry }] : []),
             ...(profile.profile_notes
               ? [
@@ -488,15 +489,15 @@ async function Campaigns({
             ]}
           />
         )}
+        {page ? (
+          <ListFoot
+            total={page.total}
+            limit={PAGE}
+            offset={offset}
+            hrefFor={(value) => (value ? `${root}&offset=${value}` : root)}
+          />
+        ) : null}
       </section>
-      {page ? (
-        <Pagination
-          total={page.total}
-          limit={PAGE}
-          offset={offset}
-          hrefFor={(value) => (value ? `${root}&offset=${value}` : root)}
-        />
-      ) : null}
     </>
   );
 }
@@ -537,15 +538,15 @@ async function Money({
         ) : (
           <InvoiceTable rows={page.items} empty="No invoices." company={false} />
         )}
+        {page ? (
+          <ListFoot
+            total={page.total}
+            limit={PAGE}
+            offset={offset}
+            hrefFor={(value) => (value ? `${root}&offset=${value}` : root)}
+          />
+        ) : null}
       </section>
-      {page ? (
-        <Pagination
-          total={page.total}
-          limit={PAGE}
-          offset={offset}
-          hrefFor={(value) => (value ? `${root}&offset=${value}` : root)}
-        />
-      ) : null}
     </>
   );
 }
@@ -626,15 +627,15 @@ async function Messages({
             ]}
           />
         )}
+        {page ? (
+          <ListFoot
+            total={page.total}
+            limit={PAGE}
+            offset={offset}
+            hrefFor={(value) => (value ? `${root}&offset=${value}` : root)}
+          />
+        ) : null}
       </section>
-      {page ? (
-        <Pagination
-          total={page.total}
-          limit={PAGE}
-          offset={offset}
-          hrefFor={(value) => (value ? `${root}&offset=${value}` : root)}
-        />
-      ) : null}
     </>
   );
 }

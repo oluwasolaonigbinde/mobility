@@ -159,7 +159,7 @@ it("names the company under every title, and says what couldn't be read or isn't
     "href",
     "/admin/companies/company",
   );
-  expect(detail("Budget")).toHaveTextContent("—");
+  expect(detail("Budget")).toHaveTextContent("Not given");
   expect(detail("Cars on jobs")).toHaveTextContent("Unavailable");
   expect(detail("Production")).toHaveTextContent("Waiting for funding");
   expect(detail("Description")).toHaveTextContent("Around Wuse");

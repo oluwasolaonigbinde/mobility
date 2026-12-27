@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { ActionDialog } from "@/components/staff/action-dialog";
+import { ListFoot } from "@/components/staff/list-foot";
 import { Chip } from "@/components/staff/chips";
 import { EmailText } from "@/components/staff/contact-links";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
 import { Empty, Unavailable } from "@/components/staff/states";
-import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -12,7 +12,7 @@ import { getSessionToken } from "@/lib/auth/session";
 import { formatMoney } from "@/lib/format";
 import { COMPANY_STATUS, companyStatus, inviteEnds } from "@/lib/staff/companies";
 import { NONE } from "@/lib/staff/none";
-import { offsetOf, oneOf, searchOf } from "@/lib/staff/query";
+import { noMatch, offsetOf, oneOf, searchOf } from "@/lib/staff/query";
 import { inviteDialog } from "./invite";
 import { companiesHref, LOGIN_FILTERS, SORTS, type CompaniesQuery } from "./query";
 
@@ -102,7 +102,7 @@ export async function CompanyList({
             empty={
               <Empty>
                 {q
-                  ? `No match for "${q}".`
+                  ? noMatch(q)
                   : login === "needs_invite"
                     ? "No company needs an invite."
                     : login
@@ -214,15 +214,15 @@ export async function CompanyList({
             ]}
           />
         )}
+        {page ? (
+          <ListFoot
+            total={page.total}
+            limit={PAGE}
+            offset={offset}
+            hrefFor={(value) => companiesHref({ ...values, offset: String(value) })}
+          />
+        ) : null}
       </section>
-      {page ? (
-        <Pagination
-          total={page.total}
-          limit={PAGE}
-          offset={offset}
-          hrefFor={(value) => companiesHref({ ...values, offset: String(value) })}
-        />
-      ) : null}
     </>
   );
 }

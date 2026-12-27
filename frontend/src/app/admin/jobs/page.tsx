@@ -16,6 +16,7 @@ import { requireStaff } from "@/lib/staff/access";
 import { countFigure, shortDay } from "@/lib/staff/format";
 import { isIdle, JOB_STATES, jobLook, lastDrove, type JobLook } from "@/lib/staff/job-states";
 import { NONE } from "@/lib/staff/none";
+import { noMatch } from "@/lib/staff/query";
 import { startJobAction } from "../assignments/actions";
 import { JobCancelDialog } from "../assignments/job-cancel-dialog";
 
@@ -234,7 +235,7 @@ export default async function JobsPage({
               rows={page.items}
               rowKey={(job) => job.id}
               stack="rows"
-              empty={<Empty>{q ? "No jobs match." : LISTS[list].empty}</Empty>}
+              empty={<Empty>{q ? noMatch(q) : LISTS[list].empty}</Empty>}
               columns={[
                 {
                   key: "driver",

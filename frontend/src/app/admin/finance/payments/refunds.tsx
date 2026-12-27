@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { DataTable } from "@/components/staff/data-table";
+import { ListFoot } from "@/components/staff/list-foot";
 import { Empty, Unavailable } from "@/components/staff/states";
-import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
@@ -79,8 +79,8 @@ export async function Refunds({ query }: { query: PaymentQuery }) {
             ]}
           />
         )}
+        {page ? <ListFoot total={page.total} limit={PAGE} offset={offset} hrefFor={href} /> : null}
       </section>
-      {page ? <Pagination total={page.total} limit={PAGE} offset={offset} hrefFor={href} /> : null}
     </>
   );
 }

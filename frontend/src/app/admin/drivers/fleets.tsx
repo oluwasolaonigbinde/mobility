@@ -54,7 +54,11 @@ export function Fleets({
                 header: "Status",
                 phone: "amount",
                 cell: (row) => (
-                  <Chip tone={FLEET_STATUS[row.status].tone}>{FLEET_STATUS[row.status].label}</Chip>
+                  <span className={row.status === "active" ? "max-sm:hidden" : undefined}>
+                    <Chip tone={FLEET_STATUS[row.status].tone}>
+                      {FLEET_STATUS[row.status].label}
+                    </Chip>
+                  </span>
                 ),
               },
               ...(canChange

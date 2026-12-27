@@ -15,7 +15,7 @@ import { campaignDay, campaignDayProgress } from "@/lib/campaigns/day-progress";
 import { readSourceCounts } from "@/lib/staff/counts";
 import { companyLine, dayRange, shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
-import { hrefWith, offsetOf, oneOf, searchOf } from "@/lib/staff/query";
+import { hrefWith, noMatch, offsetOf, oneOf, searchOf } from "@/lib/staff/query";
 import { readFirst } from "@/lib/staff/read-first";
 import { sumSources } from "@/lib/staff/workspaces";
 import { WORK_TYPES } from "../work-types";
@@ -407,7 +407,7 @@ async function ByStatus({
               rows={page.items}
               rowKey={(campaign) => campaign.id}
               stack="rows"
-              empty={<Empty>{q ? "No campaigns match." : EMPTY[status ?? ""]}</Empty>}
+              empty={<Empty>{q ? noMatch(q) : EMPTY[status ?? ""]}</Empty>}
             />
             <ListFoot total={page.total} limit={PAGE} offset={offset} hrefFor={hrefFor} />
           </>

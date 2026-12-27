@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ActionDialog, DialogField } from "@/components/staff/action-dialog";
+import { ListFoot } from "@/components/staff/list-foot";
 import { DataTable } from "@/components/staff/data-table";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { ToFleet } from "@/components/staff/to-fleet";
@@ -10,7 +11,6 @@ import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import { formatMoney } from "@/lib/format";
 import { alertDetail, type AutomaticAlert } from "@/lib/payouts/automatic";
-import { Pagination } from "@/components/ui/pagination";
 import { countFigure, shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
 import { offsetOf } from "@/lib/staff/query";
@@ -280,10 +280,10 @@ export async function Problems({
           ) : (
             table(title, rows, words)
           )}
+          {page && rows ? (
+            <ListFoot total={page.total} limit={PAGE} offset={offset} hrefFor={pageHref} />
+          ) : null}
         </div>
-        {page && rows ? (
-          <Pagination total={page.total} limit={PAGE} offset={offset} hrefFor={pageHref} />
-        ) : null}
       </section>
     );
 

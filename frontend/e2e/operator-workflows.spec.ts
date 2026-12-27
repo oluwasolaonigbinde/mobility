@@ -123,7 +123,7 @@ test("review and contact queues show recorded work and useful empty searches", a
   await page.goto("/admin/customer-service?type=contact");
   await expect(page.locator("main table button.staff-row-link").first()).toBeVisible();
   await page.goto("/admin/drivers?status=on_a_job&q=NoSuchPerson");
-  await expect(page.getByText("No drivers match.")).toBeVisible();
+  await expect(page.getByText('No match for "NoSuchPerson".')).toBeVisible();
   await expectNoHorizontalOverflow(page);
 });
 

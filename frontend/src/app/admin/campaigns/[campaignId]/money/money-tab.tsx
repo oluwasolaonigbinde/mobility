@@ -16,6 +16,7 @@ import { InvoiceDocument, watCalendarDate } from "@/lib/billing/invoice-document
 import { carDays, guaranteeWords, quotedGuarantee } from "@/lib/campaigns/guarantee";
 import { vatRateToPercentage } from "@/lib/billing/vat-percentage";
 import type { StaffAccess } from "@/lib/staff/access";
+import { NONE } from "@/lib/staff/none";
 import { formatDay } from "@/lib/format";
 import { plural, shortDay } from "@/lib/staff/format";
 import {
@@ -986,11 +987,11 @@ function paymentColumns({
       cell: (row) => (
         <span className="staff-num">
           {row.id === markedId ? <span className="sr-only">The payment you opened: </span> : null}
-          {shortDay(row.observed_at) ?? "—"}
+          {shortDay(row.observed_at) ?? NONE}
         </span>
       ),
     },
-    { key: "for", header: "Paid for", cell: (row) => row.paidFor || "—" },
+    { key: "for", header: "Paid for", cell: (row) => row.paidFor || NONE },
     {
       key: "method",
       header: "Method",

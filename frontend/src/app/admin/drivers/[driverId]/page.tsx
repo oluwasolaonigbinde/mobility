@@ -10,6 +10,7 @@ import {
   type MoreItem,
 } from "@/components/staff/action-dialog";
 import { Chip, type ChipTone } from "@/components/staff/chips";
+import { MailLink, PhoneLink } from "@/components/staff/contact-links";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
 import { ListFoot } from "@/components/staff/list-foot";
 import { FiguresBand } from "@/components/staff/figures-band";
@@ -26,7 +27,7 @@ import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { ApiError } from "@/lib/api/errors";
 import { fittingLines, HOLD_UPS } from "@/lib/assignments/start-message";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDate, formatWhen } from "@/lib/format";
 import { getSessionToken } from "@/lib/auth/session";
 import { requireStaff } from "@/lib/staff/access";
 import { readActivity } from "@/lib/staff/activity";
@@ -474,7 +475,7 @@ export default async function DriverPage({
             {line}
           </p>
         ))}
-        sub={driver.phone ?? undefined}
+        sub={driver.phone ? <PhoneLink number={driver.phone} /> : undefined}
         primary={
           primaryControl || moreItems.length ? (
             <>
@@ -641,7 +642,7 @@ async function Overview({
   // Someone never approved hasn't started counting towards a painting.
   const counts = !["applied", "not_approved"].includes(shownStage(driver));
   const items: { label: string; value: ReactNode }[] = [
-    { label: "Email", value: <span className="break-all">{driver.email}</span> },
+    { label: "Email", value: <MailLink address={driver.email} /> },
     { label: "Usual areas", value: areaNames(driver.usual_areas) || undefined },
     { label: "Licence number", value: driver.license_number },
     ...(driver.login_status === "active" ? [] : [{ label: "Login", value: login }]),
@@ -1326,7 +1327,7 @@ function RecalculateDialog({ trip }: { trip: Trip }) {
       label="Recalculate"
       variant="link"
       title="Recalculate this trip?"
-      description={`${formatDateTime(trip.trip_started_at)}, ${trip.campaign_name}.`}
+      description={`${formatWhen(trip.trip_started_at)}, ${trip.campaign_name}.`}
       confirmLabel="Recalculate"
       action={processTripAction}
       hidden={{ trip_id: trip.trip_session_id }}

@@ -1,10 +1,10 @@
 import { TableToolbar } from "@/components/staff/data-table";
+import { ListFoot } from "@/components/staff/list-foot";
 import { Unavailable } from "@/components/staff/states";
-import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
-import { offsetOf, searchOf } from "@/lib/staff/query";
+import { noMatch, offsetOf, searchOf } from "@/lib/staff/query";
 import { payoutsHref, type PayoutQuery } from "./query";
 import { ToPayTable } from "./to-pay-table";
 
@@ -50,11 +50,11 @@ export async function ToPay({ query, canPay }: { query: PayoutQuery; canPay: boo
           <ToPayTable
             rows={page.items}
             canPay={canPay}
-            empty={q ? `No match for "${q}".` : all ? "No pay is waiting." : "Nothing to pay."}
+            empty={q ? noMatch(q) : all ? "No pay is waiting." : "Nothing to pay."}
           />
         )}
+        {page ? <ListFoot total={page.total} limit={PAGE} offset={offset} hrefFor={href} /> : null}
       </section>
-      {page ? <Pagination total={page.total} limit={PAGE} offset={offset} hrefFor={href} /> : null}
     </>
   );
 }

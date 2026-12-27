@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { PortalIcon } from "@/components/brand/portal-icon";
+import { NOT_GIVEN } from "@/lib/staff/none";
 
 /** "2 of 5" with previous and next links through the same queue. */
 export function QueuePosition({
@@ -103,7 +104,7 @@ export function Panel({
   );
 }
 
-/** Label and value pairs. A missing value is an em dash, never an invented one. */
+/** Label and value pairs. A missing value says so, never an invented one. */
 export function Facts({
   items,
   stack = false,
@@ -124,11 +125,9 @@ export function Facts({
         <div key={item.label} className="contents">
           <dt>{item.label}</dt>
           <dd data-feedback-private={item.private ? "" : undefined}>
-            {item.value === undefined || item.value === null || item.value === "" ? (
-              <span className="text-faint">—</span>
-            ) : (
-              item.value
-            )}
+            {item.value === undefined || item.value === null || item.value === ""
+              ? NOT_GIVEN
+              : item.value}
           </dd>
         </div>
       ))}

@@ -419,7 +419,7 @@ it("offers the setup link to a driver who needs renewal, so they can sign in to 
 it("tells an empty filter apart from no drivers at all", async () => {
   mocks.get.mockResolvedValue({ data: { items: [], total: 0 } });
   render(await page({ status: "suspended" }));
-  expect(screen.getByText("No drivers match.")).toBeVisible();
+  expect(screen.getByText("No drivers with this status.")).toBeVisible();
   expect(screen.getByRole("link", { name: "Clear" })).toHaveAttribute("href", "/admin/drivers");
   expect(screen.queryByRole("link", { name: /Search cars/ })).toBeNull();
 });
@@ -427,7 +427,7 @@ it("tells an empty filter apart from no drivers at all", async () => {
 it("carries a search that finds no driver over to Cars, where a plate is found", async () => {
   mocks.get.mockResolvedValue({ data: { items: [], total: 0 } });
   render(await page({ q: "ABJ-482" }));
-  expect(screen.getByText("No drivers match.")).toBeVisible();
+  expect(screen.getByText('No match for "ABJ-482".')).toBeVisible();
   expect(screen.getByRole("link", { name: "Search cars for ‘ABJ-482’" })).toHaveAttribute(
     "href",
     "/admin/cars?q=ABJ-482",
@@ -437,7 +437,7 @@ it("carries a search that finds no driver over to Cars, where a plate is found",
 it("says a failed read is unavailable, never an empty list", async () => {
   mocks.get.mockRejectedValue(new Error("offline"));
   render(await page({ status: "available" }));
-  expect(screen.queryByText("No drivers match.")).toBeNull();
+  expect(screen.queryByText(/^No /)).toBeNull();
   expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
     "href",
     "/admin/drivers?status=available",

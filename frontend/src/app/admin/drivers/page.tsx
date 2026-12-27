@@ -20,7 +20,7 @@ import {
   stageLines,
 } from "@/lib/staff/driver-stages";
 import { NONE } from "@/lib/staff/none";
-import { hrefWith, offsetOf, searchOf } from "@/lib/staff/query";
+import { hrefWith, noMatch, offsetOf, searchOf } from "@/lib/staff/query";
 import { resendSetupLinkAction } from "./actions";
 import { areaNames } from "@/lib/driver/usual-areas";
 import { Fleets } from "./fleets";
@@ -230,7 +230,7 @@ export default async function DriversPage({
 
   return (
     <>
-      <header className="staff-head">
+      <header className={canResend ? "staff-head min-h-10" : "staff-head"}>
         <h1>Drivers</h1>
         {canResend && !onFleets ? (
           <Link href="/admin/drivers/new" className="staff-btn staff-btn-primary">
@@ -289,7 +289,13 @@ export default async function DriversPage({
                   stack="rows"
                   empty={
                     <div className="staff-state">
-                      <p>{q || status ? "No drivers match." : "No drivers yet."}</p>
+                      <p>
+                        {q
+                          ? noMatch(q)
+                          : status
+                            ? "No drivers with this status."
+                            : "No drivers yet."}
+                      </p>
                       {/* A plate names a car, which only Cars searches. */}
                       {q ? (
                         <Link href={hrefWith("/admin/cars", { q })} className="staff-link">

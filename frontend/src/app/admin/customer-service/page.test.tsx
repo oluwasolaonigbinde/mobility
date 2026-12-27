@@ -1493,7 +1493,7 @@ describe("Inbox · conversation", () => {
     expect(screen.queryByText("Status", { selector: "dt" })).toBeNull();
   });
 
-  it("shows a dash for a driver with no phone and None for no current job", async () => {
+  it("says Not given for a driver with no phone and None for no current job", async () => {
     replies["/complaints/{complaint_id}"] = () => detail();
     replies["/drivers/{driver_profile_id}"] = () => ({
       id: "d1",
@@ -1503,7 +1503,9 @@ describe("Inbox · conversation", () => {
     });
     await open({ open: A });
     const pane = within(screen.getByRole("region", { name: "Conversation" }));
-    expect(pane.getByText("Phone", { selector: "dt" }).nextElementSibling).toHaveTextContent("—");
+    expect(pane.getByText("Phone", { selector: "dt" }).nextElementSibling).toHaveTextContent(
+      "Not given",
+    );
     expect(pane.getByText("Current job", { selector: "dt" }).nextElementSibling).toHaveTextContent(
       "None",
     );

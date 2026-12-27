@@ -32,7 +32,7 @@ import { getSessionToken } from "@/lib/auth/session";
 import { campaignDay } from "@/lib/campaigns/day-progress";
 import { campaignClosed, isCancellableCampaign } from "@/lib/campaigns/cancellation";
 import { refundIfCancelled } from "@/lib/staff/cancellation-refund";
-import { formatCount, formatDateTime } from "@/lib/format";
+import { formatCount, formatWhen } from "@/lib/format";
 import { requireStaff, type StaffAccess } from "@/lib/staff/access";
 import { readActivity } from "@/lib/staff/activity";
 import {
@@ -46,6 +46,7 @@ import {
 } from "@/lib/staff/campaign-changes";
 import { dayRange, moneyFigure, plural, shortDay } from "@/lib/staff/format";
 import { isIdle, jobLook, lastDrove } from "@/lib/staff/job-states";
+import { NONE } from "@/lib/staff/none";
 import { campaignActions, type CampaignAction } from "@/lib/staff/record-actions";
 import { quotedGuarantee } from "@/lib/campaigns/guarantee";
 import { newestFirst, reportKind } from "@/lib/campaigns/reports";
@@ -623,7 +624,7 @@ function production(
     return "Waiting for the advertiser's payment";
   const lines = [
     commercial.funding_approved ? "" : "Waiting for funding approval",
-    commercial.printing_from ? `Can start after ${formatDateTime(commercial.printing_from)}` : "",
+    commercial.printing_from ? `Can start after ${formatWhen(commercial.printing_from)}` : "",
   ].filter(Boolean);
   if (!lines.length) return "Not started";
   return (
@@ -731,7 +732,7 @@ async function CarsTab({
         </Link>
       ),
     },
-    { key: "car", header: "Car", cell: (job) => job.vehicle?.plate_number ?? "—" },
+    { key: "car", header: "Car", cell: (job) => job.vehicle?.plate_number ?? NONE },
     {
       key: "status",
       header: "Job",
@@ -769,7 +770,7 @@ async function CarsTab({
             align: "end" as const,
             cell: (job: Job) => {
               const open = flagsByJob.get(job.id) ?? [];
-              if (!open.length) return "—";
+              if (!open.length) return NONE;
               return canTrips && open.length === 1 ? (
                 <Link href={`/admin/compliance/trips/${open[0]}`} className="staff-link staff-num">
                   1

@@ -246,7 +246,7 @@ it("shows cars on running jobs without wrapping the count, named on a phone row"
 it("says a failed read is unavailable, never an empty list", async () => {
   get.mockRejectedValue(new Error("offline"));
   render(await page({ status: "paused" }));
-  expect(screen.queryByText("No campaigns match.")).toBeNull();
+  expect(screen.queryByText(/^No /)).toBeNull();
   expect(screen.getByText("Couldn't load campaigns.")).toBeVisible();
 });
 
@@ -264,7 +264,7 @@ it.each([
     expect(screen.getByText(words)).toBeVisible();
     cleanup();
     render(await page({ status, q: "Wuse" }));
-    expect(screen.getByText("No campaigns match.")).toBeVisible();
+    expect(screen.getByText('No match for "Wuse".')).toBeVisible();
   },
 );
 

@@ -1,13 +1,13 @@
 import { Chip } from "@/components/staff/chips";
+import { ListFoot } from "@/components/staff/list-foot";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
 import { Empty, Unavailable } from "@/components/staff/states";
-import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import { companyLine, moneyFigure, shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
-import { offsetOf, oneOf, searchOf } from "@/lib/staff/query";
+import { noMatch, offsetOf, oneOf, searchOf } from "@/lib/staff/query";
 import { CampaignCell } from "./campaign-cell";
 import { paymentsHref, receiptState, type PaymentQuery } from "./query";
 
@@ -78,7 +78,7 @@ export async function Received({ query }: { query: PaymentQuery }) {
             empty={
               <Empty>
                 {q
-                  ? `No match for "${q}".`
+                  ? noMatch(q)
                   : month === "this"
                     ? "No payments this month."
                     : month === "last"
@@ -181,8 +181,8 @@ export async function Received({ query }: { query: PaymentQuery }) {
             ]}
           />
         )}
+        {page ? <ListFoot total={page.total} limit={PAGE} offset={offset} hrefFor={href} /> : null}
       </section>
-      {page ? <Pagination total={page.total} limit={PAGE} offset={offset} hrefFor={href} /> : null}
     </>
   );
 }

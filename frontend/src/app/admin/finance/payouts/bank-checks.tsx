@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { ActionDialog } from "@/components/staff/action-dialog";
+import { ListFoot } from "@/components/staff/list-foot";
 import { DataTable } from "@/components/staff/data-table";
 import { Empty, Unavailable } from "@/components/staff/states";
-import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -110,7 +110,7 @@ export async function BankChecks({ query, canCheck }: { query: PayoutQuery; canC
             />
           )}
           {fleets ? (
-            <Pagination
+            <ListFoot
               total={fleets.total}
               limit={PAGE}
               offset={fleetsOffset}
@@ -160,8 +160,8 @@ export async function BankChecks({ query, canCheck }: { query: PayoutQuery; canC
             ]}
           />
         )}
+        {page ? <ListFoot total={page.total} limit={PAGE} offset={offset} hrefFor={href} /> : null}
       </section>
-      {page ? <Pagination total={page.total} limit={PAGE} offset={offset} hrefFor={href} /> : null}
     </>
   );
 }

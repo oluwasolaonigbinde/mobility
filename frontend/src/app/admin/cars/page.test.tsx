@@ -290,8 +290,11 @@ it("filters by status and search, and says when none match", async () => {
   expect(mocks.get).toHaveBeenCalledWith(VEHICLES, {
     params: { query: { q: "KJA", status: "suspended", limit: 25, offset: 25 } },
   });
-  expect(screen.getByText("No cars match.")).toBeVisible();
+  expect(screen.getByText('No match for "KJA".')).toBeVisible();
   expect(screen.getByRole("link", { name: "Clear" })).toHaveAttribute("href", "/admin/cars");
+  document.body.innerHTML = "";
+  await page({ status: "suspended" });
+  expect(screen.getByText("No cars with this status.")).toBeVisible();
 });
 
 it("treats an unknown status, the old job lists and the old tabs as all cars", async () => {

@@ -1,17 +1,17 @@
 import Link from "next/link";
 import { ActionDialog } from "@/components/staff/action-dialog";
+import { ListFoot } from "@/components/staff/list-foot";
 import { PortalIcon } from "@/components/brand/portal-icon";
 import { Chip } from "@/components/staff/chips";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
 import { Empty, Unavailable } from "@/components/staff/states";
-import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { getSessionToken } from "@/lib/auth/session";
 import { companyLine, moneyFigure, shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
-import { offsetOf, oneOf, searchOf } from "@/lib/staff/query";
+import { noMatch, offsetOf, oneOf, searchOf } from "@/lib/staff/query";
 import { issueInvoiceAction } from "../../campaigns/[campaignId]/money/actions";
 import { CampaignCell } from "./campaign-cell";
 import { invoiceState, paymentsHref, type PaymentQuery } from "./query";
@@ -332,11 +332,11 @@ export async function Invoices({
         ) : (
           <InvoiceTable
             rows={invoices!.items}
-            empty={q ? `No match for "${q}".` : state ? NONE_IN_STATE[state] : "No invoices."}
+            empty={q ? noMatch(q) : state ? NONE_IN_STATE[state] : "No invoices."}
           />
         )}
+        {page ? <ListFoot total={page.total} limit={PAGE} offset={offset} hrefFor={href} /> : null}
       </section>
-      {page ? <Pagination total={page.total} limit={PAGE} offset={offset} hrefFor={href} /> : null}
     </>
   );
 }

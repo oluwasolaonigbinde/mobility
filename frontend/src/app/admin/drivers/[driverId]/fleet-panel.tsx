@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ActionDialog, DialogField } from "@/components/staff/action-dialog";
 import { Chip } from "@/components/staff/chips";
+import { MailLink, PhoneLink } from "@/components/staff/contact-links";
 import { Facts, Panel } from "@/components/staff/review-layout";
 import { Unavailable } from "@/components/staff/states";
 import { BankPicker } from "@/components/driver/bank-picker";
@@ -147,8 +148,11 @@ export function FleetPanel({
             ),
           },
           { label: "Contact", value: fleet.contact_name },
-          { label: "Phone", value: fleet.contact_phone },
-          { label: "Email", value: <span className="break-all">{fleet.contact_email}</span> },
+          {
+            label: "Phone",
+            value: fleet.contact_phone ? <PhoneLink number={fleet.contact_phone} /> : undefined,
+          },
+          { label: "Email", value: <MailLink address={fleet.contact_email} /> },
         ]}
       />
       {canMove || restorable || addBank ? (
