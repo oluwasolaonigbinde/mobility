@@ -206,9 +206,10 @@ it("leads with Offer a job for an available driver and keeps the rest under More
   const edit = within(screen.getByRole("dialog", { name: "Edit details" }));
   expect(edit.getByRole("checkbox", { name: "Wuse II" })).toBeChecked();
   expect(edit.getAllByRole("checkbox", { checked: true })).toHaveLength(1);
-  // The short field comes before the long list of areas; the country goes back unchanged.
+  // The short fields come before the long list of areas; an untouched country goes back unchanged.
   expect(edit.getAllByRole("textbox")).toHaveLength(1);
   expect(edit.getByRole("textbox", { name: "Licence number" })).toHaveValue("LIC-1");
+  expect(edit.getByRole("combobox", { name: "Country" })).toHaveDisplayValue("Nigeria");
   mocks.edit.mockResolvedValue({ error: "stop" });
   fireEvent.click(edit.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(mocks.edit).toHaveBeenCalledTimes(1));
@@ -250,7 +251,7 @@ it("asks for the code and sender when a phone check is open", async () => {
   expect(dialog.getByRole("textbox", { name: "Sent from" })).toBeRequired();
 });
 
-it("asks for the plate when a car is added, and sends Nigeria as its country", async () => {
+it("asks for the plate when a car is added, and lets staff pick where the plate is from", async () => {
   setup(["drivers.manage"]);
   await page();
   // Two other actions: both named, no More menu.
@@ -259,7 +260,9 @@ it("asks for the plate when a car is added, and sends Nigeria as its country", a
   fireEvent.click(screen.getByRole("button", { name: "Add car" }));
   const dialog = within(screen.getByRole("dialog", { name: "Add car" }));
   expect(dialog.getByRole("textbox", { name: "Plate number" })).toBeRequired();
-  expect(dialog.queryByRole("textbox", { name: "Plate country" })).toBeNull();
+  const country = dialog.getByRole("combobox", { name: "Plate country" });
+  expect(country).toHaveDisplayValue("Nigeria");
+  fireEvent.change(country, { target: { value: "GH" } });
   fireEvent.change(dialog.getByRole("textbox", { name: "Plate number" }), {
     target: { value: "KJA-9" },
   });
@@ -267,7 +270,7 @@ it("asks for the plate when a car is added, and sends Nigeria as its country", a
   mocks.addCar.mockResolvedValue({ error: "stop" });
   fireEvent.click(dialog.getByRole("button", { name: "Add car" }));
   await waitFor(() => expect(mocks.addCar).toHaveBeenCalledTimes(1));
-  expect((mocks.addCar.mock.calls[0]![0] as FormData).get("plate_country_code")).toBe("NG");
+  expect((mocks.addCar.mock.calls[0]![0] as FormData).get("plate_country_code")).toBe("GH");
 });
 
 it("shows each identity document's state and why changes were asked", async () => {

@@ -18,6 +18,7 @@ import { Facts, Panel } from "@/components/staff/review-layout";
 import { RouteLine } from "@/components/staff/route-line";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { TransferTrips } from "@/components/staff/transfer-trips";
+import { CountryOptions } from "@/components/ui/country-options";
 import { ViewTabs } from "@/components/ui/tabs";
 import { earlyEndLines } from "@/lib/assignments/job-end";
 import { adminValueFailure } from "@/lib/api/admin-read";
@@ -304,7 +305,7 @@ export default async function DriverPage({
       title: "Edit details",
       confirmLabel: "Save",
       action: editDriverAction,
-      hidden: { driver_profile_id: driverId, country_code: driver.country_code ?? "" },
+      hidden: { driver_profile_id: driverId },
       children: (
         <>
           <DialogField label="Licence number">
@@ -313,6 +314,12 @@ export default async function DriverPage({
               maxLength={128}
               defaultValue={driver.license_number ?? ""}
             />
+          </DialogField>
+          <DialogField label="Country">
+            <select name="country_code" defaultValue={driver.country_code?.toUpperCase() ?? ""}>
+              <option value="">Not set</option>
+              <CountryOptions saved={driver.country_code?.toUpperCase()} />
+            </select>
           </DialogField>
           <UsualAreasField staff chosen={driver.usual_areas} />
         </>
@@ -330,7 +337,6 @@ export default async function DriverPage({
       hidden: {
         user_id: driver.user_id,
         vehicle_type: "car",
-        plate_country_code: "NG",
         status: driver.application_id ? "pending" : "active",
       },
       children: <CarFields />,
@@ -590,6 +596,11 @@ function CarFields() {
           <input name="color" maxLength={40} />
         </DialogField>
       </div>
+      <DialogField label="Plate country">
+        <select name="plate_country_code" required defaultValue="NG">
+          <CountryOptions />
+        </select>
+      </DialogField>
     </>
   );
 }

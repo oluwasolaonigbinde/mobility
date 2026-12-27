@@ -2,10 +2,10 @@
 
 import { startTransition, useActionState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { CountryOptions } from "@/components/ui/country-options";
 import { Done } from "@/components/ui/done";
 import { Field, SelectField } from "@/components/ui/field";
 import type { CompanyProfile } from "@/lib/advertiser/company-profile";
-import { COUNTRIES } from "@/lib/countries";
 
 export type CompanyUpdateState = { saved?: boolean; error?: string };
 
@@ -105,16 +105,7 @@ export function CompanyProfileForm({
           defaultValue={country}
         >
           <option value="">Choose a country</option>
-          <option value="NG">Nigeria</option>
-          {Object.entries(COUNTRIES).map(([code, name]) =>
-            code === "NG" ? null : (
-              <option key={code} value={code}>
-                {name}
-              </option>
-            ),
-          )}
-          {/* A saved code that is no country's stays as it is. */}
-          {country && !COUNTRIES[country] ? <option value={country}>{country}</option> : null}
+          <CountryOptions saved={country} />
         </SelectField>
       </Group>
       <Group title="Campaign contact">

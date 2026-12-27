@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -113,6 +113,8 @@ it("keeps the dialog open on Escape while saving, and lets it close once done", 
   expect(cancel.defaultPrevented).toBe(true);
   finish({ error: "Refused." });
   expect(await within(dialog).findByRole("alert")).toHaveTextContent("Refused.");
+  // The refusal shows a moment before the dialog can be used again.
+  await waitFor(() => expect(within(dialog).getByRole("button", { name: "Save" })).toBeEnabled());
   const later = new Event("cancel", { cancelable: true });
   fireEvent(dialog, later);
   expect(later.defaultPrevented).toBe(false);
