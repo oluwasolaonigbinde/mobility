@@ -9,7 +9,6 @@ export function RecordHeader({
   status,
   primary,
   children,
-  heading: Heading = "h1",
   back,
   titleHref,
   sub,
@@ -24,8 +23,6 @@ export function RecordHeader({
   primary?: ReactNode;
   /** The route line. */
   children?: ReactNode;
-  /** h2 when the page already has its h1 (inside Administration). */
-  heading?: "h1" | "h2";
   /** Back's fixed page when the tab has no earlier page (`backFallback`). */
   back?: BackTarget & { fixed?: boolean };
   /** Makes the title a link to the record it names (the driver on a review). */
@@ -51,7 +48,7 @@ export function RecordHeader({
       <div className="staff-head mb-0">
         <div className="min-w-0">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-            <Heading className="staff-record-title min-w-0 break-words">
+            <h1 className="staff-record-title min-w-0 break-words">
               {titleHref ? (
                 <Link href={titleHref} className="staff-record-title-link">
                   {title}
@@ -59,7 +56,7 @@ export function RecordHeader({
               ) : (
                 title
               )}
-            </Heading>
+            </h1>
             {status}
           </div>
           {sub ? <p className="staff-record-sub">{sub}</p> : null}

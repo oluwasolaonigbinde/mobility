@@ -28,7 +28,7 @@ export function UserStatusMenu({
         confirmLabel="Suspend"
         action={async () => {
           const { error } = await updateUserStatusAction({ userId, status: "suspended" });
-          return error ? { error } : { done: `${name} suspended.` };
+          return error ? { error } : { done: `${name} suspended` };
         }}
       />
     );
@@ -45,7 +45,7 @@ export function UserStatusMenu({
           status: "active",
           current_password: String(form.get("current_password")),
         });
-        return error ? { error } : { done: `${name} restored.` };
+        return error ? { error } : { done: `${name} restored` };
       }}
     >
       <DialogField label="Your password">

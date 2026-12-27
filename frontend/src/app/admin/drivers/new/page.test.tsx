@@ -33,7 +33,7 @@ it("is one short form: name, email, phone and city, with no password and no tabs
   expect(screen.getByRole("heading", { name: "Add driver" })).toBeVisible();
   expect(screen.getByLabelText("Full name")).toBeRequired();
   expect(screen.getByLabelText("Email")).toBeRequired();
-  expect(screen.getByLabelText("Phone")).not.toBeRequired();
+  expect(screen.getByLabelText("Phone (optional)")).not.toBeRequired();
   expect(screen.getByRole("group", { name: "Usual areas" })).toBeVisible();
   expect(screen.queryByLabelText(/password/i)).toBeNull();
   expect(screen.queryByLabelText("Licence number")).toBeNull();

@@ -89,7 +89,7 @@ it("confirms with a toast, clears the fields and refreshes the page", async () =
   await user.type(screen.getByLabelText(/Your password/), "right password");
   await user.click(screen.getByRole("button", { name: "Set password" }));
   await vi.waitFor(() =>
-    expect(mocks.toast.mock.calls[0]?.[0]).toBe("Temporary password set for Hauwa Sani."),
+    expect(mocks.toast.mock.calls[0]?.[0]).toBe("Temporary password set for Hauwa Sani"),
   );
   expect(mocks.refresh).toHaveBeenCalled();
   expect(screen.queryByRole("dialog")).toBeNull();

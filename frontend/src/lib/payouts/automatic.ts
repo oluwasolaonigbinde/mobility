@@ -13,6 +13,8 @@ const ALERT_LABELS: Record<string, string> = {
   submission_blocked: "A payment could not be sent",
 };
 
+const TELL = "Tell the developer.";
+
 export function alertLabel(kind: string): string {
   return ALERT_LABELS[kind] ?? "Payment problem to review";
 }
@@ -32,41 +34,52 @@ function weeklyLimitDetail(detail: Record<string, unknown>): string | null {
     : `Earned ${formatMoneyExact(earned)} that week. ${weekly}`;
 }
 
+/** The system checks: what each one found, and what the person who sees it does. */
+const HEALTH_CHECKS: Record<string, [problem: string, advice: string]> = {
+  stuck_payouts: ["Payments have stopped making progress", "Check the pending payments."],
+  unprocessed_webhooks: ["Payment updates are waiting", TELL],
+  stopped_payment_events: [
+    "An online payment could not be applied",
+    "The money has arrived but is not on the invoice yet. Tell the developer. Do not ask the company to pay again.",
+  ],
+  paused_payouts: [
+    "Automatic payouts have been paused for over a day",
+    "Review the pause before resuming payouts.",
+  ],
+  gps_rejections: [
+    "Many location updates were rejected",
+    "Check the affected trips and location updates.",
+  ],
+  gps_telemetry_unavailable: ["Location check isn't working", TELL],
+  stale_trips: ["Some trips need checking", "Review the affected trips."],
+  partition_coverage: ["Location storage needs extending", TELL],
+  email_failures: ["Emails failed or are waiting too long", TELL],
+};
+
+/** Either working or not: a "(1)" after these would say nothing. */
+const UNCOUNTED = new Set(["paused_payouts", "gps_telemetry_unavailable", "partition_coverage"]);
+
+/** An alert's problem, then what to do: two lines on System, one sentence after the other elsewhere. */
+export function systemAlertWords(alert: AutomaticAlert): { problem: string; advice?: string } {
+  if (alert.kind !== "business_health")
+    return { problem: alertLabel(alert.kind), advice: alertDetail(alert) ?? undefined };
+  const { check, count } = alert.detail as Record<string, unknown>;
+  if (check === "email_unavailable") return { problem: "Emails aren't connected yet." };
+  const known = typeof check === "string" ? HEALTH_CHECKS[check] : undefined;
+  if (!known) return { problem: alertLabel(alert.kind), advice: TELL };
+  const [problem, advice] = known;
+  if (UNCOUNTED.has(check as string) || !Number.isSafeInteger(count) || Number(count) <= 0)
+    return { problem, advice };
+  return { problem: `${problem} (${Number(count) >= 1000 ? "1,000+" : count})`, advice };
+}
+
 export function alertDetail(alert: AutomaticAlert): string | null {
   const detail = alert.detail as Record<string, unknown>;
   if (alert.kind === "business_health") {
-    if (detail.check === "email_unavailable") return "Emails aren't connected yet.";
-    const checks: Record<string, string> = {
-      stuck_payouts: "Payments have stopped making progress",
-      unprocessed_webhooks: "Payment updates are waiting",
-      stopped_payment_events: "An online payment could not be applied",
-      paused_payouts: "Automatic payouts have been paused for over a day",
-      gps_rejections: "Many location updates were rejected",
-      gps_telemetry_unavailable: "Location check isn't working",
-      stale_trips: "Some trips need checking",
-      partition_coverage: "Location storage needs extending",
-      email_failures: "Emails failed or are waiting too long",
-    };
-    const advice: Record<string, string> = {
-      stuck_payouts: "Check the pending payments.",
-      unprocessed_webhooks: "Check incoming payment updates.",
-      stopped_payment_events:
-        "The money has arrived but is not on the invoice yet. Tell the developer. Do not ask the company to pay again.",
-      paused_payouts: "Review the pause before resuming payouts.",
-      gps_rejections: "Check the affected trips and location updates.",
-      gps_telemetry_unavailable: "Restore location monitoring.",
-      stale_trips: "Review the affected trips.",
-      partition_coverage: "Extend location storage.",
-      email_failures: "Check email delivery settings and failed emails.",
-    };
-    const nextStep = typeof detail.check === "string" ? advice[detail.check] : undefined;
-    const label = typeof detail.check === "string" ? checks[detail.check] : undefined;
-    return label &&
-      typeof detail.count === "number" &&
-      Number.isSafeInteger(detail.count) &&
-      detail.count > 0
-      ? `${label} (${detail.count >= 1000 ? "1,000+" : detail.count}). ${nextStep ?? "Please look into this."}`
-      : (nextStep ?? "Please look into this.");
+    const { problem, advice } = systemAlertWords(alert);
+    // An unknown check: the alert's own name already stands beside this.
+    if (problem === alertLabel(alert.kind)) return advice ?? null;
+    return advice ? `${problem}. ${advice}` : problem;
   }
   if (alert.kind === "weekly_limit") return weeklyLimitDetail(detail);
   if (alert.kind === "unpriced_trip") {

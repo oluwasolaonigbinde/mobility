@@ -1,16 +1,19 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DepartmentNames, StatusChip } from "@/components/staff/chips";
-import { DataTable } from "@/components/staff/data-table";
+import { MailLink, PhoneLink } from "@/components/staff/contact-links";
 import { RecordHeader } from "@/components/staff/record-header";
+import { RecordUnavailable } from "@/components/staff/record-unavailable";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import { getSessionToken } from "@/lib/auth/session";
-import { formatDateTime } from "@/lib/format";
+import { formatWhen } from "@/lib/format";
 import { adminActivity } from "@/lib/status/admin";
 import { backFallback } from "@/lib/staff/back-trail";
+import { NOT_GIVEN } from "@/lib/staff/none";
 import { isDepartment } from "@/lib/staff/workspaces";
 import { UserStatusMenu } from "../../../users/user-status-menu";
 import { administrationAccess } from "../../access";
@@ -18,6 +21,8 @@ import { DepartmentsForm } from "./departments-form";
 import { TemporaryPassword } from "./temporary-password";
 
 export const metadata: Metadata = { title: "Staff member" };
+/** Their latest activity here; the rest is one press away. */
+const LATEST = 5;
 
 export default async function StaffMemberPage({ params }: { params: Promise<{ userId: string }> }) {
   const access = await administrationAccess("staff.manage");
@@ -36,91 +41,66 @@ export default async function StaffMemberPage({ params }: { params: Promise<{ us
     access.can("audit.read_all")
       ? api
           .GET("/api/v1/admin/audit-events", {
-            params: { query: { actor_user_id: userId, limit: 10 } },
+            params: { query: { actor_user_id: userId, limit: LATEST } },
           })
-          .then(({ data }) => data?.items)
+          .then(({ data }) => data)
           .catch(adminValueFailure)
       : undefined,
   ]);
   const retry = `/admin/administration/staff/${userId}`;
-  if (!member) return <Unavailable what="this person" retryHref={retry} />;
+  const back = backFallback("staff", access.departments);
+  if (!member)
+    return (
+      <RecordUnavailable
+        back={back}
+        title="Staff member"
+        what="this staff member"
+        retryHref={retry}
+      />
+    );
   if (member.role !== "admin") notFound();
   const self = member.id === access.me.user.id;
   return (
     <>
       <RecordHeader
-        heading="h2"
-        back={backFallback("staff", access.departments)}
+        back={back}
         title={member.full_name}
         status={member.status === "active" ? undefined : <StatusChip status={member.status} />}
       />
-      <div className="staff-grid-wide">
-        <div className="grid gap-6">
-          <section className="staff-surface" aria-labelledby="departments-title">
-            <div className="staff-panel-head">
-              <h2 id="departments-title">Departments</h2>
+      {/* On a phone the login comes before the activity: its buttons are why people come. */}
+      <div className="staff-grid-wide lg:grid-rows-[auto_1fr]">
+        <section className="staff-surface" aria-labelledby="departments-title">
+          <div className="staff-panel-head">
+            <h2 id="departments-title">Departments</h2>
+          </div>
+          {member.can_change_departments ? (
+            <DepartmentsForm
+              userId={member.id}
+              name={member.full_name}
+              current={member.staff_departments.filter(isDepartment)}
+            />
+          ) : (
+            <div className="staff-form">
+              <DepartmentNames departments={member.staff_departments} />
+              <p className="text-muted text-sm">
+                {self
+                  ? "You can't change your own departments."
+                  : "Another Super Admin must exist before this one can change."}
+              </p>
             </div>
-            {member.can_change_departments ? (
-              <DepartmentsForm
-                userId={member.id}
-                name={member.full_name}
-                current={member.staff_departments.filter(isDepartment)}
-              />
-            ) : (
-              <div className="staff-form">
-                <DepartmentNames departments={member.staff_departments} />
-                <p className="text-muted text-sm">
-                  {self
-                    ? "You can't change your own departments."
-                    : "Another Super Admin must exist before this one can change."}
-                </p>
-              </div>
-            )}
-          </section>
-          {access.can("audit.read_all") ? (
-            <section className="staff-surface" aria-labelledby="activity-title">
-              <div className="staff-panel-head">
-                <h2 id="activity-title">Recent activity</h2>
-              </div>
-              {!activity ? (
-                <Unavailable what="the activity" retryHref={retry} />
-              ) : (
-                <DataTable
-                  caption="Recent activity"
-                  stack="compact"
-                  rows={activity}
-                  rowKey={(event) => event.id}
-                  empty={<Empty>No activity yet.</Empty>}
-                  columns={[
-                    {
-                      key: "what",
-                      header: "Activity",
-                      cell: (event) => adminActivity(event.action),
-                    },
-                    {
-                      key: "when",
-                      header: "When",
-                      cell: (event) => (
-                        <span className="text-muted whitespace-nowrap">
-                          {formatDateTime(event.created_at)}
-                        </span>
-                      ),
-                    },
-                  ]}
-                />
-              )}
-            </section>
-          ) : null}
-        </div>
-        <section className="staff-surface" aria-labelledby="login-title">
+          )}
+        </section>
+        <section className="staff-surface lg:row-span-2" aria-labelledby="login-title">
           <div className="staff-panel-head">
             <h2 id="login-title">Login</h2>
           </div>
           <dl className="staff-dl staff-dl-stack">
             <dt>Email</dt>
-            <dd className="[overflow-wrap:anywhere]">{member.email}</dd>
+            <dd>
+              <MailLink address={member.email} />
+            </dd>
             <dt>Phone</dt>
-            <dd>{member.phone ?? "Not given"}</dd>
+            <dd>{member.phone ? <PhoneLink number={member.phone} /> : NOT_GIVEN}</dd>
           </dl>
           <div className="staff-section-actions">
             {member.can_set_temporary_password ? (
@@ -131,6 +111,35 @@ export default async function StaffMemberPage({ params }: { params: Promise<{ us
             ) : null}
           </div>
         </section>
+        {access.can("audit.read_all") ? (
+          <section className="staff-surface" aria-labelledby="activity-title">
+            <div className="staff-panel-head">
+              <h2 id="activity-title">Recent activity</h2>
+              {activity && activity.total > LATEST ? (
+                <Link
+                  href={`/admin/administration/activity?person=${member.id}`}
+                  className="staff-link"
+                >
+                  See all
+                </Link>
+              ) : null}
+            </div>
+            {!activity ? (
+              <Unavailable what="the activity" retryHref={retry} />
+            ) : activity.items.length ? (
+              <ol className="staff-history" aria-label="Recent activity">
+                {activity.items.map((event) => (
+                  <li key={event.id}>
+                    <span className="font-medium">{adminActivity(event.action)}</span>
+                    <time dateTime={event.created_at}>{formatWhen(event.created_at)}</time>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <Empty>No activity yet.</Empty>
+            )}
+          </section>
+        ) : null}
       </div>
     </>
   );

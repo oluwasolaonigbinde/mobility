@@ -42,7 +42,7 @@ export function DepartmentsForm({
               departments: effective,
               current_password: String(form.get("current_password")),
             });
-            return error ? { error } : { done: `${name}'s departments changed.` };
+            return error ? { error } : { done: `${name}'s departments changed` };
           }}
         >
           <DialogField label="Your password">

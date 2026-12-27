@@ -124,7 +124,7 @@ test("a staff member's departments change only with the right password", async (
   const staff = page.getByRole("table", { name: "Staff logins" });
   await expect(staff.getByRole("link", { name: "Hauwa Sani" })).toBeVisible();
   await staff.getByRole("link", { name }).click();
-  await expect(page.getByRole("heading", { level: 2, name })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 
   const superAdmin = page.getByRole("checkbox", { name: /Super Admin/ });
   if (await superAdmin.isChecked()) await superAdmin.uncheck();
@@ -141,7 +141,7 @@ test("a staff member's departments change only with the right password", async (
   await expect(dialog.getByText("That password isn't right.")).toBeVisible();
   await dialog.getByLabel("Your password").fill("DemoAdmin12345!");
   await dialog.getByRole("button", { name: "Change departments" }).click();
-  await expect(page.getByRole("status").getByText(`${name}'s departments changed.`)).toBeVisible();
+  await expect(page.getByRole("status").getByText(`${name}'s departments changed`)).toBeVisible();
   await expect(dialog).not.toBeVisible();
   await expect(superAdmin).not.toBeChecked();
 });
@@ -182,7 +182,7 @@ test("a temporary password set by a Super Admin must be replaced at the next sig
   await dialog.getByLabel("Your password").fill("DemoAdmin12345!");
   await dialog.getByRole("button", { name: "Set password" }).click();
   await expect(
-    page.getByRole("status").getByText(`Temporary password set for ${name}.`),
+    page.getByRole("status").getByText(`Temporary password set for ${name}`),
   ).toBeVisible();
   await expect(dialog).not.toBeVisible();
 
@@ -220,7 +220,7 @@ test("suspending a staff login asks first and can be cancelled", async ({ page }
   await expect(confirmation).not.toBeVisible();
 });
 
-test("activity filters by person and Nigeria day", async ({ page }) => {
+test("activity filters by person and Nigeria day", async ({ page }, testInfo) => {
   await loginAsAdmin(page);
   await page.goto("/admin/administration/activity");
   const filters = page.getByRole("search", { name: "Filter activity" });
@@ -237,6 +237,10 @@ test("activity filters by person and Nigeria day", async ({ page }) => {
       filters.getByLabel("Person", { exact: true }).selectOption({ label: "Folashade Akinwale" }),
     /person=[0-9a-f-]{36}/,
   );
+  // On a phone the dates wait behind Filters, which stays open once one of them is set.
+  await page.waitForLoadState("networkidle");
+  if (testInfo.project.name === "mobile-chrome")
+    await filters.getByRole("button", { name: "Filters" }).click();
   await apply(
     () => filters.getByLabel("From", { exact: true }).fill(lagosToday()),
     new RegExp(`from=${lagosToday()}`),

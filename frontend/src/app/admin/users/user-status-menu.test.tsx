@@ -45,7 +45,7 @@ it("says what suspending does before it does it, and Cancel changes nothing", as
   await user.click(screen.getByRole("button", { name: "Suspend" }));
   await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Suspend" }));
   await vi.waitFor(() => expect(mocks.toast).toHaveBeenCalled());
-  expect(mocks.toast.mock.calls[0]![0]).toBe("Hauwa Sani suspended.");
+  expect(mocks.toast.mock.calls[0]![0]).toBe("Hauwa Sani suspended");
   expect(mocks.update).toHaveBeenCalledWith({ userId: "u1", status: "suspended" });
 });
 
@@ -63,7 +63,7 @@ it("restores only with the acting password, masked and forgotten afterwards", as
   await user.type(proof, "acting-admin-password");
   await user.click(dialog.getByRole("button", { name: "Restore" }));
   await vi.waitFor(() => expect(mocks.toast).toHaveBeenCalled());
-  expect(mocks.toast.mock.calls[0]![0]).toBe("Ada Admin restored.");
+  expect(mocks.toast.mock.calls[0]![0]).toBe("Ada Admin restored");
   expect(mocks.update).toHaveBeenCalledWith({
     userId: "u1",
     status: "active",

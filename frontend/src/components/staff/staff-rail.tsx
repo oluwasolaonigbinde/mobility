@@ -381,9 +381,10 @@ export function StaffFrame({
     WORKSPACES.filter((workspace) => rail.workspaceIds.includes(workspace.id)),
     rail.remembered,
   );
-  const namedByTitle = where?.items.some(
-    (item) => item.label === where.label && itemIsCurrent(item, pathname),
-  );
+  // One staff member's page carries their name instead.
+  const namedByTitle =
+    !pathname.startsWith("/admin/administration/staff/") &&
+    where?.items.some((item) => item.label === where.label && itemIsCurrent(item, pathname));
   const drawer = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const drawerClose = useRef<HTMLButtonElement>(null);

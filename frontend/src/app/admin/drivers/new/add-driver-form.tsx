@@ -59,7 +59,7 @@ export function AddDriverForm() {
         <DialogField label="Email" error={of("email")}>
           <input name="email" type="email" required autoComplete="off" />
         </DialogField>
-        <DialogField label="Phone" error={of("phone")}>
+        <DialogField label="Phone (optional)" error={of("phone")}>
           <input name="phone" type="tel" maxLength={32} autoComplete="off" />
         </DialogField>
       </div>

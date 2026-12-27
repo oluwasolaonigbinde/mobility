@@ -1,12 +1,11 @@
 "use server";
 
-import { publicActionError, sendRefusal } from "@/lib/api/public-action-error";
+import { sendRefusal } from "@/lib/api/public-action-error";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
-import { redirect, unstable_rethrow } from "next/navigation";
 import { z } from "zod";
+import type { ActionResult } from "@/components/staff/action-dialog";
 import { createRelayedApiClient } from "@/lib/api/client";
-import { ApiError } from "@/lib/api/errors";
 import { loginClientIpHeader } from "@/lib/auth/client-ip";
 import { getSessionToken } from "@/lib/auth/session";
 import { formProblem, STALE } from "@/lib/api/form-problem";
@@ -64,15 +63,15 @@ const createUserSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["current_password"],
-        message: "Enter your current password.",
+        message: "Enter your password.",
       });
     }
   });
 
-export async function createUserAction(
-  _prev: AdminActionState,
-  formData: FormData,
-): Promise<AdminActionState> {
+const UNCONFIRMED_LOGIN =
+  "We couldn't confirm the login was added. Look for them in Staff before trying again.";
+
+export async function createUserAction(formData: FormData): Promise<ActionResult> {
   const parsed = createUserSchema.safeParse({
     email: formData.get("email"),
     full_name: formData.get("full_name"),
@@ -93,7 +92,7 @@ export async function createUserAction(
       ]),
     };
   const { current_password, staff_departments, ...user } = parsed.data;
-  let destination: string;
+  let userId: string | undefined;
   try {
     const api = await stepUpClient();
     const { data } = await api.POST("/api/v1/admin/users", {
@@ -105,20 +104,15 @@ export async function createUserAction(
         staff_departments: normalised(staff_departments),
       },
     });
-    if (!data) return { error: "Unexpected empty response creating the user." };
-    destination = `/admin/administration/staff/${data.id}`;
+    userId = data?.id;
   } catch (error) {
-    unstable_rethrow(error);
-    return {
-      error:
-        error instanceof ApiError
-          ? publicActionError(error, staffMessages)
-          : "Could not reach the server.",
-    };
+    return { error: sendRefusal(error, staffMessages, UNCONFIRMED_LOGIN) };
   }
-  revalidatePath("/admin/administration");
-  redirect(destination);
+  if (!userId) return { error: UNCONFIRMED_LOGIN };
+  revalidatePath("/admin/administration", "layout");
+  return { done: `${user.full_name} added`, next: `/admin/administration/staff/${userId}` };
 }
+
 const userStatusSchema = z.object({
   userId: z.string().uuid(),
   status: z.enum(["active", "invited", "suspended", "disabled"]),

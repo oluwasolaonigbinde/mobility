@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alertDetail, alertLabel, type AutomaticAlert } from "./automatic";
+import { alertDetail, alertLabel, systemAlertWords, type AutomaticAlert } from "./automatic";
 
 function alert(kind: string, detail: Record<string, unknown>): AutomaticAlert {
   return {
@@ -77,16 +77,19 @@ describe("business-health Finance alerts", () => {
       {},
     ]) {
       expect(alertDetail(alert("business_health", detail))).toBe(
-        detail.check === "stale_trips" ? "Review the affected trips." : "Please look into this.",
+        detail.check === "stale_trips"
+          ? "Some trips need checking. Review the affected trips."
+          : "Tell the developer.",
       );
     }
   });
 });
 
 it.each([
-  ["email_failures", /email delivery settings/],
+  ["email_failures", /^Emails failed or are waiting too long \(1\)\. Tell the developer\.$/],
   ["gps_rejections", /location updates/],
-  ["partition_coverage", /location storage/],
+  // Working or not: a count of one would say nothing.
+  ["partition_coverage", /^Location storage needs extending\. Tell the developer\.$/],
 ])("gives relevant advice for %s", (check, advice) => {
   const text = alertDetail(alert("business_health", { check, count: 1 }));
   expect(text).toMatch(advice);
@@ -97,4 +100,17 @@ it("shows the disconnected email state without implying failed delivery", () => 
   expect(alertDetail(alert("business_health", { check: "email_unavailable", count: 1 }))).toBe(
     "Emails aren't connected yet.",
   );
+});
+
+it("keeps the problem and what to do apart for the System list", () => {
+  expect(
+    systemAlertWords(alert("business_health", { check: "unprocessed_webhooks", count: 4 })),
+  ).toEqual({ problem: "Payment updates are waiting (4)", advice: "Tell the developer." });
+  expect(systemAlertWords(alert("business_health", { check: "email_unavailable" }))).toEqual({
+    problem: "Emails aren't connected yet.",
+  });
+  expect(systemAlertWords(alert("business_health", { check: "secret" }))).toEqual({
+    problem: "System check needs attention",
+    advice: "Tell the developer.",
+  });
 });

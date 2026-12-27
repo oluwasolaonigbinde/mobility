@@ -62,7 +62,7 @@ it("confirms a change with a toast and refreshes the page", async () => {
   await user.type(screen.getByLabelText(/Your password/), "right password");
   await user.click(screen.getByRole("button", { name: "Change departments" }));
   await vi.waitFor(() =>
-    expect(mocks.toast.mock.calls[0]?.[0]).toBe("Hauwa Sani's departments changed."),
+    expect(mocks.toast.mock.calls[0]?.[0]).toBe("Hauwa Sani's departments changed"),
   );
   expect(mocks.refresh).toHaveBeenCalled();
   expect(screen.queryByRole("dialog")).toBeNull();

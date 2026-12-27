@@ -22,7 +22,7 @@ export function TemporaryPassword({ userId, name }: { userId: string; name: stri
           password: String(form.get("password")),
           current_password: String(form.get("current_password")),
         });
-        return error ? { error } : { done: `Temporary password set for ${name}.` };
+        return error ? { error } : { done: `Temporary password set for ${name}` };
       }}
     >
       <DialogField label="Temporary password" hint="At least 12 characters.">

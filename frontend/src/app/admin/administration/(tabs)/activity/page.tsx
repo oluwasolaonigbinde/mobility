@@ -1,16 +1,18 @@
 import type { Metadata } from "next";
 import { DepartmentNames } from "@/components/staff/chips";
+import { ListFoot } from "@/components/staff/list-foot";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
 import { Empty, Unavailable } from "@/components/staff/states";
-import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
-import { formatDateTime } from "@/lib/format";
+import { formatWhen } from "@/lib/format";
 import { activityFilterOptions, adminActivity, adminActor } from "@/lib/status/admin";
 import { lagosDayBounds } from "@/lib/staff/format";
+import { NONE } from "@/lib/staff/none";
+import { hrefWith, offsetOf } from "@/lib/staff/query";
 import { DEPARTMENT_LABELS, DEPARTMENTS, isDepartment } from "@/lib/staff/workspaces";
-import { administrationAccess } from "../access";
+import { administrationAccess } from "../../access";
 
 export const metadata: Metadata = { title: "Activity" };
 const PAGE = 50;
@@ -35,7 +37,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
     : undefined;
   const from = lagosDayBounds(p.from);
   const to = lagosDayBounds(p.to);
-  const offset = Math.max(0, Math.floor(Number(p.offset) || 0));
+  const offset = offsetOf(p.offset);
   const api = createApiClient(await getSessionToken());
   const [events, people] = await Promise.all([
     api
@@ -59,21 +61,20 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
       .then(({ data }) => data?.items ?? [])
       .catch(() => []),
   ]);
-  const kept = {
-    ...(department ? { department } : {}),
-    ...(person ? { person } : {}),
-    ...(action ? { action } : {}),
-    ...(from ? { from: p.from! } : {}),
-    ...(to ? { to: p.to! } : {}),
-  };
-  const href = (next: number) => {
-    const query = new URLSearchParams(kept);
-    if (next) query.set("offset", String(next));
-    return query.size
-      ? `/admin/administration/activity?${query}`
-      : "/admin/administration/activity";
-  };
-  const filtered = Object.keys(kept).length > 0;
+  const days = { from: from && p.from, to: to && p.to };
+  const href = (next: number) =>
+    hrefWith("/admin/administration/activity", {
+      department,
+      person,
+      action,
+      ...days,
+      offset: next,
+    });
+  const filtered = Boolean(department || person || action || from || to);
+  const choices = people.map((user) => ({ value: user.id, label: user.full_name }));
+  // Someone older than the newest hundred, opened from their own page: still named here.
+  if (person && !choices.some((choice) => choice.value === person))
+    choices.unshift({ value: person, label: events?.items[0]?.actor_name ?? "This person" });
   return (
     <section aria-label="Activity">
       <TableToolbar
@@ -81,31 +82,30 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
         autoApply
         filters={[
           {
+            name: "person",
+            label: "Person",
+            value: person,
+            options: [{ value: "", label: "Everyone" }, ...choices],
+          },
+          {
             name: "department",
             label: "Department",
             value: department,
+            phone: "more",
             options: [
               { value: "", label: "All departments" },
               ...DEPARTMENTS.map((value) => ({ value, label: DEPARTMENT_LABELS[value] })),
             ],
           },
           {
-            name: "person",
-            label: "Person",
-            value: person,
-            options: [
-              { value: "", label: "Everyone" },
-              ...people.map((user) => ({ value: user.id, label: user.full_name })),
-            ],
-          },
-          {
             name: "action",
-            label: "Activity",
+            label: "What",
             value: action,
-            options: [{ value: "", label: "All activity" }, ...activityFilterOptions],
+            phone: "more",
+            options: [{ value: "", label: "Everything" }, ...activityFilterOptions],
           },
         ]}
-        dateRange={{ from: from ? p.from : undefined, to: to ? p.to : undefined }}
+        dateRange={days}
         clearHref={filtered ? "/admin/administration/activity" : undefined}
       />
       <div className="staff-surface">
@@ -121,7 +121,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
             columns={[
               {
                 key: "what",
-                header: "Activity",
+                header: "What",
                 cell: (event) => <span className="font-medium">{adminActivity(event.action)}</span>,
               },
               {
@@ -136,25 +136,23 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
                   event.actor_departments?.length ? (
                     <DepartmentNames departments={event.actor_departments} />
                   ) : (
-                    <span className="text-muted max-sm:hidden">—</span>
+                    NONE
                   ),
               },
               {
                 key: "when",
                 header: "When",
                 cell: (event) => (
-                  <span className="text-muted whitespace-nowrap">
-                    {formatDateTime(event.created_at)}
-                  </span>
+                  <span className="text-muted staff-num">{formatWhen(event.created_at)}</span>
                 ),
               },
             ]}
           />
         )}
+        {events ? (
+          <ListFoot total={events.total} limit={PAGE} offset={offset} hrefFor={href} />
+        ) : null}
       </div>
-      {events ? (
-        <Pagination total={events.total} limit={PAGE} offset={offset} hrefFor={href} />
-      ) : null}
     </section>
   );
 }

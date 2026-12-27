@@ -251,6 +251,19 @@ describe("TableToolbar", () => {
     );
   });
 
+  it("keeps the dates behind Filters on a phone, open when one is set", () => {
+    const { unmount } = render(<TableToolbar label="Filter" dateRange={{}} />);
+    const toggle = screen.getByRole("button", { name: "Filters" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByLabelText("To").closest(".staff-toolbar-more")).not.toBeNull();
+    unmount();
+    render(<TableToolbar label="Filter" dateRange={{ to: "2026-12-06" }} />);
+    expect(screen.getByRole("button", { name: "Filters" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  });
+
   it("leaves out the search box, dates and Clear when not asked for", () => {
     render(<TableToolbar label="Filter" />);
     expect(screen.queryByRole("searchbox")).toBeNull();
@@ -360,11 +373,10 @@ describe("states", () => {
 });
 
 describe("RecordHeader", () => {
-  it("shows the title at the requested level, status and action, with no breadcrumb", () => {
+  it("shows the title, status and action, with no breadcrumb", () => {
     render(
       <RecordHeader
         title="Hauwa Sani"
-        heading="h2"
         status={<StatusChip status="active" />}
         primary={<button>Save</button>}
       >
@@ -372,7 +384,7 @@ describe("RecordHeader", () => {
       </RecordHeader>,
     );
     expect(screen.queryByRole("navigation", { name: "Back" })).toBeNull();
-    expect(screen.getByRole("heading", { level: 2, name: "Hauwa Sani" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: "Hauwa Sani" })).toBeVisible();
     // The normal state is grey words, not a green chip.
     expect(screen.getByText("Active")).toHaveAttribute("data-tone", "quiet");
     expect(screen.getByText("Route")).toBeVisible();

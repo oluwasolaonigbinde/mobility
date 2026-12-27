@@ -158,7 +158,8 @@ export function TableToolbar({
   /** What the search field looks through, when its label alone doesn't say. */
   placeholder?: string;
   filters?: ToolbarFilter[];
-  dateRange?: { from?: string; to?: string; fromLabel?: string; toLabel?: string };
+  /** On a phone the dates stay behind the "Filters" toggle. */
+  dateRange?: { from?: string; to?: string };
   /** Shown only while a filter is set. */
   clearHref?: string;
   hidden?: Record<string, string>;
@@ -201,22 +202,28 @@ export function TableToolbar({
         </label>
       ) : null}
       {filters.filter((filter) => !filter.phone).map(select)}
-      {filters.some((filter) => filter.phone) ? (
-        <ToolbarMore set={filters.some((filter) => filter.phone && filter.value)}>
+      {dateRange || filters.some((filter) => filter.phone) ? (
+        <ToolbarMore
+          set={Boolean(
+            dateRange?.from ||
+            dateRange?.to ||
+            filters.some((filter) => filter.phone && filter.value),
+          )}
+        >
           {filters.filter((filter) => filter.phone).map(select)}
+          {dateRange ? (
+            <>
+              <label>
+                From
+                <input name="from" type="date" defaultValue={dateRange.from} />
+              </label>
+              <label>
+                To
+                <input name="to" type="date" defaultValue={dateRange.to} />
+              </label>
+            </>
+          ) : null}
         </ToolbarMore>
-      ) : null}
-      {dateRange ? (
-        <>
-          <label>
-            {dateRange.fromLabel ?? "From"}
-            <input name="from" type="date" defaultValue={dateRange.from} />
-          </label>
-          <label>
-            {dateRange.toLabel ?? "To"}
-            <input name="to" type="date" defaultValue={dateRange.to} />
-          </label>
-        </>
       ) : null}
       {autoApply && q === undefined && !clearHref ? null : (
         <div className="staff-toolbar-actions">
