@@ -70,6 +70,7 @@ describe("SearchSelect", () => {
     expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Previous" }));
     expect(await screen.findByRole("button", { name: /Person 0/ })).toBeVisible();
+    expect(search).toHaveBeenLastCalledWith({ q: "Per", offset: 0 });
   });
 
   it("shows a failed search as an error instead of an empty result", async () => {

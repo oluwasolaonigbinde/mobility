@@ -25,10 +25,8 @@ export function SearchSelect({ name, label }: { name: string; label: string }) {
     setSelected(driver);
     setFound(undefined);
   };
-  const find = (offset: number) => {
+  const find = (q: string, offset: number) => {
     if (pending) return;
-    // The next pages are of the words searched, not of words typed since.
-    const q = offset && found ? found.q : (search.current?.value.trim() ?? "");
     start(async () => {
       const next = await findCorrectableDrivers({ q, offset }).catch(() => ({
         items: [],
@@ -38,6 +36,7 @@ export function SearchSelect({ name, label }: { name: string; label: string }) {
       setFound({ ...next, q, offset });
     });
   };
+  const findTyped = () => find(search.current?.value.trim() ?? "", 0);
 
   return (
     <div role="group" aria-labelledby={labelId} className="staff-field">
@@ -67,13 +66,13 @@ export function SearchSelect({ name, label }: { name: string; label: string }) {
                 if (event.key !== "Enter") return;
                 // Enter searches; it must not send the form around it.
                 event.preventDefault();
-                find(0);
+                findTyped();
               }}
             />
             <button
               type="button"
               disabled={pending}
-              onClick={() => find(0)}
+              onClick={findTyped}
               className="staff-btn staff-btn-secondary"
             >
               {pending ? "Finding…" : "Find"}
@@ -98,13 +97,14 @@ export function SearchSelect({ name, label }: { name: string; label: string }) {
                   </li>
                 ))}
               </ul>
+              {/* Pages are of the words searched, not of words typed since. */}
               {found.total > PAGE ? (
                 <div className="flex justify-between">
                   <button
                     type="button"
                     className="staff-btn staff-btn-secondary"
                     disabled={pending || found.offset === 0}
-                    onClick={() => find(Math.max(0, found.offset - PAGE))}
+                    onClick={() => find(found.q, Math.max(0, found.offset - PAGE))}
                   >
                     Previous
                   </button>
@@ -112,7 +112,7 @@ export function SearchSelect({ name, label }: { name: string; label: string }) {
                     type="button"
                     className="staff-btn staff-btn-secondary"
                     disabled={pending || found.offset + PAGE >= found.total}
-                    onClick={() => find(found.offset + PAGE)}
+                    onClick={() => find(found.q, found.offset + PAGE)}
                   >
                     Next
                   </button>

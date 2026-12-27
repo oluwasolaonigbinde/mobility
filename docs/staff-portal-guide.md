@@ -1731,7 +1731,7 @@ The three Finance pages open only for a login that holds Finance or Super Admin.
 
 **Waiting for Finance**
 
-One table with three columns: **Kind** (the kind's name, a link to the tab that lists exactly that kind), **Waiting** (how many) and **Oldest** (the day the oldest one started waiting). One line per kind with something waiting; a kind with nothing waiting is left out, and a kind whose count could not be read shows a dash. A kind whose oldest item could not be read but whose number is known shows the number and no day. When neither could be read, a notice says "Couldn't load" and names it. With nothing waiting: "Nothing waiting."
+One table with three columns: **Kind** (the kind's name, a link to the tab that lists exactly that kind), **Waiting** (how many) and **Oldest** (the day the oldest one started waiting). One line per kind with something waiting; a kind with nothing waiting is left out, and a kind whose count could not be read shows a dash. A kind whose oldest item could not be read but whose number is known shows the number and **Unavailable** for the day. When neither could be read, a notice says "Couldn't load" and names it. With nothing waiting: "Nothing waiting."
 
 The kinds, in this order (problems first, then driver pay, then advertiser money; a refund is advertiser work, though the money goes out):
 

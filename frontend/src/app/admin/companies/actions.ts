@@ -178,8 +178,9 @@ export async function editCompanyAction(form: FormData): Promise<ActionResult> {
   for (const field of COMPANY_FIELDS) {
     if (!form.has(field.name)) continue;
     const value = String(form.get(field.name) ?? "").trim();
-    // Picked from the list, so anything but a two-letter code came from an old page.
-    if (field.kind === "country" && value && !/^[a-z]{2}$/i.test(value)) return { error: STALE };
+    // Picked from the list, so anything but a two-letter code (the server's rule) came from an
+    // old page.
+    if (field.kind === "country" && value && !/^\p{L}{2}$/u.test(value)) return { error: STALE };
     if (value.length > field.max)
       return { error: `Keep the ${field.label.toLowerCase()} under ${field.max} characters.` };
     if (field.kind === "email" && value && !z.string().email().safeParse(value).success)

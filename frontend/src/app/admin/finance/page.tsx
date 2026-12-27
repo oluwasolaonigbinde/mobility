@@ -31,7 +31,13 @@ const KINDS = [
   "refunds_due",
 ];
 
-type Kind = { id: string; count: number | undefined; oldest: string | undefined };
+type Kind = {
+  id: string;
+  count: number | undefined;
+  oldest: string | undefined;
+  /** Its number is known, but the read that has its oldest day failed. */
+  dayUnread: boolean;
+};
 
 /**
  * Finance's home: the four cash figures the Overview shows, then one line per kind of work
@@ -52,12 +58,11 @@ export default async function FinanceDashboard() {
     readSourceCounts(),
     readOldestAcross(KINDS, 1),
   ]);
-  const kinds: Kind[] = reads.map(({ id, read }) => ({
-    id,
-    count: read?.total ?? sourceCount(counts, id),
-    oldest: read?.items[0]?.at,
-  }));
-  // One whose number still shows below has loaded all but its oldest day.
+  const kinds: Kind[] = reads.map(({ id, read }) => {
+    const count = read?.total ?? sourceCount(counts, id);
+    return { id, count, oldest: read?.items[0]?.at, dayUnread: !read && count !== undefined };
+  });
+  // One whose number still shows below says there that its oldest day is missing.
   const failed = kinds
     .filter((kind) => kind.count === undefined)
     .map((kind) => WORK_SOURCES[kind.id]!.label);
@@ -148,7 +153,7 @@ function WaitingForFinance({ kinds, failed }: { kinds: Kind[]; failed: string[] 
               key: "oldest",
               header: "Oldest",
               cell: (kind) => {
-                const oldest = shortDay(kind.oldest);
+                const oldest = kind.dayUnread ? "Unavailable" : shortDay(kind.oldest);
                 return oldest ? (
                   <span className="staff-num">
                     <span className="sm:hidden">Oldest </span>

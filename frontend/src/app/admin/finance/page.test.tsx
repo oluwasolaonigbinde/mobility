@@ -224,7 +224,7 @@ describe("Finance Dashboard", () => {
       within(row)
         .getAllByRole("cell")
         .map((cell) => cell.textContent),
-    ).toEqual(["Failed driver payments", "3", "—"]);
+    ).toEqual(["Failed driver payments", "3", "Oldest Unavailable"]);
     expect(waiting.queryByText("Nothing waiting.")).toBeNull();
   });
 
