@@ -367,7 +367,7 @@ describe("queue and upload rules", () => {
     const { runtime, trip } = await startedTrip(device);
     device.backend.failNext("/pings", "network");
     await drive(device, runtime, 3);
-    expect(engineOf(runtime).getState().error).toBe("Could not reach the server. Please try again.");
+    expect(engineOf(runtime).getState().error).toBe("Could not reach the server. Try again.");
     await drive(device, runtime, 3);
     const [first, retry] = pingCalls(device);
     expect(retry!.body).toBe(first!.body);
@@ -433,7 +433,7 @@ describe("queue and upload rules", () => {
     ]);
     expect(engineOf(runtime).getState().trip).toBeNull();
     expect(engineOf(runtime).getState().notices.map((notice) => notice.text)).toEqual([
-      "Earlier location updates need checking: 3 not accepted, 0 waiting for review. The job was no longer active.",
+      "Earlier location updates need checking: 3 not accepted. The job was no longer active.",
     ]);
   });
 
@@ -2953,7 +2953,7 @@ describe("earlier trips", () => {
     await endTrip(runtime);
     expect(trip.status).toBe("sealed");
     expect(engine.getState().notices.map((notice) => notice.text)).toEqual([
-      "Earlier location updates need checking: 1 not accepted, 0 waiting for review. The recorded speed was too high.",
+      "Earlier location updates need checking: 1 not accepted. The recorded speed was too high.",
     ]);
     expect(device.store.dump().filter((row) => row.tripId === trip.id)).toHaveLength(0);
   });
@@ -2979,7 +2979,7 @@ describe("earlier trips", () => {
     expect(trip.status).toBe("sealed");
     expect(engineOf(reopened).getState().trip).toBeNull();
     expect(engineOf(reopened).getState().notices.map((notice) => notice.text)).toEqual([
-      "Earlier location updates need checking: 1 not accepted, 0 waiting for review. The recorded speed was too high.",
+      "Earlier location updates need checking: 1 not accepted. The recorded speed was too high.",
     ]);
     expect(device.store.dump().filter((row) => row.tripId === trip.id)).toHaveLength(0);
   });

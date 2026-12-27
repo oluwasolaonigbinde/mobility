@@ -69,6 +69,9 @@ export const fonts = {
   sansSemibold: "Inter_600SemiBold",
 } as const;
 
+/** Money, times and other figures: Inter with digits of one width, never broken over two lines. */
+export const figure = { fontFamily: fonts.sans, fontVariant: ["tabular-nums"], flexShrink: 0 } as const;
+
 /** `--shadow-panel: 0 2px 8px rgb(10 28 9 / 0.025)` as a native shadow. */
 export const panelShadow = {
   shadowColor: colors.ink,

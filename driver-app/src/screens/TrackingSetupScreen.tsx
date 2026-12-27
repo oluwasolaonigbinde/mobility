@@ -81,8 +81,8 @@ export function TrackingSetupScreen() {
         {ready ? <Message tone="success" text={APP_COPY.setupDone} /> : null}
         {rows.length && !ready ? (
           <View accessibilityLabel="Tracking setup results" style={styles.rows}>
-            {rows.map((row) => (
-              <View key={row.label} style={styles.row}>
+            {rows.map((row, index) => (
+              <View key={row.label} style={[styles.row, index > 0 ? styles.divider : null]}>
                 <View style={styles.rowHead}>
                   <AppText variant="label" style={styles.flex}>
                     {row.label}
@@ -94,8 +94,10 @@ export function TrackingSetupScreen() {
                 {!row.ok ? <AppText style={styles.fix}>{row.fix}</AppText> : null}
               </View>
             ))}
-            <Button title={APP_COPY.setupSettings} variant="ghost" onPress={() => void openAppSettings()} />
           </View>
+        ) : null}
+        {rows.length && !ready ? (
+          <Button title={APP_COPY.setupSettings} variant="ghost" onPress={() => void openAppSettings()} />
         ) : null}
       </Panel>
       <Panel style={styles.panel}>
@@ -120,8 +122,9 @@ export function TrackingSetupScreen() {
 const styles = StyleSheet.create({
   intro: { lineHeight: 24 },
   panel: { gap: 16 },
-  rows: { gap: 8 },
-  row: { borderWidth: 1, borderColor: colors.edge, borderRadius: 4, padding: 12 },
+  rows: { borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.edge },
+  row: { paddingVertical: 12 },
+  divider: { borderTopWidth: 1, borderTopColor: colors.edge },
   rowHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   flex: { flex: 1 },
   fix: { marginTop: 4, fontSize: 12, lineHeight: 20, color: colors.muted },

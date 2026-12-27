@@ -102,10 +102,10 @@ test("W4-01D history, hold, dispute, outcome and fail-safe PWA rehearsal", async
     await context.setOffline(true);
     await expect(page.getByText("₦4,250.00", { exact: true })).toHaveCount(0);
     await expect(page.getByText("Paid 26 Aug", { exact: true })).toHaveCount(0);
-    await expect(page.getByText("Reconnect to check earnings")).toBeVisible();
+    await expect(page.getByText("Reconnect to see your earnings.")).toBeVisible();
     await context.setOffline(false);
     await expect(page.getByText("Being checked", { exact: true })).toBeVisible();
-    await expect(page.getByText("Reconnect to check earnings")).toHaveCount(0);
+    await expect(page.getByText("Reconnect to see your earnings.")).toHaveCount(0);
 
     await context.setOffline(true);
     await page.goto("/driver/earnings");

@@ -157,7 +157,7 @@ describe("driver portal shell", () => {
     );
     await renderApp();
     await fireEvent.press(screen.getByRole("tab", { name: "Jobs" }));
-    expect(await screen.findByText("No jobs yet")).toBeTruthy();
+    expect(await screen.findByText(/No jobs yet/)).toBeTruthy();
     expect(screen.getByRole("header", { name: "Jobs" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Jobs" }).props.accessibilityState).toMatchObject({ selected: true });
     expect(openURL).not.toHaveBeenCalled();

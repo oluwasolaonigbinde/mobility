@@ -47,6 +47,17 @@ const tracker = (props: Partial<Parameters<typeof TripTracker>[0]> = {}) => {
   return renderScreen(Tracker);
 };
 
+/** What the tracking panel says, or its one line while all is well. */
+const health = () => {
+  const words = (node: unknown): string =>
+    typeof node === "string"
+      ? node
+      : Array.isArray(node)
+        ? node.map(words).join(" ")
+        : words((node as { children?: unknown } | null)?.children ?? "");
+  return words(screen.getByTestId("tracking-health"));
+};
+
 let openURL: jest.SpyInstance;
 beforeEach(() => {
   resetHooks();
@@ -54,6 +65,7 @@ beforeEach(() => {
     journey: { steps: [], canStart: true },
     trackerAssignment: ASSIGNMENT,
     activationAssignment: ASSIGNMENT,
+    photoStatus: "ready",
     currentTrip: null,
   });
   openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
@@ -64,7 +76,8 @@ describe("Track page (web track/page.tsx)", () => {
   it("shows the heading and the tracker with today's job", async () => {
     await renderScreen(TrackScreen);
     expect(screen.getByRole("header", { name: "Track" })).toBeTruthy();
-    expect(await screen.findByText("Abuja launch · ABC-123")).toBeTruthy();
+    expect(await screen.findByText("Abuja launch")).toBeTruthy();
+    expect(screen.getByText("Car ABC-123")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Start trip" })).toBeTruthy();
     expect(screen.getByText(APP_COPY.startHint)).toBeTruthy();
     expect(screen.queryByText(/How a trip|Recent verified|Set up this phone/)).toBeNull();
@@ -95,7 +108,8 @@ describe("Track page (web track/page.tsx)", () => {
     await renderScreen(TrackScreen);
     expect(await screen.findByText("Two jobs are live")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Start trip" })).toBeNull();
-    expect(screen.queryByText("No job yet")).toBeNull();
+    await fireEvent.press(screen.getByRole("link", { name: "Contact Terrax Media" }));
+    expect(await screen.findByText("route:Portal/Help")).toBeTruthy();
   });
 
   it("names the step that keeps Start unavailable", async () => {
@@ -106,6 +120,8 @@ describe("Track page (web track/page.tsx)", () => {
             id: "offer",
             state: "current",
             title: "Offer waiting for your decision",
+            detail: "Read it in Jobs, then accept or decline.",
+            action: { label: "See the offer", href: "/driver/assignments" },
           },
         ],
         canStart: false,
@@ -115,14 +131,16 @@ describe("Track page (web track/page.tsx)", () => {
       currentTrip: null,
     });
     await renderScreen(TrackScreen);
-    expect(await screen.findByText("No job yet")).toBeTruthy();
-    expect(screen.getByText("Offer waiting for your decision")).toBeTruthy();
+    expect(await screen.findByText("Offer waiting for your decision")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Start trip" })).toBeNull();
+    await fireEvent.press(screen.getByRole("link", { name: "See the offer" }));
+    expect(await screen.findByText("route:Portal/Jobs")).toBeTruthy();
   });
 
   it("retries when the job can't be read", async () => {
     journey.mockRejectedValueOnce(new Error("offline"));
     await renderScreen(TrackScreen);
-    expect(await screen.findByText("Trip status unavailable")).toBeTruthy();
+    expect(await screen.findByText("We couldn't check whether a trip is running")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("button", { name: "Start trip" })).toBeTruthy();
   });
@@ -132,26 +150,29 @@ describe("Track page (web track/page.tsx)", () => {
     setEngine(live({ sessionUsable: false, bufferedCount: 3 }));
     await renderScreen(TrackScreen);
     expect(screen.getByText("Current trip")).toBeTruthy();
-    expect(screen.getByTestId("tracking-health")).toHaveTextContent("Waiting to send");
+    expect(health()).toContain("Waiting to send");
     expect(journey).not.toHaveBeenCalled();
   });
 });
 
 describe("assignment activation authority", () => {
-  it("tells the driver to wait for Terrax Media to start the job", async () => {
-    await tracker();
-    expect(screen.getByText(/wait for Terrax Media to start it/i)).toBeTruthy();
-    expect(screen.queryByText(/accept and activate/i)).toBeNull();
-  });
-
-  it("names an activated campaign that cannot start yet instead of claiming none", async () => {
+  it("says why no trip can start, and reads Track again for Try again", async () => {
+    const reload = jest.fn();
     await tracker({
-      startUnavailableMessage: "A few steps are still in progress before you can start trips.",
-      pausedCampaignName: "F7 Lagos Commuter Reach",
+      reload,
+      wait: {
+        heading: "F7 Lagos Commuter Reach",
+        plateNumber: "ABC-123DE",
+        text: ["Terrax Media is checking your photos."],
+        action: { label: "Try again", href: "/driver/track" },
+      },
     });
-    expect(screen.getByText("F7 Lagos Commuter Reach can't start yet")).toBeTruthy();
-    expect(screen.queryByText(/No job yet/i)).toBeNull();
+    expect(screen.getByRole("header", { name: "F7 Lagos Commuter Reach" })).toBeTruthy();
+    expect(screen.getByText("Car ABC-123DE")).toBeTruthy();
+    expect(screen.getByText("Terrax Media is checking your photos.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Start trip/ })).toBeNull();
+    await fireEvent.press(screen.getByRole("link", { name: "Try again" }));
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -239,7 +260,7 @@ describe("Start", () => {
   });
 
   it("links an error about Jobs to the Jobs page", async () => {
-    setEngine(engineState({ error: "Check Jobs before starting." }));
+    setEngine(engineState({ error: "New installation photos are due. Send them from Jobs." }));
     await tracker({ assignment: ASSIGNMENT });
     await fireEvent.press(screen.getByRole("link", { name: "Open Jobs" }));
     // Jobs is a native screen since PR2.
@@ -255,8 +276,8 @@ describe("live trip", () => {
     expect(screen.getByLabelText("Live trip")).toBeTruthy();
     expect(screen.getByText("12 min")).toBeTruthy();
     expect(screen.getByText("3.3")).toBeTruthy();
-    expect(screen.getByText("Being checked")).toBeTruthy();
-    expect(screen.getByTestId("tracking-health")).toHaveTextContent("Tracking");
+    expect(screen.queryByText("Being checked")).toBeNull();
+    expect(health()).toContain("Tracking");
     // The shared "while the app stays open on screen" wording is never shown.
     expect(screen.queryByText(/stays open on screen/)).toBeNull();
   });
@@ -264,7 +285,7 @@ describe("live trip", () => {
   it("says captured evidence is saved on this phone when buffered offline", async () => {
     setEngine(live({ online: false, bufferedCount: 2, capture: "needs_resume" }));
     await tracker();
-    expect(screen.getByTestId("tracking-health")).toHaveTextContent("Saved on this phone");
+    expect(health()).toContain("Saved on this phone");
     expect(screen.queryByText("Sending", { exact: true })).toBeNull();
     expect(screen.queryByText("Pings synced")).toBeNull();
     expect(screen.queryByText(/retained batches/i)).toBeNull();
@@ -273,7 +294,7 @@ describe("live trip", () => {
   it("says when updates are being sent", async () => {
     setEngine(live({ bufferedCount: 4, isSending: true, gps: "granted", lastFixAccuracyM: 7.6, faults: ["notifications_off"] }));
     await tracker();
-    expect(screen.getByTestId("tracking-health")).toHaveTextContent("Sending");
+    expect(health()).toContain("Sending");
     expect(screen.getByText("Accurate to about 8 m")).toBeTruthy();
     expect(screen.getByText(FAULT_LINES.notifications_off)).toBeTruthy();
   });
@@ -281,7 +302,7 @@ describe("live trip", () => {
   it("says everything was sent, without claiming the app must stay on screen", async () => {
     setEngine(live({ syncedCount: 20 }));
     await tracker();
-    expect(screen.getByTestId("tracking-health")).toHaveTextContent("Sent");
+    expect(health()).toContain("Sent");
     expect(screen.queryByText(/continues on screen/)).toBeNull();
   });
 
@@ -293,7 +314,7 @@ describe("live trip", () => {
     setEngine(live({ capture: "needs_resume", ...patch }));
     await tracker();
     expect(screen.getByText(line)).toBeTruthy();
-    await fireEvent.press(screen.getByRole("link", { name: "Phone settings check →" }));
+    await fireEvent.press(screen.getByRole("link", { name: "Check phone settings" }));
     expect(await screen.findByText("route:PhoneCheck")).toBeTruthy();
   });
 
@@ -305,15 +326,16 @@ describe("live trip", () => {
       }),
     );
     await tracker();
-    expect(screen.getByTestId("tracking-health")).toHaveTextContent("Needs attention");
-    expect(screen.getByText("Some saved trip updates need attention.")).toBeTruthy();
-    expect(screen.getByText("The recorded speed was too high; A GPS update was not accepted")).toBeTruthy();
+    expect(screen.queryByText("Needs attention")).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Some trip updates weren't accepted: the recorded speed was too high.",
+    );
   });
 
   it("offers Resume after the app was closed mid-trip", async () => {
     setEngine(live({ capture: "needs_resume" }));
     await tracker();
-    expect(screen.getByTestId("tracking-health")).toHaveTextContent("Paused");
+    expect(health()).toContain("Paused");
     await fireEvent.press(screen.getByRole("button", { name: RESUME_ACTION }));
     expect(actions.resume).toHaveBeenCalled();
   });
@@ -325,7 +347,7 @@ describe("live trip", () => {
     // The loss stays on the trip's record; the recorder is saving fresh fixes again.
     setEngine(live({ gps: "granted", lastFixAccuracyM: 7.6, faults: [fault] }));
     await tracker();
-    expect(screen.getByTestId("tracking-health")).toHaveTextContent("Tracking");
+    expect(health()).toContain("Tracking");
     expect(screen.queryByText(/No new locations are being recorded/)).toBeNull();
     expect(screen.getByText("Accurate to about 8 m")).toBeTruthy();
     expect(screen.queryByRole("button", { name: RESUME_ACTION })).toBeNull();
@@ -362,6 +384,8 @@ describe("live trip", () => {
       expect(screen.queryByRole("button", { name: RESUME_ACTION })).toBeNull();
       expect(screen.queryByRole("button", { name: "Start trip" })).toBeNull();
       expect(screen.queryByText(/continue this trip/i)).toBeNull();
+      // Nothing is measured here, so there is no health to show either.
+      expect(screen.queryByTestId("tracking-health")).toBeNull();
     },
   );
 
@@ -405,7 +429,7 @@ describe("End", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(END_CONFIRM_COMPLETE);
     await fireEvent.press(screen.getByRole("button", { name: "End trip" }));
     expect(actions.confirmEnd).toHaveBeenCalled();
-    await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Keep tracking" }));
     expect(actions.cancelEnd).toHaveBeenCalled();
   });
 
@@ -429,7 +453,7 @@ describe("End", () => {
       }),
     );
     await tracker();
-    expect(screen.getByTestId("tracking-health")).toHaveTextContent("Check trip status");
+    expect(health()).toContain("Check trip status");
     await fireEvent.press(screen.getByRole("button", { name: "Check trip status" }));
     expect(actions.requestEnd).toHaveBeenCalled();
   });
@@ -477,7 +501,6 @@ describe("notices", () => {
     );
     await tracker();
     expect(screen.getByRole("status")).toHaveTextContent(/earlier location updates/);
-    expect(screen.getByText("No job yet")).toBeTruthy();
   });
 });
 

@@ -9,6 +9,7 @@ import {
   waitForService,
   writeReceipt,
 } from "./support/r59-stack";
+import { endTrip } from "./support/end-trip";
 
 const test = base.extend<{ context: BrowserContext; page: Page }>({
   context: async ({}, provide, testInfo) => {
@@ -54,7 +55,6 @@ test("R59 real-stack release journey survives outages and converges exactly once
       },
     });
   });
-  page.on("dialog", (dialog) => void dialog.accept());
 
   await page.goto("/login");
   await page.getByLabel("Email").fill("driver@demo.mobility.local");
@@ -109,7 +109,7 @@ test("R59 real-stack release journey survives outages and converges exactly once
   await waitForService("worker", "stopped");
   stopService("api");
   await waitForService("api", "stopped");
-  await page.getByRole("button", { name: "End trip" }).click();
+  await endTrip(page);
   await expect(page.getByRole("button", { name: "Check trip status" })).toBeVisible({
     timeout: 30_000,
   });
@@ -336,7 +336,6 @@ test("R59 uncertain Start preserves offline evidence across bounded cache releas
         .r59Capture;
       return { watches, fixes };
     });
-  page.on("dialog", (dialog) => void dialog.accept());
   await page.goto("/login");
   await page.getByLabel("Email").fill("driver@demo.mobility.local");
   await page.getByLabel("Password").fill("DemoDriver12345!");
@@ -455,7 +454,7 @@ test("R59 uncertain Start preserves offline evidence across bounded cache releas
       await expect(check).toBeEnabled();
       await expect(
         page.getByRole("alert").filter({
-          hasText: "Could not reach the server. Please try again.",
+          hasText: "Could not reach the server. Try again.",
         }),
       ).toBeVisible();
       expect(startRequests).toBe(1);
@@ -534,7 +533,7 @@ test("R59 uncertain Start preserves offline evidence across bounded cache releas
         .poll(async () => (await queuedEvidence(page, tripId)).recordedSamples)
         .toBeGreaterThanOrEqual(beforeOffline + index);
     }
-    await expect(page.getByTestId("tracking-health")).toHaveText("Saved on this phone");
+    await expect(page.getByTestId("tracking-health")).toContainText("Saved on this phone");
     const offlineNavigation = await page.goto("/driver/earnings");
     expect(offlineNavigation?.status()).toBe(503);
     expect(offlineNavigation?.headers()["cache-control"]).toBe("no-store");
@@ -651,7 +650,7 @@ test("R59 uncertain Start preserves offline evidence across bounded cache releas
     await page.goto("/driver/track");
     await expect(end).toBeEnabled();
     expect(latestR59Trip().tripId).toBe(tripId);
-    await end.click();
+    await endTrip(page);
     await expect.poll(() => tripSnapshot(tripId).status, { timeout: 30_000 }).toBe("sealed");
     const sealed = tripSnapshot(tripId);
     expect(sealed.manifestRoot).toMatch(/^[0-9a-f]{64}$/);

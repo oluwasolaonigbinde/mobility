@@ -1,4 +1,5 @@
 import { devices, expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { endTrip } from "./support/end-trip";
 
 const iphone13Device = devices["iPhone 13"];
 const iphone13 = {
@@ -110,7 +111,6 @@ test.describe("W4-01C governed campaign journey", () => {
     test.skip(testInfo.project.name !== "mobile-chrome", "one Android-profile journey is enough");
     await installSession(context, "w401c-ready");
     await installForegroundPwaCapabilities(page);
-    page.on("dialog", (dialog) => dialog.accept());
 
     await page.goto("/driver/profile");
     await expect(page.getByRole("heading", { name: "Your history" })).toBeVisible();
@@ -127,7 +127,7 @@ test.describe("W4-01C governed campaign journey", () => {
     await expect(page.getByRole("button", { name: "End trip", exact: true })).toBeEnabled();
     await expect(page.getByTestId("tracking-health")).toContainText("Tracking");
 
-    await page.getByRole("button", { name: "End trip", exact: true }).click();
+    await endTrip(page);
     await expect(page.getByRole("button", { name: "Start trip", exact: true })).toBeVisible();
   });
 

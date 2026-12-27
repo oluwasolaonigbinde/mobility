@@ -94,7 +94,7 @@ describe("start and current trip", () => {
     await expect(api.startTrip(ASSIGNMENT, "r")).resolves.toMatchObject({ outcome: "unknown" });
     await expect(api.startTrip(ASSIGNMENT, "r")).resolves.toEqual({
       outcome: "unknown",
-      error: "Could not reach the server. Please try again.",
+      error: "Could not reach the server. Try again.",
       unreachable: true,
     });
     await expect(api.startTrip("not-an-id", "r")).resolves.toMatchObject({ outcome: "failed" });

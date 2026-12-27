@@ -1,5 +1,6 @@
-import { nextStep } from "@web/lib/driver/campaign-journey";
 import { loadCampaignJourney } from "@web/lib/driver/campaign-journey-loader";
+import { presentTrackStart, TRIP_UNREAD } from "@web/lib/driver/track";
+import { CurrentJobProblem } from "../components/CurrentJobProblem";
 import { LoadingBlocks } from "../components/Skeleton";
 import { Notice } from "../components/Notice";
 import { AppText } from "../components/Text";
@@ -25,41 +26,24 @@ export function TrackScreen() {
   });
   useReloadOnFocus(reload);
   const work = result.state === "ready" ? result.data : null;
+  const problem = work?.currentJobError ? <CurrentJobProblem message={work.currentJobError} /> : null;
 
   let content;
   if (current || !active) {
+    // Signed out, the job can't be read: a trip on this phone still shows.
+    const start = work ? presentTrackStart(work) : { assignment: null, wait: TRIP_UNREAD };
     content = (
       <>
-        {work?.currentJobError ? <AppText role="alert">{work.currentJobError}</AppText> : null}
-        <TripTracker
-          assignment={work?.trackerAssignment ?? null}
-          pausedCampaignName={work?.activationAssignment?.campaignName}
-        />
+        {problem}
+        <TripTracker {...start} reload={reload} />
       </>
     );
   } else if (result.state === "loading") {
     content = <LoadingBlocks heights={[144]} />;
   } else if (!work) {
-    content = (
-      <Notice
-        title="Trip status unavailable"
-        detail="Cardvert can't tell whether a trip is already running, so Start is paused."
-        onRetry={reload}
-      />
-    );
+    content = <Notice title={TRIP_UNREAD.heading} detail={TRIP_UNREAD.text[0]} onRetry={reload} />;
   } else {
-    content = (
-      <>
-        {work.currentJobError ? <AppText role="alert">{work.currentJobError}</AppText> : null}
-        {!work.currentJobError ? (
-          <TripTracker
-            assignment={work.trackerAssignment}
-            startUnavailableMessage={nextStep(work.journey)?.title ?? "Check Jobs before starting."}
-            pausedCampaignName={work.activationAssignment?.campaignName}
-          />
-        ) : null}
-      </>
-    );
+    content = problem ?? <TripTracker {...presentTrackStart(work)} reload={reload} />;
   }
 
   return (
