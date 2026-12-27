@@ -2,14 +2,23 @@ jest.mock("../src/runtime/hooks", () => jest.requireActual("./helpers/screen-hoo
 jest.mock("../src/screens/apply/ApplicationForms", () => {
   const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
   return {
-    DriverApplicationForms: ({ fleet, between }: { fleet?: { name: string; onLeave: () => void }; between?: React.ReactNode }) => (
+    DriverApplicationForms: ({
+      fleet,
+      terms,
+      paste,
+    }: {
+      fleet?: { name: string; onLeave: () => void };
+      terms: React.ReactNode;
+      paste: React.ReactNode;
+    }) => (
       <>
         <Text>Apply form</Text>
+        {terms}
         {fleet ? <Text onPress={fleet.onLeave}>Joining {fleet.name}</Text> : null}
-        {between}
+        {paste}
       </>
     ),
-    NewCodePanel: () => <Text>New link form</Text>,
+    NewLinkForm: () => <Text>New link form</Text>,
   };
 });
 jest.mock("../src/screens/apply/PersonPayeeForm", () => {
@@ -90,21 +99,10 @@ const NO_WAITING_LIST =
   "There is no waiting list. We accept you once your details, documents and car pass our checks. Pay starts only once a campaign is running on your car. Paid every week, usually on Monday, for the week that ended on Sunday.";
 
 describe("Apply page (website app/apply/page.tsx)", () => {
-  it("shows the application journey with a sign-in link for existing drivers", async () => {
+  it("hands the first step what being accepted means", async () => {
     await open();
-    expect(screen.getByRole("header", { name: "Apply to drive" })).toBeTruthy();
-    expect(screen.getByText("Your car must be 2010 or newer.")).toBeTruthy();
-    expect(screen.getByText(NO_WAITING_LIST)).toBeTruthy();
     expect(screen.getByText("Apply form")).toBeTruthy();
-    expect(screen.getByLabelText("Application steps: step 1 of 3")).toBeTruthy();
-    expect(screen.getByText("Contact details")).toBeTruthy();
-    // On a phone only the current step shows its name; the others are read out.
-    expect(screen.queryByText("ID and bank details")).toBeNull();
-    expect(screen.getByLabelText("ID and bank details")).toBeTruthy();
-    expect(screen.getByLabelText("Your car")).toBeTruthy();
-    expect(screen.queryByText("Drive the city.")).toBeNull();
-    await fireEvent.press(screen.getByRole("link", { name: "Already have a driver account? Sign in" }));
-    expect(await screen.findByText("route:SignIn")).toBeTruthy();
+    expect(screen.getByText(NO_WAITING_LIST)).toBeTruthy();
   });
 });
 
@@ -130,7 +128,7 @@ describe("A fleet's joining link", () => {
     await join();
     expect(await screen.findByRole("alert")).toHaveTextContent(words);
     expect(screen.queryByText("Apply form")).toBeNull();
-    await fireEvent.press(screen.getByRole("link", { name: "Apply without a fleet" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Apply without a fleet" }));
     expect(await screen.findByText("Apply form")).toBeTruthy();
   });
 
@@ -166,8 +164,26 @@ describe("A fleet's joining link", () => {
     expect(await screen.findByRole("alert")).toBeTruthy();
     await leave();
     expect(await screen.findByText("Details form one-link")).toBeTruthy();
-    expect(screen.getByText("Paid to you.")).toBeTruthy();
+    // Being paid yourself is the usual thing, so nothing says it.
+    expect(screen.queryByText(/Paid to/)).toBeNull();
   });
+
+  it.each([true, false])(
+    "says who is paid only with the details, but still lets the person leave the fleet at the car step: %s",
+    async (canLeave) => {
+      publicApi.POST.mockImplementation(async (path: string) => ({
+        data:
+          path === CONTINUE
+            ? continuation({ step: "car", fleet_name: "Eko Cabs", can_leave_fleet: canLeave })
+            : { items: [] },
+      }));
+      await open("car");
+      await paste(linkFor("one-link", "car"));
+      expect(await screen.findByText("Car form one-link 0")).toBeTruthy();
+      expect(screen.queryByText(/Paid to/)).toBeNull();
+      expect(screen.queryAllByRole("button", { name: "I don’t drive for Eko Cabs" })).toHaveLength(canLeave ? 1 : 0);
+    },
+  );
 });
 
 describe("Application journey (website application-journey.tsx)", () => {
@@ -196,7 +212,8 @@ describe("Application journey (website application-journey.tsx)", () => {
     await open("car");
     await paste(linkFor("private-capability", "car"));
     expect(await screen.findByText("Car form private-capability 1")).toBeTruthy();
-    expect(screen.getByText(NO_WAITING_LIST)).toBeTruthy();
+    // Said on applying and while we check, not on the steps between.
+    expect(screen.queryByText(NO_WAITING_LIST)).toBeNull();
     expect(publicApi.POST.mock.calls.map(([path]) => path)).toEqual([CONTINUE, VEHICLES]);
     expect(publicApi.POST.mock.calls[1]![1].body).toEqual({ application_access_token: "private-capability" });
   });
@@ -207,6 +224,7 @@ describe("Application journey (website application-journey.tsx)", () => {
     await paste(linkFor("waiting", "review"));
     expect(await screen.findByRole("header", { name: "We’re checking your application" })).toBeTruthy();
     expect(screen.getByRole("status")).toHaveTextContent("We’ll email you when we’ve finished.");
+    expect(screen.getByText(NO_WAITING_LIST)).toBeTruthy();
     expect(screen.queryByText(/Details form|Car form/)).toBeNull();
     expect(publicApi.POST).toHaveBeenCalledTimes(1);
   });
@@ -261,7 +279,7 @@ describe("Application journey (website application-journey.tsx)", () => {
     await open("car");
     await paste(linkFor("fix-it", "car"));
     expect(await screen.findByText("Car form fix-it 0")).toBeTruthy();
-    expect(screen.getByRole("header", { name: "Please make a change" })).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Changes needed" })).toBeTruthy();
     expect(screen.getByText(reason)).toBeTruthy();
   });
 
@@ -279,9 +297,12 @@ describe("Application journey (website application-journey.tsx)", () => {
       continueAnswer(new ApiError(status, { code: "NOT_FOUND", message: "hidden" }));
       await open("details");
       await paste(linkFor("used-link"));
-      expect(await screen.findByRole("alert")).toHaveTextContent(/This application link isn’t available\./);
-      expect(screen.getByText("If you’ve been approved, check your email for your account set-up link.")).toBeTruthy();
+      expect(await screen.findByRole("alert")).toHaveTextContent(/This application link isn't available\./);
+      expect(screen.getByText("If you've been approved, check your email for your account set-up link.")).toBeTruthy();
       expect(screen.getByText("New link form")).toBeTruthy();
+      expect(screen.getByRole("header", { name: "Continue your application" })).toBeTruthy();
+      // No step is shown as reached: we don't know which one they are on.
+      expect(screen.queryByLabelText(/^Application steps/)).toBeNull();
       expect(screen.queryByText(/Details form/)).toBeNull();
       expect(screen.queryByText("hidden")).toBeNull();
       // App only: approved applicants paste their set-up link on account setup.
@@ -295,14 +316,23 @@ describe("Application journey (website application-journey.tsx)", () => {
     async (step) => {
       await open(step);
       expect(await screen.findByText("New link form")).toBeTruthy();
-      expect(screen.getByText("If you’ve been approved, check your email for your account set-up link.")).toBeTruthy();
+      expect(screen.getByText("If you've been approved, check your email for your account set-up link.")).toBeTruthy();
       expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.queryByLabelText(/^Application steps/)).toBeNull();
       expect(screen.queryByText(/Details form|Car form/)).toBeNull();
       expect(publicApi.POST).not.toHaveBeenCalled();
       // The new link can be pasted right there.
       expect(screen.getByLabelText(APPLY_LINK_COPY.pasteAction)).toBeTruthy();
     },
   );
+
+  it("shows the step the link is for while it opens", async () => {
+    publicApi.POST.mockReturnValue(new Promise(() => undefined));
+    handOverApplicationLink("slow");
+    await open("car");
+    expect(await screen.findByText("Opening your application…")).toBeTruthy();
+    expect(screen.getByLabelText("Application steps: step 3 of 3")).toBeTruthy();
+  });
 
   it("shows the normal apply form when no link or step is present", async () => {
     await open();
@@ -350,7 +380,7 @@ describe("Application link on the phone (app only)", () => {
   it("shows an App Link that carried no usable token as an unavailable link", async () => {
     handOverApplicationLink(null);
     await open("details");
-    expect(await screen.findByRole("alert")).toHaveTextContent(/This application link isn’t available\./);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/This application link isn't available\./);
     expect(publicApi.POST).not.toHaveBeenCalled();
   });
 
@@ -376,7 +406,7 @@ describe("Application link on the phone (app only)", () => {
   ])("opens an application link with %s as unavailable, as the website does", async (_name, text) => {
     await open();
     await paste(text);
-    expect(await screen.findByRole("alert")).toHaveTextContent(/This application link isn’t available\./);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/This application link isn't available\./);
     expect(publicApi.POST).not.toHaveBeenCalled();
     expect(screen.getByText("New link form")).toBeTruthy();
   });
@@ -387,7 +417,7 @@ describe("Application link on the phone (app only)", () => {
     await paste(linkFor("short-lived"));
     expect(await screen.findByText("Details form short-lived")).toBeTruthy();
     expect(await screen.findByRole("alert", {}, { timeout: 2000 })).toHaveTextContent(
-      /This application link isn’t available\./,
+      /This application link isn't available\./,
     );
     expect(screen.queryByText(/short-lived/)).toBeNull();
   });

@@ -28,7 +28,7 @@ for (const stage of [
     endpoint: "person-payee",
     step: "details",
     button: "Send my details",
-    fields: ["Driver's licence", "Photo of you"],
+    fields: ["Driving licence", "Photo of you"],
     fileId: "driver_license_file_id",
   },
   {

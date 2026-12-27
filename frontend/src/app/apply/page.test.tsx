@@ -1,13 +1,25 @@
+import type { ReactNode } from "react";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 const ApplicationJourney = vi.hoisted(() =>
-  vi.fn(({ requestedStep, fleet }: { requestedStep?: string; fleet?: { name: string } }) => (
-    <>
-      <p>Journey step: {requestedStep ?? "none"}</p>
-      <p>Joining: {fleet?.name ?? "nobody"}</p>
-    </>
-  )),
+  vi.fn(
+    ({
+      requestedStep,
+      fleet,
+      terms,
+    }: {
+      requestedStep?: string;
+      fleet?: { name: string };
+      terms: ReactNode;
+    }) => (
+      <>
+        <p>Journey step: {requestedStep ?? "none"}</p>
+        <p>Joining: {fleet?.name ?? "nobody"}</p>
+        {terms}
+      </>
+    ),
+  ),
 );
 vi.mock("./application-journey", () => ({ ApplicationJourney }));
 
@@ -56,30 +68,17 @@ describe("a fleet's joining link", () => {
 });
 
 describe("public driver application page", () => {
-  it("shows the application journey with a sign-in link for existing drivers", async () => {
+  it("hands the journey what being accepted means, and links home", async () => {
     await renderStep();
 
-    expect(screen.getByRole("heading", { level: 1, name: "Apply to drive" })).toBeInTheDocument();
     expect(screen.getByText("Journey step: none")).toBeInTheDocument();
     expect(screen.getByText(NO_WAITING_LIST)).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Already have a driver account? Sign in" }),
-    ).toHaveAttribute("href", "/login");
-    expect(screen.getByRole("link", { name: "Do you own a fleet? Register it" })).toHaveAttribute(
-      "href",
-      "/register/fleet",
-    );
+    expect(screen.getByRole("link", { name: /Cardvert/ })).toHaveAttribute("href", "/");
     expect(screen.getByText("Joining: nobody")).toBeInTheDocument();
-    expect(screen.queryByText("Drive the city.")).not.toBeInTheDocument();
   });
 
   it("passes the requested step to the journey, which decides what it may show", async () => {
     await renderStep("car");
-    const journey = screen.getByText("Journey step: car");
-    // Above the steps, so every step and emailed link shows it.
-    expect(
-      screen.getByText(NO_WAITING_LIST).compareDocumentPosition(journey) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(screen.getByText("Journey step: car")).toBeInTheDocument();
   });
 });

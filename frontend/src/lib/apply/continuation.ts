@@ -23,13 +23,11 @@ export const detailsCopy = (fleetName: string | null) =>
   fleetName
     ? {
         title: "Your ID",
-        intro:
-          "Add your ID and two files. We don't need your bank details. Read the agreement below. We keep your details private.",
+        intro: "We don't need your bank details. We keep your details private.",
       }
     : {
         title: "Your ID and bank details",
-        intro:
-          "Add your ID, bank details and two files. Read the agreement below. We keep your details private.",
+        intro: "We keep your details private.",
       };
 
 /** The application's steps for the row above it: those before this one are done, all of them in review. */

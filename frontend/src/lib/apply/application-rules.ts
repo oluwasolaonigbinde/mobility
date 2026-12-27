@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ApiError } from "@/lib/api/errors";
 import { districtOf, usualAreasSchema, type District } from "@/lib/driver/usual-areas";
 
 /**
@@ -8,16 +9,19 @@ import { districtOf, usualAreasSchema, type District } from "@/lib/driver/usual-
  * show.
  */
 
-const optionalText = (max: number) =>
+/** A phone number we can't use, here or on the server. */
+const PHONE_REFUSED = "Enter your number with the country code, for example +234 803 456 7890.";
+
+const optionalText = (max: number, tooLong?: string) =>
   z.preprocess((value) => {
     const text = String(value ?? "").trim();
     return text || undefined;
-  }, z.string().max(max).optional());
+  }, z.string().max(max, tooLong).optional());
 
 export const applicationSchema = z.object({
   email: z.string().trim().toLowerCase().email("Enter a valid email address."),
   full_name: z.string().trim().min(1, "Enter your full name.").max(255),
-  phone: optionalText(32),
+  phone: optionalText(32, PHONE_REFUSED),
   usual_areas: usualAreasSchema,
   country_code: optionalText(2).transform((value) => value?.toUpperCase()),
   /** From a fleet's joining link; a link with no code is an application without a fleet. */
@@ -30,8 +34,14 @@ export const onboardingAccessSchema = z.object({
 
 export const APPLICATION_COPY = {
   emailInvalid: "Enter a valid email address.",
+  sentTitle: "Check your email",
+  sent: "Thanks. We've got your application. The link to the next step is in your email.",
   sendFailed: "We couldn't send your application right now. Try again later.",
   noConnection: "We couldn't connect. Check your internet connection and try again.",
+  linkUnavailable:
+    "This application link isn't available. Open the link in your latest email, or ask for a new one below.",
+  /** Beside every "email me a link": an approved driver needs a different email. */
+  approved: "If you've been approved, check your email for your account set-up link.",
   linkSent: "If your application is still open, we've emailed you a link to continue.",
   joiningLinkDead: "This joining link doesn't work. Check it with the fleet.",
   joiningLinkUnread: "We couldn't open this joining link. Try again in a few minutes.",
@@ -70,6 +80,17 @@ export const APPLICATION_ERRORS: Readonly<Record<string, string>> = {
     "This joining link doesn't work. Check it with the fleet, or apply without a fleet.",
 };
 
+/** The server refused the typed phone number, so the message belongs under that field. */
+export function refusedPhone(error: unknown): ApplicationFieldErrors | undefined {
+  if (!(error instanceof ApiError)) return undefined;
+  const problems = error.code === "VALIDATION_ERROR" ? error.details?.errors : undefined;
+  const refused =
+    error.code === "INVALID_PHONE_NUMBER" ||
+    (Array.isArray(problems) &&
+      problems.some((problem) => Array.isArray(problem?.loc) && problem.loc.includes("phone")));
+  return refused ? { phone: PHONE_REFUSED } : undefined;
+}
+
 /** Approved words for a refused "email me a link", by error code. */
 export const ONBOARDING_ACCESS_ERRORS: Readonly<Record<string, string>> = {
   EMAIL_NOT_CONFIGURED: "Application links aren't available right now. Contact Terrax Media.",
@@ -87,9 +108,9 @@ export const leaveFleetQuestion = (fleetName: string) => ({
   confirmLabel: "Apply on my own",
 });
 
-/** Who the pay for a driver's jobs goes to, in the same words on every screen (D235). */
-export const paidToText = (fleetName: string | null | undefined): string =>
-  fleetName ? `Paid to ${fleetName}. Ask them for your share.` : "Paid to you.";
+/** Who the pay for a fleet driver's jobs goes to, in the same words on every screen (D235). */
+export const paidToText = (fleetName: string): string =>
+  `Paid to ${fleetName}. Ask them for your share.`;
 
 export type ApplicationFieldErrors = Partial<
   Record<"email" | "full_name" | "phone" | "usual_areas" | "country_code", string>

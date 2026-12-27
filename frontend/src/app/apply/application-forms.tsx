@@ -1,125 +1,155 @@
 "use client";
-import { useActionState } from "react";
+import { useActionState, type ReactNode } from "react";
+import { AuthLink } from "@/components/auth/auth-page";
 import { UsualAreasField } from "@/components/driver/usual-areas-field";
 import { Button } from "@/components/ui/button";
+import { ContactText } from "@/components/ui/contact-text";
 import { Field } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/form-message";
 import { Panel } from "@/components/ui/panel";
-import { joiningFleetText } from "@/lib/apply/application-rules";
+import { Steps } from "@/components/ui/steps";
+import { APPLICATION_COPY, joiningFleetText } from "@/lib/apply/application-rules";
+import { applicationSteps } from "@/lib/apply/continuation";
 import {
   submitDriverApplicationAction,
   requestDriverOnboardingAccessAction,
   type DriverApplicationState,
   type DriverOnboardingAccessState,
 } from "./actions";
+import { ApplyHeading } from "./apply-heading";
 
 /** The fleet whose joining link was opened. */
 export type JoiningFleet = { code: string; name: string };
 
-export function DriverApplicationForms({ fleet }: { fleet?: JoiningFleet }) {
+/** Step 1, the only one that says what applying means and where else to go. */
+export function DriverApplicationForms({
+  fleet,
+  terms,
+}: {
+  fleet?: JoiningFleet;
+  terms: ReactNode;
+}) {
   const [state, action, pending] = useActionState(
     submitDriverApplicationAction,
     {} as DriverApplicationState,
   );
+  if (state.submitted)
+    return (
+      <>
+        <ApplyHeading>{APPLICATION_COPY.sentTitle}</ApplyHeading>
+        <Panel className="mt-6 p-6">
+          <FormMessage tone="success">{APPLICATION_COPY.sent}</FormMessage>
+        </Panel>
+      </>
+    );
   return (
     <>
-      <Panel className="mt-5 p-6">
-        <h2 className="font-display text-2xl font-semibold">Your contact details</h2>
-        {state.submitted ? (
-          <p role="status" className="text-green mt-4 text-sm">
-            Thanks — we’ve got your application. Check your email for a link to the next step.
-          </p>
-        ) : (
-          <form action={action} className="mt-5 grid gap-4" noValidate>
-            {fleet ? (
-              <>
-                <p className="text-ink">{joiningFleetText(fleet.name)}</p>
-                <a href="/apply" className="text-green text-sm underline">
-                  I don’t drive for {fleet.name}
-                </a>
-                <input type="hidden" name="fleet_code" value={fleet.code} />
-              </>
-            ) : null}
-            <Field
-              label="Full name"
-              name="full_name"
-              autoComplete="name"
-              defaultValue={state.values?.full_name}
-              required
-              error={state.fieldErrors?.full_name}
-            />
-            <Field
-              label="Email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              defaultValue={state.values?.email}
-              required
-              error={state.fieldErrors?.email}
-            />
-            <Field
-              label="Phone (optional)"
-              name="phone"
-              type="tel"
-              autoComplete="tel"
-              defaultValue={state.values?.phone}
-              error={state.fieldErrors?.phone}
-            />
-            <UsualAreasField
-              chosen={state.values?.usual_areas}
-              error={state.fieldErrors?.usual_areas}
-            />
-            <input type="hidden" name="country_code" value="NG" />
-            <FormMessage>{state.error}</FormMessage>
-            <Button type="submit" disabled={pending}>
-              {pending ? "Sending…" : "Send application"}
-            </Button>
-          </form>
+      <ApplyHeading>Apply to drive</ApplyHeading>
+      <p className="text-muted mt-3">Your car must be 2010 or newer.</p>
+      {terms}
+      <div className="text-muted mt-3 mb-5 text-sm">
+        <AuthLink href="/login" question="Already have a driver account?">
+          Sign in
+        </AuthLink>
+        <AuthLink href="/apply?step=details" question="Already applied?">
+          Get a new link
+        </AuthLink>
+        {fleet ? null : (
+          <AuthLink href="/register/fleet" question="Do you own a fleet?">
+            Register your fleet
+          </AuthLink>
         )}
+      </div>
+      <Steps label="Application steps" items={applicationSteps("apply", fleet?.name ?? null)} />
+      <Panel className="mt-5 p-6">
+        <h2 className="sr-only">Your contact details</h2>
+        {fleet ? (
+          <div className="mb-3">
+            <p className="text-ink">{joiningFleetText(fleet.name)}</p>
+            <a
+              href="/apply"
+              className="text-green inline-flex min-h-11 items-center text-sm underline"
+            >
+              I don’t drive for {fleet.name}
+            </a>
+          </div>
+        ) : null}
+        <form action={action} className="grid gap-5" noValidate>
+          {fleet ? <input type="hidden" name="fleet_code" value={fleet.code} /> : null}
+          <Field
+            label="Full name"
+            name="full_name"
+            autoComplete="name"
+            defaultValue={state.values?.full_name}
+            required
+            error={state.fieldErrors?.full_name}
+          />
+          <Field
+            label="Email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            defaultValue={state.values?.email}
+            required
+            error={state.fieldErrors?.email}
+          />
+          <Field
+            label="Phone (optional)"
+            name="phone"
+            type="tel"
+            autoComplete="tel"
+            defaultValue={state.values?.phone}
+            error={state.fieldErrors?.phone}
+          />
+          <UsualAreasField
+            chosen={state.values?.usual_areas}
+            error={state.fieldErrors?.usual_areas}
+          />
+          <input type="hidden" name="country_code" value="NG" />
+          <FormMessage>{state.error ? <ContactText>{state.error}</ContactText> : null}</FormMessage>
+          <Button type="submit" disabled={pending}>
+            {pending ? "Sending…" : "Send application"}
+          </Button>
+        </form>
       </Panel>
-      <details id="application-link" className="border-edge mt-5 rounded-xl border p-5">
-        <summary className="text-green cursor-pointer text-sm">
-          Check your application or get a new link
-        </summary>
-        <NewCodePanel />
-      </details>
     </>
   );
 }
 
-export function NewCodePanel() {
+/** "Email me a link", for someone who applied before; the answer takes the form's place. */
+export function NewLinkForm() {
   const [state, action, pending] = useActionState(
     requestDriverOnboardingAccessAction,
     {} as DriverOnboardingAccessState,
   );
+  if (state.done)
+    return (
+      <div className="grid gap-5">
+        <FormMessage tone="success">{state.done}</FormMessage>
+        {/* A full page load, so the form starts again. */}
+        <form action="/apply">
+          <input type="hidden" name="step" value="details" />
+          <Button type="submit" variant="ghost" className="w-full">
+            Use a different email
+          </Button>
+        </form>
+      </div>
+    );
   return (
-    <div className="mt-5">
-      <h2 className="font-display text-xl font-semibold">Continue your application</h2>
-      <p className="text-muted mt-2 text-sm">
-        Enter the email you applied with. We’ll send a link to your current step if your application
-        is still open.
-      </p>
-      <form
-        action={action}
-        className="mt-4 grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end"
-        noValidate
-      >
-        <Field
-          label="Email you applied with"
-          name="email"
-          type="email"
-          autoComplete="email"
-          defaultValue={state.email}
-          required
-        />
-        <Button type="submit" variant="ghost" disabled={pending}>
-          {pending ? "Sending…" : "Email me a link"}
-        </Button>
-        <FormMessage className="sm:col-span-2">{state.error}</FormMessage>
-        <FormMessage tone="success" className="sm:col-span-2">
-          {state.done}
-        </FormMessage>
-      </form>
-    </div>
+    <form action={action} className="grid gap-5" noValidate>
+      <Field
+        label="Email you applied with"
+        name="email"
+        type="email"
+        autoComplete="email"
+        defaultValue={state.email}
+        required
+        error={state.emailError}
+      />
+      <FormMessage>{state.error ? <ContactText>{state.error}</ContactText> : null}</FormMessage>
+      <Button type="submit" disabled={pending}>
+        {pending ? "Sending…" : "Email me a link"}
+      </Button>
+    </form>
   );
 }

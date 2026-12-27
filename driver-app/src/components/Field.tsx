@@ -1,10 +1,12 @@
-import { type ReactNode, useId, useState } from "react";
-import { StyleSheet, TextInput, View, type TextInputProps } from "react-native";
+import { type ReactNode, type Ref, useId, useState } from "react";
+import { StyleSheet, TextInput, View, type TextInputInstance, type TextInputProps } from "react-native";
 import { colors, fonts, radius, text } from "../theme/tokens";
 import { AppText } from "./Text";
 
 export interface FieldProps extends TextInputProps {
   label: string;
+  /** The input itself, so a form can go to the field that needs changing. */
+  ref?: Ref<TextInputInstance>;
   error?: string;
   /** A rule to know before typing, under the input; the error takes its place. */
   hint?: string;

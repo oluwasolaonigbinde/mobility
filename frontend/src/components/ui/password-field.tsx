@@ -3,10 +3,18 @@
 import { type InputHTMLAttributes, useId, useState } from "react";
 import { cx } from "@/lib/cx";
 
-type PasswordInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "type">;
+interface PasswordInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "type"> {
+  /** What the eye button shows and hides, for another private number typed the same way. */
+  secret?: string;
+}
 
 /** Password input with an eye button that shows or hides what was typed. */
-export function PasswordInput({ className, disabled, ...props }: PasswordInputProps) {
+export function PasswordInput({
+  className,
+  disabled,
+  secret = "password",
+  ...props
+}: PasswordInputProps) {
   const [shown, setShown] = useState(false);
   return (
     <div className="relative">
@@ -45,7 +53,7 @@ export function PasswordInput({ className, disabled, ...props }: PasswordInputPr
           <circle cx="12" cy="12" r="3" />
           {shown ? <path d="M4 4l16 16" /> : null}
         </svg>
-        <span className="sr-only">{shown ? "Hide password" : "Show password"}</span>
+        <span className="sr-only">{`${shown ? "Hide" : "Show"} ${secret}`}</span>
       </button>
     </div>
   );

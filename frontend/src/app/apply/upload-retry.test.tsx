@@ -37,7 +37,7 @@ const cases = [
           )}
         />,
       ),
-    files: ["Driver's licence", "Photo of you"],
+    files: ["Driving licence", "Photo of you"],
     field: "driver_license_file_id",
   },
   {
@@ -76,7 +76,7 @@ describe.each(cases)("$field upload retry", ({ show, files, field }) => {
         target: { files: [new File([label], "same.png", { type: "image/png" })] },
       }),
     );
-    const year = screen.queryByLabelText("Year");
+    const year = screen.queryByLabelText("Year (2010 or newer)");
     if (year) fireEvent.change(year, { target: { value: "2015" } });
     const nin = screen.queryByLabelText("NIN (11 digits)");
     if (nin) fireEvent.change(nin, { target: { value: "12345678901" } });
@@ -291,7 +291,7 @@ describe("car year", () => {
       fireEvent.change(screen.getByLabelText(label), {
         target: { files: [new File([label], `${label}.png`, { type: "image/png" })] },
       });
-    const year = screen.getByLabelText("Year");
+    const year = screen.getByLabelText("Year (2010 or newer)");
     expect(year).toBeRequired();
     const form = screen.getByRole("button", { name: /^Send my/ }).closest("form")!;
     for (const typed of ["", "2009"]) {
@@ -300,6 +300,8 @@ describe("car year", () => {
       expect(await screen.findByRole("alert")).toHaveTextContent(
         "Cardvert accepts cars from 2010 or newer.",
       );
+      expect(year).toHaveAccessibleDescription("Cardvert accepts cars from 2010 or newer.");
+      expect(year).toHaveFocus();
       await waitFor(() => expect(screen.getByRole("button", { name: /^Send my/ })).toBeEnabled());
     }
     expect(uploadOnboardingFile).not.toHaveBeenCalled();
@@ -314,6 +316,37 @@ describe("car year", () => {
       model: null,
       color: null,
     });
+  });
+});
+
+describe("a car sent before", () => {
+  const NOTE = "If you change your car or its papers, we check it again before you can drive.";
+  const car = (id: string) => ({ vehicle_id: id, plate_number: `PLATE-${id}`, status: "rejected" });
+
+  it("fills in the only car's plate, and clears it for a different car", () => {
+    render(<VehicleForm accessToken="access" cars={[car("A")]} onSent={vi.fn()} />);
+    const plate = screen.getByLabelText("Plate number");
+    expect(plate).toHaveValue("PLATE-A");
+    expect(screen.getByText(NOTE)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "A different car" }));
+    expect(plate).toHaveValue("");
+    fireEvent.click(screen.getByRole("radio", { name: "PLATE-A" }));
+    expect(plate).toHaveValue("PLATE-A");
+  });
+
+  it("asks which of several cars first, then fills in its plate", () => {
+    render(<VehicleForm accessToken="access" cars={[car("A"), car("B")]} onSent={vi.fn()} />);
+    expect(screen.getByLabelText("Plate number")).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "Send my car" }));
+    expect(screen.getByRole("group")).toContainElement(screen.getByRole("alert"));
+    expect(screen.getByRole("radio", { name: "PLATE-A" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("radio", { name: "PLATE-B" }));
+    expect(screen.getByLabelText("Plate number")).toHaveValue("PLATE-B");
+  });
+
+  it("says nothing about changing a car to someone sending their first", () => {
+    render(<VehicleForm accessToken="access" cars={[]} onSent={vi.fn()} />);
+    expect(screen.queryByText(NOTE)).toBeNull();
   });
 });
 
@@ -351,7 +384,7 @@ describe("vehicle upload scope", () => {
       fireEvent.change(screen.getByLabelText(label), {
         target: { files: [new File([label], `${label}.png`, { type: "image/png" })] },
       });
-    fireEvent.change(screen.getByLabelText("Year"), { target: { value: "2015" } });
+    fireEvent.change(screen.getByLabelText("Year (2010 or newer)"), { target: { value: "2015" } });
     fireEvent.click(screen.getByRole("radio", { name: /CAR-A/ }));
     const form = screen.getByRole("button", { name: /^Send my/ }).closest("form")!;
     const submissions = () =>

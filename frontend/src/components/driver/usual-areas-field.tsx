@@ -34,6 +34,12 @@ export function UsualAreasField({
           {USUAL_AREAS_HINT}
         </p>
       ) : null}
+      {/* Above the boxes, so it is seen without passing all of them. */}
+      {error ? (
+        <p id={errorId} role="alert" className="text-coral mb-2 text-xs">
+          {error}
+        </p>
+      ) : null}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {DISTRICTS.map((district) => (
           <label
@@ -41,10 +47,7 @@ export function UsualAreasField({
             className={
               staff
                 ? "staff-check"
-                : cx(
-                    "bg-raised text-ink flex min-h-11 items-center gap-2.5 rounded-lg border px-3 text-sm",
-                    error ? "border-coral/60" : "border-edge",
-                  )
+                : "border-edge bg-raised text-ink flex min-h-11 items-center gap-2.5 rounded-lg border px-3 text-sm"
             }
           >
             <input
@@ -58,11 +61,6 @@ export function UsualAreasField({
           </label>
         ))}
       </div>
-      {error ? (
-        <p id={errorId} role="alert" className="text-coral mt-1.5 text-xs">
-          {error}
-        </p>
-      ) : null}
     </fieldset>
   );
 }

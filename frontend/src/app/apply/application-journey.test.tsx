@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.mock("./application-forms", () => ({
   DriverApplicationForms: () => <p>Apply form</p>,
-  NewCodePanel: () => <p>New link form</p>,
+  NewLinkForm: () => <p>New link form</p>,
 }));
 vi.mock("./person-payee-form", () => ({
   PersonPayeeForm: ({
@@ -41,7 +41,7 @@ const json = (body: unknown, status = 200) =>
 async function journey(url: string, step?: string) {
   window.history.replaceState(null, "", url);
   const { ApplicationJourney } = await import("./application-journey");
-  return render(<ApplicationJourney requestedStep={step} />);
+  return render(<ApplicationJourney requestedStep={step} terms={<p>What applying means</p>} />);
 }
 beforeEach(() => {
   vi.resetModules();
@@ -114,15 +114,34 @@ it("names the fleet that is paid, and the person can say they don't drive for it
   fireEvent.click(screen.getByRole("button", { name: "I don’t drive for Eko Cabs" }));
   fireEvent.click(screen.getByRole("button", { name: "Apply on my own" }));
   expect(await screen.findByText("Details form one-link")).toBeInTheDocument();
-  expect(screen.getByText("Paid to you.")).toBeInTheDocument();
+  expect(screen.queryByText(/Paid to/)).toBeNull();
   expect(screen.queryByRole("button", { name: /I don’t drive for/ })).toBeNull();
 });
-it("still names the fleet at the car step, once it can no longer be left", async () => {
-  answers({ step: "car", fleet_name: "Eko Cabs", can_leave_fleet: false });
+it.each([true, false])(
+  "says who is paid only with the details, but still lets the person leave the fleet at the car step: %s",
+  async (canLeave) => {
+    answers({ step: "car", fleet_name: "Eko Cabs", can_leave_fleet: canLeave });
+    await journey("/apply#application_access_token=one-link");
+    expect(await screen.findByText("Car form one-link 0")).toBeInTheDocument();
+    expect(screen.queryByText(/Paid to/)).toBeNull();
+    expect(screen.queryAllByRole("button", { name: "I don’t drive for Eko Cabs" })).toHaveLength(
+      canLeave ? 1 : 0,
+    );
+  },
+);
+it("shows the step the link is for while it opens", async () => {
+  vi.spyOn(window, "fetch").mockReturnValue(new Promise(() => {}));
+  await journey("/apply?step=car#application_access_token=slow", "car");
+  expect(await screen.findByText("Opening your application…")).toBeInTheDocument();
+  expect(screen.getByRole("listitem", { current: "step" })).toHaveTextContent("Your car");
+});
+it("repeats what being accepted means only on applying and while we check", async () => {
+  answers({ step: "details" }, { step: "review" });
   await journey("/apply#application_access_token=one-link");
-  expect(await screen.findByText("Car form one-link 0")).toBeInTheDocument();
-  expect(screen.getByText("Paid to Eko Cabs. Ask them for your share.")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: /I don’t drive for/ })).toBeNull();
+  const form = await screen.findByRole("button", { name: "Details form one-link" });
+  expect(screen.queryByText("What applying means")).toBeNull();
+  fireEvent.click(form);
+  expect(await screen.findByText("What applying means")).toBeInTheDocument();
 });
 it("goes from Details to Car to the check in one sitting, on the same link", async () => {
   const tokens = answers({ step: "details" }, { step: "car" }, { step: "review" });
@@ -169,7 +188,7 @@ it("shows the reviewer's reason as given above the form when changes are needed"
   );
   await journey("/apply?step=car#application_access_token=fix-it", "car");
   expect(await screen.findByText("Car form fix-it 0")).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "Please make a change" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Changes needed" })).toBeInTheDocument();
   expect(screen.getByText(reason)).toBeInTheDocument();
 });
 it("treats a step it does not know as an unavailable link", async () => {
@@ -186,12 +205,17 @@ it.each([404, 410])(
     vi.spyOn(window, "fetch").mockResolvedValue(json({ code: "NOT_FOUND" }, status));
     await journey("/apply?step=details#application_access_token=used-link", "details");
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "This application link isn’t available.",
+      "This application link isn't available.",
     );
     expect(
-      screen.getByText("If you’ve been approved, check your email for your account set-up link."),
+      screen.getByText("If you've been approved, check your email for your account set-up link."),
     ).toBeInTheDocument();
     expect(screen.getByText("New link form")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Continue your application" }),
+    ).toBeInTheDocument();
+    // No step is shown as reached: we don't know which one they are on.
+    expect(screen.queryByRole("list")).toBeNull();
     expect(screen.queryByText(/Details form/)).toBeNull();
   },
 );
@@ -202,9 +226,10 @@ it.each(["details", "car", "review"])(
     await journey(`/apply?step=${step}`, step);
     expect(await screen.findByText("New link form")).toBeInTheDocument();
     expect(
-      screen.getByText("If you’ve been approved, check your email for your account set-up link."),
+      screen.getByText("If you've been approved, check your email for your account set-up link."),
     ).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("list")).toBeNull();
     expect(screen.queryByText(/Details form|Car form/)).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
   },

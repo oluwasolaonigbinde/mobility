@@ -5,7 +5,7 @@ import { Button } from "../components/Button";
 import { Field } from "../components/Field";
 import { FormMessage } from "../components/FormMessage";
 import { PasswordField } from "../components/PasswordField";
-import { AppText } from "../components/Text";
+import { QuestionLink } from "../components/QuestionLink";
 import { TextLink } from "../components/TextLink";
 import { useSession } from "../runtime/hooks";
 import { SESSION_COPY } from "../session/session";
@@ -78,10 +78,11 @@ export function SignInScreen() {
       title="Sign in"
       intro="Welcome to Cardvert"
       links={
-        <>
-          <AppText variant="muted">New to Cardvert?</AppText>
-          <TextLink title="Apply to drive" onPress={() => navigation.navigate("Apply")} />
-        </>
+        <QuestionLink
+          question="New to Cardvert?"
+          title="Apply to drive"
+          onPress={() => navigation.navigate("Apply")}
+        />
       }
     >
       <FormMessage text={error ? undefined : lapseMessage} />

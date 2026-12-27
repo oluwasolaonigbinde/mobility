@@ -12,6 +12,7 @@ import {
   ONBOARDING_ACCESS_ERRORS,
   parseApplication,
   parseOnboardingAccess,
+  refusedPhone,
   typedContactValues,
   type ApplicationFieldErrors,
   type TypedContact,
@@ -33,6 +34,8 @@ function typedValues(formData: FormData): DriverApplicationState["values"] {
 
 export interface DriverOnboardingAccessState {
   error?: string;
+  /** What is wrong with the typed address, shown under it. */
+  emailError?: string;
   done?: string;
   email?: string;
 }
@@ -66,6 +69,8 @@ export async function submitDriverApplicationAction(
     return { submitted: true };
   } catch (error) {
     unstable_rethrow(error);
+    const fieldErrors = refusedPhone(error);
+    if (fieldErrors) return { fieldErrors, values: typedValues(formData) };
     return {
       values: typedValues(formData),
       error:
@@ -82,7 +87,7 @@ export async function requestDriverOnboardingAccessAction(
 ): Promise<DriverOnboardingAccessState> {
   const parsed = parseOnboardingAccess(formData.get("email"));
   if (!parsed.success) {
-    return { error: parsed.error, email: String(formData.get("email") ?? "") };
+    return { emailError: parsed.error, email: String(formData.get("email") ?? "") };
   }
 
   try {

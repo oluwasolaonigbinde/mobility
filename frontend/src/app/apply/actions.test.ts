@@ -167,6 +167,55 @@ describe("driver application actions", () => {
     expect(JSON.stringify(result)).not.toContain("mailbox");
     expect(JSON.stringify(result)).not.toContain("provider");
   });
+
+  it("puts a mistyped address for a new link under its field, and sends nothing", async () => {
+    const form = new FormData();
+    form.set("email", "not-an-email");
+    await expect(requestDriverOnboardingAccessAction({}, form)).resolves.toEqual({
+      emailError: "Enter a valid email address.",
+      email: "not-an-email",
+    });
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { code: "INVALID_PHONE_NUMBER", message: "raw" },
+    {
+      code: "VALIDATION_ERROR",
+      message: "raw",
+      details: { errors: [{ loc: ["body", "phone"], msg: "raw" }] },
+    },
+  ])("says a refused phone number under the phone: $code", async (refusal) => {
+    mocks.post.mockRejectedValue(new ApiError(422, refusal));
+    const form = new FormData();
+    form.set("email", "driver@example.com");
+    form.set("full_name", "Driver Name");
+    form.set("phone", "080");
+    form.set("usual_areas", "jabi");
+    const state = await submitDriverApplicationAction({}, form);
+    expect(state.fieldErrors).toEqual({
+      phone: "Enter your number with the country code, for example +234 803 456 7890.",
+    });
+    expect(state.error).toBeUndefined();
+    expect(state.values?.phone).toBe("080");
+  });
+
+  it("keeps another refused field a general problem", async () => {
+    mocks.post.mockRejectedValue(
+      new ApiError(422, {
+        code: "VALIDATION_ERROR",
+        message: "raw",
+        details: { errors: [{ loc: ["body", "full_name"], msg: "raw" }] },
+      }),
+    );
+    const form = new FormData();
+    form.set("email", "driver@example.com");
+    form.set("full_name", "Driver Name");
+    form.set("usual_areas", "jabi");
+    const state = await submitDriverApplicationAction({}, form);
+    expect(state.fieldErrors).toBeUndefined();
+    expect(state.error).toBe("We couldn't send your application right now. Try again later.");
+  });
 });
 
 it("refuses both application entry points with fixed text when email is off", async () => {

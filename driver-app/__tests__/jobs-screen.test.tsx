@@ -351,7 +351,7 @@ describe("Jobs page (web page.test.tsx)", () => {
       expect(Boolean(screen.queryByText("Paid to Sunrise Cabs. Ask them for your share."))).toBe(
         Boolean(paid_to),
       );
-      expect(screen.queryByText("Paid to you.")).toBeNull();
+      expect(screen.queryAllByText(/Paid to/)).toHaveLength(paid_to ? 1 : 0);
     },
   );
 
