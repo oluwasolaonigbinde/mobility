@@ -107,7 +107,6 @@ const sentryInitFilters = {
       if (target.type === "Identifier") return binding(target) === "sdk";
       return target.type === "AwaitExpression" && isSdkImport(target.argument);
     };
-    // The last beforeSend wins, and a spread after it could replace it.
     // The last beforeSend wins; a spread or a computed key after it could replace it.
     const filters = (options) => {
       if (options?.type !== "ObjectExpression") return false;
