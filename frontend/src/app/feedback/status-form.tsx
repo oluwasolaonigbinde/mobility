@@ -12,7 +12,7 @@ export function FeedbackStatusForm({ id, resolved }: { id: string; resolved: boo
     <form action={action} className="mt-4 flex flex-wrap items-center gap-3">
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="status" value={resolved ? "opened" : "resolved"} />
-      <Button type="submit" variant={resolved ? "ghost" : "primary"} disabled={pending}>
+      <Button type="submit" variant="ghost" disabled={pending}>
         {pending ? "Saving…" : resolved ? "Reopen" : "Mark resolved"}
       </Button>
       <FormMessage>{pending ? undefined : state.error}</FormMessage>

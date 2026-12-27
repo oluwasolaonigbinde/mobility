@@ -43,8 +43,9 @@ describe("campaign enquiry form", () => {
     expect(screen.getByRole("button", { name: "Sending…" })).toBeDisabled();
     expect(screen.queryByRole("status")).toBeNull();
     await act(async () => resolve({ submitted: true }));
-    expect(screen.getByRole("status")).toHaveTextContent("Your enquiry has been sent");
+    expect(screen.getByRole("status")).toHaveTextContent("Your question has been sent");
     expect(screen.queryByRole("button", { name: "Send question" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Prefer email/)).toBeNull();
   });
   it("retains values after a failure and allows retry", async () => {
     mocks.submit
@@ -64,7 +65,20 @@ describe("campaign enquiry form", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not send");
     expect(screen.getByLabelText("Company")).toHaveValue("Test brand");
     await user.click(screen.getByRole("button", { name: "Send question" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Your enquiry has been sent");
+    expect(await screen.findByRole("status")).toHaveTextContent("Your question has been sent");
+  });
+  it("says a wrong address in the site's own words and goes to it", async () => {
+    mocks.submit.mockResolvedValue({
+      fieldErrors: { email: "Enter a valid email address." },
+      values: { company: "Test brand", email: "ada@" },
+    });
+    render(<CampaignEnquiry />);
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("Email address"), "ada@");
+    // The browser's own bubble would stop the form here.
+    await user.click(screen.getByRole("button", { name: "Send question" }));
+    expect(await screen.findByText("Enter a valid email address.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Email address")).toHaveFocus();
   });
   it("associates server field errors with their inputs", async () => {
     mocks.submit.mockResolvedValue({

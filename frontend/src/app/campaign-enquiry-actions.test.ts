@@ -83,10 +83,10 @@ describe("campaign enquiry action", () => {
     },
   );
   it.each([
-    [429, "Wait a while before sending another enquiry, or email us."],
-    [422, "Your enquiry wasn't sent. Check the form and try again."],
-    [403, "Your enquiry wasn't sent. Try again, or email us."],
-    [503, "We couldn't confirm your enquiry was sent. Try again, or email us."],
+    [429, "Wait a while before sending another question, or email us."],
+    [422, "Your question wasn't sent. Check the form and try again."],
+    [403, "Your question wasn't sent. Try again, or email us."],
+    [503, "We couldn't confirm your question was sent. Try again, or email us."],
   ])("says whether a %s means it wasn't sent", async (status, message) => {
     mocks.post.mockRejectedValue(
       new ApiError(status, { code: "failure", message: "internal secret" }),
@@ -99,7 +99,7 @@ describe("campaign enquiry action", () => {
   it("handles network failures", async () => {
     mocks.post.mockRejectedValue(new Error("internal hostname"));
     expect((await submitCampaignEnquiry({}, form())).error).toBe(
-      "We couldn't confirm your enquiry was sent. Try again, or email us.",
+      "We couldn't confirm your question was sent. Try again, or email us.",
     );
   });
 });

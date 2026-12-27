@@ -100,7 +100,7 @@ test("synthetic enquiry reaches the local Mailpit inbox", async ({ page, request
   await page.getByLabel("Email address").fill("contact@example.test");
   await page.getByLabel("Your question").fill("Synthetic Abuja vehicle campaign next month");
   await page.getByRole("button", { name: "Send question" }).click();
-  await expect(page.getByRole("status")).toContainText("Your enquiry has been sent");
+  await expect(page.getByRole("status")).toContainText("Your question has been sent");
   const inbox = await request.get("http://127.0.0.1:8025/api/v1/messages");
   const messages = (await inbox.json()).messages as {
     ID: string;

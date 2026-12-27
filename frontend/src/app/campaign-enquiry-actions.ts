@@ -73,12 +73,12 @@ export async function submitCampaignEnquiry(
   // No answer, or a server failure: it may have been sent all the same.
   return {
     values,
-    error: "We couldn't confirm your enquiry was sent. Try again, or email us.",
+    error: "We couldn't confirm your question was sent. Try again, or email us.",
   };
 }
 
 function refused(status: number): string {
-  if (status === 429) return "Wait a while before sending another enquiry, or email us.";
-  if (status === 422) return "Your enquiry wasn't sent. Check the form and try again.";
-  return "Your enquiry wasn't sent. Try again, or email us.";
+  if (status === 429) return "Wait a while before sending another question, or email us.";
+  if (status === 422) return "Your question wasn't sent. Check the form and try again.";
+  return "Your question wasn't sent. Try again, or email us.";
 }

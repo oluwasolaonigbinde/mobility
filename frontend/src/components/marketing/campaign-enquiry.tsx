@@ -6,6 +6,7 @@ import {
   type CampaignEnquiryState,
   type EnquiryField,
 } from "@/app/campaign-enquiry-actions";
+import { useFocusFirstError } from "@/components/ui/use-focus-first-error";
 import { CONTACT, CTA } from "@/lib/marketing/site";
 
 // OWNER — REQ-070, REQ-406: questions on-site; a company registers itself at /register.
@@ -28,6 +29,7 @@ export function CampaignEnquiry() {
     submitCampaignEnquiry,
     {},
   );
+  const form = useFocusFirstError(state);
   return (
     <section id="contact" aria-labelledby="campaign-enquiry-title">
       <div className="mx-auto max-w-3xl px-5 py-14 md:px-8 md:py-20">
@@ -36,11 +38,17 @@ export function CampaignEnquiry() {
         </h2>
         {state.submitted ? (
           <p role="status" className="border-terrax-green mt-6 rounded-xl border p-5">
-            Your enquiry has been sent to Terrax Media. Our team will reply using the contact
+            Your question has been sent to Terrax Media. Our team will reply using the contact
             details you provided.
           </p>
         ) : (
-          <form action={action} aria-busy={pending} className="mt-6 space-y-5">
+          <form
+            ref={form}
+            action={action}
+            aria-busy={pending}
+            className="mt-6 space-y-5"
+            noValidate
+          >
             {fields.map((field) => {
               const id = `enquiry-${field.name}`;
               const error = state.fieldErrors?.[field.name];
@@ -94,12 +102,14 @@ export function CampaignEnquiry() {
             </button>
           </form>
         )}
-        <p className="text-terrax-ink-soft mt-6 text-sm break-words">
-          Prefer email?{" "}
-          <a className="underline underline-offset-4" href={`mailto:${CONTACT.email}`}>
-            {CONTACT.email}
-          </a>
-        </p>
+        {state.submitted ? null : (
+          <p className="text-terrax-ink-soft mt-6 text-sm break-words">
+            Prefer email?{" "}
+            <a className="underline underline-offset-4" href={`mailto:${CONTACT.email}`}>
+              {CONTACT.email}
+            </a>
+          </p>
+        )}
       </div>
     </section>
   );
