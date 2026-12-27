@@ -12,7 +12,7 @@ import { TextLink } from "../components/TextLink";
 import { loadTrip } from "../earnings/earnings-data";
 import type { EarningsStackParamList } from "../navigation/types";
 import { useApiClients, useSession } from "../runtime/hooks";
-import { colors, fonts, radius, text } from "../theme/tokens";
+import { colors, figure, fonts, radius, text } from "../theme/tokens";
 import { DisputeForm } from "./earnings/DisputeForm";
 import { Screen } from "./Screen";
 import { useFreshWhileOnline, useLoad, useReloadOnFocus } from "./use-load";
@@ -40,11 +40,7 @@ export function TripEarningsScreen() {
   else if (result.state === "loading") body = <LoadingBlocks heights={[128, 176, 144]} />;
   else if (result.state === "error")
     body = (
-      <Notice
-        title="Current trip earnings hidden while offline"
-        detail="Reconnect to see this trip's pay."
-        onRetry={reload}
-      />
+      <Notice title="You're offline" detail="Reconnect to see this trip's pay." onRetry={reload} />
     );
   else if (result.data.state === "missing") return <TripNotFound />;
   else if (result.data.state !== "ready")
@@ -155,7 +151,7 @@ function TripContent({
           <View style={styles.holdHead}>
             <View style={styles.flex}>
               <AppText variant="muted">Trip check</AppText>
-              <AppText variant="h3" style={styles.gap1}>
+              <AppText variant="h2" style={[text.lg, styles.gap1]}>
                 {hold.title}
               </AppText>
             </View>
@@ -167,7 +163,7 @@ function TripContent({
 
           {hold.notices.length > 0 ? (
             <View style={styles.section}>
-              <AppText style={[styles.micro, styles.updates]}>Updates</AppText>
+              <AppText style={[styles.disputeTitle, styles.updates]}>Updates</AppText>
               <View role="list" style={styles.notices}>
                 {hold.notices.map((notice) => (
                   <View key={notice.id} role="listitem">
@@ -208,7 +204,9 @@ function TripContent({
       ))}
 
       <Panel>
-        <AppText style={[styles.micro, styles.panelTitle]}>Time counted</AppText>
+        <AppText variant="h2" style={[text.lg, styles.panelTitle]}>
+          Time counted
+        </AppText>
         {trip.days.length > 0 ? (
           <>
           <View role="list">
@@ -218,7 +216,7 @@ function TripContent({
                   <AppText style={styles.label}>{day.date}</AppText>
                   <AppText style={[styles.micro, styles.gapHalf]}>{day.time}</AppText>
                 </View>
-                <AppText style={styles.mono}>{day.amount}</AppText>
+                <AppText style={styles.figure}>{day.amount}</AppText>
               </View>
             ))}
           </View>
@@ -238,7 +236,7 @@ function TripContent({
               {trip.excluded.map((row) => (
                 <View key={row.label} role="listitem" style={styles.row}>
                   <AppText variant="muted">{row.label}</AppText>
-                  <AppText style={styles.mono}>{row.duration}</AppText>
+                  <AppText style={styles.figure}>{row.duration}</AppText>
                 </View>
               ))}
             </View>
@@ -249,7 +247,9 @@ function TripContent({
       {trip.entries.length > 0 ? (
         <Panel style={styles.ledger}>
           <View style={styles.ledgerHead}>
-            <AppText style={styles.micro}>Pay for this trip</AppText>
+            <AppText variant="h2" style={text.lg}>
+              Pay for this trip
+            </AppText>
             <AppText variant="muted" style={styles.gap1}>
               {PAY_DAY}
             </AppText>
@@ -264,7 +264,7 @@ function TripContent({
                   <AppText style={[styles.micro, styles.gapHalf]}>{e.date}</AppText>
                 </View>
                 <View style={styles.entryRight}>
-                  <AppText style={styles.mono}>{e.amount}</AppText>
+                  <AppText style={styles.figure}>{e.amount}</AppText>
                   {e.chip ? <StatusChip tone={e.chip.tone} label={e.chip.label} /> : null}
                 </View>
               </View>
@@ -301,11 +301,11 @@ const styles = StyleSheet.create({
   reply: { marginTop: 12, borderRadius: radius.lg, backgroundColor: colors.raised, padding: 12 },
   replyTitle: { fontFamily: fonts.sansMedium },
   cleared: { marginTop: 16, color: colors.green },
-  panelTitle: { marginBottom: 12, color: colors.muted },
+  panelTitle: { marginBottom: 12 },
   timeRow: { flexDirection: "row", gap: 16, paddingVertical: 10 },
   divider: { borderTopWidth: 1, borderTopColor: colors.edge },
   label: { ...text.sm, fontFamily: fonts.sansMedium, color: colors.ink },
-  mono: { ...text.sm, fontFamily: "monospace", color: colors.ink },
+  figure: { ...text.sm, ...figure, color: colors.ink },
   excludedTitle: { marginBottom: 4, fontFamily: fonts.sansMedium },
   excluded: { gap: 6 },
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },

@@ -50,11 +50,7 @@ export function ProfileScreen() {
         <LoadingBlocks />
       ) : result.state === "error" ? (
         result.offline ? (
-          <Notice
-            title="Current profile hidden while offline"
-            detail="Reconnect to see your profile."
-            onRetry={reload}
-          />
+          <Notice title="You're offline" detail="Reconnect to see your profile." onRetry={reload} />
         ) : (
           <Notice
             title="Current profile is unavailable"

@@ -19,17 +19,14 @@ export default async function DriverPortalLayout({ children }: { children: React
         <Link href="/driver" className="font-display shrink-0 text-lg font-semibold tracking-tight">
           <BrandWordmark />
         </Link>
-        <div className="flex shrink-0 items-center gap-1 whitespace-nowrap sm:gap-3">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-3">
           <Link
             href="/driver/help"
-            className="text-muted hover:text-ink rounded px-2 py-1 text-sm font-medium transition-colors"
+            className="text-muted hover:text-ink inline-flex min-h-11 items-center rounded px-2 text-sm font-medium whitespace-nowrap transition-colors"
           >
             Help
           </Link>
           <NotificationCenter sessionScope={me.user.id} compact />
-          <span className="text-ink hidden px-2 text-sm font-medium sm:inline">
-            {me.user.full_name.split(" ")[0]}
-          </span>
         </div>
       </header>
 

@@ -13,7 +13,7 @@ import { loadEarnings } from "../earnings/earnings-data";
 import { useDriverLink } from "../navigation/driver-links";
 import type { EarningsStackParamList } from "../navigation/types";
 import { useApiClients, useSession } from "../runtime/hooks";
-import { colors, fonts, text } from "../theme/tokens";
+import { colors, figure, fonts, text } from "../theme/tokens";
 import { Screen } from "./Screen";
 import { useFreshWhileOnline, useLoad, useReloadOnFocus } from "./use-load";
 
@@ -42,11 +42,7 @@ export function EarningsScreen() {
   else if (result.state === "loading") body = <LoadingBlocks />;
   else if (result.state === "error")
     body = (
-      <Notice
-        title="Reconnect to check earnings"
-        detail="Current amounts are hidden while offline."
-        onRetry={reload}
-      />
+      <Notice title="You're offline" detail="Reconnect to see your earnings." onRetry={reload} />
     );
   else if (result.data.state !== "ready") body = <Notice {...UNAVAILABLE} onRetry={reload} />;
   else body = <EarningsContent page={presentEarningsPage(result.data.data)} />;
@@ -91,7 +87,9 @@ function EarningsContent({ page }: { page: ReturnType<typeof presentEarningsPage
           ].map(([label, value]) => (
             <View key={label} style={styles.total}>
               <AppText variant="muted">{label}</AppText>
-              <AppText style={styles.mono}>{value}</AppText>
+              <AppText numberOfLines={1} adjustsFontSizeToFit style={styles.figure}>
+                {value}
+              </AppText>
             </View>
           ))}
         </Panel>
@@ -103,7 +101,9 @@ function EarningsContent({ page }: { page: ReturnType<typeof presentEarningsPage
       ))}
       <Panel style={styles.list}>
         <View style={styles.listHead}>
-          <AppText variant="h3">Payments</AppText>
+          <AppText variant="h2" style={text.lg}>
+            Payments
+          </AppText>
           <AppText variant="muted" style={styles.gap}>
             {PAY_DAY}
           </AppText>
@@ -123,7 +123,7 @@ function EarningsContent({ page }: { page: ReturnType<typeof presentEarningsPage
             <View key={payment.id} role="listitem" style={[styles.day, index > 0 ? styles.divider : null]}>
               <View style={styles.row}>
                 <AppText style={[styles.date, payment.paid ? styles.paid : null]}>{payment.status}</AppText>
-                <AppText style={styles.mono}>{payment.amount}</AppText>
+                <AppText style={styles.figure}>{payment.amount}</AppText>
               </View>
               <Disclosure summary={payment.trips} style={styles.trips}>
                 <View style={styles.weeks}>
@@ -133,7 +133,7 @@ function EarningsContent({ page }: { page: ReturnType<typeof presentEarningsPage
                         <AppText variant="small" style={styles.weekTitle}>
                           {week.title}
                         </AppText>
-                        <AppText style={styles.mono}>{week.amount}</AppText>
+                        <AppText style={styles.figure}>{week.amount}</AppText>
                       </View>
                       {week.trips.map((trip) => (
                         <View key={trip.key} style={styles.paymentTrip}>
@@ -146,7 +146,7 @@ function EarningsContent({ page }: { page: ReturnType<typeof presentEarningsPage
                             <AppText variant="muted">{trip.detail}</AppText>
                             {trip.wentToDebt ? <AppText variant="muted">{trip.wentToDebt}</AppText> : null}
                           </View>
-                          <AppText style={styles.mono}>{trip.amount}</AppText>
+                          <AppText style={styles.figure}>{trip.amount}</AppText>
                         </View>
                       ))}
                     </View>
@@ -159,14 +159,16 @@ function EarningsContent({ page }: { page: ReturnType<typeof presentEarningsPage
       </Panel>
       <Panel style={styles.list}>
         <View style={styles.listHead}>
-          <AppText variant="h3">Each day</AppText>
+          <AppText variant="h2" style={text.lg}>
+            Each day
+          </AppText>
         </View>
         <View role="list">
           {page.days.map((day, index) => (
             <View key={day.key} role="listitem" style={[styles.day, index > 0 ? styles.divider : null]}>
               <View style={styles.row}>
                 <AppText style={styles.date}>{day.date}</AppText>
-                <AppText style={styles.mono}>{day.amount}</AppText>
+                <AppText style={styles.figure}>{day.amount}</AppText>
               </View>
               {day.hours ? (
                 <AppText variant="small" style={styles.statusRow}>
@@ -209,7 +211,7 @@ const styles = StyleSheet.create({
   gap: { marginTop: 4 },
   totals: { padding: 20, flexDirection: "row", gap: 12 },
   total: { flex: 1, gap: 2 },
-  mono: { ...text.base, fontFamily: "monospace", color: colors.ink },
+  figure: { ...text.base, ...figure, color: colors.ink },
   list: { padding: 0, overflow: "hidden" },
   listHead: { paddingHorizontal: 20, paddingTop: 20 },
   noPayments: { marginTop: 12, marginBottom: 20 },

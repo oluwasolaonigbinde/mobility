@@ -117,7 +117,7 @@ it("shows the support message for two live jobs without offering Start", async (
     "Two jobs are live on your account. Please contact support so we can fix it.",
   );
   expect(screen.queryByRole("button", { name: "Start trip" })).not.toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Contact support" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "Contact Terrax Media" })).toHaveAttribute(
     "href",
     "/driver/help",
   );
@@ -158,6 +158,7 @@ it("says a running job was carried on, and offers the earlier date", async () =>
       jobId: "job",
       message: "This campaign now runs to 28 February, so your job does too.",
       stop: {
+        button: "Stop on 31 January instead",
         label: "Stop on 31 January",
         until: "You can choose this until Fri 15 Jan, 09:00.",
         confirm: "Your job will end on 31 January. You can't undo this.",
@@ -167,7 +168,7 @@ it("says a running job was carried on, and offers the earlier date", async () =>
   });
   render(await Home());
   expect(screen.getByText(/This campaign now runs to 28 February/)).toBeVisible();
-  expect(screen.getByRole("button", { name: "Stop on 31 January" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Stop on 31 January instead" })).toBeVisible();
 });
 
 const PAY_STARTS = "Pay starts only once a campaign is running on your car.";

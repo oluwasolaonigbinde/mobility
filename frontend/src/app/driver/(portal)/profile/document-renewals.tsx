@@ -285,9 +285,11 @@ function OwnedDocumentRenewals({ driverId, fleetName }: Owner) {
   const personTarget = personRenewal(person);
   return (
     <Panel className="scroll-mt-20 p-5" id="documents">
-      <h2 className="font-medium">Your documents</h2>
+      <h2 className="font-display text-lg font-semibold">Your documents</h2>
       <section className="mt-4">
-        <h3 className="font-medium">{fleetName ? "Identity" : "Identity and bank details"}</h3>
+        <h3 className="text-sm font-semibold">
+          {fleetName ? "Identity" : "Identity and bank details"}
+        </h3>
         {bankLine ? <p className="text-muted mt-2 text-sm">{bankLine}</p> : null}
         <DocumentStatus documents={person.documents ?? {}} />
         {person.purged_at ? (
@@ -327,7 +329,7 @@ function OwnedDocumentRenewals({ driverId, fleetName }: Owner) {
         const vehicleTarget = vehicleRenewal(vehicle);
         return (
           <section className="border-edge mt-6 border-t pt-4" key={vehicle.vehicle_id}>
-            <h3 className="font-medium">Car documents · {vehicle.plate_number}</h3>
+            <h3 className="text-sm font-semibold">Car documents · {vehicle.plate_number}</h3>
             <DocumentStatus documents={vehicle.documents ?? {}} />
             {approval ? <p className="text-muted mt-3 text-sm">{approval}</p> : null}
             {vehicle.status === "pending_review" ? (

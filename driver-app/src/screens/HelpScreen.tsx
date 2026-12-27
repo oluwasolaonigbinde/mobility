@@ -5,6 +5,7 @@ import type { components } from "@web/lib/api/schema";
 import { CATEGORY_LABELS, COMPLAINANT_STATUS } from "@web/lib/complaints/labels";
 import { formatDate } from "@web/lib/format";
 import { Button } from "../components/Button";
+import { CurrentJobProblem } from "../components/CurrentJobProblem";
 import { Disclosure } from "../components/Disclosure";
 import { Panel } from "../components/Panel";
 import { LoadingBlocks } from "../components/Skeleton";
@@ -67,13 +68,13 @@ export function HelpScreen() {
   const formOpen = canSend && (pressed || (list.state === "ready" && list.data.items.length === 0));
   return (
     <Screen onRefresh={active ? reload : undefined} refreshing={reloading}>
-      {result.state === "ready" && result.data.conflictMessage ? (
-        <AppText role="alert">{result.data.conflictMessage}</AppText>
-      ) : null}
       <View style={styles.heading}>
         <AppText variant="h1">Help</AppText>
         {canSend && !formOpen ? <Button title="Send a message" onPress={() => setPressed(true)} /> : null}
       </View>
+      {result.state === "ready" && result.data.conflictMessage ? (
+        <CurrentJobProblem message={result.data.conflictMessage} onHelp />
+      ) : null}
       {formOpen && result.state === "ready" ? (
         <Panel>
           <AppText variant="h3" style={[styles.display, styles.formTitle]}>

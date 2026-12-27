@@ -48,23 +48,24 @@ export default async function DriverTripEarningsPage({
   const holds = result.holds.map(presentFraudHold);
 
   return (
-    <FreshDriverAuthority
-      refreshKey={crypto.randomUUID()}
-      title="Current trip earnings hidden while offline"
-      detail="Reconnect to see this trip's pay."
-      retryHref={`/driver/earnings/trips/${tripId}`}
-    >
-      <div className="animate-rise flex flex-col gap-4">
-        <div>
-          <Link href="/driver/earnings" className="micro text-faint hover:text-muted">
-            ← Earnings
-          </Link>
-          <h1 className="font-display mt-1 text-2xl font-semibold tracking-tight">Trip earnings</h1>
-        </div>
-
+    <div className="animate-rise flex flex-col gap-4">
+      <div>
+        <Link href="/driver/earnings" className="micro text-faint hover:text-muted">
+          ← Earnings
+        </Link>
+        <h1 className="font-display mt-1 text-2xl font-semibold tracking-tight">Trip earnings</h1>
+      </div>
+      <FreshDriverAuthority
+        refreshKey={crypto.randomUUID()}
+        title="You're offline"
+        detail="Reconnect to see this trip's pay."
+        retryHref={`/driver/earnings/trips/${tripId}`}
+      >
         <Panel className="p-5">
           <p className="micro text-faint">This trip earned</p>
-          <p className="font-display text-green mt-1 text-3xl font-semibold">{trip.amount}</p>
+          <p className="font-display text-green mt-1 text-3xl font-semibold whitespace-nowrap tabular-nums">
+            {trip.amount}
+          </p>
           {trip.lines.map((line) => (
             <p
               key={line.text}
@@ -88,7 +89,7 @@ export default async function DriverTripEarningsPage({
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="text-muted text-sm">Trip check</p>
-                <h2 className="mt-1 text-lg font-semibold">{hold.title}</h2>
+                <h2 className="font-display mt-1 text-lg font-semibold">{hold.title}</h2>
               </div>
               <StatusChip tone={hold.status.tone}>{hold.status.label}</StatusChip>
             </div>
@@ -96,7 +97,7 @@ export default async function DriverTripEarningsPage({
 
             {hold.notices.length > 0 ? (
               <div className="border-edge/60 mt-4 border-t pt-3">
-                <h3 className="micro text-faint mb-2">Updates</h3>
+                <h3 className="mb-2 text-sm font-semibold">Updates</h3>
                 <ul className="flex flex-col gap-2">
                   {hold.notices.map((notice) => (
                     <li key={notice.id} className="text-sm">
@@ -135,7 +136,7 @@ export default async function DriverTripEarningsPage({
         ))}
 
         <Panel className="p-5">
-          <h2 className="micro text-muted mb-3">Time counted</h2>
+          <h2 className="font-display mb-3 text-lg font-semibold">Time counted</h2>
           {trip.days.length > 0 ? (
             <>
               <ul className="divide-edge/60 divide-y">
@@ -145,7 +146,7 @@ export default async function DriverTripEarningsPage({
                       <p className="text-sm font-medium">{day.date}</p>
                       <p className="micro text-faint mt-0.5">{day.time}</p>
                     </div>
-                    <p className="font-mono text-sm">{day.amount}</p>
+                    <p className="text-sm whitespace-nowrap tabular-nums">{day.amount}</p>
                   </li>
                 ))}
               </ul>
@@ -161,7 +162,7 @@ export default async function DriverTripEarningsPage({
                 {trip.excluded.map((row) => (
                   <li key={row.label} className="flex items-center justify-between text-sm">
                     <span className="text-muted">{row.label}</span>
-                    <span className="font-mono">{row.duration}</span>
+                    <span className="shrink-0 whitespace-nowrap tabular-nums">{row.duration}</span>
                   </li>
                 ))}
               </ul>
@@ -172,7 +173,7 @@ export default async function DriverTripEarningsPage({
         {trip.entries.length > 0 ? (
           <Panel className="overflow-hidden">
             <div className="border-edge border-b px-5 py-3.5">
-              <h2 className="micro text-muted">Pay for this trip</h2>
+              <h2 className="font-display text-lg font-semibold">Pay for this trip</h2>
               <p className="text-muted mt-1 text-sm">{PAY_DAY}</p>
             </div>
             <ul className="divide-edge/60 divide-y">
@@ -183,7 +184,7 @@ export default async function DriverTripEarningsPage({
                     <p className="micro text-faint mt-0.5">{e.date}</p>
                   </div>
                   <div className="flex max-w-2/3 shrink-0 flex-wrap items-center justify-end gap-2">
-                    <span className="font-mono text-sm">{e.amount}</span>
+                    <span className="text-sm whitespace-nowrap tabular-nums">{e.amount}</span>
                     {e.chip ? <StatusChip tone={e.chip.tone}>{e.chip.label}</StatusChip> : null}
                   </div>
                 </li>
@@ -191,7 +192,7 @@ export default async function DriverTripEarningsPage({
             </ul>
           </Panel>
         ) : null}
-      </div>
-    </FreshDriverAuthority>
+      </FreshDriverAuthority>
+    </div>
   );
 }

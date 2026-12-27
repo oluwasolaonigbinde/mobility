@@ -11,8 +11,19 @@ vi.mock("next/navigation", () => ({
   },
 }));
 vi.mock("@/components/complaints/complainant-pages", () => ({
-  ComplaintHelpPage: ({ party, driverPayText }: { party: string; driverPayText: string }) => (
-    <section aria-label={`${party} help`}>{driverPayText}</section>
+  ComplaintHelpPage: ({
+    party,
+    driverPayText,
+    notice,
+  }: {
+    party: string;
+    driverPayText: string;
+    notice?: React.ReactNode;
+  }) => (
+    <section aria-label={`${party} help`}>
+      {notice}
+      {driverPayText}
+    </section>
   ),
 }));
 import Help from "./page";
@@ -34,6 +45,8 @@ it("explains two live jobs while keeping support available", async () => {
     "Two jobs are live on your account. Please contact support so we can fix it.",
   );
   expect(screen.getByRole("region", { name: "driver help" })).toBeVisible();
+  // The page the button would lead to is this one.
+  expect(screen.queryByRole("link", { name: "Contact Terrax Media" })).toBeNull();
   expect(screen.queryByText(/₦/)).not.toBeInTheDocument();
 });
 

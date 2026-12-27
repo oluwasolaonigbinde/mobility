@@ -75,15 +75,14 @@ export default async function DriverProfilePage() {
 
   return (
     <>
+      <h1 className="font-display mb-4 text-2xl font-semibold tracking-tight">Profile</h1>
       <FreshDriverAuthority
         refreshKey={crypto.randomUUID()}
-        title="Current profile hidden while offline"
+        title="You're offline"
         detail="Reconnect to see your profile."
         retryHref="/driver/profile"
       >
         <div className="animate-rise flex flex-col gap-4">
-          <h1 className="font-display text-2xl font-semibold tracking-tight">Profile</h1>
-
           {campaignCount === null || tripPayoutCount === null ? (
             <DriverDataUnavailable
               title="Profile history unavailable"

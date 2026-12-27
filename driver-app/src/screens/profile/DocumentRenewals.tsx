@@ -126,7 +126,7 @@ function OwnedDocumentRenewals({ driverId, fleetName, onChanged }: Owner) {
   const personTarget = personRenewal(person);
   return (
     <Panel>
-      <AppText variant="h3" style={styles.title}>
+      <AppText variant="h2" style={text.lg}>
         Your documents
       </AppText>
       <View style={styles.section}>
@@ -503,7 +503,7 @@ function UploadControl({
 }
 
 const styles = StyleSheet.create({
-  title: { ...text.base, fontFamily: fonts.sansMedium },
+  title: { ...text.sm },
   section: { marginTop: 16 },
   car: { marginTop: 24, paddingTop: 16, borderTopWidth: 1, borderTopColor: colors.edge },
   bankLine: { marginTop: 8 },

@@ -222,7 +222,7 @@ it("shows the website's message when a save is refused, and Please wait… while
   );
   api.PUT.mockReturnValueOnce(new Promise(() => undefined));
   await press("Save phone number");
-  expect(screen.getByRole("button", { name: "Please wait…" }).props.accessibilityState).toMatchObject({ disabled: true });
+  expect(screen.getByRole("button", { name: "Saving…" }).props.accessibilityState).toMatchObject({ disabled: true });
 });
 
 it("says when the status check fails", async () => {

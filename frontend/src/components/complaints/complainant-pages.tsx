@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createApiClient } from "@/lib/api/client";
@@ -59,9 +60,12 @@ function ComplaintRow({ party, item }: { party: ComplaintParty; item: Summary })
 export async function ComplaintHelpPage({
   party,
   driverPayText,
+  notice,
 }: {
   party: ComplaintParty;
   driverPayText?: string;
+  /** What needs a message now, under the page's title. */
+  notice?: ReactNode;
 }) {
   const api = createApiClient(await getSessionToken());
   const [list, options] = await Promise.all([
@@ -87,6 +91,7 @@ export async function ComplaintHelpPage({
         action={party === "driver" ? raiseDriverComplaintAction : raiseAdvertiserComplaintAction}
         references={options.state === "ready" ? options.data : null}
       />
+      {notice}
 
       {party === "driver" ? (
         <>

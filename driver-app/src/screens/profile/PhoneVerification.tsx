@@ -145,7 +145,7 @@ function PhoneVerificationForPhone({ savedPhone, onChanged }: { savedPhone: stri
 
   return (
     <Panel>
-      <AppText variant="h3" style={styles.title}>
+      <AppText variant="h2" style={text.lg}>
         Phone number
       </AppText>
       <View style={styles.form}>
@@ -157,7 +157,7 @@ function PhoneVerificationForPhone({ savedPhone, onChanged }: { savedPhone: stri
           autoComplete="tel"
           textContentType="telephoneNumber"
         />
-        <Button title={busy ? "Please wait…" : "Save phone number"} disabled={busy} onPress={() => void save()} />
+        <Button title={busy ? "Saving…" : "Save phone number"} disabled={busy} onPress={() => void save()} />
       </View>
       {contact ? (
         <AppText variant="small" style={styles.line}>
@@ -221,7 +221,6 @@ function PhoneVerificationForPhone({ savedPhone, onChanged }: { savedPhone: stri
 }
 
 const styles = StyleSheet.create({
-  title: { ...text.base, fontFamily: fonts.sansMedium },
   form: { marginTop: 16, gap: 12 },
   line: { marginTop: 12 },
   code: { marginTop: 16, borderWidth: 1, borderColor: colors.edge, borderRadius: radius.lg, padding: 16 },

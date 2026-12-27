@@ -294,7 +294,7 @@ describe("Profile (website driver/(portal)/profile/page.tsx)", () => {
     expect(screen.queryByText("Your history")).toBeNull();
     expect(screen.queryByText(/₦/)).toBeNull();
     expect(screen.queryByText("Your documents for driver-1")).toBeNull();
-    expect(screen.getByText("Current profile hidden while offline")).toBeTruthy();
+    expect(screen.getByText("You're offline")).toBeTruthy();
     expect(screen.getByText("Reconnect to see your profile.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
 
@@ -308,7 +308,7 @@ describe("Profile (website driver/(portal)/profile/page.tsx)", () => {
     setNetwork({ isConnected: false, isInternetReachable: false });
     answer({ "/api/v1/driver/profile": new Error("offline") });
     await renderScreen(ProfileScreen);
-    expect(await screen.findByText("Current profile hidden while offline")).toBeTruthy();
+    expect(await screen.findByText("You're offline")).toBeTruthy();
   });
 
   it("opens Change password inside the app", async () => {
@@ -404,7 +404,7 @@ describe("Your details (website profile-form.tsx and updateProfileAction)", () =
     expect(await screen.findByRole("alert")).toHaveTextContent("That didn't work. Try again.");
     await fireEvent.press(screen.getByRole("button", { name: "Save details" }));
     await waitFor(() =>
-      expect(screen.getByRole("alert")).toHaveTextContent("Could not reach the server. Please try again."),
+      expect(screen.getByRole("alert")).toHaveTextContent("Could not reach the server. Try again."),
     );
   });
 

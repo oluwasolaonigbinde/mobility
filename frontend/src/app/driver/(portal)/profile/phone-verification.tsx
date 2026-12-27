@@ -144,7 +144,7 @@ function PhoneVerificationForPhone({ savedPhone }: { savedPhone: string }) {
   }
   return (
     <Panel className="p-5">
-      <h2 className="font-medium">Phone number</h2>
+      <h2 className="font-display text-lg font-semibold">Phone number</h2>
       <form action={save} className="mt-4 flex flex-col gap-3">
         <Field
           name="phone"
@@ -154,7 +154,7 @@ function PhoneVerificationForPhone({ savedPhone }: { savedPhone: string }) {
           required
         />
         <Button type="submit" disabled={busy || refreshing}>
-          {busy ? "Please wait…" : "Save phone number"}
+          {busy ? "Saving…" : "Save phone number"}
         </Button>
       </form>
       {contact ? (

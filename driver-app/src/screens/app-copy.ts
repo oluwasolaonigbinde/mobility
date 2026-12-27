@@ -28,7 +28,7 @@ export const APP_COPY = {
   // Track.
   startHint: "You can lock your phone while tracking. Open Cardvert to end the trip.",
   setUpTracking: "Set up tracking",
-  endCancel: "Cancel",
+  endCancel: "Keep tracking",
   noticeDismiss: "Got it",
   /** Replaces the shared "Tracking" detail, which says the app must stay open on screen. */
   trackingDetail: "Cardvert is recording this trip, even with the screen off.",
@@ -60,7 +60,7 @@ export const APP_COPY = {
   batterySaverFix:
     "Turn off Battery Saver in your phone’s battery settings. It can pause location updates while the screen is off.",
   evidenceLabel: "Trip records can be checked on this phone",
-  evidenceFix: "Update Cardvert, then check again. If it still says No, contact support.",
+  evidenceFix: "Update Cardvert, then check again. If it still says No, contact Terrax Media.",
 
   // Home and Help ("Phone setup"): the website's "Add Cardvert to your Home Screen" line, for the app.
   phonePrompt: "Set up this phone so Cardvert can record your trips with the screen off.",

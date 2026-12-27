@@ -110,7 +110,7 @@ function NotificationRow({
   const words = (
     <>
       <AppText variant="label">{title}</AppText>
-      {campaign ? <AppText>{campaign}</AppText> : null}
+      {campaign ? <AppText variant="small">{campaign}</AppText> : null}
       <AppText variant="muted" style={styles.itemBody}>
         {notification.body}
       </AppText>

@@ -191,8 +191,7 @@ describe("Earnings (web page.test.tsx)", () => {
     api.GET.mockRejectedValueOnce(new TypeError("Network request failed"));
     await renderScreen(EarningsScreen);
     await loaded();
-    expect(screen.getByRole("alert")).toHaveTextContent(/Reconnect to check earnings/);
-    expect(screen.getByText("Current amounts are hidden while offline.")).toBeTruthy();
+    expect(screen.getByRole("alert")).toHaveTextContent(/You're offline\s*Reconnect to see your earnings\./);
     expect(screen.queryByText(/₦/)).toBeNull();
 
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
@@ -206,7 +205,7 @@ describe("Earnings (web page.test.tsx)", () => {
 
     setNetwork({ isConnected: false, isInternetReachable: false });
     expect(screen.queryByText(/₦/)).toBeNull();
-    expect(screen.getByRole("alert")).toHaveTextContent(/Reconnect to check earnings/);
+    expect(screen.getByRole("alert")).toHaveTextContent(/You're offline/);
 
     let release!: () => void;
     const gate = new Promise<void>((done) => (release = done));
@@ -226,7 +225,7 @@ describe("Earnings (web page.test.tsx)", () => {
 
     setNetwork({ isConnected: false, isInternetReachable: false });
     expect(screen.queryByText(/₦/)).toBeNull();
-    expect(screen.getByText("Current amounts are hidden while offline.")).toBeTruthy();
+    expect(screen.getByText("Reconnect to see your earnings.")).toBeTruthy();
   });
 
   it("keeps money that loaded while the connection is not reported yet", async () => {
@@ -412,7 +411,7 @@ describe("Trip earnings (web trips/[tripId]/page.test.tsx)", () => {
     expect(screen.getByLabelText("Dispute message")).toBeTruthy();
 
     setNetwork({ isConnected: false, isInternetReachable: false });
-    expect(screen.getByRole("alert")).toHaveTextContent(/Current trip earnings hidden while offline/);
+    expect(screen.getByRole("alert")).toHaveTextContent(/You're offline/);
     expect(screen.queryByText(/₦/)).toBeNull();
     expect(screen.queryByLabelText("Dispute message")).toBeNull();
 
@@ -425,7 +424,7 @@ describe("Trip earnings (web trips/[tripId]/page.test.tsx)", () => {
   it("hides the trip's pay while Cardvert can't be reached", async () => {
     api.GET.mockRejectedValue(new TypeError("Network request failed"));
     await openTrip();
-    expect(screen.getByRole("alert")).toHaveTextContent(/Current trip earnings hidden while offline/);
+    expect(screen.getByRole("alert")).toHaveTextContent(/You're offline/);
     expect(screen.getByText("Reconnect to see this trip's pay.")).toBeTruthy();
   });
 

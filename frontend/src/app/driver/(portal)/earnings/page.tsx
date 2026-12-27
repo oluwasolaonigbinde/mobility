@@ -17,17 +17,17 @@ export default async function DriverEarningsPage() {
   if (result.state === "auth") redirect("/login");
   const page = result.state === "ready" ? presentEarningsPage(result.data) : null;
   return (
-    <FreshDriverAuthority
-      refreshKey={crypto.randomUUID()}
-      title="Reconnect to check earnings"
-      detail="Current amounts are hidden while offline."
-      retryHref="/driver/earnings"
-    >
-      <div className="animate-rise flex flex-col gap-4">
-        <h1 className="font-display flex items-center gap-3 text-2xl font-semibold">
-          <PortalIcon name="wallet" className="size-6" />
-          Earnings
-        </h1>
+    <div className="animate-rise flex flex-col gap-4">
+      <h1 className="font-display flex items-center gap-3 text-2xl font-semibold">
+        <PortalIcon name="wallet" className="size-6" />
+        Earnings
+      </h1>
+      <FreshDriverAuthority
+        refreshKey={crypto.randomUUID()}
+        title="You're offline"
+        detail="Reconnect to see your earnings."
+        retryHref="/driver/earnings"
+      >
         {!page ? (
           <DriverDataUnavailable
             title="Earnings unavailable"
@@ -51,15 +51,21 @@ export default async function DriverEarningsPage() {
               <Panel key={total.currency} className="grid grid-cols-3 gap-3 p-5">
                 <div>
                   <p className="text-muted text-sm">This week</p>
-                  <p className="font-mono">{total.thisWeek}</p>
+                  <p className="text-sm font-medium whitespace-nowrap tabular-nums">
+                    {total.thisWeek}
+                  </p>
                 </div>
                 <div>
                   <p className="text-muted text-sm">Total</p>
-                  <p className="font-mono">{total.total}</p>
+                  <p className="text-sm font-medium whitespace-nowrap tabular-nums">
+                    {total.total}
+                  </p>
                 </div>
                 <div>
                   <p className="text-muted text-sm">On hold</p>
-                  <p className="font-mono">{total.onHold}</p>
+                  <p className="text-sm font-medium whitespace-nowrap tabular-nums">
+                    {total.onHold}
+                  </p>
                 </div>
               </Panel>
             ))}
@@ -70,7 +76,7 @@ export default async function DriverEarningsPage() {
             ))}
             <Panel className="overflow-hidden">
               <div className="px-5 pt-5 pb-4">
-                <h2 className="font-semibold">Payments</h2>
+                <h2 className="font-display text-lg font-semibold">Payments</h2>
                 <p className="text-muted mt-1 text-sm">{PAY_DAY}</p>
                 {page.payNotes.map((note) => (
                   <p key={note} className="text-muted mt-1 text-sm">
@@ -86,7 +92,7 @@ export default async function DriverEarningsPage() {
                       <p className={payment.paid ? "text-green font-medium" : "font-medium"}>
                         {payment.status}
                       </p>
-                      <p className="font-mono">{payment.amount}</p>
+                      <p className="shrink-0 whitespace-nowrap tabular-nums">{payment.amount}</p>
                     </div>
                     <details className="mt-2 text-sm">
                       <summary className="text-muted cursor-pointer">{payment.trips}</summary>
@@ -94,7 +100,7 @@ export default async function DriverEarningsPage() {
                         <div key={week.key} className="mt-3">
                           <div className="flex justify-between gap-3">
                             <p className="font-medium">{week.title}</p>
-                            <p className="font-mono">{week.amount}</p>
+                            <p className="shrink-0 whitespace-nowrap tabular-nums">{week.amount}</p>
                           </div>
                           <ul className="mt-2 grid gap-2">
                             {week.trips.map((trip) => (
@@ -111,7 +117,9 @@ export default async function DriverEarningsPage() {
                                     <p className="text-muted">{trip.wentToDebt}</p>
                                   ) : null}
                                 </div>
-                                <p className="font-mono">{trip.amount}</p>
+                                <p className="shrink-0 whitespace-nowrap tabular-nums">
+                                  {trip.amount}
+                                </p>
                               </li>
                             ))}
                           </ul>
@@ -123,13 +131,13 @@ export default async function DriverEarningsPage() {
               </ul>
             </Panel>
             <Panel className="overflow-hidden">
-              <h2 className="px-5 pt-5 font-semibold">Each day</h2>
+              <h2 className="font-display px-5 pt-5 text-lg font-semibold">Each day</h2>
               <ul className="divide-edge divide-y">
                 {page.days.map((day) => (
                   <li key={day.key} className="px-5 py-4">
                     <div className="flex items-center justify-between gap-3">
                       <p className="font-medium">{day.date}</p>
-                      <p className="font-mono">{day.amount}</p>
+                      <p className="shrink-0 whitespace-nowrap tabular-nums">{day.amount}</p>
                     </div>
                     {day.hours ? <p className="mt-1 text-sm">{day.hours}</p> : null}
                     {day.lines.map((line) => (
@@ -170,7 +178,7 @@ export default async function DriverEarningsPage() {
             </Panel>
           </>
         )}
-      </div>
-    </FreshDriverAuthority>
+      </FreshDriverAuthority>
+    </div>
   );
 }
