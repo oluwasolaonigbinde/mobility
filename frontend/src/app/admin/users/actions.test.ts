@@ -21,6 +21,7 @@ vi.mock("@/lib/env", () => ({
 }));
 vi.mock("@/lib/api/client", () => ({ createRelayedApiClient: mocks.client }));
 import { ApiError } from "@/lib/api/errors";
+import { UNCONFIRMED } from "@/lib/api/form-problem";
 import {
   createUserAction,
   setTemporaryPasswordAction,
@@ -159,7 +160,7 @@ describe("changing a staff login's departments", () => {
         departments: ["finance"],
         current_password: "",
       }),
-    ).toEqual({ error: "Enter your password to confirm." });
+    ).toEqual({ error: "Enter your password." });
     expect(mocks.patch).not.toHaveBeenCalled();
   });
 
@@ -192,7 +193,7 @@ describe("changing a staff login's departments", () => {
     ).toEqual({ error: message });
   });
 
-  it("reports an unreachable server", async () => {
+  it("never says a change was refused when its answer was lost", async () => {
     mocks.patch.mockRejectedValueOnce(new Error("offline"));
     expect(
       await updateStaffDepartmentsAction({
@@ -200,7 +201,7 @@ describe("changing a staff login's departments", () => {
         departments: ["operations"],
         current_password: "pw",
       }),
-    ).toEqual({ error: "Could not reach the server." });
+    ).toEqual({ error: UNCONFIRMED });
   });
 });
 
@@ -221,7 +222,7 @@ describe("setTemporaryPasswordAction", () => {
       error: "Use a password of at least 12 characters.",
     });
     expect(await setTemporaryPasswordAction({ ...input, current_password: "" })).toEqual({
-      error: "Enter your password to confirm.",
+      error: "Enter your password.",
     });
     expect(mocks.post).not.toHaveBeenCalled();
   });
@@ -236,8 +237,6 @@ describe("setTemporaryPasswordAction", () => {
       expect(await setTemporaryPasswordAction(input)).toEqual({ error: message });
     }
     mocks.post.mockRejectedValueOnce(new Error("offline"));
-    expect(await setTemporaryPasswordAction(input)).toEqual({
-      error: "Could not reach the server.",
-    });
+    expect(await setTemporaryPasswordAction(input)).toEqual({ error: UNCONFIRMED });
   });
 });

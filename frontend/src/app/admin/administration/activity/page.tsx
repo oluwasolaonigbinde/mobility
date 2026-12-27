@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { DepartmentChips } from "@/components/staff/chips";
+import { DepartmentNames } from "@/components/staff/chips";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { Pagination } from "@/components/ui/pagination";
@@ -134,7 +134,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
                 header: "Department",
                 cell: (event) =>
                   event.actor_departments?.length ? (
-                    <DepartmentChips departments={event.actor_departments} />
+                    <DepartmentNames departments={event.actor_departments} />
                   ) : (
                     <span className="text-muted max-sm:hidden">—</span>
                   ),

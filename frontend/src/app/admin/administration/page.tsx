@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PortalIcon } from "@/components/brand/portal-icon";
-import { DepartmentChips, StatusChip } from "@/components/staff/chips";
+import { DepartmentNames, StatusChip } from "@/components/staff/chips";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { Pagination } from "@/components/ui/pagination";
@@ -107,13 +107,17 @@ export default async function StaffPage({
               {
                 key: "departments",
                 header: "Departments",
-                cell: (user) => <DepartmentChips departments={user.staff_departments} />,
+                cell: (user) => <DepartmentNames departments={user.staff_departments} />,
               },
               {
                 key: "status",
                 header: "Status",
                 phone: "amount",
-                cell: (user) => <StatusChip status={user.status} />,
+                cell: (user) => (
+                  <span className={user.status === "active" ? "max-sm:hidden" : undefined}>
+                    <StatusChip status={user.status} />
+                  </span>
+                ),
               },
             ]}
           />

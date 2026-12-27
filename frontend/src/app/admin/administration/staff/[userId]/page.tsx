@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { DepartmentChips, StatusChip } from "@/components/staff/chips";
+import { DepartmentNames, StatusChip } from "@/components/staff/chips";
 import { DataTable } from "@/components/staff/data-table";
 import { RecordHeader } from "@/components/staff/record-header";
 import { Empty, Unavailable } from "@/components/staff/states";
@@ -52,7 +52,7 @@ export default async function StaffMemberPage({ params }: { params: Promise<{ us
         heading="h2"
         back={backFallback("staff", access.departments)}
         title={member.full_name}
-        status={<StatusChip status={member.status} />}
+        status={member.status === "active" ? undefined : <StatusChip status={member.status} />}
       />
       <div className="staff-grid-wide">
         <div className="grid gap-6">
@@ -68,7 +68,7 @@ export default async function StaffMemberPage({ params }: { params: Promise<{ us
               />
             ) : (
               <div className="staff-form">
-                <DepartmentChips departments={member.staff_departments} />
+                <DepartmentNames departments={member.staff_departments} />
                 <p className="text-muted text-sm">
                   {self
                     ? "You can't change your own departments."
@@ -122,22 +122,14 @@ export default async function StaffMemberPage({ params }: { params: Promise<{ us
             <dt>Phone</dt>
             <dd>{member.phone ?? "Not given"}</dd>
           </dl>
-          {member.can_set_temporary_password ? (
-            <div className="border-edge border-t px-4 py-4 sm:px-6">
+          <div className="staff-section-actions">
+            {member.can_set_temporary_password ? (
               <TemporaryPassword userId={member.id} name={member.full_name} />
-            </div>
-          ) : null}
-          {member.can_change_status ? (
-            <div className="border-edge border-t px-4 py-4 sm:px-6">
-              <UserStatusMenu
-                userId={member.id}
-                userLabel={member.full_name}
-                status={member.status}
-                role="admin"
-                buttonClassName={`staff-btn ${member.status === "active" ? "staff-btn-danger" : "staff-btn-secondary"}`}
-              />
-            </div>
-          ) : null}
+            ) : null}
+            {member.can_change_status ? (
+              <UserStatusMenu userId={member.id} name={member.full_name} status={member.status} />
+            ) : null}
+          </div>
         </section>
       </div>
     </>

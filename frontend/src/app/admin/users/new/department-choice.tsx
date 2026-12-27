@@ -41,12 +41,12 @@ export function DepartmentChoice({
             disabled={superAdmin && department !== "super_admin"}
             onChange={(event) => toggle(department, event.target.checked)}
           />
-          {DEPARTMENT_LABELS[department]}
-          {department === "super_admin" ? (
-            <span className="text-muted ml-auto text-[0.8125rem] font-normal">
-              Every workspace and Administration
-            </span>
-          ) : null}
+          <span className="py-2">
+            {DEPARTMENT_LABELS[department]}
+            {department === "super_admin" ? (
+              <span className="staff-sub">Every workspace and Administration</span>
+            ) : null}
+          </span>
         </label>
       ))}
     </fieldset>

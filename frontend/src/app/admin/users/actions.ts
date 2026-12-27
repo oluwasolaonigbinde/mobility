@@ -1,6 +1,6 @@
 "use server";
 
-import { publicActionError } from "@/lib/api/public-action-error";
+import { publicActionError, sendRefusal } from "@/lib/api/public-action-error";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
@@ -142,9 +142,7 @@ export async function updateUserStatusAction(
       },
     });
   } catch (error) {
-    unstable_rethrow(error);
-    if (error instanceof ApiError) return { error: publicActionError(error, staffMessages) };
-    return { error: "Could not reach the server." };
+    return { error: sendRefusal(error, staffMessages) };
   }
   revalidatePath("/admin/administration", "layout");
   return {};
@@ -163,9 +161,7 @@ export async function updateStaffDepartmentsAction(
   const parsed = departmentsSchema.safeParse(input);
   if (!parsed.success)
     return {
-      error: input.departments?.length
-        ? "Enter your password to confirm."
-        : "Choose at least one department.",
+      error: input.departments?.length ? "Enter your password." : "Choose at least one department.",
     };
   try {
     const api = await stepUpClient();
@@ -177,9 +173,7 @@ export async function updateStaffDepartmentsAction(
       },
     });
   } catch (error) {
-    unstable_rethrow(error);
-    if (error instanceof ApiError) return { error: publicActionError(error, staffMessages) };
-    return { error: "Could not reach the server." };
+    return { error: sendRefusal(error, staffMessages) };
   }
   revalidatePath("/admin/administration", "layout");
   return {};
@@ -208,7 +202,7 @@ export async function setTemporaryPasswordAction(
       error:
         (input.password?.length ?? 0) < 12
           ? temporaryPasswordMessages.PASSWORD_TOO_SHORT
-          : "Enter your password to confirm.",
+          : "Enter your password.",
     };
   try {
     const api = await stepUpClient();
@@ -220,10 +214,7 @@ export async function setTemporaryPasswordAction(
       },
     });
   } catch (error) {
-    unstable_rethrow(error);
-    if (error instanceof ApiError)
-      return { error: publicActionError(error, temporaryPasswordMessages) };
-    return { error: "Could not reach the server." };
+    return { error: sendRefusal(error, temporaryPasswordMessages) };
   }
   revalidatePath("/admin/administration", "layout");
   return {};
