@@ -232,7 +232,7 @@ One Terrax palette, defined once in `@theme` and used by both portals. Token nam
 **Character:** Rounded, even-weight headings over a neutral interface face. Weight 600 carries hierarchy; nothing is uppercase or letter-spaced.
 
 ### Hierarchy
-- **Display** (600, 1.625rem rising to 2rem at 1024 px, line-height 1.15, -0.02em): the page `h1` in `.staff-head`. A record title stays at 1.625rem (1.375rem when it is an `h2` inside Administration).
+- **Display** (600, 1.625rem rising to 2rem at 1024 px, line-height 1.15, -0.02em): the page `h1` in `.staff-head`. A record title stays at 1.625rem.
 - **Headline** (600, 1.375rem rising to 1.625rem at 640 px, 1.15, tabular lining numerals, never wraps): a figure in the figures band; the count under a pipeline stop.
 - **Title** (600, 1.125rem, 1.3): section and panel headings (`h2`). Dialog titles are 1.1875rem; pipeline `h3` is 0.9375rem.
 - **Body** (400, 0.875rem): tables, lists, form controls, buttons (600). Staff inputs are 0.875rem; dialog body text is 0.9375rem.
@@ -273,7 +273,7 @@ column below it; side padding 20 px, 40 px from 768 px. Under 768 px the band is
 button, the brand mark and the notices, and stays at the top while the page scrolls.
 
 ### Named Rules
-**The No Sideways Scroll Rule.** At 360–390 px no page scrolls horizontally. Tables stack, figures go one per line under 480 px, long names wrap (`overflow-wrap: anywhere`), and grid children use `minmax(0, 1fr)`. The one row that may scroll is the tab row, which fades on the side that has more.
+**The No Sideways Scroll Rule.** At 360–390 px no page scrolls horizontally. Tables stack, figures go one per line under 480 px, long names wrap (`overflow-wrap: anywhere`), and grid children use `minmax(0, 1fr)`. Tabs and filter pills wrap onto another line.
 
 **The Consolidation Rule.** A new view of the same records is a tab, a filter or a contextual action on the existing page, not a new page or menu item.
 
@@ -329,7 +329,7 @@ and `Pagination` from `src/components/ui`. Advertiser screens use `src/component
 - **Top bar:** search ("Search drivers, cars, campaigns, companies"), notices, and the date with "Nigeria time".
 
 ### Tabs and filter chips
-- **`ViewTabs`:** the primary switch between views of a page or record. URL-driven links; the active tab has `aria-current="page"`, ink text and a 2 px green underline. A count chip shows only above zero. On a phone the row scrolls, the active tab is scrolled into view, and a 48 px fade (`data-more="start|end|both"`) marks the side with more. Tabs size to their labels.
+- **`ViewTabs`:** the primary switch between views of a page or record. URL-driven links; the active tab has `aria-current="page"`, ink text and a 2 px green underline. A count chip shows only above zero. Tabs size to their labels, and a row too long for the screen wraps, so every tab shows whole.
 - **`FilterChips`:** secondary filters inside a view ("Needs a reply / Resolved / All"). 36 px pills that wrap; the active one is solid green.
 
 ### Tables and phone rows (`DataTable`)
@@ -343,13 +343,13 @@ and `Pagination` from `src/components/ui`. Advertiser screens use `src/component
 - **A row that opens something opens from anywhere on it** (`components/ui/open-row.ts`, attached once by `StaffRail`): a click outside its own buttons, links and boxes follows its `staff-row-link`: a link, or a button when the row opens a pop-up. That name stays the one thing keyboards and screen readers use.
 
 ### Toolbar (`TableToolbar`, `ToolbarMore`)
-A GET form (`role="search"`, named by `label`) above a table: optional search box, selects, a date range, a "Search" button, and "Clear" only while a filter is set (on a phone it stands after the filters, so the search box keeps its width). `autoApply` applies each change at once and drops the button. A filter marked `phone: "more"` sits behind a "Filters" toggle (`aria-expanded`) under 640 px and opens already expanded when it is in use. A single filter keeps a fixed 16.25rem width.
+A GET form (`role="search"`, named by `label`) above a table: optional search box, selects, a date range, a "Search" button, and "Clear" only while a filter is set (on a phone it stands after the filters, so the search box keeps its width). `autoApply` applies each change at once and drops the button. The dates and any filter marked `phone: "more"` sit behind a "Filters" toggle (`aria-expanded`) under 640 px, which opens already expanded when one of them is in use. A single filter keeps a fixed 16.25rem width.
 
 ### Figures band (`FiguresBand`)
 One surface holding a `<dl>` of figures divided by hairlines: label, value, and an optional one-line definition (`note`). One per line under 480 px, two up to 1200 px, then three; exactly four or five figures sit in one row (five from 1280 px). `phone="list"` shows label left and amount right on a phone. A figure whose list exists is a link with the arrow icon. An unread figure shows "Unavailable" in body type and drops its note; it is never shown as 0.
 
 ### Page, section and record heads
-- **Page head** (`staff-head`): the `h1` and the page's action at the right. A line under the title appears only when it changes what the person does.
+- **Page head** (`staff-head`): the `h1` and the page's action at the right, above the tabs, never among the filters. A line under the title appears only when it changes what the person does.
 - **Section head** (`staff-section-head`, `staff-panel-head`; `Panel plain` keeps the name for screen readers only, when the content says it): an `h2`, optionally a state chip beside it (`staff-section-name`), a count (`staff-title-count`), and that section's actions (`staff-section-actions`) at the right.
 - **`RecordHeader`:** back link to the parent list, title, status chip, an optional plain sub-line (a campaign's company), `note` (what someone waits for here, with its chip), `primary` (the one main action plus `MoreMenu`), the route line as children, and `tabs`. `brief`, for the tabs after the first, leaves the route line out on a phone; give the state as a chip beside the title there.
 
@@ -357,7 +357,7 @@ One surface holding a `<dl>` of figures divided by hairlines: label, value, and 
 The signature component. An ordered list drawn as a road: done stops are solid green with a tick, the current stop is gold with a pin and `aria-current="step"`, later stops are outlined. Each stop names the stage and may carry a date, a count or an owner. A stop is a link only when it opens a list. On a record under 640 px only the current stop is named; `wrap` lays pipeline stops two per row. Show only stages the record actually stores. On a driver the pin is the stage to come, noted "Not yet", so the stage reached is the chip beside the name; a stopped driver has the chip and no line. `staff-progress` is the short one-bar form for a table cell.
 
 ### Facts, lists and notes
-- **Facts** (`staff-dl`): label and value pairs; label above value on a phone, a 12rem label column from 640 px (`staff-dl-narrow` for short labels: 7rem beside the value at every width; `staff-dl-stack` always stacked).
+- **Facts** (`staff-dl`): label and value pairs, "Not given" for a missing one; label above value on a phone, a 12rem label column from 640 px (`staff-dl-narrow` for short labels: 7rem beside the value at every width; `staff-dl-stack` always stacked).
 - **Work list** (`staff-list` of `staff-row`): title and detail line, without an icon; `data-tone="red"` on the title puts a small red dot before what is urgent. A row that opens something carries `data-go` and shows its title in green.
 - **Note** (`staff-note`), **history** (`staff-history`) and **activity** (`ActivityList`): plain rows divided by hairlines.
 - **An opened conversation or enquiry** (`staff-inbox-pane`): a page of its own under a `RecordHeader` whose Back is `fixed` to the Inbox; the words first, its few facts at the right from 1024 px (above a conversation, under an enquiry on a narrower screen).

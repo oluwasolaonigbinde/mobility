@@ -353,7 +353,7 @@ of their own notices.
 ### The date line in the header
 
 At the right of the top bar: a clock icon, then today's date and the time in Nigeria time, for
-example "Mon 7 Dec · 2:45 pm". The time moves on at the start of each minute while the page is
+example "Mon 7 Dec, 2:45 pm". The time moves on at the start of each minute while the page is
 open. Pointing at it shows "Nigeria time", and a screen reader reads "Nigeria time" after it. It
 is part of the frame, so it shows on every staff page, but only on screens 1,024 pixels wide or
 more. Phones and most tablets do not show it.
@@ -695,7 +695,7 @@ Active users of an active company get campaign notices in the app and by email i
 5. **Driver, then Finance: a new bank account.** When the driver changes bank details, none of their pay can be sent until Finance checks the new account on **Bank checks**. Until then it is in **To pay** as **New bank details waiting for a check**, and the driver's Home and Earnings say why they aren't paid yet. After the check, the first payment to that account is never automatic: it waits in **To pay** as **New bank account** until a person pays it. A fleet's account works the same way: one first payment, for any of its drivers, opens it for all of them.
 6. **System: the weekly automatic run.** From Monday 00:00, Nigeria time, the worker checks every five minutes and, when automatic payouts are on and connected, queues one transfer per driver and payee (the driver, or the fleet a job was accepted in) for the week that ended on Sunday **(automatic)**. A trip that runs past Sunday midnight is paid with the week it ends in. A driver waits while a trip that started in the ended week is still open, has no pay worked out yet, or has pay waiting for its release check; after one day (Tuesday 00:00) the run sends what is ready, and the rest goes with a later transfer. A held trip makes nobody wait: its pay stays out and the rest is sent. An open dispute stops all the driver's pay. Clean means: ordinary weekly pay for a trip, in naira, never flagged, never corrected, never refused by the bank, a checked bank account paid before, and within the weekly amount for that week. There is at most one automatic transfer for a week per driver and payee; it can also hold late pay of earlier weeks. The Driver payouts header then reads "Automatic payouts are on. Last sent <day>, <time>: N payments, ₦X.", which is the last run's queued transfers and total, before the bank confirms the outcome. The driver gets no notice.
 7. **System: what it leaves.** Pay Finance can send but the automatic run leaves for a person appears in **To pay** with its **Why**. When pay the run would otherwise send fails the weekly-limit check (the week's earnings or transfers would exceed the weekly amount, the driver's jobs that week have different weekly amounts, or Cardvert cannot establish a safe weekly limit), Cardvert leaves it out of the run and raises a **Weekly pay to check** alert under Problems > **Other problems**, with an in-app notice to Finance.
-8. **Finance: Pay by hand.** On Driver payouts > To pay, Finance ticks rows (or presses a row's **Pay**), up to 200 at a time. Pay covers ended weeks only: this week's trips are never in it. The pop-up names who is paid and the total, says when a payment won't be sent because that pay goes against money owed back, and warns of a first payment to a new bank account. On **Pay** every row is worked out again and nothing is sent unless each one still matches; then the payment is approved as "Paid by Finance" and one transfer per row is queued; a repeated click pays once. The message reads, for example, "Sending 2 payments · ₦3,565.79", with **See in Paid**.
+8. **Finance: Pay by hand.** On Driver payouts > To pay, Finance ticks rows (or presses a row's **Pay**), up to 200 at a time. Pay covers ended weeks only: this week's trips are never in it. The pop-up names who is paid and the total, says when a payment won't be sent because that pay goes against money owed back, and warns of a first payment to a new bank account. On **Pay** every row is worked out again and nothing is sent unless each one still matches; then the payment is approved as "Paid by Finance" and one transfer per row is queued; a repeated click pays once. The message reads, for example, "Sending 2 payments, ₦3,565.79", with **See in Paid**.
 9. **System: on its way.** Each transfer shows on Paid > **Sending**. Each confirmed transfer moves to **Paid**, counts in **Paid to drivers this month** and reduces what is owed **(automatic)**. On the driver's Earnings page the payment and its trips read "Being sent", then "Paid" with the date. **Still sending** under Problems includes transfers still reserved or submitted an hour after approval. Finance can use **Check now** on a submitted transfer with a provider reference. At 40 minutes past each hour the worker checks up to 100 of the oldest submitted transfers with a reference that were approved at least an hour earlier. The separate sending process follows up transfers that still have no reference.
 10. **System: failure.** A transfer the bank returns shows under Problems > **Failed payments** and in the Overview's **Needs attention** while its pay is still owed and has not gone into a later payment. The pay goes back to **To pay** with the Why **The bank refused the last payment**. Cardvert never sends it again automatically. When an automatic payment fails, Finance also gets an in-app alert.
 11. **Finance: pays it again.** **Find in To pay** on the failed row opens the driver in To pay, where **Pay** sends everything ready in that row in one transfer, to the bank account that is checked now. A trip that is now held stays out and the rest is sent. The failed payment then leaves the list. The driver is not told.
@@ -1020,7 +1020,7 @@ The **Status** choices, in the order a campaign moves through them:
 | **Cancelled** | Cancelled campaigns. |
 | **Changes asked** | Campaigns Operations sent back with **Ask for changes**. |
 
-A row opens the campaign record; a **Change request** row opens its Changes tab; a **Cancellation request** row opens the record with the request shown. Empty messages: "No campaigns yet.", the chosen status in words (for example "No draft campaigns." or "No new designs to print."), "No campaigns match." (a search) and "Nothing to decide."
+A row opens the campaign record; a **Change request** row opens its Changes tab; a **Cancellation request** row opens the record with the request shown. Empty messages: "No campaigns yet.", the chosen status in words (for example "No draft campaigns." or "No new designs to print."), "No match for …" (a search) and "Nothing to decide."
 
 **Statuses.** As in the campaign life cycle, in the same words as the campaign record.
 
@@ -1192,13 +1192,13 @@ The campaign's history of staff and system actions, newest first, 25 a page.
 | **Driver** | The name; opens the driver record. |
 | **Phone** | The phone number, or a dash. |
 | **Usual areas** | The districts the driver usually drives in, or a dash. |
-| **Status** | The stage as a chip (**Applied** in gold, **Available** and **On a job** in green, **Suspended** and **Not approved** in red, **Approved**, **Needs renewal** and **Can't take jobs** plain), with a second line where the chip does not say everything. A driver suspended or not approved while their application is still open shows the **Suspended** or **Not approved** chip with "Application still open" under it. For **Applied**, what the application waits for, in this order: "Ready for review" (the identity and bank details wait for Compliance), "Waiting for Finance's bank check", "Car ready for review", or "Waiting for the driver's documents" when it is in none of those review lists; when those lists could not be read in full, "Since <day>" (the day the driver's profile was made) instead. For **Approved**, the login: "Link sent <day>", "Link expired" or "Not set up". For **Needs renewal**, the reasons, a line each: "Licence expired", "Document expired", "New documents waiting for review", "New documents not accepted", "ID and bank checks incomplete", and for the car "Car approval expired", "Car waiting for review", "Car documents not accepted" or "No approved car". For **Can't take jobs**, "Login turned off". |
+| **Status** | The stage as a chip (**Applied** in gold, **Available** and **On a job** in green, **Suspended** and **Not approved** in red, **Approved**, **Needs renewal** and **Can't take jobs** plain), with a second line where the chip does not say everything. A driver suspended or not approved while their application is still open shows the **Suspended** or **Not approved** chip with "Application still open" under it. For **Applied**, what the application waits for, in this order: "Ready for review" (the identity and bank details wait for Compliance), "Waiting for Finance's bank check", "Car ready for review", or "Waiting for the driver's documents" when it is in none of those review lists; when those lists could not be read in full, "Since <day>" (the day the driver's profile was made) instead. For **Approved**, the login: "Link sent <day>", "Link expired" or "Not set up". For **Needs renewal**, the reasons, a line each: "Licence expired", "Document expired", "New documents waiting for review", "New documents not accepted", "Checks incomplete", and for the car "Car approval expired", "Car waiting for review", "Car documents not accepted" or "No approved car". For **Can't take jobs**, "Login turned off". |
 | **Campaign** | The driver's current job: the campaign (opens the campaign's Cars tab), with the plate under it, then "Since <day>" (the job's start) or "Not started" (an accepted job). A dash with no current job. |
 | **Action** | **Send link** or **Resend link**, for Operations (below). Left out when no row on the page offers it. |
 
 The **Fleets** tab lists every fleet, with drivers or without, 25 a page: **Fleet**, **Contact** (name and email), **Phone**, **Status** (**Waiting for bank check**, **Active** in plain text, **Suspended**) and, for Operations and Compliance, **Suspend fleet** or **Restore fleet**. The search, the Status filter and **Add driver** are on the Drivers tab only. When the fleets can't be read, the tab stays and says "Couldn't load fleets."
 
-Order: newest added first, 25 a page. Empty messages: "No drivers yet." and "No drivers match." (a search or a status chosen). A search that finds nothing also offers "Search cars for '<text>'", which opens Cars with the same search, since a plate is found there.
+Order: newest added first, 25 a page. Empty messages: "No drivers yet.", "No drivers with this status." and "No match for …" (a search). A search that finds nothing also offers "Search cars for '<text>'", which opens Cars with the same search, since a plate is found there.
 
 **Actions**
 
@@ -1356,7 +1356,7 @@ The driver's history of staff and system actions, newest first, 25 a page.
 | **Status** | The car's status: **Active** (plain text), **In review** (gold), **Suspended** (red), **Retired**. A car whose approval end date has passed shows **Approval expired** (red) instead, whether it is still Active or the expiry check has moved it back to in review status, so every car with that chip is in the **Approval expired** list; once its new documents are with Compliance it shows **In review**. A car in review status that is not ready for Compliance (no documents sent, documents sent back for changes, or its driver not approved) and whose approval has not expired shows **Waiting for documents** (plain) instead of In review; when the page cannot read the In review list in full it shows **In review**. |
 | **Approved until** | The car's approval end date (on a phone "Approved until" and the date), or a dash. |
 
-For Operations an **Action** column shows **Restore** on Suspended and Retired cars; it is left out when the page has none. Empty messages: "No cars yet.", "No cars match." (a search, or a car status chosen), "No approvals end in the next 14 days.", "No active car's approval has expired."
+For Operations an **Action** column shows **Restore** on Suspended and Retired cars; it is left out when the page has none. Empty messages: "No cars yet.", "No cars with this status.", "No match for …" (a search), "No approvals end in the next 14 days.", "No active car's approval has expired."
 
 **Statuses.** As in the car life cycle.
 **Actions.** **Restore** ("Restore [plate]?"), as on the driver record's Cars tab: the car returns to Active when its latest documents are approved, still in date and match its details, otherwise it waits for documents. Message: "[plate] restored", or "[plate] restored. Waiting for documents."
@@ -1407,7 +1407,7 @@ For Operations an **Action** column shows **Restore** on Suspended and Retired c
 | Listed under **Car approval expired** | **Car approval expired** (red) | "Ended <day>" (the day the car's approval ended) | **Remove from campaign** |
 | Waiting for a [new design](#a-new-design), in any list | The job's own chip, and **Needs the new design** (gold) | The job's own line; also "Photos not approved, waiting for new ones" when Compliance sent photos of it back | The job's own button |
 
-Empty messages: "No current jobs.", "No offers waiting for an answer.", "No jobs are waiting to be fitted.", "No jobs are ready to start.", "No jobs running.", "No car on a running campaign has gone 7 days without driving.", "No running job has a car whose approval expired." and, after a search, "No jobs match."
+Empty messages: "No current jobs.", "No offers waiting for an answer.", "No jobs are waiting to be fitted.", "No jobs are ready to start.", "No jobs running.", "No car on a running campaign has gone 7 days without driving.", "No running job has a car whose approval expired." and, after a search, "No match for …"
 
 **Statuses.** As in the job life cycle.
 
@@ -2379,10 +2379,11 @@ The campaign record and the driver record are explained in the Operations part; 
 
 Every Administration page is for Super Admin only; anyone else sees "This belongs to Super
 Admin". The page title **Administration** sits above three tabs: **Staff**, **Activity** and
-**System**. A staff member's page and Add staff keep the Staff tab highlighted; both have the
-Back link (see [Going back from a record](#going-back-from-a-record)), which, opened directly,
-leads to **Staff**. The **System** tab carries the number of open system health alerts beside
-its name.
+**System**; on the Staff tab the **Add staff** button stands beside it. The **System** tab carries
+the number of open system health alerts beside its name. A staff member's page and Add staff have
+their own title and no tabs; both have the Back link (see [Going back from a
+record](#going-back-from-a-record)), which, opened directly, leads to **Staff**. On a phone
+"Administration" stands above their title.
 
 ### Staff
 
@@ -2406,7 +2407,8 @@ automatic accounts are hidden), newest first, 25 a page.
 Filters: **Name or email** (with **Search**) and **Department** (**All departments**, or one
 department; choosing Super Admin shows only Super Admins) and **Status** (**All**, **Active**,
 **Invited**, **Suspended**, **Turned off**); the dropdowns apply at once. **Clear** appears when a filter is set.
-An empty list says "No staff match." or "No staff logins yet."
+An empty list says "No match for …" (a search), "No staff match." (a department or status chosen)
+or "No staff logins yet."
 
 **Statuses**
 
@@ -2425,7 +2427,7 @@ An empty list says "No staff match." or "No staff logins yet."
 
 **Links to other pages.** A name opens the staff member's page.
 **How complete it is.** Complete.
-**Behind the screen.** `frontend/src/app/admin/administration/page.tsx`;
+**Behind the screen.** `frontend/src/app/admin/administration/(tabs)/page.tsx`;
 `GET /api/v1/admin/users?role=admin` (`app/api/v1/admin.py` `admin_list_users`,
 `app/services/users.py` `list_users`; staff logins are listed, and counted, only for a login
 holding `staff.manage`).
@@ -2436,23 +2438,23 @@ holding `staff.manage`).
 what they did recently.
 **Who uses it.** Super Admin.
 
-The page shows the Back link, the person's name, with a status chip unless they are Active; on the left **Departments** and **Recent
-activity**; on the right **Login** with **Email**, **Phone** (or "Not given"),
-**Set temporary password** and the status
-button.
+The page shows the Back link and the person's name, with a status chip unless they are Active.
+Under it, **Departments** and **Recent activity** on the left and **Login** on the right, with
+**Email** (opens an email to them), **Phone** (starts a call; or "Not given"), **Set temporary
+password** and the status button. On a phone the order is Departments, Login, Recent activity.
 
-**Lists.** **Recent activity**: the last 10 things this person did (not things done to their
-login), with **Activity** and **When** (Nigeria time), or "No activity yet." There is no link to
-the full Activity list.
+**Lists.** **Recent activity**: the latest 5 things this person did (not things done to their
+login), each with its day and time in Nigeria, or "No activity yet." When there are more, **See
+all** opens the Activity tab filtered to this person.
 
 **Actions**
 
 | Action | Who can | When it is offered | What happens | Can it be undone |
 |---|---|---|---|---|
-| **Save departments** | Super Admin | Not on your own login, and not on the only active Super Admin. The ticks show the current departments; the button works once they change and at least one is ticked. Ticking Super Admin greys out the others. | Pop-up **Change …'s departments?** shows old and new ("Now: Operations. New: Finance, Customer Service.") and "They are signed out and get the new access when they sign in again." It asks **Your password** (the Super Admin's own). **Change departments** saves; **Cancel** closes. The person is signed out on every device; at their next sign-in their menus, counts, notices and permissions follow the new departments, and they no longer see notices of departments they lost. A message confirms "…'s departments changed." Recorded in Activity as "Sign-in account updated". The person is not emailed. | Yes, change them back |
-| **Suspend** | Super Admin | Active logins, not your own, not the only active Super Admin | Pop-up **Suspend …?** "They are signed out now and can't sign in until you restore them." **Suspend** confirms; **Cancel** closes. No password is asked. A message confirms "… suspended." The status becomes Suspended, the person is signed out on every device and cannot sign in or reset their password. New notices for their department go to its other active members, or to Super Admins if none are left. Recorded in Activity as "Sign-in account updated". The person is not emailed. | Yes, Restore |
+| **Save departments** | Super Admin | Not on your own login, and not on the only active Super Admin. The ticks show the current departments; the button works once they change and at least one is ticked. Ticking Super Admin greys out the others. | Pop-up **Change …'s departments?** shows old and new ("Now: Operations. New: Finance, Customer Service.") and "They are signed out and get the new access when they sign in again." It asks **Your password** (the Super Admin's own). **Change departments** saves; **Cancel** closes. The person is signed out on every device; at their next sign-in their menus, counts, notices and permissions follow the new departments, and they no longer see notices of departments they lost. A message confirms "…'s departments changed". Recorded in Activity as "Sign-in account updated". The person is not emailed. | Yes, change them back |
+| **Suspend** | Super Admin | Active logins, not your own, not the only active Super Admin | Pop-up **Suspend …?** "They are signed out now and can't sign in until you restore them." **Suspend** confirms; **Cancel** closes. No password is asked. A message confirms "… suspended". The status becomes Suspended, the person is signed out on every device and cannot sign in or reset their password. New notices for their department go to its other active members, or to Super Admins if none are left. Recorded in Activity as "Sign-in account updated". The person is not emailed. | Yes, Restore |
 | **Set temporary password** | Super Admin | Active staff logins, not your own | Pop-up **Set a temporary password for …?** "They are signed out everywhere and must choose their own password at the next sign-in. Give them this password yourself." It asks **Temporary password** (at least 12 characters, shown as typed) and **Your password** (the Super Admin's own). **Set password** saves; **Cancel** closes. The person's old password stops working, they are signed out on every device, and reset links already emailed to them stop working. At the next sign-in with the temporary password they go straight to **Change password**, and the normal staff pages and actions are blocked until they choose their own. A staff member whose email works can still use **Forgot password?** instead. A message confirms "Temporary password set for …". Recorded in Activity as "Temporary password set", under the Super Admin who did it. The person is not emailed: the Super Admin tells them the password. | Not as such; set another, or the person changes it |
-| **Restore** | Super Admin | Suspended or Turned off logins, not your own, not the only active Super Admin | Pop-up **Restore …?** "They sign in with the password they had." It asks **Your password** (the Super Admin's own). **Restore** confirms; **Cancel** closes. The status becomes Active. A message confirms "… restored." Recorded in Activity as "Sign-in account updated". | Yes, Suspend |
+| **Restore** | Super Admin | Suspended or Turned off logins, not your own, not the only active Super Admin | Pop-up **Restore …?** "They sign in with the password they had." It asks **Your password** (the Super Admin's own). **Restore** confirms; **Cancel** closes. The status becomes Active. A message confirms "… restored". Recorded in Activity as "Sign-in account updated". | Yes, Suspend |
 
 Messages these actions can show: "Enter your password.",
 "That password isn't right.", "Too many password attempts. Try again in a few minutes.", "You
@@ -2471,7 +2473,8 @@ Invited login, or removing a login. Set temporary password is not offered on a S
 Turned off or Invited login.
 
 **How complete it is.** Complete for departments, status and a temporary password; no profile
-editing.
+editing. If the login can't be read, the page keeps its title and Back link and says "Couldn't
+load this staff member."
 **Behind the screen.** `frontend/src/app/admin/administration/staff/[userId]/page.tsx`,
 `departments-form.tsx`, `frontend/src/app/admin/users/user-status-menu.tsx`,
 `temporary-password.tsx`, `frontend/src/app/admin/users/actions.ts` (`updateStaffDepartmentsAction`,
@@ -2485,20 +2488,22 @@ guard; `staff_change_permissions`; `set_temporary_password`, `can_set_temporary_
 **What it is for.** Create a staff login.
 **Who uses it.** Super Admin.
 
-Fields: **Full name**, **Phone** (optional), **Email**, **Temporary password** (at least 12
-characters, shown as typed so it can be passed on), **Departments** (ticks; **Super Admin**,
-"Every workspace and Administration", greys out the others) and **Your current password** (the
-Super Admin's own).
+Fields: **Full name**, **Email**, **Phone (optional)**, **Temporary password** (shown as typed so
+it can be passed on; under it "At least 12 characters. Give it to them yourself; no email is
+sent."), **Departments** (ticks; **Super Admin**, "Everything, including Administration", greys out
+the others) and **Your password** (the Super Admin's own).
 
 | Action | Who can | When it is offered | What happens | Can it be undone |
 |---|---|---|---|---|
-| **Create account** | Super Admin | Always | Creates an Active staff login with those departments and the temporary password, then opens the new person's page. Nothing is sent to the new person: the Super Admin gives them the temporary password. At their first sign-in they must replace it before anything else works. From then on they receive their departments' notices. Recorded in Activity as "Sign-in account added". | Suspend the login; it cannot be deleted |
+| **Add staff** | Super Admin | Always | Creates an Active staff login with those departments and the temporary password, opens the new person's page and confirms "… added". Nothing is sent to the new person: the Super Admin gives them the temporary password. At their first sign-in they must replace it before anything else works. From then on they receive their departments' notices. Recorded in Activity as "Sign-in account added". | Suspend the login; it cannot be deleted |
 
-Messages: "Enter a full name.", "Enter a valid email.", "Use a password of at least 12
-characters.", "Choose at least one department.", "Enter your current password.", "That email
-already has a login." (the email is already used by any login on Cardvert, staff, driver or
-advertiser), "That password isn't right." A refused attempt keeps what was typed except the
-Super Admin's password.
+Messages under a field: "Enter a full name.", "Enter an email.", "Check the email.", "Enter a
+temporary password.", "Use a password of at least 12 characters.", "Choose at least one
+department.", "Enter your password." Refusals, above the button: "That email already has a login."
+(the email is already used by any login on Cardvert, staff, driver or advertiser), "That password
+isn't right." and "Too many password attempts. Try again in a few minutes." If no answer came
+back: "We couldn't confirm the login was added. Look for them in Staff before trying again." A
+refused attempt keeps what was typed except the Super Admin's password.
 
 **Links to other pages.** The Back link, to the page the person came from or, opened directly,
 to Staff.
@@ -2513,24 +2518,25 @@ to Staff.
 **What it is for.** The record of who did what, for checking and investigation.
 **Who uses it.** Super Admin, to read.
 
-**Lists.** One row per recorded action, newest first, 50 a page, with **← Prev**, **Next →**
-and "Page 1 of 79 · 3921 total" (the preview on 7 Dec).
+**Lists.** One row per recorded action, newest first, 50 a page, with **Previous**, **Next**
+and "Page 1 of 79" (the preview on 7 Dec).
 
 | Column | Shows |
 |---|---|
-| **Activity** | What happened, in plain words ("Signed in", "Funding approved", "Payment send authorised"); an action with no plain name shows "Activity recorded" |
+| **What** | What happened, in plain words ("Signed in", "Funding approved", "Payment send authorised"); an action with no plain name shows "Activity recorded" |
 | **By** | The person's name (or email), or **Cardvert** for the automatic accounts and actions with no person |
 | **Department** | The departments the person held when they acted, by name; "—" for drivers, advertisers and the system |
-| **When** | Date and time, Nigeria time |
+| **When** | Day and time in Nigeria, for example "Mon 7 Dec, 14:45" |
 
-Filters, applied as soon as they change: **Department** (**All departments** or one: actions by
-people who held that department at the time), **Person** (**Everyone** or one staff login, from
-the 100 newest staff logins; drivers and advertisers cannot be chosen), **Activity** (**All
-activity** or one of 15 kinds: Signed in, Sign-in unsuccessful, Sign-in temporarily limited,
+Filters, applied as soon as they change: **Person** (**Everyone** or one staff login, from
+the 100 newest staff logins; drivers and advertisers cannot be chosen; an older login opened from
+its own page's **See all** is named too), **Department** (**All departments** or one: actions by
+people who held that department at the time), **What** (**Everything** or one of 15 kinds: Signed in, Sign-in unsuccessful, Sign-in temporarily limited,
 Campaign resumed, Campaign paused, Driver updated their details, Driver profile created, Driver
 details or status updated, Campaign created, Campaign details updated, Campaign sent for review,
 Campaign approved, Changes asked, Campaign scheduled, Campaign started) and **From** /
-**To** (Nigeria days, both included). **Clear** resets them. Empty results say "No activity
+**To** (Nigeria days, both included). **Clear** resets them. On a phone Person shows and the rest
+stand behind **Filters**, which opens by itself when one of them is set. Empty results say "No activity
 matches." or "No activity yet."
 
 **What is recorded.** Every action that changes a record, by staff, drivers, advertisers or the
@@ -2542,9 +2548,9 @@ recorded. Emails and in-app notices are not listed as such. A row does not say w
 action was on and does not link to it; for example "Sign-in account updated" does not say whose
 login was changed.
 
-**How complete it is.** Partly built: the Activity filter offers 15 of the roughly 200 kinds the
+**How complete it is.** Partly built: the What filter offers 15 of the roughly 200 kinds the
 list can show, and rows do not name or link the record.
-**Behind the screen.** `frontend/src/app/admin/administration/activity/page.tsx`;
+**Behind the screen.** `frontend/src/app/admin/administration/(tabs)/activity/page.tsx`;
 `GET /api/v1/admin/audit-events` (`app/api/v1/audit.py` `admin_list_audit_events`, permission
 `audit.read_all`; `app/services/audit.py` `create_audit_event`, `actor_departments_for`); labels
 in `frontend/src/lib/status/admin.ts` (`adminActivity`, `activityFilterOptions`, `adminActor`).
@@ -2560,11 +2566,10 @@ zero.
 #### System health alerts
 
 A table (caption "System health alerts") with one row per open Super Admin alert, newest first,
-50 a page, with page controls beyond 50. Columns: **What** (what is wrong, with a count where there is one, and
-what to do, for example "Emails failed or are waiting too long (3). Check email delivery settings
-and failed emails.", with the kind **System check needs attention** beneath), **Since** (the day
-it opened, with how long it has been open beneath, for example "2 days"), and **Action**
-(**Mark followed up**). On a phone each row is two lines. With none open: "No open alerts."
+50 a page, with page controls beyond 50. Columns: **What** (what is wrong in bold, with a count where
+there is one, then what to do, for example "Emails failed or are waiting too long (3)" and "Tell the
+developer."), **Since** (the day it opened) and **Action** (**Mark followed up**). With none open:
+"No alerts."
 
 Who raises them and when: the system runs a set of health checks every five minutes. A check
 that finds a problem opens an alert, at most one per check per calendar day (the day changes at
@@ -2579,7 +2584,7 @@ attention", which opens System). The checks that land here:
 | **Location storage needs extending** | Storage for coming location data has not been prepared |
 | **Emails failed or are waiting too long** (N) | Emails failed in the last day, or have waited more than 15 minutes unsent (deliberately skipped emails are not counted) |
 | **Emails aren't connected yet.** | Email sending is not set up |
-| (any other text, kind "Payment problem to review") | An alert of a kind the system does not recognise |
+| **Payment problem to review** or **System check needs attention** | An alert of a kind the system does not recognise |
 
 The other checks go elsewhere: "payments stuck" and "payouts paused for over a day" to Finance's
 Problems, and "trips not reporting" to Operations as Tracking alerts.
@@ -2595,9 +2600,9 @@ problem is still there the next day, a new alert opens.
 
 **Automatic and by hand.** Health alerts are raised by the system; closing them is by hand.
 **How complete it is.** Complete.
-**Behind the screen.** `frontend/src/app/admin/administration/system/page.tsx`,
+**Behind the screen.** `frontend/src/app/admin/administration/(tabs)/system/page.tsx`,
 `frontend/src/app/admin/alert-actions.ts` (`followUpAlertAction`), labels in
-`frontend/src/lib/payouts/automatic.ts` (`alertDetail`, `alertLabel`);
+`frontend/src/lib/payouts/automatic.ts` (`systemAlertWords`);
 `GET /api/v1/admin/payouts/automatic/alerts?department=super_admin`,
 `POST /api/v1/admin/payouts/automatic/alerts/{alert_id}/resolve`
 (`app/services/automatic_payouts.py` `resolve_automatic_payout_alert`, `raise_alert`); checks in
@@ -2741,7 +2746,7 @@ Today the Overview has the six figures, Departments, Needs attention and the two
 ### Date and time
 
 **What does the header show, and on which screens?**
-The date line belongs to the frame around every staff page: a clock symbol, then the date and the time of day in Nigeria time, for example "Mon 7 Dec · 2:45 pm". The time moves on each minute while the page is open. "Nigeria time" shows when pointing at it and is read out by screen readers. It appears only on screens at least 1,024 pixels wide, so phones and most tablets never show it.
+The date line belongs to the frame around every staff page: a clock symbol, then the date and the time of day in Nigeria time, for example "Mon 7 Dec, 2:45 pm". The time moves on each minute while the page is open. "Nigeria time" shows when pointing at it and is read out by screen readers. It appears only on screens at least 1,024 pixels wide, so phones and most tablets never show it.
 
 ### Global KPI behaviour
 
@@ -2816,7 +2821,7 @@ Before the December redesign, staff money lived on one page, Money, with tabs Pa
 For one row it asks "Pay ₦X to <who is paid>?"; for several, "Pay ₦X in N payments?" with up to five lines of name and amount and "and N more". Each row is one transfer. It adds a line when a row gets no payment because its pay goes against money owed back, the new bank account warning when it applies, and a line asking for the bank details to be checked when the bank returned the last payment to the same account. It does not repeat the trips, Since or the Why from the table.
 
 **How many bank transfers does one Pay make?**
-One per row (a driver and who is paid for their jobs), however many trips and ended weeks it covers. **Sending** means Cardvert queued the transfers; **Paid** shows which transfers the bank confirmed. The message counts payments, for example "Sending 2 payments · ₦3,565.79". When a chosen row's pay all went against money owed back, it says "Sending 1 of 2 payments · … The rest went against money owed back." The number of trips on a row opens to every trip the transfer covers.
+One per row (a driver and who is paid for their jobs), however many trips and ended weeks it covers. **Sending** means Cardvert queued the transfers; **Paid** shows which transfers the bank confirmed. The message counts payments, for example "Sending 2 payments, ₦3,565.79". When a chosen row's pay all went against money owed back, it says "Sending 1 of 2 payments · … The rest went against money owed back." The number of trips on a row opens to every trip the transfer covers.
 
 ### Finance: failed payments
 
