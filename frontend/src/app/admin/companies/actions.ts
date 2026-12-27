@@ -73,7 +73,7 @@ export async function addCompanyAction(form: FormData): Promise<ActionResult> {
   refresh();
   return {
     done: invited
-      ? `${parsed.data.name} added · invite sent`
+      ? `${parsed.data.name} added. Invite sent.`
       : `${parsed.data.name} added. Email isn't connected, so the invite wasn't sent.`,
     link: { href: `/admin/companies/${id}`, label: "Open company" },
   };
@@ -110,7 +110,7 @@ export async function addFromEnquiryAction(form: FormData): Promise<ActionResult
   return {
     done:
       invited === true
-        ? `${parsed.data.company} added · invite sent`
+        ? `${parsed.data.company} added. Invite sent.`
         : invited === false
           ? `${parsed.data.company} added. Email isn't connected, so the invite wasn't sent.`
           : `${parsed.data.company} added`,
@@ -178,6 +178,8 @@ export async function editCompanyAction(form: FormData): Promise<ActionResult> {
   for (const field of COMPANY_FIELDS) {
     if (!form.has(field.name)) continue;
     const value = String(form.get(field.name) ?? "").trim();
+    // Picked from the list, so anything but a two-letter code came from an old page.
+    if (field.kind === "country" && value && !/^[a-z]{2}$/i.test(value)) return { error: STALE };
     if (value.length > field.max)
       return { error: `Keep the ${field.label.toLowerCase()} under ${field.max} characters.` };
     if (field.kind === "email" && value && !z.string().email().safeParse(value).success)

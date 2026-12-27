@@ -25,14 +25,14 @@ export function companyStatus(login: CompanyLogin): { label: string; tone?: Chip
 }
 
 /**
- * The invite's day, shown under its status: "Until Sat 5 Dec" while a sent invite can be used,
- * "On Sat 5 Dec" for the day an expired one ran out; otherwise nothing.
+ * The invite's day, shown under its status: "Valid until Sat 5 Dec" while a sent invite can be
+ * used, "Expired Sat 5 Dec" once it ran out; otherwise nothing.
  */
 export function inviteEnds(login: CompanyLogin): string | undefined {
   if (login.company_status !== "invited" && login.company_status !== "expired") return undefined;
   const day = shortDay(login.invite_expires_at);
   if (!day) return undefined;
-  return login.company_status === "invited" ? `Until ${day}` : `On ${day}`;
+  return login.company_status === "invited" ? `Valid until ${day}` : `Expired ${day}`;
 }
 
 /** The status in one line of text: "Invite sent until Sat 5 Dec", "Invite expired Sat 1 Dec". */

@@ -44,7 +44,7 @@ describe("add company", () => {
     expect(
       await addCompanyAction(form({ name: " Lagoon Fitness ", email: "Ada@Lagoon.ng " })),
     ).toEqual({
-      done: "Lagoon Fitness added · invite sent",
+      done: "Lagoon Fitness added. Invite sent.",
       link: { href: `/admin/companies/${ORG}`, label: "Open company" },
     });
     expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/advertiser-organizations", {
@@ -120,7 +120,7 @@ describe("enquiries", () => {
     mocks.post.mockResolvedValueOnce({
       data: { organization_id: ORG, status: "converted", login_invite_sent: true },
     });
-    expect((await add()).done).toBe("Lagoon added · invite sent");
+    expect((await add()).done).toBe("Lagoon added. Invite sent.");
     mocks.post.mockResolvedValueOnce({
       data: { organization_id: ORG, status: "converted", login_invite_sent: false },
     });
@@ -233,9 +233,7 @@ describe("company record", () => {
     });
     expect(
       await editCompanyAction(form({ organization_id: ORG, address_country_code: "NGA" })),
-    ).toEqual({
-      error: "Keep the country code under 2 characters.",
-    });
+    ).toEqual({ error: STALE });
     expect(await editCompanyAction(form({ organization_id: "x", name: "A" }))).toEqual({
       error: STALE,
     });

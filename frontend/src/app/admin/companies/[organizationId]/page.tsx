@@ -5,17 +5,17 @@ import type { ReactNode } from "react";
 import {
   ActionDialog,
   DialogField,
-  MoreMenu,
   type ActionDialogProps,
-  type MoreItem,
 } from "@/components/staff/action-dialog";
 import { ActivityList } from "@/components/staff/activity-list";
 import { Chip } from "@/components/staff/chips";
+import { MailLink, PhoneLink } from "@/components/staff/contact-links";
 import { DataTable } from "@/components/staff/data-table";
-import { FiguresBand } from "@/components/staff/figures-band";
 import { RecordHeader } from "@/components/staff/record-header";
+import { RecordUnavailable } from "@/components/staff/record-unavailable";
 import { Facts } from "@/components/staff/review-layout";
 import { Empty, Unavailable } from "@/components/staff/states";
+import { CountryOptions } from "@/components/ui/country-options";
 import { Pagination } from "@/components/ui/pagination";
 import { ViewTabs } from "@/components/ui/tabs";
 import { adminValueFailure } from "@/lib/api/admin-read";
@@ -23,16 +23,19 @@ import { createApiClient, type ApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
 import { getSessionToken } from "@/lib/auth/session";
-import { STAFF_TOPIC, staffConversationLabel } from "@/lib/complaints/labels";
+import { STAFF_TOPIC } from "@/lib/complaints/labels";
+import { COUNTRIES } from "@/lib/countries";
 import { formatMoney } from "@/lib/format";
 import { requireStaff } from "@/lib/staff/access";
 import { readActivity } from "@/lib/staff/activity";
 import { CAMPAIGN_STATUS } from "@/lib/staff/campaign-status";
-import { shortDay, waitingFor } from "@/lib/staff/format";
 import { companyStatus, inviteEnds } from "@/lib/staff/companies";
+import { dayRange, shortDay } from "@/lib/staff/format";
+import { NONE } from "@/lib/staff/none";
 import { offsetOf } from "@/lib/staff/query";
 import { companyActions, type CompanyAction } from "@/lib/staff/record-actions";
 import { readAdvertiserCompany } from "../../entity-reads";
+import { RowStatus } from "../../customer-service/status";
 import { InvoiceTable } from "../../finance/payments/invoices";
 import { companyStatusAction, editCompanyAction, loginStatusAction } from "../actions";
 import { COMPANY_FIELDS, type CompanyField } from "../fields";
@@ -52,8 +55,8 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 const PAGE = 25;
-/** Shown as buttons, the main one last; the rest go under More only when there are three or more. */
-const NAMED: CompanyAction[] = ["edit_details", "edit_billing", "send_invite", "restore"];
+/** What a tab other than Overview also offers: the rest stand beside the facts they change. */
+const EVERY_TAB: CompanyAction[] = ["send_invite", "restore"];
 
 /**
  * A login that has never worked: nothing but details and the invite to show. A login
@@ -114,10 +117,12 @@ export default async function CompanyPage({
   ]);
   if (!record || record.id !== organizationId)
     return (
-      <>
-        <RecordHeader back={backFallback("company", access.departments)} title="Company" />
-        <Unavailable what="this company" retryHref={root} />
-      </>
+      <RecordUnavailable
+        back={backFallback("company", access.departments)}
+        title="Company"
+        what="this company"
+        retryHref={root}
+      />
     );
 
   const tabs = beforeFirstSignIn(record) ? TABS.slice(0, 1) : TABS;
@@ -126,25 +131,18 @@ export default async function CompanyPage({
     status: record.status,
     login: record.login.status,
   });
+  const actions = [...(primary ? [primary] : []), ...more].filter(
+    (action) => tab === "overview" || EVERY_TAB.includes(action),
+  );
   const login =
-    more.includes("suspend_login") || more.includes("restore_login")
+    actions.includes("suspend_login") || actions.includes("restore_login")
       ? await readLogin(api, organizationId)
       : undefined;
   const dialogs = actionDialogs(record, profile, login, access.can("advertisers.billing_details"));
-  const actions = [...(primary ? [primary] : []), ...more];
-  const named = NAMED.filter((action) => actions.includes(action));
-  const others = actions.filter((action) => !named.includes(action));
-  const menu = others.length >= 3;
-  const buttons = [...(menu ? [] : others), ...named].flatMap((action) => {
+  const buttons = actions.flatMap((action) => {
     const dialog = dialogs[action];
     return dialog ? [<ActionDialog key={action} {...dialog} />] : [];
   });
-  const moreItems: MoreItem[] = menu
-    ? others.flatMap((action) => {
-        const dialog = dialogs[action];
-        return dialog ? [{ kind: "dialog" as const, ...dialog }] : [];
-      })
-    : [];
   // The same status word as the Companies list: the company's state, then its login's.
   const status = companyStatus(record.login);
   const ends = inviteEnds(record.login);
@@ -160,14 +158,7 @@ export default async function CompanyPage({
           status.tone === "quiet" ? undefined : <Chip tone={status.tone}>{status.label}</Chip>
         }
         sub={ends}
-        primary={
-          buttons.length || moreItems.length ? (
-            <>
-              <MoreMenu items={moreItems} />
-              {buttons}
-            </>
-          ) : undefined
-        }
+        primary={buttons.length ? buttons : undefined}
         tabs={
           tabs.length > 1 ? (
             <ViewTabs
@@ -222,19 +213,30 @@ async function readLogin(api: ApiClient, organizationId: string) {
   }
 }
 
-function field(item: CompanyField, profile: Profile | undefined) {
-  const value = profile?.[item.name as keyof Profile] ?? "";
+function field(item: CompanyField, profile: Profile) {
+  const value = String(profile[item.name as keyof Profile] ?? "");
+  if (item.kind === "textarea")
+    return (
+      <div key={item.name} className="staff-field-wide">
+        <DialogField label={item.label}>
+          <textarea name={item.name} maxLength={item.max} rows={3} defaultValue={value} />
+        </DialogField>
+      </div>
+    );
   return (
     <DialogField key={item.name} label={item.label}>
-      {item.kind === "textarea" ? (
-        <textarea name={item.name} maxLength={item.max} rows={3} defaultValue={String(value)} />
+      {item.kind === "country" ? (
+        <select name={item.name} defaultValue={value.toUpperCase()}>
+          <option value="">Choose a country</option>
+          <CountryOptions saved={value.toUpperCase()} />
+        </select>
       ) : (
         <input
           name={item.name}
           type={item.kind}
           maxLength={item.max}
           required={item.name === "name"}
-          defaultValue={String(value)}
+          defaultValue={value}
         />
       )}
     </DialogField>
@@ -257,6 +259,7 @@ function actionDialogs(
           variant: "secondary",
           action: editCompanyAction,
           hidden: id,
+          long: true,
           children: COMPANY_FIELDS.filter((item) =>
             billingOnly ? item.billing : !item.billing || canBilling,
           ).map((item) => field(item, profile)),
@@ -279,7 +282,7 @@ function actionDialogs(
       description:
         // Exactly what suspension does: the company's pages refuse its people and its
         // notifications stop. Their logins are untouched, so signing in still works.
-        "People at the company can't use its Cardvert pages, and Cardvert stops sending the company's notifications, until the company is restored. Their logins are not suspended.",
+        "Its people can't use their Cardvert pages and its notifications stop, until you restore it. Their logins still work.",
       confirmLabel: "Suspend",
       tone: "danger",
       variant: "secondary",
@@ -298,7 +301,7 @@ function actionDialogs(
           suspend_login: {
             label: "Suspend login",
             title: "Suspend this login?",
-            description: `${record.login.email ?? "This person"} can't sign in until the login is restored. The company's own status doesn't change.`,
+            description: `${record.login.email ?? "This person"} can't sign in until you restore the login. The company stays as it is.`,
             confirmLabel: "Suspend",
             tone: "danger" as const,
             variant: "secondary" as const,
@@ -319,9 +322,37 @@ function actionDialogs(
   };
 }
 
-/** "A · B · C"; a no-break space keeps each "·" with the item after it when the line wraps. */
-function joined(...parts: (string | null | undefined)[]): string | undefined {
-  return parts.filter(Boolean).join(" \u00b7\u00a0") || undefined;
+const NOT_GIVEN = <span className="text-muted">Not given</span>;
+
+/** A contact's name, email and phone, each on its own line to read, press or copy. */
+function Contact({
+  name,
+  email,
+  phone,
+}: Record<"name" | "email" | "phone", string | null | undefined>) {
+  if (!name && !email && !phone) return NOT_GIVEN;
+  return (
+    <span className="grid justify-items-start gap-1">
+      {name ? <span>{name}</span> : null}
+      {email ? <MailLink address={email} /> : null}
+      {phone ? <PhoneLink number={phone} /> : null}
+    </span>
+  );
+}
+
+/** "14 Aminu Kano Crescent, Wuse II, Abuja, FCT, Nigeria". */
+function addressOf(profile: Profile): string {
+  const country = profile.address_country_code?.toUpperCase();
+  return [
+    profile.address_line_1,
+    profile.address_line_2,
+    profile.address_city,
+    profile.address_region,
+    profile.address_postal_code,
+    country && (COUNTRIES[country] ?? country),
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 function Overview({
@@ -337,7 +368,7 @@ function Overview({
     // The login's state is the page's status; its email is here.
     { label: "Login", value: record.login.email },
     {
-      label: "Joined",
+      label: "How they joined",
       value: record.joined === "registered_online" ? "Registered online" : "Added by staff",
     },
   ];
@@ -349,41 +380,36 @@ function Overview({
             ...items,
             {
               label: "Billing contact",
-              value: joined(
-                profile.billing_contact_name,
-                profile.billing_email,
-                profile.billing_contact_phone,
+              value: (
+                <Contact
+                  name={profile.billing_contact_name}
+                  email={profile.billing_email}
+                  phone={profile.billing_contact_phone}
+                />
               ),
               private: true,
             },
             {
-              label: "Operations contact",
-              value: joined(
-                profile.operational_contact_name,
-                profile.operational_contact_email,
-                profile.operational_contact_phone,
+              label: "Campaign contact",
+              value: (
+                <Contact
+                  name={profile.operational_contact_name}
+                  email={profile.operational_contact_email}
+                  phone={profile.operational_contact_phone}
+                />
               ),
               private: true,
             },
-            {
-              label: "Address",
-              value: joined(
-                profile.address_line_1,
-                profile.address_line_2,
-                profile.address_city,
-                profile.address_region,
-                profile.address_postal_code,
-                profile.address_country_code,
-              ),
-              private: true,
-            },
-            { label: "Industry", value: profile.industry },
-            {
-              label: "Notes",
-              value: profile.profile_notes ? (
-                <span className="whitespace-pre-line">{profile.profile_notes}</span>
-              ) : undefined,
-            },
+            { label: "Address", value: addressOf(profile) || NOT_GIVEN, private: true },
+            ...(profile.industry ? [{ label: "Industry", value: profile.industry }] : []),
+            ...(profile.profile_notes
+              ? [
+                  {
+                    label: "Notes",
+                    value: <span className="whitespace-pre-line">{profile.profile_notes}</span>,
+                  },
+                ]
+              : []),
           ]}
         />
       ) : (
@@ -394,6 +420,14 @@ function Overview({
       )}
     </section>
   );
+}
+
+/** "Sun 3 Jan – Wed 10 Feb", or the one day that is set. */
+function campaignDays(start: string | null, end: string | null): string {
+  const both = dayRange(start, end);
+  if (both) return both;
+  const [from, to] = [shortDay(start), shortDay(end)];
+  return from ? `From ${from}` : to ? `Until ${to}` : "No dates yet";
 }
 
 async function Campaigns({
@@ -423,6 +457,7 @@ async function Campaigns({
             caption="Campaigns"
             rows={page.items}
             rowKey={(row) => row.id}
+            stack="rows"
             empty={<Empty>No campaigns.</Empty>}
             columns={[
               {
@@ -437,6 +472,7 @@ async function Campaigns({
               {
                 key: "status",
                 header: "Status",
+                phone: "amount",
                 cell: (row) => {
                   const look = CAMPAIGN_STATUS[row.status] ?? { label: "Unknown" };
                   return <Chip tone={look.tone}>{look.label}</Chip>;
@@ -446,11 +482,7 @@ async function Campaigns({
                 key: "dates",
                 header: "Dates",
                 cell: (row) => (
-                  <span className="staff-num">
-                    {row.start_at || row.end_at
-                      ? `${shortDay(row.start_at) ?? "—"} to ${shortDay(row.end_at) ?? "—"}`
-                      : "—"}
-                  </span>
+                  <span className="staff-num">{campaignDays(row.start_at, row.end_at)}</span>
                 ),
               },
             ]}
@@ -486,22 +518,20 @@ async function Money({
     })
     .then(({ data }) => data)
     .catch(adminValueFailure);
-  const owing = record.owing.length
-    ? record.owing.map((item) => formatMoney(item.amount, item.currency)).join(" · ")
-    : formatMoney("0", "NGN");
+  const owing = record.owing.length ? record.owing : [{ amount: "0", currency: "NGN" }];
   return (
     <>
-      <FiguresBand
-        label="Money"
-        figures={[
-          {
-            label: "Owing",
-            value: <span className="staff-num">{owing}</span>,
-            note: "Issued invoices not yet paid.",
-          },
-        ]}
-      />
-      <section className="staff-surface mt-6" aria-label="Invoices">
+      <p className="staff-owing">
+        <span>Owing</span>
+        <span className="grid">
+          {owing.map((item) => (
+            <strong key={item.currency} className="staff-num">
+              {formatMoney(item.amount, item.currency)}
+            </strong>
+          ))}
+        </span>
+      </p>
+      <section className="staff-surface" aria-label="Invoices">
         {!page ? (
           <Unavailable what="invoices" retryHref={offset ? `${root}&offset=${offset}` : root} />
         ) : (
@@ -537,7 +567,8 @@ async function Messages({
     })
     .then(({ data }) => data)
     .catch(adminValueFailure);
-  const now = new Date();
+  // A column of dashes says nothing: About stands only when a message on the page has it.
+  const about = page?.items.some((row) => row.reference_label);
   return (
     <>
       <section className="staff-surface" aria-label="Messages">
@@ -548,6 +579,7 @@ async function Messages({
             caption="Messages"
             rows={page.items}
             rowKey={(row) => row.id}
+            stack="rows"
             empty={<Empty>No messages.</Empty>}
             columns={[
               {
@@ -567,18 +599,29 @@ async function Messages({
                   </span>
                 ),
               },
-              { key: "about", header: "About", cell: (row) => row.reference_label ?? "—" },
+              ...(about
+                ? [
+                    {
+                      key: "about",
+                      header: "About",
+                      cell: (row: Conversation) => row.reference_label ?? NONE,
+                    },
+                  ]
+                : []),
               {
                 key: "last",
                 header: "Last message",
+                phone: "amount",
                 cell: (row) => (
-                  <span className="staff-num">{waitingFor(row.last_message_at, now)}</span>
+                  <span className="staff-num max-sm:text-muted max-sm:text-sm max-sm:font-normal">
+                    {shortDay(row.last_message_at)}
+                  </span>
                 ),
               },
               {
                 key: "status",
                 header: "Status",
-                cell: (row) => staffConversationLabel(row),
+                cell: (row) => <RowStatus item={{ kind: "complaint", row }} mixed />,
               },
             ]}
           />
