@@ -225,7 +225,7 @@ One Terrax palette, defined once in `@theme` and used by both portals. Token nam
 
 ## Typography
 
-**Display Font:** Poppins (falls back to Inter, then system sans). Inside both portals `--font-display` is re-pointed from Fraunces to Poppins.
+**Display Font:** Poppins (falls back to Inter, then system sans). `--font-display` is set once in `@theme`, for every page.
 **Body Font:** Inter (with ui-sans-serif, system-ui).
 **Label/Mono Font:** none in the portals. `--font-mono` is re-pointed to Inter, and the `micro` utility becomes plain 0.8125rem Inter with no uppercase and no tracking.
 
@@ -379,7 +379,11 @@ The signature component. An ordered list drawn as a road: done stops are solid g
 - **Unavailable** (`Unavailable`, `role="alert"`): "Unavailable" and a "Try again" link. A failed read is never shown as zero or as empty. The rail's count says "Waiting count unavailable" to a screen reader.
 - **Refused** (`BelongsTo`): a centred surface, "This belongs to {department}", and a link to the person's own workspace. `NoWorkspace` is the same form for a login with no department.
 - **Loading** (`TableSkeleton`, `FiguresSkeleton`, `ReviewSkeleton`): pulsing blocks in the final layout, `role="status"`, `aria-label="Loading"`.
-- **Everywhere else:** `DataUnavailable` is one line, "Your invoices couldn't be loaded. Try again", with "Try again" only when that can help; `EmptyState` is one line and, only where the person can put it right, one button. A page's loading shape is `PageSkeleton`.
+- **Everywhere else:** `DataUnavailable` is one line, "Your invoices couldn't be loaded. Try again", with "Try again" only when that can help; when nothing on the page could be read, its `page` prop puts the page's own heading above the line. `EmptyState` is one line and, only where the person can put it right, one button. A page's loading shape is `PageSkeleton`.
+- **Signed-out pages** (`AuthPage`): sign-in, registration, passwords and account set-up share one card, one logo that leads home and one heading.
+- **Form results** (`FormMessage`): plain words by the button, green when it worked and red when it didn't. No box, no icon.
+- **Steps** (`Steps`): one row at every width, with a tick on each finished step.
+- **Page not found** (`NotFoundCard`): one heading, one sentence, a button to the account and a link to the website.
 
 ### Evidence (`EvidenceViewer`)
 Tiles show each image whole (`object-fit: contain`), with its name and state beneath; a tile opens a full-screen viewer with labelled zoom, rotate, previous, next and close buttons.
