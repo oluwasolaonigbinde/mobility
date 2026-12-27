@@ -149,13 +149,13 @@ export function InvoiceDocument({
     .join(", ");
 
   return (
-    <article className="invoice-document border-edge bg-raised mx-auto max-w-4xl space-y-8 rounded-lg border p-8">
+    <article className="invoice-document border-edge bg-raised mx-auto max-w-4xl space-y-8 rounded-lg border p-4 sm:p-8">
       <header className="flex flex-wrap items-start justify-between gap-6">
         <div>
           <h1 className="font-display text-3xl font-semibold">{heading}</h1>
           {note ? <p className="text-amber mt-2 max-w-md text-sm">{note}</p> : null}
         </div>
-        <dl className="grid gap-3 text-right">
+        <dl className="grid gap-3 text-left sm:text-right">
           <Fact label="Invoice number (serial no.)" value={invoice.invoice_number ?? null} />
           <Fact
             label="Date issued (Nigeria time, WAT)"

@@ -2,7 +2,6 @@ import Link from "next/link";
 import type { components } from "@/lib/api/schema";
 import { formatDate, formatMoney } from "@/lib/format";
 import { buttonClass } from "@/components/ui/button";
-import { Panel } from "@/components/ui/panel";
 import { StatusChip } from "@/components/ui/status-chip";
 import { startInvoicePayment } from "@/app/advertiser/billing/actions";
 import { moneyMinor } from "@/lib/advertiser/budget-display";
@@ -25,10 +24,6 @@ const correctionLabel: Record<string, string> = {
   debit_note: "Extra charge",
 };
 
-const settlementLabel: Record<string, string> = {
-  refund_recorded: "Refund",
-};
-
 /** What a cancelled campaign's advertiser gets back, or got; "" when nothing goes back. */
 export function refundWords(
   refund: components["schemas"]["CancellationRefundRead"] | null | undefined,
@@ -43,19 +38,6 @@ export function refundWords(
   ]
     .filter(Boolean)
     .join(" ");
-}
-
-function words(value: string) {
-  return (
-    (
-      {
-        issued: "Issued",
-        credit_note: "Credit note",
-        debit_note: "Extra charge",
-        refund_recorded: "Refund",
-      } as Record<string, string>
-    )[value] ?? "Other"
-  );
 }
 
 /** An issued invoice that still has money owing on it. */
@@ -75,7 +57,7 @@ export function isOutstandingInvoice(invoice: Invoice) {
 export function invoiceStatusLabel(invoice: Invoice) {
   if (invoice.status === "draft") return "Draft";
   if (invoice.status === "void") return "Cancelled";
-  return paymentLabel[invoice.payment_status] ?? words(invoice.payment_status);
+  return paymentLabel[invoice.payment_status] ?? "Other";
 }
 
 export function invoiceStatusTone(invoice: Invoice) {
@@ -91,150 +73,158 @@ export function invoiceStatusTone(invoice: Invoice) {
 /** Shown in place of any way to pay for a design whose campaign ended before it was printed. */
 export function DesignWontPrintNote({ invoice }: { invoice: Invoice }) {
   return invoice.design_wont_print && isOutstandingInvoice(invoice) ? (
-    <p className="mt-2 text-sm">
+    <p className="text-sm">
       This campaign has ended, so this design won&apos;t be printed. Contact Terrax Media before you
       pay.
     </p>
   ) : null;
 }
 
-/** Paystack checkout for an outstanding NGN invoice; other invoices offer no online payment. */
-export function InvoicePayForm({
-  invoice,
-  showNote = true,
-}: {
-  invoice: Invoice;
-  showNote?: boolean;
-}) {
-  if (invoice.design_wont_print) return <DesignWontPrintNote invoice={invoice} />;
-  if (!isOutstandingInvoice(invoice) || invoice.currency !== "NGN") return null;
-  if (!invoice.online_payment_available)
-    return showNote ? (
-      <p className="text-muted mt-2 text-sm">
-        Pay by bank transfer using the details on your invoice.
-      </p>
-    ) : null;
+/** Paystack checkout for an outstanding NGN invoice; nothing where it can't be paid online. */
+export function InvoicePayForm({ invoice }: { invoice: Invoice }) {
+  if (
+    invoice.design_wont_print ||
+    !invoice.online_payment_available ||
+    invoice.currency !== "NGN" ||
+    !isOutstandingInvoice(invoice)
+  )
+    return null;
   return (
-    <form action={startInvoicePayment} className="mt-4">
+    <form action={startInvoicePayment}>
       <input type="hidden" name="invoiceId" value={invoice.id} />
       <button type="submit" className={buttonClass()}>
-        Pay invoice online
+        Pay online
       </button>
-      {showNote ? <p className="text-muted mt-2 text-sm">Pay by card or bank transfer.</p> : null}
     </form>
   );
 }
 
-function InvoiceAmounts({ invoice }: { invoice: Invoice }) {
-  const corrected = invoice.effective_obligation_amount !== invoice.gross_amount;
+/** What an invoice or payment is for, as a title. */
+export const invoiceTitle = (invoice: Pick<Invoice, "design_change_id">, campaignName: string) =>
+  invoice.design_change_id ? `New design for ${campaignName}` : campaignName;
+
+/** A correction or a refund: what and how much, then why, when and its reference. */
+function Entry({
+  label,
+  amount,
+  reason,
+  date,
+  reference,
+}: {
+  label: string;
+  amount: string;
+  reason: string;
+  date: string;
+  reference: string | null;
+}) {
   return (
-    <p className="micro text-muted mt-1">
-      {formatMoney(invoice.effective_obligation_amount, invoice.currency)} total
-      {corrected
-        ? ` (was ${formatMoney(invoice.gross_amount, invoice.currency)} before corrections)`
-        : ""}{" "}
-      · {formatMoney(invoice.funded_amount, invoice.currency)} paid
-      {invoice.payment_status === "partially_paid"
-        ? ` · ${formatMoney(invoiceAmountLeftToPay(invoice), invoice.currency)} left to pay`
-        : ""}
-    </p>
+    <li className="text-sm">
+      <p className="flex flex-wrap justify-between gap-x-4">
+        <span className="font-medium">{label}</span>
+        <span>{amount}</span>
+      </p>
+      <p>{reason}</p>
+      <p className="text-muted flex flex-wrap gap-x-4 text-xs">
+        <span>{formatDate(date)}</span>
+        {reference ? <span>Reference {reference}</span> : null}
+      </p>
+    </li>
   );
 }
 
 /**
- * A campaign's invoices, with corrections and refunds shown as plain lines.
- * On the billing page payment happens in "To pay", so `showPayment` is off there.
+ * One campaign's rows in Invoice history: a row for each invoice that opens it, with its
+ * corrections, and the campaign's refunds under the first. Paying happens in "To pay".
  */
-export function CommercialHistory({
+export function invoiceRows({
+  campaign,
   invoices,
   settlements,
-  campaign,
-  refund = "",
-  showPayment = false,
+  refund,
 }: {
+  campaign: { id: string; name: string };
   invoices: Invoice[];
   settlements: Settlement[];
-  campaign?: { id: string; name: string };
   /** `refundWords` for a cancelled campaign. */
-  refund?: string;
-  showPayment?: boolean;
+  refund: string;
 }) {
-  if (!invoices.length && !settlements.length) return null;
-
-  return (
-    <Panel
-      id={campaign ? `campaign-${campaign.id}` : undefined}
-      className={campaign ? "mt-4 scroll-mt-24 overflow-hidden" : "mt-6 overflow-hidden"}
-    >
-      <div className="border-edge flex flex-wrap items-start justify-between gap-3 border-b px-6 py-4">
-        {campaign ? (
+  const refunds =
+    refund || settlements.length ? (
+      <ul className="mt-3 space-y-3">
+        {refund ? <li className="text-sm">{refund}</li> : null}
+        {settlements.map((settlement) => (
+          <Entry
+            key={settlement.id}
+            label={settlement.disposition === "refund_recorded" ? "Refund" : "Other"}
+            amount={formatMoney(settlement.amount, settlement.currency)}
+            reason={settlement.reason}
+            date={settlement.recorded_at}
+            reference={settlement.external_reference}
+          />
+        ))}
+      </ul>
+    ) : null;
+  const anchor = { id: `campaign-${campaign.id}`, className: "scroll-mt-24 px-6 py-4" };
+  if (!invoices.length)
+    return refunds
+      ? [
+          <li key={campaign.id} {...anchor}>
+            <p className="font-medium">{campaign.name}</p>
+            <p className="text-muted text-sm">No invoice yet.</p>
+            {refunds}
+          </li>,
+        ]
+      : [];
+  return invoices.map((invoice, index) => (
+    <li key={invoice.id} {...anchor} id={index ? undefined : anchor.id}>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+        <div className="min-w-0">
           <Link
-            href={`/advertiser/campaigns/${campaign.id}`}
+            data-row-link
+            href={`/advertiser/billing/${invoice.campaign_id}/invoices/${invoice.id}`}
             className="hover:text-amber font-medium"
           >
-            {campaign.name}
+            {invoiceTitle(invoice, campaign.name)}
           </Link>
-        ) : (
-          <h3 className="font-display text-lg font-semibold">Invoice history</h3>
-        )}
-        {refund ? <p className="w-full text-sm">{refund}</p> : null}
+          <p className="text-muted text-sm">
+            {invoice.invoice_number ? `Invoice ${invoice.invoice_number}` : "Draft invoice"}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {invoiceStatusLabel(invoice) === "Paid" ? null : (
+            <StatusChip tone={invoiceStatusTone(invoice)}>{invoiceStatusLabel(invoice)}</StatusChip>
+          )}
+          <span className="text-sm font-medium tabular-nums">
+            {formatMoney(invoice.effective_obligation_amount, invoice.currency)}
+          </span>
+        </div>
       </div>
-
-      {invoices.length ? (
-        <ul className="divide-edge/60 divide-y">
-          {invoices.map((invoice) => (
-            <li key={invoice.id} className="px-6 py-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="font-mono text-sm">
-                    {invoice.invoice_number ?? "Draft — number assigned on issue"}
-                    {invoice.design_change_id ? " · New design" : null}
-                  </p>
-                  <InvoiceAmounts invoice={invoice} />
-                  <Link
-                    href={`/advertiser/billing/${invoice.campaign_id}/invoices/${invoice.id}`}
-                    className="micro text-amber mt-1 inline-block hover:underline"
-                  >
-                    View invoice
-                  </Link>
-                </div>
-                <StatusChip tone={invoiceStatusTone(invoice)}>
-                  {invoiceStatusLabel(invoice)}
-                </StatusChip>
-              </div>
-
-              {invoice.corrections?.length ? (
-                <ul className="border-edge mt-4 space-y-2 border-l pl-4">
-                  {invoice.corrections.map((correction) => (
-                    <li key={correction.id} className="text-sm">
-                      {correctionLabel[correction.correction_type] ??
-                        words(correction.correction_type)}{" "}
-                      {correction.correction_number}:{" "}
-                      {formatMoney(correction.gross_amount, correction.currency)} including VAT ·{" "}
-                      {correction.reason} · {formatDate(correction.created_at)}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              {showPayment ? <InvoicePayForm invoice={invoice} /> : null}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-muted px-6 py-5 text-sm">No invoice yet.</p>
-      )}
-
-      {settlements.length ? (
-        <ul className="divide-edge/60 border-edge divide-y border-t">
-          {settlements.map((settlement) => (
-            <li key={settlement.id} className="px-6 py-4 text-sm">
-              {settlementLabel[settlement.disposition] ?? words(settlement.disposition)}:{" "}
-              {formatMoney(settlement.amount, settlement.currency)} · {settlement.reason} ·{" "}
-              {formatDate(settlement.recorded_at)} · reference {settlement.external_reference}
-            </li>
-          ))}
-        </ul>
+      {invoice.payment_status === "partially_paid" ? (
+        <p className="text-muted mt-1 text-sm">
+          {formatMoney(invoice.funded_amount, invoice.currency)} paid,{" "}
+          {formatMoney(invoiceAmountLeftToPay(invoice), invoice.currency)} left to pay
+        </p>
       ) : null}
-    </Panel>
-  );
+      {invoice.corrections?.length ? (
+        <div className="mt-3">
+          <p className="text-muted text-sm">
+            {formatMoney(invoice.gross_amount, invoice.currency)} before corrections
+          </p>
+          <ul className="mt-2 space-y-3">
+            {invoice.corrections.map((correction) => (
+              <Entry
+                key={correction.id}
+                label={correctionLabel[correction.correction_type] ?? "Other"}
+                amount={`${formatMoney(correction.gross_amount, correction.currency)} including VAT`}
+                reason={correction.reason}
+                date={correction.created_at}
+                reference={correction.correction_number}
+              />
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {index ? null : refunds}
+    </li>
+  ));
 }
