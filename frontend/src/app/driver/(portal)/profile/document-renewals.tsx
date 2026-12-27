@@ -6,32 +6,41 @@ import { BankPicker } from "@/components/driver/bank-picker";
 import { DriverAgreement } from "@/components/driver/driver-agreement";
 import { Panel } from "@/components/ui/panel";
 import { Button } from "@/components/ui/button";
+import { Done } from "@/components/ui/done";
 import { Field } from "@/components/ui/field";
+import { FilePicker } from "@/components/ui/file-picker";
+import { FormMessage } from "@/components/ui/form-message";
+import { Skeleton } from "@/components/ui/skeleton";
+import { StatusChip } from "@/components/ui/status-chip";
 import { onboardingResponseJson, uploadDriverDocument } from "@/lib/files/onboarding-upload";
 import { useDocumentUploads } from "@/lib/files/use-document-uploads";
 import {
   bankProblem,
   bankStatus,
+  carsWithPapers,
   DOCUMENT_LABELS as labels,
   DOCUMENTS_LOAD_FAILED,
   DOCUMENTS_SEND_FAILED,
-  documentNeedsAttention,
-  documentStatusText,
+  DOCUMENTS_SENT,
+  documentNotes,
+  documentsLine,
   missingFileMessage,
+  NO_CARS,
+  OTHER_DOCUMENTS_STAY,
+  personPausedLine,
   personRenewal,
   renewalDetails,
   renewalFileHint,
-  renewalWords,
   uploadingMessage,
   vehicleApprovalLine,
   vehiclePausedLine,
   vehicleRenewal,
-  type DocumentReview,
   type DriverDocuments,
+  type PersonDocuments,
   type RenewalTarget,
+  type VehicleDocuments,
 } from "@/lib/driver/document-renewals";
-
-type Documents = DriverDocuments;
+import type { components } from "@/lib/api/schema";
 
 function RenewalForm({
   driverId,
@@ -43,7 +52,6 @@ function RenewalForm({
   onSent: () => Promise<void>;
 }) {
   const { submissionId, vehicleId, kinds, replaceNin, replaceBank, needsAgreement } = target;
-  const words = renewalWords(target);
   const requestId = useRef(crypto.randomUUID());
   const uploads = useDocumentUploads();
   const generation = useRef(0);
@@ -147,61 +155,50 @@ function RenewalForm({
         </div>
       ) : null}
       {kinds.map((kind) => (
-        <UploadControl key={kind} kind={kind} words={words} disabled={busy} />
+        <FilePicker
+          key={kind}
+          name={kind}
+          label={labels[kind] ?? kind}
+          hint={target.reasons[kind]}
+          accept="application/pdf,image/jpeg,image/png,image/webp"
+          required
+          disabled={busy}
+        />
       ))}
       {needsAgreement ? <DriverAgreement /> : null}
-      {kinds.length ? <p className="text-muted text-sm">{renewalFileHint(target)}</p> : null}
-      <p className="text-muted text-sm">{words.next}</p>
+      {kinds.length ? (
+        <p className="text-muted text-sm">
+          {renewalFileHint(target)}
+          {target.keepsOthers ? ` ${OTHER_DOCUMENTS_STAY}` : ""}
+        </p>
+      ) : null}
       <Button type="submit" disabled={busy}>
         {busy ? uploadStatus || "Sending…" : "Send for review"}
       </Button>
-      {error ? (
-        <p role="alert" className="text-coral text-sm">
-          {error}
-        </p>
-      ) : null}
+      <FormMessage>{error}</FormMessage>
     </form>
   );
 }
 
-function UploadControl({
-  kind,
-  words,
-  disabled,
+/** What stands with one set of papers: nothing to do in one line, or each that needs a word. */
+function DocumentStatus({
+  papers,
+  target,
 }: {
-  kind: string;
-  words: ReturnType<typeof renewalWords>;
-  disabled: boolean;
+  papers: PersonDocuments | VehicleDocuments;
+  target: RenewalTarget | null;
 }) {
-  const [selected, setSelected] = useState(false);
+  const line = documentsLine(papers);
+  const notes = documentNotes(papers, target);
+  if (line) return <p className="mt-3 text-sm">{line}</p>;
+  if (!notes.length) return null;
   return (
-    <label className="border-edge bg-raised focus-within:border-amber relative flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-3 py-3 text-sm">
-      <span>{labels[kind]}</span>
-      <span className="text-amber shrink-0">
-        {selected ? "File selected · Change" : words.upload}
-      </span>
-      <input
-        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-        aria-label={`${words.label} ${labels[kind]}`}
-        name={kind}
-        type="file"
-        accept="application/pdf,image/jpeg,image/png,image/webp"
-        required
-        disabled={disabled}
-        onChange={(event) => setSelected(Boolean(event.target.files?.length))}
-      />
-    </label>
-  );
-}
-
-function DocumentStatus({ documents }: { documents: Record<string, DocumentReview> }) {
-  return (
-    <ul className="mt-3 space-y-3 text-sm">
-      {Object.entries(documents).map(([kind, item]) => (
-        <li key={kind}>
-          <span className="font-medium">{labels[kind]}: </span>
-          <span className={documentNeedsAttention(item) ? "text-coral" : "text-muted"}>
-            {documentStatusText(item)}
+    <ul className="mt-3 flex flex-col gap-2 text-sm">
+      {notes.map((note) => (
+        <li key={note.kind} className="flex justify-between gap-3">
+          <span>{note.label}</span>
+          <span className={note.problem ? "text-coral text-right" : "text-muted text-right"}>
+            {note.text}
           </span>
         </li>
       ))}
@@ -209,23 +206,33 @@ function DocumentStatus({ documents }: { documents: Record<string, DocumentRevie
   );
 }
 
-type Owner = { driverId: string; fleetName: string | null };
+type Owner = {
+  driverId: string;
+  fleetName: string | null;
+  vehicles: components["schemas"]["VehicleRead"][];
+  /** Every car on the account, when the list above is only its first ones. */
+  carCount: number;
+  /** Suspended or not approved: Profile says why, and sending papers won't change it. */
+  closed: boolean;
+};
 
 export function DocumentRenewals(owner: Owner) {
   return <OwnedDocumentRenewals key={owner.driverId} {...owner} />;
 }
 
-function OwnedDocumentRenewals({ driverId, fleetName }: Owner) {
+function OwnedDocumentRenewals({ driverId, fleetName, vehicles, carCount, closed }: Owner) {
   const router = useRouter();
-  const [documents, setDocuments] = useState<Documents>();
+  const [documents, setDocuments] = useState<DriverDocuments>();
   const [error, setError] = useState("");
+  /** What was sent just now: a car's id, or "person". */
+  const [sentFor, setSentFor] = useState<string>();
   const generation = useRef(0);
   const mounted = useRef(true);
   const loggedOut = useRef(false);
   async function refresh() {
     const selectedGeneration = generation.current;
     setError("");
-    const data = await onboardingResponseJson<Documents>(
+    const data = await onboardingResponseJson<DriverDocuments>(
       await fetch("/api/driver/documents", { cache: "no-store" }),
     );
     if (!mounted.current || loggedOut.current || selectedGeneration !== generation.current) return;
@@ -242,7 +249,7 @@ function OwnedDocumentRenewals({ driverId, fleetName }: Owner) {
     };
     window.addEventListener("cardvert-driver-logout", logout);
     fetch("/api/driver/documents", { cache: "no-store" })
-      .then(onboardingResponseJson<Documents>)
+      .then(onboardingResponseJson<DriverDocuments>)
       .then((data) => {
         if (active && !loggedOut.current && selectedGeneration === generation.current)
           setDocuments(data);
@@ -258,99 +265,162 @@ function OwnedDocumentRenewals({ driverId, fleetName }: Owner) {
       window.removeEventListener("cardvert-driver-logout", logout);
     };
   }, [driverId]);
-  const sent = async () => {
+  const sent = async (what: string) => {
     const selectedGeneration = generation.current;
     await refresh();
     if (!mounted.current || loggedOut.current || selectedGeneration !== generation.current) return;
+    setSentFor(what);
     router.refresh();
   };
-  if (error)
-    return (
-      <Panel className="p-5">
-        <p role="alert">{error}</p>
-        <Button onClick={() => refresh().catch(() => setError(DOCUMENTS_LOAD_FAILED))}>
-          Try again
-        </Button>
-      </Panel>
-    );
-  if (!documents)
-    return (
-      <Panel className="p-5">
-        <p role="status">Loading your documents...</p>
-      </Panel>
-    );
-  const person = documents.person_payee;
-  const bankLine = bankStatus(person, fleetName);
-  const bankAsk = bankProblem(person);
-  const personTarget = personRenewal(person);
+  const person = documents?.person_payee;
+  const cars = carsWithPapers(vehicles, documents?.vehicles ?? []);
   return (
-    <Panel className="scroll-mt-20 p-5" id="documents">
-      <h2 className="font-display text-lg font-semibold">Your documents</h2>
-      <section className="mt-4">
-        <h3 className="text-sm font-semibold">
-          {fleetName ? "Identity" : "Identity and bank details"}
-        </h3>
-        {bankLine ? <p className="text-muted mt-2 text-sm">{bankLine}</p> : null}
-        <DocumentStatus documents={person.documents ?? {}} />
-        {person.purged_at ? (
-          <p className="text-muted mt-3 text-sm">
-            Your previous documents and saved details have been removed. Send a new set for Terrax
-            Media to review.
-          </p>
-        ) : null}
-        {person.status === "pending_review" ? (
-          <p role="status" className="text-muted mt-3 text-sm">
-            Terrax Media is reviewing your changes.
-          </p>
-        ) : null}
-        {bankAsk ? <p className="text-coral mt-3 text-sm">{bankAsk}</p> : null}
-        {person.replace_nin && !person.purged_at ? (
-          <p className="text-coral mt-3 text-sm">
-            Identity details did not match. Enter your corrected NIN.
-          </p>
-        ) : null}
-        {person.status !== "approved" ? (
-          <p className="text-muted mt-3 text-sm">
-            New trips are paused until Terrax Media approves your details. You can finish a trip in
-            progress.
-          </p>
-        ) : null}
-        {personTarget ? (
-          <RenewalForm
-            key={`${driverId}:${personTarget.submissionId}`}
+    <div id="documents" className="flex scroll-mt-20 flex-col gap-4">
+      <Panel className="p-5">
+        <h2 className="font-display text-lg font-semibold">Your documents</h2>
+        {error ? (
+          <>
+            <FormMessage className="mt-3">{error}</FormMessage>
+            <Button
+              variant="ghost"
+              className="mt-3"
+              onClick={() => refresh().catch(() => setError(DOCUMENTS_LOAD_FAILED))}
+            >
+              Try again
+            </Button>
+          </>
+        ) : !person ? (
+          <div role="status" aria-label="Loading your documents" className="mt-3">
+            <Skeleton className="h-12" />
+          </div>
+        ) : (
+          <PersonDocumentsPart
+            person={person}
             driverId={driverId}
-            target={personTarget}
-            onSent={sent}
+            fleetName={fleetName}
+            closed={closed}
+            sent={sentFor === "person"}
+            onSent={() => sent("person")}
           />
-        ) : null}
-      </section>
-      {(documents.vehicles ?? []).map((vehicle) => {
-        const approval = vehicleApprovalLine(vehicle);
-        const vehicleTarget = vehicleRenewal(vehicle);
-        return (
-          <section className="border-edge mt-6 border-t pt-4" key={vehicle.vehicle_id}>
-            <h3 className="text-sm font-semibold">Car documents · {vehicle.plate_number}</h3>
-            <DocumentStatus documents={vehicle.documents ?? {}} />
-            {approval ? <p className="text-muted mt-3 text-sm">{approval}</p> : null}
-            {vehicle.status === "pending_review" ? (
-              <p role="status" className="text-muted mt-3 text-sm">
-                Terrax Media is reviewing this car’s documents.
-              </p>
-            ) : null}
-            {vehicle.status !== "approved" ? (
-              <p className="text-muted mt-3 text-sm">{vehiclePausedLine(person)}</p>
-            ) : null}
-            {vehicleTarget ? (
-              <RenewalForm
-                key={`${driverId}:${vehicleTarget.vehicleId}:${vehicleTarget.submissionId}`}
+        )}
+      </Panel>
+      <Panel className="p-5">
+        <h2 className="font-display text-lg font-semibold">
+          {cars.length > 1 ? "Your cars" : "Your car"}
+        </h2>
+        {cars.length === 0 ? <p className="text-muted mt-3 text-sm">{NO_CARS}</p> : null}
+        {cars.map((car, index) => (
+          <section
+            key={car.id}
+            aria-label={car.plate}
+            className={index ? "border-edge/60 mt-5 border-t pt-5" : "mt-3"}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="font-medium">{car.plate}</h3>
+                {car.description ? <p className="text-muted text-sm">{car.description}</p> : null}
+              </div>
+              {car.badge ? <StatusChip>{car.badge}</StatusChip> : null}
+            </div>
+            {person && car.papers ? (
+              <CarPapers
                 driverId={driverId}
-                target={vehicleTarget}
-                onSent={sent}
+                papers={car.papers}
+                paused={closed ? null : vehiclePausedLine(person, car.papers, car.hasOther)}
+                sent={sentFor === car.id}
+                onSent={() => sent(car.id)}
               />
             ) : null}
           </section>
-        );
-      })}
-    </Panel>
+        ))}
+        {carCount > cars.length ? (
+          <p className="border-edge/60 text-muted mt-5 border-t pt-4 text-sm">
+            Showing {cars.length} of {carCount} cars.
+          </p>
+        ) : null}
+      </Panel>
+    </div>
+  );
+}
+
+function PersonDocumentsPart({
+  person,
+  driverId,
+  fleetName,
+  closed,
+  sent,
+  onSent,
+}: {
+  person: PersonDocuments;
+  driverId: string;
+  fleetName: string | null;
+  closed: boolean;
+  sent: boolean;
+  onSent: () => Promise<void>;
+}) {
+  const target = personRenewal(person);
+  const bankLine = bankStatus(person, fleetName);
+  const bankAsk = bankProblem(person);
+  const paused = closed ? null : personPausedLine(person);
+  return (
+    <>
+      <DocumentStatus papers={person} target={target} />
+      {bankLine ? <p className="mt-3 text-sm">{bankLine}</p> : null}
+      {sent ? <Done className="mt-3">{DOCUMENTS_SENT}</Done> : null}
+      {paused ? <p className="text-muted mt-3 text-sm">{paused}</p> : null}
+      {person.purged_at ? (
+        <p className="mt-3 text-sm">
+          Your previous documents and saved details have been removed. Send a new set for Terrax
+          Media to review.
+        </p>
+      ) : null}
+      {bankAsk ? <p className="text-coral mt-3 text-sm">{bankAsk}</p> : null}
+      {person.replace_nin && !person.purged_at ? (
+        <p className="text-coral mt-3 text-sm">
+          Identity details did not match. Enter your corrected NIN.
+        </p>
+      ) : null}
+      {target ? (
+        <RenewalForm
+          key={`${driverId}:${target.submissionId}`}
+          driverId={driverId}
+          target={target}
+          onSent={onSent}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function CarPapers({
+  driverId,
+  papers,
+  paused,
+  sent,
+  onSent,
+}: {
+  driverId: string;
+  papers: VehicleDocuments;
+  paused: string | null;
+  sent: boolean;
+  onSent: () => Promise<void>;
+}) {
+  const target = vehicleRenewal(papers);
+  const approval = vehicleApprovalLine(papers);
+  return (
+    <>
+      <DocumentStatus papers={papers} target={target} />
+      {approval ? <p className="mt-3 text-sm">{approval}</p> : null}
+      {sent ? <Done className="mt-3">{DOCUMENTS_SENT}</Done> : null}
+      {paused ? <p className="text-muted mt-3 text-sm">{paused}</p> : null}
+      {target ? (
+        <RenewalForm
+          key={`${driverId}:${target.vehicleId}:${target.submissionId}`}
+          driverId={driverId}
+          target={target}
+          onSent={onSent}
+        />
+      ) : null}
+    </>
   );
 }

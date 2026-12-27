@@ -15,6 +15,10 @@ export const ACCOUNT_LABELS: Record<string, string> = {
   rejected: "Not approved",
 };
 
+/** Terrax Media has closed this account to work; only they can open it again. */
+export const accountClosed = (status: string) => status === "suspended" || status === "rejected";
+export const ACCOUNT_CLOSED_NOTE = "You can't take jobs or start trips.";
+
 type Painting = components["schemas"]["PaintingProgressRead"];
 
 /** "7 of 12 for a free car painting", or "1 of 12 for the next free car painting (1 done)":
@@ -44,18 +48,18 @@ const CAR_BLOCK_LABELS: Record<NonNullable<Vehicle["work_block"]>, string> = {
 };
 
 /**
- * A car's Profile badge, from the server's one rule (`work_ready` / `work_block`), never
- * from the stored status alone: a car whose approval ended reads "Approval expired" even
- * before the expiry check marks it. A car staff took out of use says so.
+ * Why a car can't work, for its Profile badge; null when it can. From the server's one rule
+ * (`work_ready` / `work_block`), never from the stored status alone: a car whose approval
+ * ended reads "Approval expired" even before the expiry check marks it. A car staff took
+ * out of use says so.
  */
-export function vehicleBadge(vehicle: Pick<Vehicle, "status" | "work_ready" | "work_block">): {
-  label: string;
-  tone: "green" | "default";
-} {
-  if (vehicle.work_ready) return { label: "Approved", tone: "green" };
-  if (vehicle.status === "suspended") return { label: "Suspended", tone: "default" };
-  if (vehicle.status === "inactive") return { label: "Not in use", tone: "default" };
-  return { label: CAR_BLOCK_LABELS[vehicle.work_block ?? "no_approved_car"], tone: "default" };
+export function vehicleBadge(
+  vehicle: Pick<Vehicle, "status" | "work_ready" | "work_block">,
+): string | null {
+  if (vehicle.work_ready) return null;
+  if (vehicle.status === "suspended") return "Suspended";
+  if (vehicle.status === "inactive") return "Not in use";
+  return CAR_BLOCK_LABELS[vehicle.work_block ?? "no_approved_car"];
 }
 
 export type DriverWorkBlock = components["schemas"]["DriverProfileRead"]["work_blocks"][number];
@@ -95,7 +99,12 @@ export function driverMustRenew(blocks: readonly DriverWorkBlock[]): boolean {
   return blocks.some((block) => !WAITING_BLOCKS.includes(block));
 }
 
-/** The line under an Active driver's chip when they can't take jobs, or null when they can. */
+/** Papers that need something or are being checked: Profile shows them before the rest. */
+export const papersFirst = (blocks: readonly DriverWorkBlock[]): boolean =>
+  blocks.some((block) => block !== "fleet_not_active");
+
+/** Why an Active driver can't take jobs, or null when they can. The pages that show it link to
+ * the documents when the driver must renew something. */
 export function workBlockLine(blocks: readonly DriverWorkBlock[]): string | null {
   if (!blocks.length) return null;
   const fleet = fleetNote(blocks);
@@ -104,29 +113,19 @@ export function workBlockLine(blocks: readonly DriverWorkBlock[]): string | null
     .map((block) => DRIVER_WORK_BLOCK_WORDS[block])
     .map((words) => words[0]!.toLowerCase() + words.slice(1))
     .join(" and ");
-  const next = blocks.includes("bank_details_missing")
-    ? " Send them in Profile."
-    : driverMustRenew(blocks)
-      ? " Renew in Profile."
-      : "";
-  return `You can't take jobs right now: ${reasons}.${next}`;
+  return `You can't take jobs right now: ${reasons}.`;
 }
 
-export function accountTone(status: string): "green" | "amber" | "coral" {
-  return status === "active" ? "green" : status === "pending" ? "amber" : "coral";
-}
-
-/** "2021 Toyota Corolla Silver", or the car's type when nothing else is known. */
+/** "2021 Toyota Corolla Silver" */
 export function vehicleDescription(vehicle: {
   year?: number | null;
   make?: string | null;
   model?: string | null;
   color?: string | null;
-  vehicle_type: string;
 }): string {
   return (
     [vehicle.year, vehicle.make, vehicle.model, vehicle.color].filter(Boolean).join(" ") ||
-    vehicle.vehicle_type
+    "Car details not added"
   );
 }
 
@@ -149,13 +148,9 @@ export const profileSchema = z.object({
 export type DriverContact = components["schemas"]["DriverContactStateRead"];
 export type PhoneChallenge = components["schemas"]["DriverPhoneChallengeRead"];
 
-/** The line under "Phone number". */
-export function phoneStatusLine(contact: DriverContact): string {
-  if (contact.phone?.verified) return "Your phone is verified.";
-  if (contact.phone) return `${contact.phone.masked_phone} · Not verified yet`;
-  if (contact.challenge) return "Not verified yet.";
-  return "Save your number before verifying it.";
-}
+/** A code was asked for, now or on an earlier visit, and Terrax Media may have recorded it since. */
+export const canCheckPhone = (contact: DriverContact) =>
+  !contact.phone?.verified && contact.challenge?.status === "pending";
 
 /** The contact state once a new code is issued: its challenge replaces the old one. */
 export function withIssuedChallenge(

@@ -2,6 +2,7 @@ import type { components } from "@/lib/api/schema";
 import { paidToText } from "@/lib/apply/application-rules";
 import { DRIVER_AGREEMENT_VERSION } from "@/lib/driver-agreement";
 import { formatDate } from "@/lib/format";
+import { vehicleBadge, vehicleDescription } from "./profile-views";
 
 /**
  * The rules of the driver Profile's "Your documents" (REQ-343 stage 4), shared by the
@@ -25,20 +26,22 @@ export const DOCUMENT_LABELS: Record<string, string> = {
 };
 
 const REASONS: Record<string, string> = {
-  missing_evidence: "missing, upload this document",
-  rejected_evidence: "not approved, upload a replacement",
-  expired_evidence: "expired, upload a current document",
-  unsafe_evidence: "file checks failed, upload another file",
-  unreadable_evidence: "hard to read, upload a clearer photo",
-  identity_mismatch: "identity details do not match, upload a replacement",
-  owner_mismatch: "owner details do not match, upload a replacement",
-  vehicle_identity_mismatch: "car details do not match, upload a replacement",
-  not_roadworthy: "contact Terrax Media about roadworthiness",
-  not_pilot_eligible: "contact Terrax Media about this car",
+  missing_evidence: "Missing. Upload it.",
+  rejected_evidence: "Not approved. Upload a new one.",
+  expired_evidence: "Expired. Upload a current one.",
+  unsafe_evidence: "The file didn't pass our checks. Upload another.",
+  unreadable_evidence: "Hard to read. Upload a clearer photo.",
+  identity_mismatch: "The identity details don't match. Upload a new one.",
+  owner_mismatch: "The owner details don't match. Upload a new one.",
+  vehicle_identity_mismatch: "The car details don't match. Upload the right one.",
+  not_roadworthy: "Contact Terrax Media about this car's condition.",
+  not_pilot_eligible: "Contact Terrax Media about this car.",
 };
 
 export const DOCUMENTS_LOAD_FAILED = "Couldn't load your documents. Try again.";
 export const DOCUMENTS_SEND_FAILED = "Couldn't send your documents. Try again.";
+export const DOCUMENTS_SENT = "Sent. Terrax Media will check it.";
+export const NO_CARS = "No car yet. Terrax Media adds it once it's approved.";
 export const AGREEMENT_REQUIRED = "Read and agree to the driver agreement.";
 
 /** One plain line on who is paid, from what the page already loads; missing or refused
@@ -64,24 +67,56 @@ export function bankProblem(person: PersonDocuments): string | undefined {
     : "You're no longer in a fleet, so you're paid yourself. Add your bank details to take jobs.";
 }
 
-/** The status words after a document's label. */
-export function documentStatusText(item: DocumentReview): string {
-  if (item.status === "accepted") return "accepted";
-  if (item.status === "on_file") return "on file, awaiting review";
+/** What the driver reads about a document that isn't accepted. */
+function documentStatusText(item: DocumentReview): string {
+  if (item.status === "on_file") return "Being checked";
   if (item.status === "expired" && item.expires_on)
-    return `expired ${new Date(item.expires_on + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Africa/Lagos" })}, upload a current document`;
-  return REASONS[item.reason_code ?? ""] ?? "upload a replacement";
+    return `Expired on ${new Date(item.expires_on + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Africa/Lagos" })}. Upload a current one.`;
+  return REASONS[item.reason_code ?? ""] ?? "Upload a new one.";
 }
 
 /** Rejected and expired documents are shown as problems. */
-export function documentNeedsAttention(item: DocumentReview): boolean {
-  return item.status === "rejected" || item.status === "expired";
+const needsAttention = (item: DocumentReview) =>
+  item.status === "rejected" || item.status === "expired";
+
+type Papers = PersonDocuments | VehicleDocuments;
+
+/**
+ * The documents to list: those being checked, and problems the renewal form doesn't ask
+ * about itself. Accepted ones need no line, and removed ones have none.
+ */
+export function documentNotes(papers: Papers, target: RenewalTarget | null) {
+  if (papers.purged_at) return [];
+  return Object.entries(papers.documents ?? {})
+    .filter(([kind, item]) => item.status !== "accepted" && !target?.kinds.includes(kind))
+    .map(([kind, item]) => ({
+      kind,
+      label: DOCUMENT_LABELS[kind] ?? kind,
+      text: documentStatusText(item),
+      problem: needsAttention(item),
+    }));
 }
 
-function replacements(documents: Record<string, DocumentReview>) {
-  return Object.keys(documents).filter((kind) =>
-    ["rejected", "expired"].includes(documents[kind]?.status ?? "on_file"),
-  );
+/** One line for all of them, when there is nothing to list. */
+export function documentsLine(papers: Papers): string | null {
+  const items = Object.values(papers.documents ?? {});
+  if (papers.purged_at) return null;
+  if (items.length && items.every((item) => item.status === "accepted"))
+    return "All documents accepted.";
+  return papers.status === "pending_review" && !items.some((item) => item.status === "on_file")
+    ? "Being checked."
+    : null;
+}
+
+/** Which files a renewal asks for, why, and whether any accepted one stays. */
+function replacements({ documents = {}, purged_at }: Papers, all: string[] | null) {
+  const items = purged_at ? [] : Object.entries(documents);
+  const wrong = items.filter(([, item]) => needsAttention(item));
+  return {
+    kinds: all ?? wrong.map(([kind]) => kind),
+    reasons: Object.fromEntries(wrong.map(([kind, item]) => [kind, documentStatusText(item)])),
+    keepsOthers: wrong.length > 0 && wrong.length < items.length,
+  };
 }
 
 export interface RenewalTarget {
@@ -89,6 +124,10 @@ export interface RenewalTarget {
   submissionId: string | null;
   vehicleId?: string;
   kinds: string[];
+  /** Why each file is asked for, by its kind. */
+  reasons: Record<string, string>;
+  /** Some of the documents already sent stay as they are. */
+  keepsOthers: boolean;
   replaceNin: boolean;
   replaceBank: boolean;
   needsAgreement: boolean;
@@ -109,9 +148,7 @@ export function personRenewal(person: PersonDocuments): RenewalTarget | null {
     return null;
   return {
     submissionId: person.submission_id,
-    kinds: person.purged_at
-      ? ["driver_license", "driver_photo"]
-      : replacements(person.documents ?? {}),
+    ...replacements(person, person.purged_at ? ["driver_license", "driver_photo"] : null),
     replaceNin: Boolean(person.replace_nin),
     replaceBank: Boolean(person.replace_bank),
     needsAgreement,
@@ -130,10 +167,10 @@ export function vehicleRenewal(vehicle: VehicleDocuments): RenewalTarget | null 
   return {
     submissionId,
     vehicleId: vehicle.vehicle_id,
-    kinds:
-      vehicle.purged_at || !submissionId
-        ? ["registration", "insurance", "vehicle_photo"]
-        : replacements(vehicle.documents ?? {}),
+    ...replacements(
+      vehicle,
+      vehicle.purged_at || !submissionId ? ["registration", "insurance", "vehicle_photo"] : null,
+    ),
     replaceNin: false,
     replaceBank: false,
     needsAgreement: false,
@@ -145,28 +182,60 @@ export function vehicleApprovalLine(vehicle: VehicleDocuments): string | undefin
   return `Car approval ${vehicle.status === "expired" ? "expired on" : "ends on"} ${formatDate(vehicle.valid_until)}.`;
 }
 
-export function vehiclePausedLine(person: PersonDocuments): string {
-  return `Starting new campaign trips in this car is paused until Terrax Media approves its review. You can finish a trip already in progress.${
-    person.status === "approved"
-      ? " If you have another approved car, you can continue with it."
-      : ""
+/** Why no trip can start in any car while the driver's own details wait. */
+export function personPausedLine(person: PersonDocuments): string | null {
+  return person.status === "approved"
+    ? null
+    : "You can't start trips until Terrax Media approves your details. You can finish a trip already in progress.";
+}
+
+/** Why no trip can start in one car; nothing when the driver's own line already says so. */
+export function vehiclePausedLine(
+  person: PersonDocuments,
+  vehicle: VehicleDocuments,
+  hasOtherCar: boolean,
+): string | null {
+  if (personPausedLine(person) || vehicle.status === "approved") return null;
+  return `You can't start trips in this car until Terrax Media approves it. You can finish a trip already in progress.${
+    hasOtherCar ? " You can continue with your other approved car." : ""
   }`;
+}
+
+type Vehicle = components["schemas"]["VehicleRead"];
+
+/**
+ * "Your car": every car on the account with its papers. The list of cars is cut at its
+ * limit, so a car known only from its papers follows them.
+ */
+export function carsWithPapers(vehicles: Vehicle[], papers: VehicleDocuments[]) {
+  const known = new Set(vehicles.map((vehicle) => vehicle.id));
+  return [
+    ...vehicles.map((vehicle) => ({
+      id: vehicle.id,
+      plate: vehicle.plate_number,
+      description: vehicleDescription(vehicle),
+      badge: vehicleBadge(vehicle),
+      hasOther: vehicles.some((other) => other.id !== vehicle.id && other.work_ready),
+      papers: papers.find((paper) => paper.vehicle_id === vehicle.id),
+    })),
+    ...papers
+      .filter((paper) => !known.has(paper.vehicle_id ?? ""))
+      .map((paper) => ({
+        id: paper.vehicle_id ?? paper.plate_number ?? "",
+        plate: paper.plate_number ?? "",
+        description: null,
+        badge: null,
+        hasOther: vehicles.some((other) => other.work_ready),
+        papers: paper,
+      })),
+  ];
 }
 
 export function renewalFileHint(target: Pick<RenewalTarget, "vehicleId">): string {
   return `Choose a PDF, JPEG, PNG or WebP. ${target.vehicleId ? "Up to 20 MB per file." : "Up to 10 MB per file."}`;
 }
 
-/** Words for a first set of papers, which replaces nothing. */
-export function renewalWords({ submissionId }: Pick<RenewalTarget, "submissionId">) {
-  return submissionId
-    ? {
-        upload: "Upload replacement",
-        label: "Replace",
-        next: "Terrax Media will review your changes. Your other documents and saved details stay on file.",
-      }
-    : { upload: "Upload", label: "Upload", next: "Terrax Media will review this car's papers." };
-}
+export const OTHER_DOCUMENTS_STAY = "Your other documents stay as they are.";
 
 export function missingFileMessage(kind: string): string {
   return `Choose a file for ${(DOCUMENT_LABELS[kind] ?? kind).toLowerCase()}.`;

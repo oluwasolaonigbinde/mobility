@@ -16,7 +16,7 @@ jest.mock("../src/profile/document-upload", () => ({
 
 import { useNavigation } from "@react-navigation/native";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { Linking, ScrollView } from "react-native";
 import { ApiError } from "@web/lib/api/errors";
 import { setTempFileSystem, trackTempFile, trackedTempFiles, purgeTempFiles } from "../src/jobs/temp-files";
@@ -72,6 +72,8 @@ function answerDocuments(...answers: unknown[]) {
 beforeEach(() => {
   resetHooks();
   fleetName = null;
+  cars = [];
+  closed = false;
   answerDocuments(documents);
   banks = [{ code: "058", name: "Guaranty Trust Bank" }];
   api.GET.mockImplementation(async (path: string) => {
@@ -97,6 +99,21 @@ afterAll(() => setTempFileSystem(null));
 const files = { deleteFile: jest.fn(), emptyFolder: jest.fn() };
 const onChanged = jest.fn();
 let fleetName: string | null;
+type Cars = ComponentProps<typeof DocumentRenewals>["vehicles"];
+let cars: Cars;
+let closed: boolean;
+const CAR = {
+  id: "11111111-1111-4111-8111-111111111111",
+  plate_number: "ABJ-714-KM",
+  vehicle_type: "car",
+  status: "active",
+  work_ready: true,
+  work_block: null,
+  year: 2021,
+  make: "Toyota",
+  model: "Corolla",
+  color: "Silver",
+} as Cars[number];
 let setDriver: (id: string) => void = () => undefined;
 let navigate: (to: "PhoneCheck" | "back") => void = () => undefined;
 
@@ -107,7 +124,14 @@ function Host() {
   navigate = (to) => (to === "back" ? navigation.goBack() : navigation.navigate(to));
   return (
     <ScrollView>
-      <DocumentRenewals driverId={driverId} fleetName={fleetName} onChanged={onChanged} />
+      <DocumentRenewals
+        driverId={driverId}
+        fleetName={fleetName}
+        vehicles={cars}
+        carCount={cars.length}
+        closed={closed}
+        onChanged={onChanged}
+      />
     </ScrollView>
   );
 }
@@ -174,22 +198,28 @@ describe("Your documents (website document-renewals.tsx)", () => {
     const first = deferred<unknown>();
     answerDocuments(first.promise, documents);
     await open();
-    expect(screen.getByRole("status")).toHaveTextContent("Loading your documents...");
+    expect(screen.getByLabelText("Loading")).toBeTruthy();
     await act(async () => first.resolve(documents));
-    expect(await screen.findByText("hard to read, upload a clearer photo")).toBeTruthy();
-    expect(screen.getByText("expired 3 Oct, upload a current document")).toBeTruthy();
-    expect(screen.getAllByText("accepted")).toHaveLength(3);
-    expect(screen.getByLabelText("Replace Driving licence")).toBeTruthy();
-    expect(screen.getByLabelText("Replace Insurance")).toBeTruthy();
+    expect(await screen.findByText("Hard to read. Upload a clearer photo.")).toBeTruthy();
+    expect(screen.getByText("Expired on 3 Oct. Upload a current one.")).toBeTruthy();
+    // Accepted papers need nothing, so only the two asked for are named.
+    expect(screen.queryByText(/accepted/i)).toBeNull();
+    expect(screen.queryByText("Car registration")).toBeNull();
+    expect(screen.getByLabelText("Driving licence")).toBeTruthy();
+    expect(screen.getByLabelText("Insurance")).toBeTruthy();
     expect(screen.queryByLabelText("NIN")).toBeNull();
     expect(screen.queryByLabelText("Bank account number")).toBeNull();
-    expect(screen.queryByLabelText("Replace Your photo")).toBeNull();
+    expect(screen.queryByLabelText("Your photo")).toBeNull();
     expect(screen.queryByText(/\.png|No file chosen/)).toBeNull();
-    expect(screen.getByText(/New trips are paused/)).toBeTruthy();
-    expect(screen.getByText(/Starting new campaign trips in this car is paused/)).toBeTruthy();
-    expect(screen.getByText("Car documents · ABJ-714-KM")).toBeTruthy();
-    expect(screen.getByText("Choose a PDF, JPEG, PNG or WebP. Up to 10 MB per file.")).toBeTruthy();
-    expect(screen.getByText("Choose a PDF, JPEG, PNG or WebP. Up to 20 MB per file.")).toBeTruthy();
+    // Said once for the driver, not again for the car.
+    expect(screen.getAllByText(/You can't start trips/)).toHaveLength(1);
+    expect(screen.getByRole("header", { name: "ABJ-714-KM" })).toBeTruthy();
+    for (const size of ["10 MB", "20 MB"])
+      expect(
+        screen.getByText(
+          `Choose a PDF, JPEG, PNG or WebP. Up to ${size} per file. Your other documents stay as they are.`,
+        ),
+      ).toBeTruthy();
     expect(api.GET).toHaveBeenCalledWith("/api/v1/driver/documents");
   });
 
@@ -205,7 +235,7 @@ describe("Your documents (website document-renewals.tsx)", () => {
     expect(api.GET).toHaveBeenCalledWith("/api/v1/auth/driver-onboarding/banks");
     expect(screen.queryByLabelText("Bank code")).toBeNull();
     expect(screen.queryByLabelText("NIN")).toBeNull();
-    expect(screen.queryByLabelText(/Replace/)).toBeNull();
+    expect(screen.queryByLabelText("Driving licence")).toBeNull();
     expect(screen.getByText("If your bank is missing, contact Terrax Media to add it.")).toBeTruthy();
   });
 
@@ -229,8 +259,7 @@ describe("Your documents (website document-renewals.tsx)", () => {
       vehicles: [],
     });
     await open();
-    expect(await screen.findByRole("header", { name: "Identity and bank details" })).toBeTruthy();
-    expect(screen.getByText(line)).toBeTruthy();
+    expect(await screen.findByText(line)).toBeTruthy();
   });
 
   it("leaves rejected bank details to the replacement message", async () => {
@@ -255,7 +284,7 @@ describe("Your documents (website document-renewals.tsx)", () => {
     fleetName = "Eko Cabs";
     answerDocuments({ person_payee: approved, vehicles: [] });
     await open();
-    expect(await screen.findByRole("header", { name: "Identity" })).toBeTruthy();
+    expect(await screen.findByText("All documents accepted.")).toBeTruthy();
     expect(screen.getByText("Paid to Eko Cabs. Ask them for your share.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Send for review" })).toBeNull();
   });
@@ -266,7 +295,7 @@ describe("Your documents (website document-renewals.tsx)", () => {
     await open();
     expect(await screen.findByText(/You're no longer in a fleet/)).toBeTruthy();
     expect(sendButtons()).toHaveLength(1);
-    expect(screen.queryByLabelText(/^Replace/)).toBeNull();
+    expect(screen.queryByLabelText("Driving licence")).toBeNull();
   });
 
   it("takes the first papers of a car staff added", async () => {
@@ -276,7 +305,7 @@ describe("Your documents (website document-renewals.tsx)", () => {
       vehicles: [{ vehicle_id, plate_number: "ABC-123", status: "not_submitted" }],
     });
     await open();
-    expect(await screen.findByLabelText("Upload Car registration")).toBeTruthy();
+    expect(await screen.findByLabelText("Car registration")).toBeTruthy();
     for (const label of ["Car registration", "Insurance", "Car photo"]) await choose(label);
     await fireEvent.press(sendButtons()[0]!);
     await waitFor(() => expect(posts()).toHaveLength(1));
@@ -286,12 +315,46 @@ describe("Your documents (website document-renewals.tsx)", () => {
     expect(init.body).not.toHaveProperty("expected_submission_id");
   });
 
+  it("puts each car's papers with the car, and names only what is wrong with it (D221)", async () => {
+    cars = [
+      { ...CAR, work_ready: false, work_block: "car_approval_expired" },
+      { ...CAR, id: "other", plate_number: "XYZ-9", year: null, make: null, model: null, color: null },
+    ];
+    answerDocuments({ person_payee: approved, vehicles: documents.vehicles });
+    await open();
+    expect(await screen.findByLabelText("Insurance")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Your cars" })).toBeTruthy();
+    expect(screen.getByText("2021 Toyota Corolla Silver")).toBeTruthy();
+    expect(screen.getByText("Approval expired")).toBeTruthy();
+    expect(screen.getByText("Car details not added")).toBeTruthy();
+    expect(screen.queryByText("Approved")).toBeNull();
+    expect(
+      screen.getByText(
+        "You can't start trips in this car until Terrax Media approves it. You can finish a trip already in progress. You can continue with your other approved car.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("says when there is no car", async () => {
+    answerDocuments({ person_payee: approved, vehicles: [] });
+    await open();
+    expect(await screen.findByText("No car yet. Terrax Media adds it once it's approved.")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Your car" })).toBeTruthy();
+  });
+
+  it("leaves a closed account's trips to the note above", async () => {
+    closed = true;
+    await open();
+    expect(await screen.findByLabelText("Driving licence")).toBeTruthy();
+    expect(screen.queryByText(/You can't start trips/)).toBeNull();
+  });
+
   it("handles loading failure and retry", async () => {
     answerDocuments(new Error("offline"), documents);
     await open();
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load your documents. Try again.");
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByText("hard to read, upload a clearer photo")).toBeTruthy();
+    expect(await screen.findByText("Hard to read. Upload a clearer photo.")).toBeTruthy();
   });
 
   it("requests all fresh vehicle files after payload purge", async () => {
@@ -300,9 +363,9 @@ describe("Your documents (website document-renewals.tsx)", () => {
       vehicles: [{ ...documents.vehicles[0], purged_at: "2026-10-07T10:00:00Z", documents: {} }],
     });
     await open();
-    expect(await screen.findByLabelText("Replace Car registration")).toBeTruthy();
-    expect(screen.getByLabelText("Replace Insurance")).toBeTruthy();
-    expect(screen.getByLabelText("Replace Car photo")).toBeTruthy();
+    expect(await screen.findByLabelText("Car registration")).toBeTruthy();
+    expect(screen.getByLabelText("Insurance")).toBeTruthy();
+    expect(screen.getByLabelText("Car photo")).toBeTruthy();
   });
 
   it.each(["driver_photo", "insurance"])("offers the missing retained document (%s)", async (kind) => {
@@ -312,8 +375,8 @@ describe("Your documents (website document-renewals.tsx)", () => {
     group[kind] = { status: "rejected", reason_code: "missing_evidence" };
     answerDocuments(data);
     await open();
-    expect(await screen.findByText("missing, upload this document")).toBeTruthy();
-    expect(screen.getByLabelText(kind === "insurance" ? "Replace Insurance" : "Replace Your photo")).toBeTruthy();
+    expect(await screen.findByText("Missing. Upload it.")).toBeTruthy();
+    expect(screen.getByLabelText(kind === "insurance" ? "Insurance" : "Your photo")).toBeTruthy();
   });
 
   it("hides renewal controls while waiting and for approved documents", async () => {
@@ -329,7 +392,8 @@ describe("Your documents (website document-renewals.tsx)", () => {
       ],
     });
     await open();
-    expect(await screen.findByText("Terrax Media is reviewing your changes.")).toBeTruthy();
+    expect(await screen.findByText("Being checked.")).toBeTruthy();
+    expect(screen.getByText("All documents accepted.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Send for review" })).toBeNull();
   });
 
@@ -348,9 +412,8 @@ describe("Your documents (website document-renewals.tsx)", () => {
     });
     await open();
     expect(await screen.findByText(/Car approval expired on/)).toBeTruthy();
-    expect(screen.getByText("accepted")).toBeTruthy();
-    expect(screen.queryByLabelText(/Replace/)).toBeNull();
-    expect(screen.getByText(/If you have another approved car, you can continue with it\./)).toBeTruthy();
+    expect(screen.getByText("All documents accepted.")).toBeTruthy();
+    expect(screen.queryByLabelText("Insurance")).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Send for review" }));
     await waitFor(() =>
       expect(api.POST).toHaveBeenCalledWith("/api/v1/driver/vehicles/{vehicle_id}/evidence-submissions", {
@@ -363,7 +426,7 @@ describe("Your documents (website document-renewals.tsx)", () => {
 
   it.each([0, 1])("retries one replacement without duplicate upload or changing the request (%s)", async (index) => {
     await open();
-    expect(await screen.findByText("hard to read, upload a clearer photo")).toBeTruthy();
+    expect(await screen.findByText("Hard to read. Upload a clearer photo.")).toBeTruthy();
     await choose(index ? "Insurance" : "Driving licence");
     api.POST.mockRejectedValueOnce(new TypeError("Network request failed"));
     await fireEvent.press(sendButtons()[index]!);
@@ -377,9 +440,13 @@ describe("Your documents (website document-renewals.tsx)", () => {
     );
     expect(upload).toHaveBeenCalledTimes(1);
     expect(upload.mock.calls[0]![2]).toBe(index ? "vehicle_evidence" : "driver_kyc");
-    answerDocuments({ person_payee: { status: "pending_review" }, vehicles: [] });
+    const [car] = documents.vehicles;
+    answerDocuments({
+      person_payee: { status: "pending_review" },
+      vehicles: [{ ...car, status: "pending_review", documents: {} }],
+    });
     await fireEvent.press(sendButtons()[index]!);
-    expect(await screen.findByText("Terrax Media is reviewing your changes.")).toBeTruthy();
+    expect(await screen.findByText("Sent. Terrax Media will check it.")).toBeTruthy();
     expect(posts()[1]![1].body).toEqual(first);
     expect(upload).toHaveBeenCalledTimes(1);
     expect(onChanged).toHaveBeenCalledTimes(1);
@@ -388,7 +455,7 @@ describe("Your documents (website document-renewals.tsx)", () => {
   it("recovers a failed scan without submitting a revision", async () => {
     upload.mockRejectedValueOnce(new Error("Choose another file."));
     await open();
-    expect(await screen.findByText("hard to read, upload a clearer photo")).toBeTruthy();
+    expect(await screen.findByText("Hard to read. Upload a clearer photo.")).toBeTruthy();
     await choose("Driving licence");
     await fireEvent.press(sendButtons()[0]!);
     expect(await screen.findByText("Choose another file.")).toBeTruthy();
@@ -406,10 +473,10 @@ describe("Your documents (website document-renewals.tsx)", () => {
     });
     upload.mockResolvedValueOnce("license-clean").mockRejectedValueOnce(new Error("Scan offline"));
     await open();
-    expect(await screen.findByLabelText("Replace Your photo")).toBeTruthy();
+    expect(await screen.findByLabelText("Your photo")).toBeTruthy();
     await choose("Driving licence");
     await choose("Your photo");
-    expect(screen.getAllByText("File selected · Change")).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: /^Remove: / })).toHaveLength(2);
     await fireEvent.press(sendButtons()[0]!);
     expect(await screen.findByText("Scan offline")).toBeTruthy();
     const unfinished = upload.mock.calls[1]!;
@@ -426,7 +493,7 @@ describe("Your documents (website document-renewals.tsx)", () => {
 
   it("does not reuse a renewal file replaced by a new file with identical contents", async () => {
     await open();
-    expect(await screen.findByLabelText("Replace Driving licence")).toBeTruthy();
+    expect(await screen.findByLabelText("Driving licence")).toBeTruthy();
     await choose("Driving licence", phoneFile({ uri: "content://documents/same" }));
     api.POST.mockRejectedValueOnce(new ApiError(503, { code: "TRY_AGAIN_SOON", message: "x" }));
     await fireEvent.press(sendButtons()[0]!);
@@ -448,7 +515,7 @@ describe("Your documents (website document-renewals.tsx)", () => {
     const late = deferred<string>();
     upload.mockImplementationOnce(() => late.promise);
     const view = await open();
-    expect(await screen.findByLabelText("Replace Driving licence")).toBeTruthy();
+    expect(await screen.findByLabelText("Driving licence")).toBeTruthy();
     await choose("Driving licence");
     await fireEvent.press(sendButtons()[0]!);
     await waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
@@ -486,13 +553,13 @@ describe("Your documents (website document-renewals.tsx)", () => {
       return { data: { id: "new-submission" } };
     });
     await open();
-    expect(await screen.findByLabelText("Replace Driving licence")).toBeTruthy();
+    expect(await screen.findByLabelText("Driving licence")).toBeTruthy();
     await choose("Driving licence", phoneFile({ type: "application/pdf", name: "licence.pdf" }));
     await fireEvent.press(sendButtons()[0]!);
     expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
     expect(sent).toBe(false);
     await fireEvent.press(sendButtons()[0]!);
-    expect(await screen.findByText("Terrax Media is reviewing your changes.")).toBeTruthy();
+    expect(await screen.findByText("Sent. Terrax Media will check it.")).toBeTruthy();
     const paths = [...api.POST.mock.calls, ...api.GET.mock.calls].map(([path]) => path);
     expect(paths.filter((path) => path === "/api/v1/driver/files/uploads")).toHaveLength(1);
     expect(storageFetch).toHaveBeenCalledTimes(1);
@@ -514,7 +581,7 @@ describe("the app's document rules", () => {
   ])("refuses %s files over the server's limit or of the wrong type before any upload", async (label, file, message) => {
     upload.mockImplementation(jest.requireActual("../src/profile/document-upload").uploadDocument);
     await open();
-    expect(await screen.findByLabelText(`Replace ${label}`)).toBeTruthy();
+    expect(await screen.findByLabelText(label)).toBeTruthy();
     await choose(label, phoneFile(file));
     await fireEvent.press(sendButtons()[label === "Insurance" ? 1 : 0]!);
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
@@ -524,7 +591,7 @@ describe("the app's document rules", () => {
 
   it("accepts a 15 MB car document, as the vehicle limit is 20 MB", async () => {
     await open();
-    expect(await screen.findByLabelText("Replace Insurance")).toBeTruthy();
+    expect(await screen.findByLabelText("Insurance")).toBeTruthy();
     await choose("Insurance", phoneFile({ type: "application/pdf", size: 15 * 1024 * 1024 }));
     await fireEvent.press(sendButtons()[1]!);
     await waitFor(() => expect(api.POST).toHaveBeenCalledTimes(1));
@@ -533,7 +600,7 @@ describe("the app's document rules", () => {
 
   it("asks for a file before sending, with the website's wording", async () => {
     await open();
-    expect(await screen.findByLabelText("Replace Driving licence")).toBeTruthy();
+    expect(await screen.findByLabelText("Driving licence")).toBeTruthy();
     await fireEvent.press(sendButtons()[0]!);
     expect(await screen.findByRole("alert")).toHaveTextContent("Choose a file for driving licence.");
     expect(upload).not.toHaveBeenCalled();
@@ -565,7 +632,7 @@ describe("the app's document rules", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Bank" }));
     await fireEvent.press(await screen.findByRole("radio", { name: "Guaranty Trust Bank" }));
     await fireEvent.press(sendButtons()[0]!);
-    expect(await screen.findByText("Terrax Media is reviewing your changes.")).toBeTruthy();
+    expect(await screen.findByText("Sent. Terrax Media will check it.")).toBeTruthy();
     expect(api.POST).toHaveBeenCalledWith("/api/v1/driver/documents/person-payee", {
       body: {
         client_request_id: expect.any(String),
@@ -680,7 +747,7 @@ describe("the app's document rules", () => {
 
   it("deletes a replaced camera photo straight away", async () => {
     await open();
-    expect(await screen.findByLabelText("Replace Driving licence")).toBeTruthy();
+    expect(await screen.findByLabelText("Driving licence")).toBeTruthy();
     const first = await choose("Driving licence", phoneFile({ temporary: true }), "Take photo");
     await choose("Driving licence", phoneFile({ temporary: true }), "Take photo");
     expect(files.deleteFile).toHaveBeenCalledWith(first.uri);
@@ -691,13 +758,13 @@ describe("the app's document rules", () => {
     await open();
     await fireEvent.changeText(await screen.findByLabelText("NIN"), "12345678901");
     const photo = await choose("Driving licence", phoneFile({ temporary: true }), "Take photo");
-    expect(screen.getByText("File selected · Change")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remove: Driving licence" })).toBeTruthy();
     await act(async () => navigate("PhoneCheck"));
     expect(files.deleteFile).toHaveBeenCalledWith(photo.uri);
     await act(async () => navigate("back"));
     expect(await screen.findByLabelText("NIN")).toBeTruthy();
     expect(screen.getByLabelText("NIN").props.value).toBe("");
-    expect(screen.getByText("Upload replacement")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Remove: Driving licence" })).toBeNull();
   });
 
   it("lets a running send finish when the driver leaves Profile, then clears its files", async () => {
@@ -705,7 +772,7 @@ describe("the app's document rules", () => {
     upload.mockImplementationOnce(() => late.promise);
     answerDocuments(documents, { person_payee: { status: "pending_review" }, vehicles: [] });
     await open();
-    expect(await screen.findByLabelText("Replace Driving licence")).toBeTruthy();
+    expect(await screen.findByLabelText("Driving licence")).toBeTruthy();
     const photo = await choose("Driving licence", phoneFile({ temporary: true }), "Take photo");
     await fireEvent.press(sendButtons()[0]!);
     await waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
@@ -719,7 +786,7 @@ describe("the app's document rules", () => {
 
   it("deletes the camera's copy when the form goes away", async () => {
     const view = await open();
-    expect(await screen.findByLabelText("Replace Driving licence")).toBeTruthy();
+    expect(await screen.findByLabelText("Driving licence")).toBeTruthy();
     const photo = await choose("Driving licence", phoneFile({ temporary: true }), "Take photo");
     await view.unmount();
     expect(files.deleteFile).toHaveBeenCalledWith(photo.uri);
@@ -727,7 +794,7 @@ describe("the app's document rules", () => {
 
   it("explains a refused camera and a file that can't be opened", async () => {
     await open();
-    expect(await screen.findByLabelText("Replace Driving licence")).toBeTruthy();
+    expect(await screen.findByLabelText("Driving licence")).toBeTruthy();
     pick.mockResolvedValueOnce({ denied: true });
     await fireEvent.press(screen.getByRole("button", { name: "Take photo: Driving licence" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -739,16 +806,16 @@ describe("the app's document rules", () => {
     pick.mockResolvedValueOnce(null);
     await fireEvent.press(screen.getByRole("button", { name: "Choose file: Driving licence" }));
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-    expect(screen.queryByText("File selected · Change")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove: Driving licence" })).toBeNull();
   });
 
   it("reads the documents again when the driver comes back to Profile", async () => {
     await open();
-    expect(await screen.findByText("hard to read, upload a clearer photo")).toBeTruthy();
+    expect(await screen.findByText("Hard to read. Upload a clearer photo.")).toBeTruthy();
     await act(async () => navigate("PhoneCheck"));
     answerDocuments({ person_payee: { status: "pending_review" }, vehicles: [] });
     await act(async () => navigate("back"));
-    expect(await screen.findByText("Terrax Media is reviewing your changes.")).toBeTruthy();
+    expect(await screen.findByText("Being checked.")).toBeTruthy();
   });
 
   it("shows the upload's progress on the send button", async () => {
@@ -758,7 +825,7 @@ describe("the app's document rules", () => {
       return new Promise(() => undefined);
     });
     await open();
-    expect(await screen.findByLabelText("Replace Driving licence")).toBeTruthy();
+    expect(await screen.findByLabelText("Driving licence")).toBeTruthy();
     await choose("Driving licence");
     await fireEvent.press(sendButtons()[0]!);
     expect(await screen.findByRole("button", { name: "Uploading Driving licence…" })).toBeTruthy();

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { StyleSheet, View, type StyleProp, type TextStyle } from "react-native";
+import { StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { Button } from "../components/Button";
 import { Message } from "../components/Message";
 import { AppText } from "../components/Text";
@@ -15,7 +15,13 @@ import { APP_COPY } from "./app-copy";
  * website is signed out too, and refuses while a trip or unsent points are on the
  * phone (contract P4).
  */
-export function SignOutButton({ textStyle = styles.label }: { textStyle?: StyleProp<TextStyle> }) {
+export function SignOutButton({
+  textStyle = styles.label,
+  style,
+}: {
+  textStyle?: StyleProp<TextStyle>;
+  style?: StyleProp<ViewStyle>;
+}) {
   const session = useSession();
   const { state: trip } = useTrip();
   const [confirming, setConfirming] = useState(false);
@@ -42,12 +48,12 @@ export function SignOutButton({ textStyle = styles.label }: { textStyle?: StyleP
   }
 
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, style]}>
       {confirming ? (
         <View style={styles.confirm}>
           <Message tone="plain" text={APP_COPY.signOutWarning} />
           <Button
-            title={APP_COPY.signOutConfirm}
+            title={pending ? "Signing out…" : APP_COPY.signOutConfirm}
             variant="danger"
             disabled={pending}
             onPress={() => void signOut()}
@@ -75,5 +81,5 @@ const styles = StyleSheet.create({
   wrap: { alignItems: "center", gap: 8, alignSelf: "stretch" },
   confirm: { gap: 12, alignSelf: "stretch" },
   label: { color: colors.muted },
-  error: { fontSize: 14, lineHeight: 20, color: colors.coral, textAlign: "center" },
+  error: { fontSize: 14, lineHeight: 20, color: colors.coral },
 });

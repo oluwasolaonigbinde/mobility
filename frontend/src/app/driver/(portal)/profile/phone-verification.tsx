@@ -4,11 +4,12 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
+import { FormMessage } from "@/components/ui/form-message";
 import { Panel } from "@/components/ui/panel";
 import { onboardingResponseJson } from "@/lib/files/onboarding-upload";
 import {
+  canCheckPhone,
   challengeExpiryTime,
-  phoneStatusLine,
   previousCodeClosed,
   shownCodeIsStale,
   withIssuedChallenge,
@@ -28,6 +29,7 @@ function PhoneVerificationForPhone({ savedPhone }: { savedPhone: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [expired, setExpired] = useState(false);
+  const [changing, setChanging] = useState(!savedPhone);
   const requestEpoch = useRef(0);
   const contactRead = useRef(0);
   useEffect(() => {
@@ -112,6 +114,7 @@ function PhoneVerificationForPhone({ savedPhone }: { savedPhone: string }) {
           await fetch("/api/driver/contact", { cache: "no-store" }),
         ),
       );
+      setChanging(false);
       startRefresh(() => router.refresh());
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't save your number. Try again.");
@@ -142,43 +145,73 @@ function PhoneVerificationForPhone({ savedPhone }: { savedPhone: string }) {
       setBusy(false);
     }
   }
+  const verified = contact?.phone?.verified;
   return (
     <Panel className="p-5">
       <h2 className="font-display text-lg font-semibold">Phone number</h2>
-      <form action={save} className="mt-4 flex flex-col gap-3">
-        <Field
-          name="phone"
-          label="Your phone number, including country code"
-          type="tel"
-          defaultValue={savedPhone}
-          required
-        />
-        <Button type="submit" disabled={busy || refreshing}>
-          {busy ? "Saving…" : "Save phone number"}
-        </Button>
-      </form>
-      {contact ? (
-        <p className="mt-3 text-sm">{phoneStatusLine(contact)}</p>
+      {changing ? (
+        <form action={save} className="mt-4 flex flex-col gap-3">
+          <Field
+            name="phone"
+            label="Your phone number, including country code"
+            type="tel"
+            defaultValue={savedPhone}
+            hint={
+              !savedPhone && contact?.verification_available
+                ? "Save your number before verifying it."
+                : undefined
+            }
+            required
+          />
+          <Button type="submit" disabled={busy || refreshing}>
+            {busy ? "Saving…" : "Save phone number"}
+          </Button>
+          {savedPhone ? (
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={busy || refreshing}
+              onClick={() => setChanging(false)}
+            >
+              Cancel
+            </Button>
+          ) : null}
+        </form>
       ) : (
-        <p className="text-muted mt-3 text-sm">Checking phone status…</p>
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="tabular-nums">{savedPhone}</p>
+            {contact ? (
+              <p className={`text-sm ${verified ? "text-green" : "text-muted"}`}>
+                {verified ? "Verified" : "Not verified"}
+              </p>
+            ) : error ? null : (
+              <p className="text-muted text-sm">Checking phone status…</p>
+            )}
+          </div>
+          <button
+            type="button"
+            aria-label="Change phone number"
+            disabled={busy || refreshing}
+            onClick={() => setChanging(true)}
+            className="text-green min-h-11 shrink-0 text-sm font-medium"
+          >
+            Change
+          </button>
+        </div>
       )}
-      {contact?.verification_available && !contact.phone?.verified ? (
-        <Button className="mt-3" disabled={busy || refreshing || !savedPhone} onClick={requestCode}>
-          Verify my phone
-        </Button>
-      ) : null}
       {expired || previousCodeClosed(contact) ? (
         <p className="text-muted mt-3 text-sm">
           Your previous code can no longer be used. Request another code.
         </p>
       ) : null}
-      {contact && !contact.phone?.verified ? (
-        <Button variant="ghost" className="mt-3" onClick={checkStatus}>
-          Check verification status
+      {!changing && contact?.verification_available && !verified ? (
+        <Button className="mt-3 w-full" disabled={busy || refreshing} onClick={requestCode}>
+          Verify my phone
         </Button>
       ) : null}
       {challenge ? (
-        <div className="border-edge mt-4 rounded-lg border p-4" role="status">
+        <div className="border-edge/60 mt-4 border-t pt-4" role="status">
           <p className="font-mono text-3xl tracking-widest">{challenge.code}</p>
           <p className="mt-3 text-sm">
             Send this code by WhatsApp or SMS to Terrax Media&apos;s number:{" "}
@@ -191,7 +224,7 @@ function PhoneVerificationForPhone({ savedPhone }: { savedPhone: string }) {
           </p>
           <Button
             variant="ghost"
-            className="mt-3"
+            className="mt-3 w-full"
             onClick={() => {
               requestEpoch.current += 1;
               setChallenge(undefined);
@@ -202,11 +235,16 @@ function PhoneVerificationForPhone({ savedPhone }: { savedPhone: string }) {
           </Button>
         </div>
       ) : null}
-      {error ? (
-        <p role="alert" className="text-coral mt-3 text-sm">
-          {error}
-        </p>
+      {contact && canCheckPhone(contact) ? (
+        <button
+          type="button"
+          onClick={checkStatus}
+          className="text-green mt-1 block min-h-11 text-sm font-medium"
+        >
+          Check verification status
+        </button>
       ) : null}
+      <FormMessage className="mt-3">{error}</FormMessage>
     </Panel>
   );
 }

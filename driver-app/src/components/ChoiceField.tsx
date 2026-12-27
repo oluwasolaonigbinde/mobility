@@ -54,7 +54,7 @@ export function ChoiceField({
   };
   return (
     <View style={styles.wrap}>
-      {labelHidden ? null : <AppText style={styles.label}>{label}</AppText>}
+      {labelHidden ? null : <AppText variant="label">{label}</AppText>}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
@@ -86,7 +86,6 @@ export function ChoiceField({
 
 const styles = StyleSheet.create({
   wrap: { gap: 6 },
-  label: { fontSize: 13, lineHeight: 18, fontFamily: fonts.sans, color: colors.muted },
   input: {
     minHeight: 44,
     borderRadius: radius.lg,

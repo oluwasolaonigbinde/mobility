@@ -2,42 +2,52 @@ import { useFocusEffect } from "@react-navigation/native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { DRIVER_AGREEMENT_VERSION } from "@web/lib/driver-agreement";
+import type { components } from "@web/lib/api/schema";
 import {
   bankProblem,
   bankStatus,
+  carsWithPapers,
   DOCUMENT_LABELS as labels,
   DOCUMENTS_LOAD_FAILED,
   DOCUMENTS_SEND_FAILED,
-  documentNeedsAttention,
-  documentStatusText,
+  DOCUMENTS_SENT,
+  documentNotes,
+  documentsLine,
   missingFileMessage,
+  NO_CARS,
+  OTHER_DOCUMENTS_STAY,
+  personPausedLine,
   personRenewal,
   renewalDetails,
   renewalFileHint,
-  renewalWords,
   uploadingMessage,
   vehicleApprovalLine,
   vehiclePausedLine,
   vehicleRenewal,
-  type DocumentReview,
   type DriverDocuments,
+  type PersonDocuments,
   type RenewalTarget,
+  type VehicleDocuments,
 } from "@web/lib/driver/document-renewals";
 import { CHECK_DETAILS, createDocumentUploads } from "@web/lib/files/document-upload";
 import { Button } from "../../components/Button";
 import { BankPicker } from "../../components/driver/BankPicker";
 import { DriverAgreement } from "../../components/driver/DriverAgreement";
+import { Done } from "../../components/Done";
 import { Field } from "../../components/Field";
+import { FilePicker } from "../../components/FilePicker";
+import { FormMessage } from "../../components/FormMessage";
 import { Panel } from "../../components/Panel";
+import { LoadingBlocks } from "../../components/Skeleton";
+import { StatusChip } from "../../components/StatusChip";
 import { AppText } from "../../components/Text";
 import { discardTempFiles } from "../../jobs/temp-files";
 import { expoRandom } from "../../platform/expo";
-import { photoFileBody, pickDocument, sha256File, storageFetch } from "../../platform/files";
+import { DOCUMENT_PICKER_TYPES, photoFileBody, sha256File, storageFetch } from "../../platform/files";
 import { uploadDocument, type PickedDocument } from "../../profile/document-upload";
 import { readDocuments, sendRenewal } from "../../profile/profile-data";
 import { useApiClients } from "../../runtime/hooks";
-import { colors, fonts, radius, text } from "../../theme/tokens";
-import { APP_COPY } from "../app-copy";
+import { colors, fonts, text } from "../../theme/tokens";
 
 type SecretField = "nin" | "account_name" | "account_number" | "bank_code";
 const NO_SECRETS: Record<SecretField, string> = { nin: "", account_name: "", account_number: "", bank_code: "" };
@@ -48,8 +58,8 @@ function discardDocuments(documents: (PickedDocument | undefined)[]) {
 }
 
 /**
- * The website's `profile/document-renewals.tsx`: "Your documents", what each one's
- * review says, and a renewal form where one may be sent now. The rules are the
+ * The website's `profile/document-renewals.tsx`: "Your documents" and "Your car", what
+ * needs something in each, and a renewal form where one may be sent now. The rules are the
  * website's (`lib/driver/document-renewals.ts`), the uploads its shared document
  * upload with the app's transport. Keyed by the driver, as on the website.
  */
@@ -57,12 +67,23 @@ export function DocumentRenewals(owner: Owner) {
   return <OwnedDocumentRenewals key={owner.driverId} {...owner} />;
 }
 
-type Owner = { driverId: string; fleetName: string | null; onChanged: () => void };
+type Owner = {
+  driverId: string;
+  fleetName: string | null;
+  vehicles: components["schemas"]["VehicleRead"][];
+  /** Every car on the account, when the list above is only its first ones. */
+  carCount: number;
+  /** Suspended or not approved: Profile says why, and sending papers won't change it. */
+  closed: boolean;
+  onChanged: () => void;
+};
 
-function OwnedDocumentRenewals({ driverId, fleetName, onChanged }: Owner) {
+function OwnedDocumentRenewals({ driverId, fleetName, vehicles, carCount, closed, onChanged }: Owner) {
   const { api } = useApiClients();
   const [documents, setDocuments] = useState<DriverDocuments>();
   const [error, setError] = useState("");
+  /** What was sent just now: a car's id, or "person". */
+  const [sentFor, setSentFor] = useState<string>();
   const generation = useRef(0);
   const mounted = useRef(true);
 
@@ -96,128 +117,215 @@ function OwnedDocumentRenewals({ driverId, fleetName, onChanged }: Owner) {
       else refresh().catch(() => setError(DOCUMENTS_LOAD_FAILED));
     }, [refresh]),
   );
-  const sent = async () => {
+  const sent = async (what: string) => {
     const selectedGeneration = generation.current;
     await refresh();
     if (!mounted.current || selectedGeneration !== generation.current) return;
+    setSentFor(what);
     onChanged();
   };
 
-  if (error)
-    return (
-      <Panel>
-        <AppText role="alert">{error}</AppText>
-        <Button
-          title="Try again"
-          onPress={() => void refresh().catch(() => setError(DOCUMENTS_LOAD_FAILED))}
-          style={styles.retry}
-        />
-      </Panel>
-    );
-  if (!documents)
-    return (
-      <Panel>
-        <AppText role="status">Loading your documents...</AppText>
-      </Panel>
-    );
-  const person = documents.person_payee;
-  const bankLine = bankStatus(person, fleetName);
-  const bankAsk = bankProblem(person);
-  const personTarget = personRenewal(person);
+  const person = documents?.person_payee;
+  const cars = carsWithPapers(vehicles, documents?.vehicles ?? []);
   return (
-    <Panel>
-      <AppText variant="h2" style={text.lg}>
-        Your documents
-      </AppText>
-      <View style={styles.section}>
-        <AppText variant="h3" style={styles.title}>
-          {fleetName ? "Identity" : "Identity and bank details"}
+    <>
+      <Panel>
+        <AppText variant="h2" style={text.lg}>
+          Your documents
         </AppText>
-        {bankLine ? (
-          <AppText variant="muted" style={styles.bankLine}>
-            {bankLine}
-          </AppText>
-        ) : null}
-        <DocumentStatus documents={person.documents ?? {}} />
-        {person.purged_at ? (
-          <AppText variant="muted" style={styles.line}>
-            Your previous documents and saved details have been removed. Send a new set for Terrax Media to review.
-          </AppText>
-        ) : null}
-        {person.status === "pending_review" ? (
-          <AppText role="status" variant="muted" style={styles.line}>
-            Terrax Media is reviewing your changes.
-          </AppText>
-        ) : null}
-        {bankAsk ? <AppText style={[styles.line, styles.problem]}>{bankAsk}</AppText> : null}
-        {person.replace_nin && !person.purged_at ? (
-          <AppText style={[styles.line, styles.problem]}>
-            Identity details did not match. Enter your corrected NIN.
-          </AppText>
-        ) : null}
-        {person.status !== "approved" ? (
-          <AppText variant="muted" style={styles.line}>
-            New trips are paused until Terrax Media approves your details. You can finish a trip in progress.
-          </AppText>
-        ) : null}
-        {personTarget ? (
-          <RenewalForm
-            key={`${driverId}:${personTarget.submissionId}`}
+        {error ? (
+          <View style={[styles.line, styles.failed]}>
+            <FormMessage text={error} />
+            <Button
+              title="Try again"
+              variant="ghost"
+              onPress={() => void refresh().catch(() => setError(DOCUMENTS_LOAD_FAILED))}
+              style={styles.retry}
+            />
+          </View>
+        ) : !person ? (
+          <View style={styles.line}>
+            <LoadingBlocks heights={[48]} />
+          </View>
+        ) : (
+          <PersonDocumentsPart
+            person={person}
             driverId={driverId}
-            target={personTarget}
-            onSent={sent}
+            fleetName={fleetName}
+            closed={closed}
+            sent={sentFor === "person"}
+            onSent={() => sent("person")}
           />
+        )}
+      </Panel>
+      <Panel>
+        <AppText variant="h2" style={text.lg}>
+          {cars.length > 1 ? "Your cars" : "Your car"}
+        </AppText>
+        {cars.length === 0 ? (
+          <AppText variant="muted" style={styles.line}>
+            {NO_CARS}
+          </AppText>
         ) : null}
-      </View>
-      {(documents.vehicles ?? []).map((vehicle) => {
-        const approval = vehicleApprovalLine(vehicle);
-        const vehicleTarget = vehicleRenewal(vehicle);
-        return (
-          <View key={vehicle.vehicle_id} style={styles.car}>
-            <AppText variant="h3" style={styles.title}>
-              Car documents · {vehicle.plate_number}
-            </AppText>
-            <DocumentStatus documents={vehicle.documents ?? {}} />
-            {approval ? (
-              <AppText variant="muted" style={styles.line}>
-                {approval}
-              </AppText>
-            ) : null}
-            {vehicle.status === "pending_review" ? (
-              <AppText role="status" variant="muted" style={styles.line}>
-                Terrax Media is reviewing this car’s documents.
-              </AppText>
-            ) : null}
-            {vehicle.status !== "approved" ? (
-              <AppText variant="muted" style={styles.line}>
-                {vehiclePausedLine(person)}
-              </AppText>
-            ) : null}
-            {vehicleTarget ? (
-              <RenewalForm
-                key={`${driverId}:${vehicleTarget.vehicleId}:${vehicleTarget.submissionId}`}
+        {cars.map((car, index) => (
+          <View key={car.id} style={index ? styles.car : styles.line}>
+            <View style={styles.carHead}>
+              <View style={styles.carWords}>
+                <AppText accessibilityRole="header" style={styles.plate}>
+                  {car.plate}
+                </AppText>
+                {car.description ? <AppText variant="muted">{car.description}</AppText> : null}
+              </View>
+              {car.badge ? <StatusChip label={car.badge} /> : null}
+            </View>
+            {person && car.papers ? (
+              <CarPapers
                 driverId={driverId}
-                target={vehicleTarget}
-                onSent={sent}
+                papers={car.papers}
+                paused={closed ? null : vehiclePausedLine(person, car.papers, car.hasOther)}
+                sent={sentFor === car.id}
+                onSent={() => sent(car.id)}
               />
             ) : null}
           </View>
-        );
-      })}
-    </Panel>
+        ))}
+        {carCount > cars.length ? (
+          <View style={styles.car}>
+            <AppText variant="muted">{`Showing ${cars.length} of ${carCount} cars.`}</AppText>
+          </View>
+        ) : null}
+      </Panel>
+    </>
   );
 }
 
-function DocumentStatus({ documents }: { documents: Record<string, DocumentReview> }) {
+function PersonDocumentsPart({
+  person,
+  driverId,
+  fleetName,
+  closed,
+  sent,
+  onSent,
+}: {
+  person: PersonDocuments;
+  driverId: string;
+  fleetName: string | null;
+  closed: boolean;
+  sent: boolean;
+  onSent: () => Promise<void>;
+}) {
+  const target = personRenewal(person);
+  const bankLine = bankStatus(person, fleetName);
+  const bankAsk = bankProblem(person);
+  const paused = closed ? null : personPausedLine(person);
   return (
-    <View style={styles.statuses}>
-      {Object.entries(documents).map(([kind, item]) => (
-        <AppText key={kind} variant="small">
-          <AppText style={styles.kind}>{labels[kind]}: </AppText>
-          <AppText style={documentNeedsAttention(item) ? styles.problem : styles.muted}>
-            {documentStatusText(item)}
-          </AppText>
+    <>
+      <DocumentStatus papers={person} target={target} />
+      {bankLine ? (
+        <AppText variant="small" style={styles.line}>
+          {bankLine}
         </AppText>
+      ) : null}
+      {sent ? <Sent /> : null}
+      {paused ? (
+        <AppText variant="muted" style={styles.line}>
+          {paused}
+        </AppText>
+      ) : null}
+      {person.purged_at ? (
+        <AppText variant="small" style={styles.line}>
+          Your previous documents and saved details have been removed. Send a new set for Terrax Media to review.
+        </AppText>
+      ) : null}
+      {bankAsk ? <AppText style={[styles.line, styles.problem]}>{bankAsk}</AppText> : null}
+      {person.replace_nin && !person.purged_at ? (
+        <AppText style={[styles.line, styles.problem]}>
+          Identity details did not match. Enter your corrected NIN.
+        </AppText>
+      ) : null}
+      {target ? (
+        <RenewalForm
+          key={`${driverId}:${target.submissionId}`}
+          driverId={driverId}
+          target={target}
+          onSent={onSent}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function CarPapers({
+  driverId,
+  papers,
+  paused,
+  sent,
+  onSent,
+}: {
+  driverId: string;
+  papers: VehicleDocuments;
+  paused: string | null;
+  sent: boolean;
+  onSent: () => Promise<void>;
+}) {
+  const target = vehicleRenewal(papers);
+  const approval = vehicleApprovalLine(papers);
+  return (
+    <>
+      <DocumentStatus papers={papers} target={target} />
+      {approval ? (
+        <AppText variant="small" style={styles.line}>
+          {approval}
+        </AppText>
+      ) : null}
+      {sent ? <Sent /> : null}
+      {paused ? (
+        <AppText variant="muted" style={styles.line}>
+          {paused}
+        </AppText>
+      ) : null}
+      {target ? (
+        <RenewalForm
+          key={`${driverId}:${target.vehicleId}:${target.submissionId}`}
+          driverId={driverId}
+          target={target}
+          onSent={onSent}
+        />
+      ) : null}
+    </>
+  );
+}
+
+const Sent = () => (
+  <View style={styles.line}>
+    <Done>{DOCUMENTS_SENT}</Done>
+  </View>
+);
+
+/** What stands with one set of papers: nothing to do in one line, or each that needs a word. */
+function DocumentStatus({
+  papers,
+  target,
+}: {
+  papers: PersonDocuments | VehicleDocuments;
+  target: RenewalTarget | null;
+}) {
+  const line = documentsLine(papers);
+  const notes = documentNotes(papers, target);
+  if (line)
+    return (
+      <AppText variant="small" style={styles.line}>
+        {line}
+      </AppText>
+    );
+  if (!notes.length) return null;
+  return (
+    <View role="list" style={[styles.line, styles.notes]}>
+      {notes.map((note) => (
+        <View key={note.kind} role="listitem" style={styles.note}>
+          <AppText variant="small">{note.label}</AppText>
+          <AppText style={[styles.noteText, note.problem ? styles.problem : styles.muted]}>{note.text}</AppText>
+        </View>
       ))}
     </View>
   );
@@ -241,7 +349,6 @@ function RenewalForm({
 }) {
   const { api } = useApiClients();
   const { submissionId, vehicleId, kinds, replaceNin, replaceBank, needsAgreement } = target;
-  const words = renewalWords(target);
   const [uploads] = useState(() => createDocumentUploads<PickedDocument>(expoRandom.randomUUID));
   const requestId = useRef(expoRandom.randomUUID());
   const generation = useRef(0);
@@ -296,12 +403,12 @@ function RenewalForm({
     changed();
     setSecrets((current) => ({ ...current, [field]: value }));
   }
-  function choose(kind: string, document: PickedDocument) {
+  function choose(kind: string, document: PickedDocument | undefined) {
     changed();
     uploads.remove(kind);
     const previous = files[kind];
-    if (previous && previous.uri !== document.uri) discardDocuments([previous]);
-    setFiles((current) => ({ ...current, [kind]: document }));
+    if (previous && previous.uri !== document?.uri) discardDocuments([previous]);
+    setFiles(({ [kind]: _replaced, ...others }) => (document ? { ...others, [kind]: document } : others));
   }
 
   async function submit() {
@@ -404,13 +511,14 @@ function RenewalForm({
         </>
       ) : null}
       {kinds.map((kind) => (
-        <UploadControl
+        <FilePicker
           key={kind}
-          kind={kind}
-          words={words}
-          selected={Boolean(files[kind])}
+          label={labels[kind] ?? kind}
+          hint={target.reasons[kind]}
+          types={DOCUMENT_PICKER_TYPES}
+          file={files[kind]}
           disabled={busy}
-          onDocument={(document) => choose(kind, document)}
+          onFile={(document) => choose(kind, document)}
         />
       ))}
       {needsAgreement ? (
@@ -423,109 +531,33 @@ function RenewalForm({
           }}
         />
       ) : null}
-      {kinds.length ? <AppText variant="muted">{renewalFileHint(target)}</AppText> : null}
-      <AppText variant="muted">{words.next}</AppText>
+      {kinds.length ? (
+        <AppText variant="muted">
+          {`${renewalFileHint(target)}${target.keepsOthers ? ` ${OTHER_DOCUMENTS_STAY}` : ""}`}
+        </AppText>
+      ) : null}
       <Button
         title={busy ? uploadStatus || "Sending…" : "Send for review"}
         disabled={busy}
         onPress={() => void submit()}
       />
-      {error ? (
-        <AppText role="alert" style={styles.error}>
-          {error}
-        </AppText>
-      ) : null}
-    </View>
-  );
-}
-
-/**
- * The website's upload control for one document: its label, "Upload replacement" or
- * "File selected · Change", and the phone's two sources, which a browser's file input
- * offers from one button: the camera, or a PDF or image from the phone's files. No
- * file name is shown, as on the website.
- */
-function UploadControl({
-  kind,
-  words,
-  selected,
-  disabled,
-  onDocument,
-}: {
-  kind: string;
-  words: ReturnType<typeof renewalWords>;
-  selected: boolean;
-  disabled: boolean;
-  onDocument: (document: PickedDocument) => void;
-}) {
-  const [problem, setProblem] = useState<string>();
-  async function pick(source: "camera" | "files") {
-    setProblem(undefined);
-    try {
-      const result = await pickDocument(source);
-      if (!result) return;
-      if ("denied" in result) setProblem(APP_COPY.documentCameraDenied);
-      else onDocument(result.document);
-    } catch {
-      setProblem(APP_COPY.documentPickFailed);
-    }
-  }
-  const label = labels[kind] ?? kind;
-  return (
-    <View role="group" accessibilityLabel={`${words.label} ${label}`} style={styles.upload}>
-      <View style={styles.uploadRow}>
-        <AppText variant="small">{label}</AppText>
-        <AppText style={styles.uploadState}>{selected ? "File selected · Change" : words.upload}</AppText>
-      </View>
-      <View style={styles.uploadButtons}>
-        <Button
-          title={APP_COPY.takeDocumentPhoto}
-          variant="ghost"
-          disabled={disabled}
-          accessibilityLabel={`${APP_COPY.takeDocumentPhoto}: ${label}`}
-          onPress={() => void pick("camera")}
-        />
-        <Button
-          title={APP_COPY.chooseDocumentFile}
-          variant="ghost"
-          disabled={disabled}
-          accessibilityLabel={`${APP_COPY.chooseDocumentFile}: ${label}`}
-          onPress={() => void pick("files")}
-        />
-      </View>
-      {problem ? (
-        <AppText role="alert" style={styles.pickProblem}>
-          {problem}
-        </AppText>
-      ) : null}
+      <FormMessage text={error} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  title: { ...text.sm },
-  section: { marginTop: 16 },
-  car: { marginTop: 24, paddingTop: 16, borderTopWidth: 1, borderTopColor: colors.edge },
-  bankLine: { marginTop: 8 },
   line: { marginTop: 12 },
-  statuses: { marginTop: 12, gap: 12 },
-  kind: { ...text.sm, fontFamily: fonts.sansMedium, color: colors.ink },
+  failed: { gap: 12 },
+  retry: { alignSelf: "flex-start" },
+  car: { marginTop: 20, paddingTop: 20, borderTopWidth: 1, borderTopColor: colors.edge },
+  carHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  carWords: { flexShrink: 1 },
+  plate: { ...text.base, fontFamily: fonts.sansMedium, color: colors.ink },
+  notes: { gap: 8 },
+  note: { flexDirection: "row", justifyContent: "space-between", gap: 12 },
+  noteText: { flexShrink: 1, textAlign: "right" },
   muted: { ...text.sm, fontFamily: fonts.sans, color: colors.muted },
   problem: { ...text.sm, fontFamily: fonts.sans, color: colors.coral },
-  retry: { marginTop: 12 },
   form: { marginTop: 16, gap: 16 },
-  error: { ...text.sm, color: colors.coral },
-  upload: {
-    borderWidth: 1,
-    borderColor: colors.edge,
-    borderRadius: radius.lg,
-    backgroundColor: colors.raised,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    gap: 8,
-  },
-  uploadRow: { flexDirection: "row", justifyContent: "space-between", gap: 12 },
-  uploadState: { ...text.sm, fontFamily: fonts.sans, color: colors.amber },
-  uploadButtons: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  pickProblem: { ...text.xs, color: colors.coral },
 });
