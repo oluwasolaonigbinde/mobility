@@ -155,7 +155,7 @@ describe("driver campaign journey authority projection", () => {
     expect(nextStep(projectDriverCampaignJourney(facts))).toMatchObject({
       state: "blocked",
       title,
-      action: { label: "Contact support" },
+      action: { label: "Contact Terrax Media" },
     });
   });
 
@@ -198,7 +198,7 @@ describe("driver campaign journey authority projection", () => {
     expect(journey.canStart).toBe(false);
     expect(nextStep(journey)).toMatchObject({
       id: "offer",
-      action: { label: "Contact support" },
+      action: { label: "Contact Terrax Media" },
     });
   });
 
@@ -259,7 +259,7 @@ describe("driver campaign journey authority projection", () => {
       id: "activation",
       state: "degraded",
       title: "There's a problem with your job",
-      action: { label: "Contact support" },
+      action: { label: "Contact Terrax Media" },
     });
   });
 

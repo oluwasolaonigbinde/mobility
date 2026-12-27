@@ -26,6 +26,7 @@ export function FilePicker({
   disabled,
   hint,
   state = "idle",
+  plain,
   error,
   onFile,
 }: {
@@ -37,6 +38,8 @@ export function FilePicker({
   disabled?: boolean;
   hint?: string;
   state?: FilePickerState;
+  /** No box of its own, for a list of pickers with a line between them. */
+  plain?: boolean;
   error?: string;
   onFile?: (file: File | undefined) => void;
 }) {
@@ -106,8 +109,9 @@ export function FilePicker({
       />
       <div
         className={cx(
-          "bg-raised flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2",
-          error || state === "failed" ? "border-coral/60" : "border-edge",
+          "flex flex-wrap items-center gap-x-3 gap-y-2",
+          !plain && "bg-raised min-h-14 rounded-lg border px-3 py-2",
+          !plain && (error || state === "failed" ? "border-coral/60" : "border-edge"),
         )}
       >
         {preview ? (

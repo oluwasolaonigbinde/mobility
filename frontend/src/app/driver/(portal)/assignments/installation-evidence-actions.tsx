@@ -3,17 +3,19 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { Done } from "@/components/ui/done";
 import { FilePicker, type FilePickerState } from "@/components/ui/file-picker";
+import { FormMessage } from "@/components/ui/form-message";
 import { installationViewLabel } from "@/lib/assignments/installation-views";
 import {
   INSTALLATION_PHOTOS_NOT_SENT,
   INSTALLATION_PHOTOS_SENT,
   designChoices,
-  installationPhotoTask,
   missingPhotosMessage,
   WHICH_DESIGN,
   WHICH_DESIGN_MISSING,
   type DriverAssignment,
+  type PhotoTask,
 } from "@/lib/driver/assignments";
 import { postJson, uploadInstallationImage } from "@/lib/files/installation-evidence-upload";
 
@@ -32,16 +34,13 @@ function deviceId(): string {
 export function InstallationEvidenceActions({
   a,
   requiredViews,
-  latestEvidenceStatus,
-  rejectionReason,
-  approvedUntil,
+  task,
 }: {
   /** Sent to the browser, so never the whole job: its offer terms are private. */
-  a: Pick<DriverAssignment, "id" | "status" | "car_design" | "new_design">;
+  a: Pick<DriverAssignment, "id" | "car_design" | "new_design">;
   requiredViews: string[];
-  latestEvidenceStatus?: string;
-  rejectionReason?: string;
-  approvedUntil?: string;
+  /** Null while no photos are asked for; the answer to the last set still shows. */
+  task: PhotoTask | null;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -56,15 +55,7 @@ export function InstallationEvidenceActions({
   const choices = designChoices(a);
   const answer = choices.find((choice) => choice.id === design)?.id;
 
-  const [now] = useState(() => Date.now());
-
-  const { maySubmit, showUpload, prompt } = installationPhotoTask({
-    status: a.status,
-    latestEvidenceStatus,
-    approvedUntil,
-    newDesign: Boolean(a.new_design),
-    now,
-  });
+  const [opened, setOpened] = useState(false);
 
   function submitEvidence() {
     setError(undefined);
@@ -103,7 +94,7 @@ export function InstallationEvidenceActions({
         setFiles({});
         setFileStates({});
         setSent((count) => count + 1);
-
+        setOpened(false);
         router.refresh();
       } catch (caught) {
         setError(caught instanceof Error ? caught.message : INSTALLATION_PHOTOS_NOT_SENT);
@@ -111,47 +102,52 @@ export function InstallationEvidenceActions({
     });
   }
 
-  if (!maySubmit) return null;
+  if (!task && !error && !done) return null;
   return (
     <div className="mt-4 flex flex-col gap-3">
-      {showUpload ? (
+      {task?.afterFitting && !opened ? (
+        <Button type="button" variant="ghost" onClick={() => setOpened(true)} className="w-full">
+          Send photos after the fitting
+        </Button>
+      ) : task ? (
         <section
           aria-labelledby={`installation-photos-${a.id}`}
-          className="border-edge bg-raised rounded-lg border p-3"
+          className="border-edge border-t pt-4"
         >
           <h4 id={`installation-photos-${a.id}`} className="text-sm font-semibold">
             Installation photos
           </h4>
-          {latestEvidenceStatus === "rejected" && rejectionReason?.trim() ? (
-            <p className="mt-2 text-sm leading-5">{rejectionReason}</p>
-          ) : null}
-          <p className="text-muted mt-1 text-sm leading-5">{prompt}</p>
-          <div className="mt-3 flex flex-col gap-3">
-            {requiredViews.map((view) => (
-              <FilePicker
-                key={`${view}-${sent}`}
-                label={installationViewLabel(view)}
-                accept={PHOTO_TYPES}
-                capture="environment"
-                disabled={pending}
-                state={fileStates[view] ?? "idle"}
-                onFile={(file) => {
-                  setFiles((current) => {
-                    const next = { ...current };
-                    if (file) next[view] = file;
-                    else delete next[view];
-                    return next;
-                  });
-                  setFileStates((current) => ({ ...current, [view]: "idle" }));
-                }}
-              />
-            ))}
+          <p className="mt-1 text-sm leading-6">{task.line}</p>
+          <div className="mt-3 flex flex-col gap-4">
+            <div className="divide-edge/60 divide-y">
+              {requiredViews.map((view) => (
+                <div key={`${view}-${sent}`} className="py-3">
+                  <FilePicker
+                    plain
+                    label={installationViewLabel(view)}
+                    accept={PHOTO_TYPES}
+                    capture="environment"
+                    disabled={pending}
+                    state={fileStates[view] ?? "idle"}
+                    onFile={(file) => {
+                      setFiles((current) => {
+                        const next = { ...current };
+                        if (file) next[view] = file;
+                        else delete next[view];
+                        return next;
+                      });
+                      setFileStates((current) => ({ ...current, [view]: "idle" }));
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
             {choices.length ? (
-              <fieldset className="border-edge rounded-lg border p-4" disabled={pending}>
-                <legend className="px-1 text-sm">{WHICH_DESIGN}</legend>
-                <div className="grid gap-3 text-sm">
+              <fieldset disabled={pending}>
+                <legend className="text-sm font-medium">{WHICH_DESIGN}</legend>
+                <div className="mt-1 grid text-sm">
                   {choices.map(({ id, label }) => (
-                    <label key={id} className="flex items-center gap-2">
+                    <label key={id} className="flex min-h-11 items-center gap-2">
                       <input
                         type="radio"
                         name={`design-${a.id}`}
@@ -176,14 +172,8 @@ export function InstallationEvidenceActions({
         </section>
       ) : null}
 
-      <div aria-live="polite">
-        {error ? (
-          <p role="alert" className="text-coral text-sm">
-            {error}
-          </p>
-        ) : null}
-        {done ? <p className="text-green text-sm">✓ {done}</p> : null}
-      </div>
+      <FormMessage>{error}</FormMessage>
+      {done ? <Done>{done}</Done> : null}
     </div>
   );
 }

@@ -58,6 +58,9 @@ const artwork = downloadJobArtwork as jest.Mock;
 const fs = { deleteFile: jest.fn(), emptyFolder: jest.fn() };
 
 const ASSIGNMENT_ID = "00000000-0000-4000-8000-000000000001";
+const TAKE = "Take one photo of each side of the car and a close-up of the advert.";
+const RULE =
+  "40 hours in the campaign area. Fewer hours pay a share. More hours pay nothing extra. Paid every week, usually on Monday, for the week that ended on Sunday.";
 const LIST = "/api/v1/driver/campaign-assignments";
 const ONE = "/api/v1/driver/campaign-assignments/{assignment_id}";
 const ACTIVE = "/api/v1/driver/campaign-assignments/active";
@@ -75,10 +78,11 @@ function mockJobs(
     history = [] as unknown[],
     active = { assignment: null, photo_status: "ready" },
     blocks = [] as string[],
+    onboarding = "active",
   } = {},
 ) {
   const get: Get = async (path) => {
-    if (path === PROFILE) return { data: { work_blocks: blocks } };
+    if (path === PROFILE) return { data: { work_blocks: blocks, onboarding_status: onboarding } };
     if (path === ACTIVE) return { data: active };
     if (path === LIST) return { data: { items } };
     if (path === POLICY) return { data: { required_views: views, evidence_validity_hours: 168 } };
@@ -177,9 +181,8 @@ describe("Jobs page (web page.test.tsx)", () => {
     );
     await renderJobs();
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent(/your jobs can't be shown/i);
-    expect(alert).toHaveTextContent(/couldn't load your current or finished jobs\. Try again shortly\./i);
-    expect(screen.queryByText("No jobs yet")).toBeNull();
+    expect(alert).toHaveTextContent(/Your jobs couldn't be loaded\s*Try again shortly\./);
+    expect(screen.queryByText(/No jobs yet/)).toBeNull();
   });
 
   it("explains two live jobs instead of reporting unavailable photo status", async () => {
@@ -193,15 +196,14 @@ describe("Jobs page (web page.test.tsx)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Two jobs are live on your account. Please contact support so we can fix it.",
     );
-    expect(screen.queryByText("Photo status is unavailable")).toBeNull();
-    expect(screen.getByRole("link", { name: "Contact support" })).toBeTruthy();
+    expect(screen.queryByText("Your jobs couldn't be loaded")).toBeNull();
+    expect(screen.getByRole("link", { name: "Contact Terrax Media" })).toBeTruthy();
   });
 
   it("explains who assigns offers when there are no jobs", async () => {
     mockJobs([]);
     await renderJobs();
-    expect(await screen.findByText("Job offers appear here once Terrax Media assigns your car.")).toBeTruthy();
-    expect(screen.getByText("No jobs yet")).toBeTruthy();
+    expect(await screen.findByText("No jobs yet. You'll get a notification when Terrax Media offers you one.")).toBeTruthy();
     expect(api.GET).toHaveBeenCalledWith(LIST, {
       params: { query: { limit: 50 } },
     });
@@ -218,8 +220,8 @@ describe("Jobs page (web page.test.tsx)", () => {
       ],
     });
     await renderJobs();
-    expect(await screen.findByText("Retake the branding close-up.")).toBeTruthy();
-    expect(screen.queryByText("Older revision reason")).toBeNull();
+    expect(await screen.findByText("Your photos weren't approved: Retake the branding close-up.")).toBeTruthy();
+    expect(screen.queryByText(/Older revision reason/)).toBeNull();
     expect(api.GET).toHaveBeenCalledWith(HISTORY, { params: { path: { assignment_id: ASSIGNMENT_ID } } });
   });
 
@@ -232,15 +234,27 @@ describe("Jobs page (web page.test.tsx)", () => {
     );
     await renderJobs({ assignmentId: ASSIGNMENT_ID });
     expect(await screen.findByText("Named selected campaign")).toBeTruthy();
+    // One past job: its own title, already open.
+    expect(screen.getByRole("header", { name: "Past job" })).toBeTruthy();
+    expect(screen.queryByText("Past jobs")).toBeNull();
+    expect(screen.getByText("Car ABC-123")).toBeTruthy();
     expect(api.GET).toHaveBeenCalledWith(ONE, { params: { path: { assignment_id: ASSIGNMENT_ID } } });
     expect(api.GET).not.toHaveBeenCalledWith(LIST, expect.anything());
+    await fireEvent.press(screen.getByRole("link", { name: "All jobs" }));
+    expect(await screen.findByText("route:Portal/Jobs")).toBeTruthy();
   });
 
-  it("shows unavailable when a notification's selected job cannot be read", async () => {
-    api.GET.mockResolvedValue({ error: { code: "ASSIGNMENT_NOT_FOUND" } });
+  it("says a job a link names isn't on the account, and offers a retry when a read fails", async () => {
+    api.GET.mockRejectedValue(new ApiError(404, { code: "ASSIGNMENT_NOT_FOUND", message: "Not found" }));
+    const missing = await renderJobs({ assignmentId: ASSIGNMENT_ID });
+    expect(await screen.findByText("This job isn't on your account.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "See all jobs" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "All jobs" })).toBeNull();
+    await missing.unmount();
+    api.GET.mockRejectedValue(new ApiError(503, { code: "UNAVAILABLE", message: "down" }));
     await renderJobs({ assignmentId: ASSIGNMENT_ID });
-    expect(await screen.findByRole("alert")).toHaveTextContent(escape("Your jobs can't be shown"));
-    expect(screen.queryByText("No jobs yet")).toBeNull();
+    expect(await screen.findByRole("alert")).toHaveTextContent(escape("Your jobs couldn't be loaded"));
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
   });
 
   it("shows a retry when current photo status cannot be checked", async () => {
@@ -255,11 +269,11 @@ describe("Jobs page (web page.test.tsx)", () => {
       return normal(path, options);
     });
     await renderJobs();
-    expect(await screen.findByText("Photo status is unavailable")).toBeTruthy();
-    expect(screen.queryByText("No jobs yet")).toBeNull();
+    expect(await screen.findByText("Your jobs couldn't be loaded")).toBeTruthy();
+    expect(screen.queryByText(/No jobs yet/)).toBeNull();
     failing = false;
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByText("No jobs yet")).toBeTruthy();
+    expect(await screen.findByText(/No jobs yet/)).toBeTruthy();
   });
 
   it("shows photo status unavailable when the current job's photo task can't be read", async () => {
@@ -267,23 +281,17 @@ describe("Jobs page (web page.test.tsx)", () => {
       active: { assignment: job(), photo_status: "unavailable" } as never,
     });
     await renderJobs();
-    expect(await screen.findByText("Photo status is unavailable")).toBeTruthy();
+    expect(await screen.findByText("Your jobs couldn't be loaded")).toBeTruthy();
   });
 
-  it.each([
-    [POLICY, "Cardvert couldn't load your installation photos, so job actions are unavailable. Try again shortly."],
-    [
-      HISTORY,
-      "Cardvert couldn't load your installation photo history, so job actions are unavailable. Try again shortly.",
-    ],
-  ])("stops with the page's own words when %s can't be read", async (failing, detail) => {
+  it.each([POLICY, HISTORY])("shows no job when %s can't be read", async (failing) => {
     const normal = mockJobs([job()]);
     api.GET.mockImplementation(async (path: string, options: unknown) => {
       if (path === failing) throw new TypeError("Network request failed");
       return normal(path, options);
     });
     await renderJobs();
-    expect(await screen.findByRole("alert")).toHaveTextContent(escape(detail));
+    expect(await screen.findByRole("alert")).toHaveTextContent(escape("Your jobs couldn't be loaded"));
     expect(screen.queryByText("Abuja launch")).toBeNull();
   });
 
@@ -294,8 +302,9 @@ describe("Jobs page (web page.test.tsx)", () => {
     ]);
     await renderJobs();
     expect(await screen.findByText("Accepted")).toBeTruthy();
-    expect(screen.getByText("Running")).toBeTruthy();
-    expect(screen.getAllByText("Next, send 5 photos of the advert on your car.")).toHaveLength(2);
+    // The heading above already says a running job is current.
+    expect(screen.queryByText("Running")).toBeNull();
+    expect(screen.getAllByText(TAKE)).toHaveLength(2);
     const text = allText();
     expect(text).not.toMatch(/can't be sent yet|Contact Terrax Media about the next step/);
     expect(text).not.toMatch(/checks you're still ready/);
@@ -323,10 +332,10 @@ describe("Jobs page (web page.test.tsx)", () => {
       }),
     ]);
     await renderJobs();
-    expect(await screen.findByText("₦61,500.00 a week for 40 hours in the campaign area. Fewer hours pay a share. More hours pay nothing extra. Paid every week, usually on Monday, for the week that ended on Sunday.")).toBeTruthy();
+    expect(await screen.findByText("₦61,500.00 a week")).toBeTruthy();
+    expect(screen.getByText(escape(RULE))).toBeTruthy();
     expect(screen.queryByText("Full job terms")).toBeNull();
     expect(allText()).not.toMatch(/f{64}|r-1|z-1|MULTIPOLYGON|Technical reference/);
-    expect(screen.getByText("A new job for you. Take a look and decide.")).toBeTruthy();
     expect(screen.queryByText("Offer")).toBeNull();
   });
 
@@ -335,7 +344,7 @@ describe("Jobs page (web page.test.tsx)", () => {
     async (paid_to) => {
       mockJobs([
         job({
-          status: "offered",
+          status: "accepted",
           paid_to,
           offer_terms: {
             currency: "NGN",
@@ -347,7 +356,7 @@ describe("Jobs page (web page.test.tsx)", () => {
         }),
       ]);
       await renderJobs();
-      await screen.findByText(/a week for 40 hours/);
+      await screen.findByText(/a week$/);
       expect(Boolean(screen.queryByText("Paid to Sunrise Cabs. Ask them for your share."))).toBe(
         Boolean(paid_to),
       );
@@ -357,7 +366,7 @@ describe("Jobs page (web page.test.tsx)", () => {
 
   it("says when the driver's fleet isn't active, and never hides jobs over that read", async () => {
     const note = "Your fleet isn't active right now, so you can't take jobs or start trips. Ask them about it.";
-    const empty = "Job offers appear here once Terrax Media assigns your car.";
+    const empty = "No jobs yet. You'll get a notification when Terrax Media offers you one.";
     mockJobs([], { blocks: ["fleet_not_active"] });
     const first = await renderJobs();
     expect(await screen.findByText(note)).toBeTruthy();
@@ -372,10 +381,23 @@ describe("Jobs page (web page.test.tsx)", () => {
     expect(screen.queryByText(note)).toBeNull();
   });
 
+  it("tells a driver without jobs what keeps them from one, and leads to the fix", async () => {
+    mockJobs([], { blocks: ["licence_expired"] });
+    const first = await renderJobs();
+    expect(await screen.findByText(/licence has expired/)).toBeTruthy();
+    expect(screen.queryByText(/No jobs yet/)).toBeNull();
+    await fireEvent.press(screen.getByRole("link", { name: "See your documents" }));
+    expect(await screen.findByText("route:Portal/Profile")).toBeTruthy();
+    await first.unmount();
+    mockJobs([], { onboarding: "suspended" });
+    await renderJobs();
+    expect(await screen.findByText("Your account is suspended, so you can't take jobs.")).toBeTruthy();
+  });
+
   it("does not display an unset weekly amount as zero", async () => {
     mockJobs([
       job({
-        status: "offered",
+        status: "accepted",
         offer_terms: { currency: "NGN", payout: { formula_version: "payout_v5", weekly_amount_naira: "" } },
       }),
     ]);
@@ -398,12 +420,32 @@ describe("Jobs page (web page.test.tsx)", () => {
       }),
     ]);
     await renderJobs();
-    expect(await screen.findByText("Finished 3 Oct 2026, 10:00 · Car ABC-123")).toBeTruthy();
+    expect(await screen.findByText("Finished 3 Oct 2026, 10:00")).toBeTruthy();
     expect(screen.queryByText("Finished", { exact: true })).toBeNull();
     expect(screen.queryByText(/Dec 2026/)).toBeNull();
     expect(screen.getByText("Past jobs")).toBeTruthy();
     await fireEvent.press(screen.getByText("Finished on its end date"));
-    expect(screen.getByText("Started 2 Oct 2026 – Finished 3 Oct 2026, 10:00.")).toBeTruthy();
+    expect(screen.getByText("Started 2 Oct 2026")).toBeTruthy();
+  });
+
+  it("shows the five newest past jobs, then all of them", async () => {
+    mockJobs(
+      Array.from({ length: 7 }, (_, index) =>
+        job({
+          id: `00000000-0000-4000-8000-00000000000${index}`,
+          status: "finished",
+          ends_at: `2026-10-0${index + 1}T09:00:00Z`,
+          campaign: { name: `Past ${index + 1}` },
+        }),
+      ),
+    );
+    await renderJobs();
+    await screen.findByText("Past 7");
+    const names = () => screen.getAllByText(/^Past \d$/).map((name) => name.props.children);
+    expect(names()).toEqual(["Past 7", "Past 6", "Past 5", "Past 4", "Past 3"]);
+    await fireEvent.press(screen.getByRole("button", { name: "Show all 7" }));
+    expect(names()).toHaveLength(7);
+    expect(screen.queryByRole("button", { name: /Show all/ })).toBeNull();
   });
 
   it("shows an unended past job's chip and when it began", async () => {
@@ -415,7 +457,7 @@ describe("Jobs page (web page.test.tsx)", () => {
       }),
     ]);
     await renderJobs();
-    expect(await screen.findByText("Accepted 4 Oct 2026 · Car ABC-123")).toBeTruthy();
+    expect(await screen.findByText("Accepted 4 Oct 2026")).toBeTruthy();
     expect(screen.getByText("Expired")).toBeTruthy();
   });
 
@@ -480,15 +522,17 @@ describe("Jobs page (web page.test.tsx)", () => {
       }),
     ]);
     await renderJobs();
-    expect(await screen.findByText("₦61,500.00 a week for 40 hours in the campaign area. Fewer hours pay a share. More hours pay nothing extra. Paid every week, usually on Monday, for the week that ended on Sunday.")).toBeTruthy();
+    expect(await screen.findByText("₦61,500.00 a week")).toBeTruthy();
+    expect(screen.getByText(escape(RULE))).toBeTruthy();
     expect(screen.getByText("Wuse II")).toBeTruthy();
     expect(screen.getByText(/1 Oct 2026.*1 Dec 2026/)).toBeTruthy();
     const text = allText();
     expect(text).not.toMatch(/1 Jan 2027|1 Feb 2027/);
-    expect(text).not.toMatch(/Answer by|How pay works|Currency: NGN/);
+    expect(text).toMatch(/Answer by Thu 1 Oct, 10:00\./);
+    expect(text).not.toMatch(/Currency: NGN/);
   });
 
-  it("sends a running job with approved photos to Home", async () => {
+  it("sends a running job with approved photos to Track", async () => {
     mockJobs([job({ status: "active" })], {
       history: [{ status: "approved", approved_until: "2999-01-01T00:00:00Z" }],
       active: {
@@ -497,20 +541,19 @@ describe("Jobs page (web page.test.tsx)", () => {
       } as never,
     });
     await renderJobs();
-    expect(await screen.findByText("You’re ready to drive. Start your trip on the Home tab.")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("link", { name: "Go to the Home tab →" }));
-    expect(await screen.findByText("route:Portal/Home")).toBeTruthy();
+    await fireEvent.press(await screen.findByRole("link", { name: "Open Track" }));
+    expect(await screen.findByText("route:Portal/Track")).toBeTruthy();
   });
 
-  it("says new trips are paused, and sends no one to Home to start one", async () => {
+  it("says new trips are paused, and sends no one to Track to start one", async () => {
     mockJobs([job({ status: "active" })], {
       history: [{ status: "approved", approved_until: "2999-01-01T00:00:00Z" }],
       active: { assignment: job({ status: "active" }), photo_status: "ready", trips_paused: true } as never,
     });
     await renderJobs();
     expect(await screen.findByText("New trips are paused for now. This page will show when you can drive again.")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "Go to the Home tab →" })).toBeNull();
-    expect(allText()).not.toMatch(/ready to drive|drive and earn/);
+    expect(screen.queryByRole("link", { name: "Open Track" })).toBeNull();
+    expect(allText()).not.toMatch(/drive and earn/);
   });
 
   it.each([
@@ -529,13 +572,16 @@ describe("Jobs page (web page.test.tsx)", () => {
       active: { assignment: job({ status: "active" }), photo_status: "installation_required" } as never,
     });
     await renderJobs();
-    expect(await screen.findByText("Next, send 5 photos of the advert on your car.")).toBeTruthy();
+    expect(
+      await screen.findByText(`You can't start a trip until Terrax Media approves new photos. ${TAKE}`),
+    ).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Open Track" })).toBeNull();
   });
 
   it("shows nothing it can't refresh while signed out mid-trip", async () => {
     setSession({ status: "lapsed" });
     await renderJobs();
-    expect(await screen.findByText("Your jobs can't be shown")).toBeTruthy();
+    expect(await screen.findByText("Your jobs couldn't be loaded")).toBeTruthy();
     expect(api.GET).not.toHaveBeenCalled();
   });
 });
@@ -548,7 +594,7 @@ describe("job actions (web assignment-actions.test.tsx)", () => {
     mockJobs([offer({ campaign: { name: "Abuja Airport launch" } })]);
     api.POST.mockResolvedValue({ data: {} });
     await renderJobs();
-    await fireEvent.press(await screen.findByRole("button", { name: "Accept job" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Accept offer" }));
     await waitFor(() =>
       expect(api.POST).toHaveBeenCalledWith("/api/v1/driver/campaign-assignments/{assignment_id}/accept", {
         params: { path: { assignment_id: ASSIGNMENT_ID } },
@@ -571,8 +617,8 @@ describe("job actions (web assignment-actions.test.tsx)", () => {
     api.POST.mockResolvedValue({ data: {} });
     await renderJobs();
     await screen.findByText("Decline offer");
-    expect(screen.queryByRole("button", { name: "Accept job" })).toBeNull();
-    expect(screen.getByText(/pay terms are incomplete/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Accept offer" })).toBeNull();
+    expect(screen.getByText(/missing its pay or dates, so you can't accept it\. Contact Terrax Media\./)).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Decline offer" }));
     await waitFor(() =>
       expect(api.POST).toHaveBeenCalledWith(
@@ -582,25 +628,22 @@ describe("job actions (web assignment-actions.test.tsx)", () => {
     );
   });
 
-  it("shows accepted offers as waiting for Terrax Media to start them", async () => {
+  it("has nothing to press on an accepted job", async () => {
     mockJobs([job({ status: "accepted" })]);
     await renderJobs();
-    // The page shows no actions for an accepted job; the component's own line is for other callers.
     await screen.findByText("Abuja launch");
     expect(
       screen.queryByRole("button", {
-        name: /activate|Accept job|Decline offer/i,
+        name: /activate|Accept offer|Decline offer/i,
       }),
     ).toBeNull();
   });
 
-  it("names the campaign in an on-page deactivation confirmation, behind Job options and More", async () => {
+  it("names the campaign in an on-page deactivation confirmation", async () => {
     mockJobs([job({ status: "active", campaign: { name: "Abuja Airport launch" } })]);
     api.POST.mockResolvedValue({ data: {} });
     await renderJobs();
-    await fireEvent.press(await screen.findByRole("button", { name: "Job options" }));
-    await fireEvent.press(screen.getByRole("button", { name: "More" }));
-    await fireEvent.press(screen.getByRole("button", { name: "Stop this job" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Stop this job" }));
     expect(api.POST).not.toHaveBeenCalled();
     expect(screen.getByText("Stop Abuja Airport launch?")).toBeTruthy();
     expect(
@@ -637,12 +680,12 @@ describe("job actions (web assignment-actions.test.tsx)", () => {
       "This car is already booked on another campaign for some of these dates. A car can only run one campaign at a time.",
     ],
     [new ApiError(500, { code: "BOOM", message: "internal" }), "That didn't work. Try again."],
-    [new TypeError("Network request failed"), "Could not reach the server."],
+    [new TypeError("Network request failed"), "We couldn't confirm this was saved. Refresh to check before trying again."],
   ])("shows the website's wording when accepting fails (%s)", async (error, message) => {
     mockJobs([offer()]);
     api.POST.mockRejectedValue(error);
     await renderJobs();
-    await fireEvent.press(await screen.findByRole("button", { name: "Accept job" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Accept offer" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(escape(message));
     expect(allText()).not.toContain("internal");
   });
@@ -665,14 +708,14 @@ describe("job actions (web assignment-actions.test.tsx)", () => {
       }),
     );
     await renderJobs();
-    await fireEvent.press(await screen.findByRole("button", { name: "Stop now" }));
-    expect(screen.queryByRole("button", { name: "Job options" })).toBeNull();
+    await fireEvent.press(await screen.findByRole("button", { name: "Stop now instead" }));
+    expect(screen.queryByRole("button", { name: "Stop this job" })).toBeNull();
     // A new design under way shows on the same card.
     expect(screen.getAllByText("The new design", { includeHiddenElements: true })).toHaveLength(2);
     // The 48 hours ran out meanwhile: the job read again offers no stop, and the reason stays.
     mockJobs([{ ...carried, stop_option: null }]);
-    await fireEvent.press(screen.getAllByRole("button", { name: "Stop now" }).at(-1)!);
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Stop now" })).toBeNull());
+    await fireEvent.press(screen.getByRole("button", { name: "Stop now" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Stop now/ })).toBeNull());
     expect(await screen.findByRole("alert")).toHaveTextContent(
       escape("This job can't be stopped early now. Contact Terrax Media if you need help."),
     );
@@ -691,7 +734,7 @@ describe("job actions (web assignment-actions.test.tsx)", () => {
   it("refuses a malformed job id before calling the API", async () => {
     mockJobs([offer({ id: "not-a-uuid" })]);
     await renderJobs();
-    await fireEvent.press(await screen.findByRole("button", { name: "Accept job" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Accept offer" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(escape("Something went wrong. Refresh and try again."));
     expect(api.POST).not.toHaveBeenCalled();
   });
@@ -700,7 +743,7 @@ describe("job actions (web assignment-actions.test.tsx)", () => {
 describe("installation photos (web installation-evidence-actions.test.tsx)", () => {
   async function chooseAll(views: string[]) {
     for (const view of views) {
-      const label = { front: "Front", back: "Back", close_up: "Close-up of the branding" }[view] ?? view;
+      const label = { front: "Front", back: "Back", close_up: "Close-up of the advert" }[view] ?? view;
       await fireEvent.press(screen.getByRole("button", { name: `Take photo: ${label}` }));
       await screen.findByRole("button", { name: `Remove: ${label}` });
     }
@@ -714,7 +757,7 @@ describe("installation photos (web installation-evidence-actions.test.tsx)", () 
     await chooseAll(["front", "close_up"]);
     await fireEvent.press(screen.getByRole("button", { name: "Send installation photos" }));
 
-    expect(await screen.findByText("✓ Photos sent to Terrax Media for review.")).toBeTruthy();
+    expect(await screen.findByText(/Photos sent to Terrax Media for review\./)).toBeTruthy();
     expect(upload).toHaveBeenCalledTimes(2);
     expect(upload.mock.calls.map(([sent]) => sent.uri)).toEqual([
       "file:///cache/ImagePicker/shot-1.jpg",
@@ -757,6 +800,8 @@ describe("installation photos (web installation-evidence-actions.test.tsx)", () 
     );
     upload.mockResolvedValue("front-file");
     await renderJobs();
+    // Approved photos and a new design coming: the form waits until it is on the car.
+    await fireEvent.press(await screen.findByRole("button", { name: "Send photos after the fitting" }));
     await screen.findByText("Which design is on your car in these photos?");
     for (const name of ["The old design", "The new design"])
       expect(screen.getByRole("radio", { name })).not.toBeChecked();
@@ -769,7 +814,7 @@ describe("installation photos (web installation-evidence-actions.test.tsx)", () 
 
     await fireEvent.press(screen.getByRole("radio", { name: "The new design" }));
     await fireEvent.press(screen.getByRole("button", { name: "Send installation photos" }));
-    expect(await screen.findByText("✓ Photos sent to Terrax Media for review.")).toBeTruthy();
+    expect(await screen.findByText(/Photos sent to Terrax Media for review\./)).toBeTruthy();
     expect(submit.mock.calls[0]![3]).toBe("new");
     expect(screen.queryByText("Uploaded")).toBeNull();
   });
@@ -796,7 +841,7 @@ describe("installation photos (web installation-evidence-actions.test.tsx)", () 
     expect(submit.mock.calls.map((call) => call[3])).toEqual(["old", undefined]);
   });
 
-  it("still sends the driver to Home while photos of the new design are checked", async () => {
+  it("still sends the driver to Track while photos of the new design are checked", async () => {
     const running = job({ status: "active" });
     mockJobs([running], {
       history: [{ status: "approved" }, { status: "pending_review" }],
@@ -804,11 +849,9 @@ describe("installation photos (web installation-evidence-actions.test.tsx)", () 
     });
     await renderJobs();
     expect(
-      await screen.findByText(
-        "Terrax Media is checking your photos. You can still drive and earn. Start your trip on the Home tab.",
-      ),
+      await screen.findByText("Terrax Media is checking your photos. You can still drive and earn."),
     ).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Go to the Home tab →" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open Track" })).toBeTruthy();
   });
 
   it("asks for new photos when the approved ones have expired", async () => {
@@ -851,14 +894,14 @@ describe("installation photos (web installation-evidence-actions.test.tsx)", () 
     mockJobs([job()], { views: ["front"], history: [{ status, rejection_reason: "Old reason" }] });
     await renderJobs();
     await screen.findByText("Abuja launch");
-    expect(screen.queryByText("Old reason")).toBeNull();
+    expect(screen.queryByText(/Old reason/)).toBeNull();
   });
 
   it("shows the saved rejection as plain text before retaking photos", async () => {
     const reason = "<strong>Retake the branding close-up.</strong>";
     mockJobs([job()], { views: ["front"], history: [{ status: "rejected", rejection_reason: reason }] });
     await renderJobs();
-    expect(await screen.findByText(reason)).toBeTruthy();
+    expect(await screen.findByText(`Your photos weren't approved: ${reason}.`)).toBeTruthy();
     const order = allText();
     expect(order.indexOf(reason)).toBeLessThan(order.indexOf("Take photo"));
   });
@@ -866,8 +909,7 @@ describe("installation photos (web installation-evidence-actions.test.tsx)", () 
   it("keeps a useful fallback when a rejected revision has no reason", async () => {
     mockJobs([job()], { views: ["front"], history: [{ status: "rejected" }] });
     await renderJobs();
-    expect(await screen.findByText(/Your last photos weren't approved/)).toBeTruthy();
-    expect(screen.getByText("Your photos weren’t approved. Send clear new photos of the advert on your car.")).toBeTruthy();
+    expect(await screen.findByText("Your photos weren't approved. Take new ones.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Send installation photos" })).toBeTruthy();
   });
 
@@ -887,7 +929,7 @@ describe("installation photos (web installation-evidence-actions.test.tsx)", () 
     // Retry: both views upload again, then one revision is sent.
     upload.mockResolvedValue("file");
     await fireEvent.press(screen.getByRole("button", { name: "Send installation photos" }));
-    expect(await screen.findByText("✓ Photos sent to Terrax Media for review.")).toBeTruthy();
+    expect(await screen.findByText(/Photos sent to Terrax Media for review\./)).toBeTruthy();
     expect(upload).toHaveBeenCalledTimes(4);
   });
 
@@ -911,7 +953,7 @@ describe("installation photos (web installation-evidence-actions.test.tsx)", () 
 
     // …and the retry sends the same stored files without uploading again.
     await fireEvent.press(screen.getByRole("button", { name: "Send installation photos" }));
-    expect(await screen.findByText("✓ Photos sent to Terrax Media for review.")).toBeTruthy();
+    expect(await screen.findByText(/Photos sent to Terrax Media for review\./)).toBeTruthy();
     expect(upload).toHaveBeenCalledTimes(2);
     expect(submit).toHaveBeenCalledTimes(2);
     expect(submit.mock.calls[1]![2]).toEqual([
@@ -932,7 +974,7 @@ describe("installation photos (web installation-evidence-actions.test.tsx)", () 
     await fireEvent.press(screen.getByRole("button", { name: "Replace: Back" }));
     await screen.findByText("shot-3.jpg");
     await fireEvent.press(screen.getByRole("button", { name: "Send installation photos" }));
-    expect(await screen.findByText("✓ Photos sent to Terrax Media for review.")).toBeTruthy();
+    expect(await screen.findByText(/Photos sent to Terrax Media for review\./)).toBeTruthy();
     expect(upload.mock.calls.map(([sent]) => sent.uri).at(-1)).toBe("file:///cache/ImagePicker/shot-3.jpg");
     expect(upload).toHaveBeenCalledTimes(3);
     expect(submit.mock.calls[1]![2]).toEqual([
@@ -1050,6 +1092,7 @@ describe("the advert on the car", () => {
     ]);
     await renderJobs();
     // Above its picture, and as an answer to which design the photos show.
+    await screen.findByText("Which design is on your car in these photos?");
     expect(
       await screen.findAllByText("The old design", {
         includeHiddenElements: true,
@@ -1063,6 +1106,8 @@ describe("the advert on the car", () => {
     mockJobs([
       job({
         status: "offered",
+        offer_terms: {},
+        offer_terms_sha256: "f".repeat(64),
         car_design: { id: "old", creative_type: "image" },
         new_design: { id: "new", creative_type: "image" },
       }),
@@ -1083,7 +1128,7 @@ describe("the advert on the car", () => {
     await renderJobs();
     expect(
       await screen.findByText(
-        "Your photos weren’t approved. Send clear new photos of the advert on your car. You can still drive and earn. Start your trip on the Home tab.",
+        "Your photos weren't approved. Take new ones. You can still drive and earn.",
       ),
     ).toBeTruthy();
   });

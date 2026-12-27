@@ -108,7 +108,7 @@ describe("Home's first card", () => {
       heading: "Abuja Pilot",
       text: [],
       alert: currentJobError,
-      action: { label: "Contact support" },
+      action: { label: "Contact Terrax Media" },
     });
     expect(
       presentHomeWork(work({ activation: { state: "unavailable" } }, { currentJobError })).heading,

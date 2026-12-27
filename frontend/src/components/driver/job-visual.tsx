@@ -11,6 +11,7 @@ export function JobVisual({
 }) {
   return (
     <div className="mt-4 grid gap-4">
+      <JobAreas job={visual?.job ?? frozenJob(null)} />
       {(visual?.designs ?? jobDesigns(null)).map(({ title, design }) => (
         <div key={title}>
           <h3 className="mb-2 text-sm font-semibold">{title}</h3>
@@ -21,7 +22,6 @@ export function JobVisual({
           />
         </div>
       ))}
-      <JobAreas job={visual?.job ?? frozenJob(null)} />
     </div>
   );
 }

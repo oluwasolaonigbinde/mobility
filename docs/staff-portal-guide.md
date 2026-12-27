@@ -1617,7 +1617,7 @@ The server refuses a decision on a cancelled or ended campaign ("This campaign w
 
 **Panels**
 
-- **Photos**: one tile per required view (Front, Back, Left side, Right side, Close-up of the branding), plus the **Approved artwork** for comparison. Approval waits for the five photos only, not for the artwork tile.
+- **Photos**: one tile per required view (Front, Back, Left side, Right side, Close-up of the advert), plus the **Approved artwork** for comparison. Approval waits for the five photos only, not for the artwork tile.
 - **Job**: **Campaign** (link), **Car** (plate), **Design**, **Campaign starts**. While a new design replaces another, **Photos sent for** stands in place of **Design**, with the old or the new design and its name: check it against the photos.
 - **Earlier decisions**: earlier photo sets sent back, with the reason and date.
 

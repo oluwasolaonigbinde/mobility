@@ -11,6 +11,7 @@ export function TextLink({
   onPress,
   accessibilityLabel,
   role = "link",
+  disabled = false,
   style,
   textStyle,
 }: {
@@ -18,6 +19,7 @@ export function TextLink({
   onPress: () => void;
   accessibilityLabel?: string;
   role?: "link" | "button";
+  disabled?: boolean;
   style?: StyleProp<ViewStyle>;
   textStyle?: StyleProp<TextStyle>;
 }) {
@@ -25,9 +27,11 @@ export function TextLink({
     <Pressable
       accessibilityRole={role}
       accessibilityLabel={accessibilityLabel ?? title}
+      accessibilityState={disabled ? { disabled } : undefined}
+      disabled={disabled}
       onPress={onPress}
       hitSlop={8}
-      style={({ pressed }) => [styles.touch, pressed ? styles.pressed : null, style]}
+      style={({ pressed }) => [styles.touch, pressed || disabled ? styles.pressed : null, style]}
     >
       <AppText style={[styles.label, textStyle]}>{title}</AppText>
     </Pressable>

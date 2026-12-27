@@ -2,21 +2,24 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import {
   assignmentNextStep,
+  DECLINE_OFFER,
+  OFFER_INCOMPLETE,
   type AssignmentAction,
+  type AssignmentStep,
   type DriverAssignmentStatus,
 } from "@web/lib/driver/assignments";
 import { Button } from "../../components/Button";
 import { ConfirmationDialog } from "../../components/ConfirmationDialog";
-import { Disclosure } from "../../components/Disclosure";
+import { FormMessage } from "../../components/FormMessage";
 import { AppText } from "../../components/Text";
+import { TextLink } from "../../components/TextLink";
 import { runAssignmentAction } from "../../jobs/jobs-data";
 import { useApiClients } from "../../runtime/hooks";
-import { colors, text } from "../../theme/tokens";
+import { colors } from "../../theme/tokens";
 
 /**
- * The website's `assignments/assignment-actions.tsx`: one primary next step per status
- * (accept an offer, or stop a running job behind "More" and a confirmation), Decline
- * for offers, and the waiting line for accepted jobs.
+ * The website's `assignments/assignment-actions.tsx`: accept or decline an offer, or stop a
+ * running job after a confirmation.
  */
 export function AssignmentActions({
   assignmentId,
@@ -28,74 +31,57 @@ export function AssignmentActions({
   assignmentId: string;
   campaignName: string;
   status: DriverAssignmentStatus;
-  /** False when the offer lacks complete frozen pay terms; the server would refuse it. */
+  /** False when the offer lacks its full terms; the server would refuse it. */
   canAccept?: boolean;
   /** The job changed: reload the page, as the website revalidates it. */
   onChanged: () => void;
 }) {
   const { api } = useApiClients();
-  const [pending, setPending] = useState(false);
+  /** The action under way: only its button says so, the other waits. */
+  const [running, setRunning] = useState<AssignmentAction>();
   const [error, setError] = useState<string | undefined>();
   const [confirming, setConfirming] = useState(false);
   const step = assignmentNextStep(status, canAccept);
-  if (!step && status === "accepted") {
-    return <AppText style={styles.waiting}>Waiting for Terrax Media to start this job.</AppText>;
-  }
-  const blockedOffer = status === "offered" && !canAccept;
-  if (!step && !blockedOffer) return null;
+  if (!step && status !== "offered") return null;
 
-  async function perform(action: AssignmentAction) {
+  async function run(action: AssignmentAction) {
+    setConfirming(false);
     setError(undefined);
-    setPending(true);
+    setRunning(action);
     const result = await runAssignmentAction(api, assignmentId, action);
-    setPending(false);
+    setRunning(undefined);
     if (result.error) setError(result.error);
     else onChanged();
   }
-
-  function run(confirmed = false) {
-    if (step!.action === "deactivate" && !confirmed) {
-      setConfirming(true);
-      return;
-    }
-    setConfirming(false);
-    void perform(step!.action);
-  }
-
-  let primary = null;
-  if (step) {
-    const button = (
-      <Button
-        title={pending ? "Working…" : step.label}
-        variant={step.variant}
-        size={step.action === "deactivate" ? "default" : "large"}
-        disabled={pending}
-        onPress={() => run()}
-        style={step.action === "deactivate" ? styles.stop : undefined}
-      />
-    );
-    primary = step.action === "deactivate" ? <Disclosure summary="More">{button}</Disclosure> : button;
-  } else {
-    primary = <AppText style={styles.note}>This offer can&apos;t be accepted because its pay terms are incomplete.</AppText>;
-  }
+  const pending = running !== undefined;
+  const label = (button: AssignmentStep) => (running === button.action ? button.pendingLabel : button.label);
 
   return (
     <View style={styles.wrap}>
-      {primary}
+      {!step ? (
+        <AppText variant="small">{OFFER_INCOMPLETE}</AppText>
+      ) : step.action === "deactivate" ? (
+        <TextLink
+          title={label(step)}
+          role="button"
+          disabled={pending}
+          onPress={() => setConfirming(true)}
+          style={styles.stop}
+          textStyle={styles.stopText}
+        />
+      ) : (
+        <Button title={label(step)} size="large" disabled={pending} onPress={() => void run(step.action)} />
+      )}
       {status === "offered" ? (
         <Button
-          title={pending ? "Working…" : "Decline offer"}
+          title={label(DECLINE_OFFER)}
           variant="ghost"
           disabled={pending}
-          onPress={() => void perform("decline")}
+          onPress={() => void run("decline")}
           style={styles.decline}
         />
       ) : null}
-      {error ? (
-        <AppText role="alert" style={styles.error}>
-          {error}
-        </AppText>
-      ) : null}
+      <FormMessage text={error} />
       <ConfirmationDialog
         open={confirming}
         onOpenChange={setConfirming}
@@ -103,7 +89,7 @@ export function AssignmentActions({
         description="You stop earning from this job and can't record trips for it. Ask Terrax Media if you want it back."
         cancelLabel="Keep this job"
         confirmLabel="Stop job"
-        onConfirm={() => run(true)}
+        onConfirm={() => void run("deactivate")}
         pending={pending}
       />
     </View>
@@ -112,9 +98,7 @@ export function AssignmentActions({
 
 const styles = StyleSheet.create({
   wrap: { marginTop: 16, gap: 8 },
-  waiting: { ...text.xs, marginTop: 16, textAlign: "center", color: colors.muted },
-  note: { ...text.xs, color: colors.muted },
-  stop: { width: "100%", minHeight: 44 },
+  stop: { alignSelf: "flex-start" },
+  stopText: { color: colors.coral },
   decline: { width: "100%", minHeight: 44 },
-  error: { ...text.xs, color: colors.coral },
 });

@@ -102,7 +102,10 @@ export interface DriverOpenStep {
   action?: DriverAction;
 }
 
-export const CONTACT_SUPPORT: DriverAction = { label: "Contact support", href: "/driver/help" };
+export const CONTACT_SUPPORT: DriverAction = {
+  label: "Contact Terrax Media",
+  href: "/driver/help",
+};
 const TRY_AGAIN: DriverAction = { label: "Try again", href: "/driver" };
 const RENEWALS = "/driver/profile#documents";
 
@@ -110,7 +113,7 @@ const RENEWALS = "/driver/profile#documents";
 const JOB_PROBLEM = {
   state: "degraded",
   title: "There's a problem with your job",
-  detail: "Contact support so we can fix it.",
+  detail: "Contact Terrax Media so we can fix it.",
   action: CONTACT_SUPPORT,
 } as const;
 
