@@ -17,7 +17,6 @@ import { RecordHeader } from "@/components/staff/record-header";
 import { Facts, Panel } from "@/components/staff/review-layout";
 import { RouteLine } from "@/components/staff/route-line";
 import { Empty, Unavailable } from "@/components/staff/states";
-import { ToFleet } from "@/components/staff/to-fleet";
 import { TransferTrips } from "@/components/staff/transfer-trips";
 import { ViewTabs } from "@/components/ui/tabs";
 import { earlyEndLines } from "@/lib/assignments/job-end";
@@ -30,8 +29,9 @@ import { formatDate, formatDateTime } from "@/lib/format";
 import { getSessionToken } from "@/lib/auth/session";
 import { requireStaff } from "@/lib/staff/access";
 import { readActivity } from "@/lib/staff/activity";
+import { carLook, carWords } from "@/lib/staff/car-states";
 import { documentKinds, documentLabel, reasonWords } from "@/lib/staff/documents";
-import { moneyFigure, shortDay } from "@/lib/staff/format";
+import { dayRange, moneyFigure, shortDay } from "@/lib/staff/format";
 import { jobLook } from "@/lib/staff/job-states";
 import { NONE } from "@/lib/staff/none";
 import { overpaidLines } from "@/lib/staff/payouts";
@@ -40,7 +40,8 @@ import {
   DRIVER_STAGE_TONES,
   DRIVER_STAGE_WORDS,
   driverStops,
-  workBlockLines,
+  shownStage,
+  stageLines,
 } from "@/lib/staff/driver-stages";
 import { NamedActions } from "@/lib/staff/named-actions";
 import { driverActions, type DriverAction } from "@/lib/staff/record-actions";
@@ -50,7 +51,7 @@ import { offerJobAction } from "../../assignments/actions";
 import { ReviewClosed } from "../../compliance/review-closed";
 import { JobCancelDialog } from "../../assignments/job-cancel-dialog";
 import { BankCheckFields } from "./bank-check-fields";
-import { FleetPanel } from "./fleet-panel";
+import { changeFleetDialog, FleetPanel, readOtherFleets } from "./fleet-panel";
 import { OfferFields } from "../../assignments/offer-fields";
 import { addCarAction, carStatusAction, editDriverAction } from "../../fleet-actions";
 import {
@@ -84,20 +85,14 @@ type Tab = (typeof TABS)[number]["id"];
 const REVIEW: Record<string, { label: string; tone?: ChipTone }> = {
   not_submitted: { label: "Not sent" },
   pending_review: { label: "In review", tone: "gold" },
-  approved: { label: "Approved", tone: "green" },
+  approved: { label: "Approved", tone: "quiet" },
   rejected: { label: "Changes asked", tone: "red" },
   expired: { label: "Expired", tone: "red" },
-};
-const CAR: Record<string, { label: string; tone?: ChipTone }> = {
-  pending: { label: "In review", tone: "gold" },
-  active: { label: "Active", tone: "green" },
-  suspended: { label: "Suspended", tone: "red" },
-  inactive: { label: "Retired" },
 };
 const FLAG: Record<string, { label: string; tone?: ChipTone }> = {
   open: { label: "In review", tone: "gold" },
   confirmed: { label: "Problem confirmed", tone: "red" },
-  dismissed: { label: "Cleared", tone: "green" },
+  dismissed: { label: "Cleared", tone: "quiet" },
 };
 
 function look(map: Record<string, { label: string; tone?: ChipTone }>, value: string) {
@@ -160,7 +155,8 @@ export default async function DriverPage({
     );
 
   const canOffer = access.can("assignments.manage");
-  const [documents, phone, activeCars, campaigns] = await Promise.all([
+  const canMove = access.can("drivers.manage") && driver.onboarding_status !== "rejected";
+  const [documents, phone, activeCars, campaigns, otherFleets] = await Promise.all([
     api
       .GET("/api/v1/admin/drivers/{driver_profile_id}/documents", {
         params: { path: { driver_profile_id: driverId } },
@@ -192,6 +188,8 @@ export default async function DriverPage({
           .then(({ data }) => data?.items)
           .catch(adminValueFailure)
       : undefined,
+    // For the Fleet panel on Overview, or to add a driver who has no fleet yet.
+    canMove && (!driver.fleet || tab === "overview") ? readOtherFleets(api, driver) : undefined,
   ]);
 
   const person = documents?.person_payee;
@@ -236,6 +234,8 @@ export default async function DriverPage({
     paintingDue: Boolean(driver.painting.due_milestone),
     applied: Boolean(driver.application_id),
     workBlocked: driver.work_blocks.length > 0,
+    // Fleets that couldn't be read keep the action: its pop-up says so.
+    canJoinFleet: !driver.fleet && (!otherFleets || otherFleets.length > 0),
   });
 
   const name = driver.full_name;
@@ -248,7 +248,7 @@ export default async function DriverPage({
         : undefined;
   const offerCars = (activeCars ?? []).map((car) => ({
     id: car.id,
-    label: [car.plate_number, [car.make, car.model].filter(Boolean).join(" ")]
+    label: [car.plate_number, carWords({ make: car.make, model: car.model })]
       .filter(Boolean)
       .join(", "),
   }));
@@ -304,22 +304,17 @@ export default async function DriverPage({
       title: "Edit details",
       confirmLabel: "Save",
       action: editDriverAction,
-      hidden: { driver_profile_id: driverId },
+      hidden: { driver_profile_id: driverId, country_code: driver.country_code ?? "" },
       children: (
         <>
+          <DialogField label="Licence number">
+            <input
+              name="license_number"
+              maxLength={128}
+              defaultValue={driver.license_number ?? ""}
+            />
+          </DialogField>
           <UsualAreasField staff chosen={driver.usual_areas} />
-          <div className="staff-two">
-            <DialogField label="Country code">
-              <input name="country_code" maxLength={2} defaultValue={driver.country_code ?? ""} />
-            </DialogField>
-            <DialogField label="Licence number">
-              <input
-                name="license_number"
-                maxLength={128}
-                defaultValue={driver.license_number ?? ""}
-              />
-            </DialogField>
-          </div>
         </>
       ),
     },
@@ -335,13 +330,17 @@ export default async function DriverPage({
       hidden: {
         user_id: driver.user_id,
         vehicle_type: "car",
+        plate_country_code: "NG",
         status: driver.application_id ? "pending" : "active",
       },
       children: <CarFields />,
     },
+    add_to_fleet: changeFleetDialog(driver, otherFleets),
     suspend: {
       label: "Suspend driver",
       title: `Suspend ${name}?`,
+      description:
+        "They can't take jobs or start trips until restored. A running job isn't cancelled.",
       confirmLabel: "Suspend",
       tone: "danger",
       action: driverStatusAction,
@@ -424,36 +423,35 @@ export default async function DriverPage({
         : [{ kind: "dialog", ...dialogs[action] }],
   );
 
-  const stage = DRIVER_STAGE_WORDS[driver.stage] ? driver.stage : "other";
-  const onRoute = driver.stage !== "suspended" && driver.stage !== "not_approved";
-  const blocked = driver.stage === "needs_renewal" || driver.stage === "other";
-  const blockLines = blocked ? workBlockLines(driver.work_blocks) : [];
-  const unfinished = driver.stage === "applied" && documents?.review_open === false;
+  const stage = shownStage(driver);
+  // No line for a stopped driver: it would point at a stage they can't move to.
+  const onRoute = ["applied", "approved", "available", "on_a_job"].includes(stage);
+  const unfinished = stage === "applied" && documents?.review_open === false;
+  const reasons = unfinished ? ["The driver has not sent everything yet"] : stageLines(driver);
+  const chip = <Chip tone={DRIVER_STAGE_TONES[stage]}>{DRIVER_STAGE_WORDS[stage]}</Chip>;
 
   return (
     <>
       <RecordHeader
         back={backFallback("driver", access.departments)}
         title={name}
-        // The progress line shows the stage; the chip only for a state off that line.
+        // The line's pin is the stage to come, so the stage reached is the chip. When the line
+        // itself ends on it, or starts there, the chip is only for a phone without the line.
         status={
-          unfinished ? (
-            <span className="staff-sub">The driver has not sent everything yet</span>
-          ) : onRoute && !blocked ? undefined : (
-            <>
-              <Chip tone={DRIVER_STAGE_TONES[stage]}>{DRIVER_STAGE_WORDS[stage]}</Chip>
-              {blockLines.length ? (
-                <span className="basis-full">
-                  {blockLines.map((line) => (
-                    <span key={line} className="staff-sub">
-                      {line}
-                    </span>
-                  ))}
-                </span>
-              ) : null}
-            </>
+          stage === "on_a_job" || unfinished ? (
+            tab === "overview" ? undefined : (
+              <span className="sm:hidden">{chip}</span>
+            )
+          ) : (
+            chip
           )
         }
+        brief={tab !== "overview"}
+        note={reasons.map((line) => (
+          <p key={line} className="staff-sub">
+            {line}
+          </p>
+        ))}
         sub={driver.phone ?? undefined}
         primary={
           primaryControl || moreItems.length ? (
@@ -478,7 +476,7 @@ export default async function DriverPage({
           <RouteLine
             label="Driver progress"
             stops={driverStops(
-              driver.stage,
+              stage,
               driver.fleet_name && !person?.bank_account_version_id
                 ? null
                 : Boolean(person?.bank_account_verified),
@@ -497,9 +495,9 @@ export default async function DriverPage({
           fleet={
             <FleetPanel
               driver={driver}
-              api={api}
-              canMove={access.can("drivers.manage") && driver.onboarding_status !== "rejected"}
-              canSuspend={access.can("drivers.status")}
+              others={otherFleets}
+              canMove={canMove}
+              canRestore={access.can("drivers.status")}
               canAddBank={access.can("bank.manage")}
             />
           }
@@ -559,14 +557,9 @@ export default async function DriverPage({
 function CarFields() {
   return (
     <>
-      <div className="staff-two">
-        <DialogField label="Plate number">
-          <input name="plate_number" required minLength={2} maxLength={32} autoComplete="off" />
-        </DialogField>
-        <DialogField label="Plate country">
-          <input name="plate_country_code" required maxLength={2} defaultValue="NG" />
-        </DialogField>
-      </div>
+      <DialogField label="Plate number">
+        <input name="plate_number" required minLength={2} maxLength={32} autoComplete="off" />
+      </DialogField>
       <div className="staff-two">
         <DialogField label="Make">
           <input name="make" maxLength={80} />
@@ -610,55 +603,60 @@ async function Overview({
     .catch(adminValueFailure);
   const setup = driver.account_setup;
   const login =
-    driver.login_status === "active"
-      ? "Active"
-      : driver.login_status === "suspended" || driver.login_status === "disabled"
-        ? "Turned off"
-        : setup?.state === "sent"
-          ? `Link sent ${shortDay(setup.sent_at) ?? ""}`.trim()
-          : setup?.state === "expired"
-            ? "Link expired"
-            : "Not set up";
+    driver.login_status === "suspended" || driver.login_status === "disabled"
+      ? "Turned off"
+      : setup?.state === "sent"
+        ? `Link sent ${shortDay(setup.sent_at) ?? ""}`.trim()
+        : setup?.state === "expired"
+          ? "Link expired"
+          : "Not set up";
   const complaintsHref = `/admin/customer-service?user=${driver.user_id}`;
+  // Someone never approved hasn't started counting towards a painting.
+  const counts = !["applied", "not_approved"].includes(shownStage(driver));
   const items: { label: string; value: ReactNode }[] = [
-    { label: "Phone", value: driver.phone },
     { label: "Email", value: <span className="break-all">{driver.email}</span> },
     { label: "Usual areas", value: areaNames(driver.usual_areas) || undefined },
     { label: "Licence number", value: driver.license_number },
-    { label: "Login", value: login },
-    {
-      label: "Completed campaigns",
-      value: (
-        <>
-          {paintingCount(driver.painting)}
-          {driver.painting.due_milestone ? (
-            <span className="staff-sub">{PAINTING_EARNED}</span>
-          ) : null}
-        </>
-      ),
-    },
-    {
-      // The Inbox calls them messages; the link still opens the person's Inbox list.
-      label: "Open messages",
-      value:
-        complaints === undefined ? (
-          "Unavailable"
-        ) : complaints === 0 ? (
-          "None"
-        ) : canComplaints ? (
-          <Link href={complaintsHref} className="staff-link staff-num">
-            {complaints}
-          </Link>
-        ) : (
-          <span className="staff-num">{complaints}</span>
-        ),
-    },
+    ...(driver.login_status === "active" ? [] : [{ label: "Login", value: login }]),
+    ...(counts
+      ? [
+          {
+            label: "Completed campaigns",
+            value: (
+              <>
+                {paintingCount(driver.painting)}
+                {driver.painting.due_milestone ? (
+                  <span className="staff-sub">{PAINTING_EARNED}</span>
+                ) : null}
+              </>
+            ),
+          },
+        ]
+      : []),
+    ...(complaints === 0
+      ? []
+      : [
+          {
+            // The Inbox calls them messages; the link still opens the person's Inbox list.
+            label: "Open messages",
+            value:
+              complaints === undefined ? (
+                "Unavailable"
+              ) : canComplaints ? (
+                <Link href={complaintsHref} className="staff-link staff-num">
+                  {complaints}
+                </Link>
+              ) : (
+                <span className="staff-num">{complaints}</span>
+              ),
+          },
+        ]),
   ];
   return (
     <div className="staff-cols">
-      <Panel title="Details">
+      <section className="staff-surface" aria-label="Details">
         <Facts items={items} />
-      </Panel>
+      </section>
       {job ? (
         <Panel title="Current job">
           <Facts
@@ -697,10 +695,27 @@ function DocumentsTab({
   turnedDown: boolean;
   retry: string;
 }) {
-  if (!documents) return <Unavailable what="the documents" retryHref={retry} />;
+  if (!documents)
+    return (
+      <section className="staff-surface" aria-label="Documents">
+        <Unavailable what="the documents" retryHref={retry} />
+      </section>
+    );
   if (!documents.review_open) return <ReviewClosed turnedDown={turnedDown} />;
   const person = documents.person_payee;
   const cars = documents.vehicles ?? [];
+  const now = new Date();
+  const carState = (car: (typeof cars)[number]) => {
+    const { status, valid_until: until } = car;
+    if (
+      status === "expired" ||
+      (status === "approved" && until && Date.parse(until) <= now.getTime())
+    )
+      return <Chip tone="red">Approval expired</Chip>;
+    if (status === "approved" && until)
+      return <Chip tone="quiet">Approved until {formatDate(until)}</Chip>;
+    return look(REVIEW, status);
+  };
   return (
     <div className="staff-cols">
       <Panel title="Identity" action={look(REVIEW, person.status)}>
@@ -712,7 +727,9 @@ function DocumentsTab({
                 <span className="staff-secret">{person.masked_nin}</span>
               ) : undefined,
             },
-            { label: "Decided", value: shortDay(person.decided_at) },
+            ...(person.decided_at
+              ? [{ label: "Decided", value: shortDay(person.decided_at) }]
+              : []),
             ...(person.status === "rejected"
               ? [{ label: "Changes asked", value: reasonWords(person.reason_code) }]
               : []),
@@ -735,15 +752,11 @@ function DocumentsTab({
               <li key={car.submission_id ?? car.vehicle_id ?? car.plate_number}>
                 <span className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{car.plate_number ?? "Car"}</span>
-                  {car.status === "approved" && car.valid_until ? (
-                    <Chip tone="green">Approved until {formatDate(car.valid_until)}</Chip>
-                  ) : (
-                    look(REVIEW, car.status)
-                  )}
+                  {carState(car)}
                 </span>
                 <span className="text-muted">
                   {(car.status === "rejected" && reasonWords(car.reason_code)) ||
-                    [car.make, car.model].filter(Boolean).join(" ")}
+                    carWords({ make: car.make, model: car.model })}
                 </span>
               </li>
             ))}
@@ -774,22 +787,27 @@ function DocumentRows({
         return (
           <li key={kind}>
             <span className="font-medium">{documentLabel(kind)}</span>
-            <span className="text-muted">
-              {[
-                doc?.status === "rejected"
-                  ? (reasonWords(doc.reason_code) ?? "Changes asked")
-                  : undefined,
-                doc?.status === "expired" ? "Expired" : undefined,
-                doc?.expires_on ? `Expires ${formatDate(doc.expires_on)}` : undefined,
-              ]
-                .filter(Boolean)
-                .join(" · ") || "On file"}
-            </span>
+            {documentLines(doc).map((line) => (
+              <span key={line} className="text-muted">
+                {line}
+              </span>
+            ))}
           </li>
         );
       })}
     </ol>
   );
+}
+
+/** What there is to say of one document, a line each. */
+function documentLines(doc: components["schemas"]["DocumentReviewRead"] | undefined): string[] {
+  const day = doc?.expires_on ? formatDate(doc.expires_on) : undefined;
+  if (doc?.status === "expired") return [day ? `Expired ${day}` : "Expired"];
+  const lines = [
+    doc?.status === "rejected" ? (reasonWords(doc.reason_code) ?? "Changes asked") : undefined,
+    day ? `Expires ${day}` : undefined,
+  ].filter((line) => line !== undefined);
+  return lines.length ? lines : ["On file"];
 }
 
 async function CarsTab({
@@ -817,6 +835,7 @@ async function CarsTab({
     .then(({ data }) => data)
     .catch(adminValueFailure);
   type Car = components["schemas"]["AdminVehicleRead"];
+  const now = new Date();
   const carMenu = (car: Car): MoreItem[] => {
     const change = (
       status: "active" | "inactive" | "suspended",
@@ -826,6 +845,10 @@ async function CarsTab({
       kind: "dialog" as const,
       label,
       title: `${label} ${car.plate_number}?`,
+      description:
+        status === "active"
+          ? undefined
+          : "No new trip can start with this car until it's restored. A running job isn't cancelled.",
       confirmLabel: label,
       tone: danger ? ("danger" as const) : ("primary" as const),
       action: carStatusAction,
@@ -841,8 +864,9 @@ async function CarsTab({
     <section className="staff-surface" aria-label="Cars">
       {addCar ? (
         <div className="staff-panel-head">
-          <h2>Cars</h2>
-          <ActionDialog {...addCar} variant="secondary" />
+          <span className="ml-auto">
+            <ActionDialog {...addCar} variant="secondary" />
+          </span>
         </div>
       ) : null}
       {!page ? (
@@ -866,19 +890,16 @@ async function CarsTab({
               {
                 key: "car",
                 header: "Car",
-                cell: (car) =>
-                  [car.make, car.model, car.year, car.color].filter(Boolean).join(" · ") || NONE,
+                cell: (car) => carWords(car) ?? NONE,
               },
               {
                 key: "status",
                 header: "Status",
                 phone: "amount" as const,
-                cell: (car) =>
-                  car.status === "pending" && carsInReview && !carsInReview.has(car.id) ? (
-                    <Chip>Waiting for documents</Chip>
-                  ) : (
-                    look(CAR, car.status)
-                  ),
+                cell: (car) => {
+                  const state = carLook(car, carsInReview?.has(car.id), now);
+                  return <Chip tone={state.tone}>{state.label}</Chip>;
+                },
               },
               {
                 key: "until",
@@ -902,13 +923,8 @@ async function CarsTab({
                       cell: (car: Car) => {
                         const items = carMenu(car);
                         return items.length ? (
-                          <span className="flex flex-wrap justify-end gap-2">
-                            <NamedActions
-                              items={items}
-                              label={`More actions for ${car.plate_number}`}
-                              name={car.plate_number}
-                              small
-                            />
+                          <span className="flex flex-wrap justify-end gap-x-4 gap-y-1">
+                            <NamedActions items={items} name={car.plate_number} links />
                           </span>
                         ) : null;
                       },
@@ -948,7 +964,12 @@ async function JobsTab({
     })
     .then(({ data }) => data)
     .catch(adminValueFailure);
-  if (!page) return <Unavailable what="jobs" retryHref={here} />;
+  if (!page)
+    return (
+      <section className="staff-surface" aria-label="Jobs">
+        <Unavailable what="jobs" retryHref={here} />
+      </section>
+    );
   type Job = (typeof page.items)[number];
   return (
     <section className="staff-surface" aria-label="Jobs">
@@ -956,13 +977,17 @@ async function JobsTab({
         caption="Jobs"
         rows={page.items}
         rowKey={(job) => job.id}
+        stack="rows"
         empty={<Empty>No jobs yet.</Empty>}
         columns={[
           {
             key: "campaign",
             header: "Campaign",
             cell: (job) => (
-              <Link href={`/admin/campaigns/${job.campaign_id}?tab=cars`} className="staff-link">
+              <Link
+                href={`/admin/campaigns/${job.campaign_id}?tab=cars`}
+                className="staff-row-link"
+              >
                 {job.campaign?.name ?? "Campaign"}
               </Link>
             ),
@@ -971,13 +996,17 @@ async function JobsTab({
             key: "car",
             header: "Car",
             // A plate is read whole: never broken across lines.
-            cell: (job) => (
-              <span className="whitespace-nowrap">{job.vehicle?.plate_number ?? "—"}</span>
-            ),
+            cell: (job) =>
+              job.vehicle?.plate_number ? (
+                <span className="whitespace-nowrap">{job.vehicle.plate_number}</span>
+              ) : (
+                NONE
+              ),
           },
           {
             key: "status",
             header: "Status",
+            phone: "amount" as const,
             // A running job on a paused campaign isn't running: it says why (D187).
             cell: (job) => {
               const look = jobLook(job);
@@ -987,20 +1016,12 @@ async function JobsTab({
               job.held_up_by && job.held_up_by !== "paused" ? HOLD_UPS[job.held_up_by] : null,
             ],
           },
-          { key: "offered", header: "Offered", cell: (job) => shortDay(job.offered_at) ?? "—" },
-          { key: "started", header: "Started", cell: (job) => shortDay(job.activated_at) ?? "—" },
           {
-            key: "ended",
-            header: "Ended",
-            cell: (job) =>
-              earlyEndLines(job)[0] ??
-              shortDay(
-                job.deactivated_at ??
-                  job.cancelled_at ??
-                  (job.status === "finished" ? job.ends_at : null),
-              ) ??
-              "—",
-            notes: (job) => earlyEndLines(job).slice(1),
+            key: "dates",
+            header: "Dates",
+            cell: (job) => jobDates(job) ?? NONE,
+            // An ended job's dates already say the day it ended.
+            notes: (job) => earlyEndLines(job).slice(job.status === "finished" ? 1 : 0),
           },
           ...(canCancel
             ? [
@@ -1032,6 +1053,26 @@ async function JobsTab({
       />
     </section>
   );
+}
+
+/**
+ * When a job was offered until it starts, then the days it ran. An offer that is over without
+ * starting keeps its last day.
+ */
+function jobDates(job: components["schemas"]["CampaignAssignmentRead"]): string | undefined {
+  const ended =
+    job.deactivated_at ??
+    job.cancelled_at ??
+    job.declined_at ??
+    job.expired_at ??
+    (job.status === "finished" ? job.ends_at : null);
+  if (job.activated_at)
+    return dayRange(job.activated_at, ended) ?? `Since ${shortDay(job.activated_at)}`;
+  const offered = shortDay(job.offered_at);
+  if (!offered) return undefined;
+  const last = shortDay(ended);
+  if (last === offered) return `Offered and ended ${offered}`;
+  return last ? `Offered ${offered}, ended ${last}` : `Offered ${offered}`;
 }
 
 const readBalance = (api: Api, driverId: string, currency: string) =>
@@ -1076,28 +1117,29 @@ async function TripsTab({
       .then(({ data }) => data?.items)
       .catch(adminValueFailure),
   ]);
-  if (!trips) return <Unavailable what="trips" retryHref={here} />;
+  if (!trips)
+    return (
+      <section className="staff-surface" aria-label="Trips">
+        <Unavailable what="trips" retryHref={here} />
+      </section>
+    );
   const currency = trips.items[0]?.currency ?? "NGN";
   const balance = await readBalance(api, driverId, currency);
   const flagFor = new Map((flags ?? []).map((flag) => [flag.trip_session_id, flag]));
+  // Left out only when the reviews were read and no trip here has one.
+  const reviewed = !flags || trips.items.some((trip) => flagFor.has(trip.trip_session_id));
   return (
     <>
-      <FiguresBand
-        label="Pay"
-        figures={[
-          { label: "To pay", value: moneyFigure(balance?.batch_payable, currency) },
-          { label: "Paid", value: moneyFigure(balance?.cash_paid, currency) },
-        ]}
-      />
       <Overpaid balance={balance} driverName={driverName} currency={currency} />
-      <section className="staff-surface mt-6" aria-label="Trips">
+      <section className="staff-surface" aria-label="Trips">
         <DataTable
           caption="Trips"
           rows={trips.items}
           rowKey={(trip) => trip.id}
+          stack="rows"
           empty={<Empty>No trips yet.</Empty>}
           columns={[
-            { key: "date", header: "Date", cell: (trip) => shortDay(trip.trip_started_at) ?? "—" },
+            { key: "date", header: "Date", cell: (trip) => shortDay(trip.trip_started_at) ?? NONE },
             {
               key: "campaign",
               header: "Campaign",
@@ -1111,37 +1153,49 @@ async function TripsTab({
               key: "pay",
               header: "Pay",
               align: "end",
+              phone: "amount" as const,
               cell: (trip) => (
-                <>
-                  <span className="staff-num">
-                    {moneyFigure(trip.final_payout, trip.currency) ?? "—"}
-                  </span>
-                  {deductedWords(trip) ? (
-                    <span className="staff-sub staff-num">{deductedWords(trip)}</span>
-                  ) : null}
-                </>
+                <span className="staff-num">
+                  {moneyFigure(trip.final_payout, trip.currency) ?? NONE}
+                </span>
               ),
+              notes: (trip) => [deductedWords(trip)],
             },
-            {
-              key: "review",
-              header: "Trip check",
-              cell: (trip) => {
-                const flag = flagFor.get(trip.trip_session_id);
-                if (!flag) return flags ? "—" : "Unavailable";
-                return canReview ? (
-                  <Link href={`/admin/compliance/trips/${flag.id}`} className="staff-link">
-                    {(FLAG[flag.status] ?? FLAG.open!).label}
-                  </Link>
-                ) : (
-                  look(FLAG, flag.status)
-                );
-              },
-            },
+            ...(reviewed
+              ? [
+                  {
+                    key: "review",
+                    header: "Trip review",
+                    cell: (trip: Trip) => {
+                      const flag = flagFor.get(trip.trip_session_id);
+                      if (!flag && flags) return NONE;
+                      return (
+                        <>
+                          <span className="sm:hidden">Trip review: </span>
+                          {!flag ? (
+                            "Unavailable"
+                          ) : canReview ? (
+                            <Link
+                              href={`/admin/compliance/trips/${flag.id}`}
+                              className="staff-link"
+                            >
+                              {(FLAG[flag.status] ?? FLAG.open!).label}
+                            </Link>
+                          ) : (
+                            look(FLAG, flag.status)
+                          )}
+                        </>
+                      );
+                    },
+                  },
+                ]
+              : []),
             ...(canDeduct || canRecalculate
               ? [
                   {
                     key: "actions",
                     header: "Action",
+                    align: "end" as const,
                     cell: (trip: Trip) => {
                       const deduct =
                         canDeduct &&
@@ -1150,7 +1204,7 @@ async function TripsTab({
                           <DeductDialog trip={trip} entry={trip.ledger_entry} />
                         ) : null;
                       return deduct || canRecalculate ? (
-                        <span className="flex flex-wrap justify-end gap-2">
+                        <span className="flex flex-wrap justify-end gap-x-4 gap-y-1">
                           {canRecalculate ? <RecalculateDialog trip={trip} /> : null}
                           {deduct}
                         </span>
@@ -1199,19 +1253,33 @@ function Overpaid({
     ? overpaidLines(balance.overpaid, driverName, currency)
     : ["We couldn't check for overpayments. Refresh the page before you deduct anything."];
   return lines.map((line) => (
-    <p key={line} className="staff-note staff-surface mt-4">
+    <p key={line} className="staff-note staff-surface mb-4">
       {line}
     </p>
   ));
+}
+
+/** The trip a pop-up is about, one fact a line. */
+function TripWords({ trip, pay }: { trip: Trip; pay?: string }) {
+  const deducted = deductedWords(trip);
+  return (
+    <>
+      <span className="block">
+        {shortDay(trip.trip_started_at)}, {trip.campaign_name}.
+      </span>
+      {pay ? <span className="block">Pay {pay}.</span> : null}
+      {deducted ? <span className="block">{deducted}.</span> : null}
+    </>
+  );
 }
 
 function RecalculateDialog({ trip }: { trip: Trip }) {
   return (
     <ActionDialog
       label="Recalculate"
-      variant="secondary"
+      variant="link"
       title="Recalculate this trip?"
-      description={`${formatDateTime(trip.trip_started_at)} · ${trip.campaign_name}`}
+      description={`${formatDateTime(trip.trip_started_at)}, ${trip.campaign_name}.`}
       confirmLabel="Recalculate"
       action={processTripAction}
       hidden={{ trip_id: trip.trip_session_id }}
@@ -1220,16 +1288,12 @@ function RecalculateDialog({ trip }: { trip: Trip }) {
 }
 
 function DeductDialog({ trip, entry }: { trip: Trip; entry: LedgerEntry }) {
-  const day = shortDay(trip.trip_started_at);
-  const pay = moneyFigure(entry.amount, entry.currency);
   return (
     <ActionDialog
       label="Deduct"
-      variant="secondary"
+      variant="link"
       title="Deduct from this trip"
-      description={[day, trip.campaign_name, pay ? `Pay ${pay}` : undefined, deductedWords(trip)]
-        .filter(Boolean)
-        .join(" · ")}
+      description={<TripWords trip={trip} pay={moneyFigure(entry.amount, entry.currency)} />}
       confirmLabel="Deduct"
       tone="danger"
       action={deductAction}
@@ -1253,7 +1317,7 @@ const PAYMENT_WORDS: Record<
   PayoutLine["status"],
   { label: string; tone?: ChipTone; day: "paid_at" | "sent_at" | "failed_at" }
 > = {
-  paid: { label: "Paid", tone: "green", day: "paid_at" },
+  paid: { label: "Paid", tone: "quiet", day: "paid_at" },
   sending: { label: "Sending", tone: "gold", day: "sent_at" },
   failed: { label: "Returned by the bank", tone: "red", day: "failed_at" },
 };
@@ -1263,7 +1327,11 @@ const PAYMENT_FILTERS = {
   all: { label: "All", state: undefined, empty: "No payments yet." },
   paid: { label: "Paid", state: "paid", empty: "Nothing paid yet." },
   sending: { label: "Sending", state: "sending", empty: "Nothing being sent." },
-  failed: { label: "Failed", state: "returned", empty: "No failed payments." },
+  failed: {
+    label: "Returned by the bank",
+    state: "returned",
+    empty: "No payments returned by the bank.",
+  },
 } as const;
 
 /** What the driver was paid, what is on its way and what failed: readable by every staff login. */
@@ -1293,7 +1361,16 @@ async function PaymentsTab({
   ]);
   return (
     <>
-      <Overpaid balance={balance} driverName={driverName} currency="NGN" />
+      <FiguresBand
+        label="Pay"
+        figures={[
+          { label: "To pay", value: moneyFigure(balance?.batch_payable, "NGN") },
+          { label: "Paid", value: moneyFigure(balance?.cash_paid, "NGN") },
+        ]}
+      />
+      <div className="mt-6">
+        <Overpaid balance={balance} driverName={driverName} currency="NGN" />
+      </div>
       <TableToolbar
         label="Filter payments"
         hidden={{ tab: "payments" }}
@@ -1301,7 +1378,7 @@ async function PaymentsTab({
         filters={[
           {
             name: "status",
-            label: "Show",
+            label: "Status",
             value: status ?? "",
             options: Object.entries(PAYMENT_FILTERS).map(([value, { label }]) => ({
               value: value === "all" ? "" : value,
@@ -1316,51 +1393,60 @@ async function PaymentsTab({
         ) : (
           <DataTable<PayoutLine>
             caption="Payments"
+            stack="rows"
             rows={page.items}
             rowKey={(row) => row.id}
             empty={<Empty>{empty}</Empty>}
             columns={[
+              {
+                key: "date",
+                header: "Date",
+                cell: (row) => (
+                  <span className="staff-num">
+                    {shortDay(row[PAYMENT_WORDS[row.status].day]) ?? NONE}
+                  </span>
+                ),
+              },
+              {
+                key: "status",
+                header: "Status",
+                cell: (row) => (
+                  <Chip tone={PAYMENT_WORDS[row.status].tone}>
+                    {PAYMENT_WORDS[row.status].label}
+                  </Chip>
+                ),
+                notes: (row) => [
+                  row.fleet_name ? `to ${row.fleet_name}` : null,
+                  // The server gives the bank's reason only to those who may read it.
+                  row.failure_reason,
+                ],
+              },
               {
                 key: "trips",
                 header: "Trips",
                 cell: (row) => <TransferTrips weeks={row.weeks} currency={row.currency} />,
               },
               {
-                key: "state",
-                header: "State",
-                cell: (row) => (
-                  <>
-                    <Chip tone={PAYMENT_WORDS[row.status].tone}>
-                      {PAYMENT_WORDS[row.status].label}
-                    </Chip>
-                    <ToFleet name={row.fleet_name} />
-                    {/* The server gives the bank's reason only to those who may read it. */}
-                    {row.failure_reason ? (
-                      <span className="staff-sub">{row.failure_reason}</span>
-                    ) : null}
-                  </>
-                ),
-              },
-              {
-                key: "date",
-                header: "Date",
-                cell: (row) => (
-                  <span className="staff-num">
-                    {shortDay(row[PAYMENT_WORDS[row.status].day]) ?? "—"}
-                  </span>
-                ),
-              },
-              {
                 key: "by",
                 header: "By",
-                cell: (row) => (row.automatic ? "Automatic" : (row.by_name ?? "—")),
+                cell: (row) =>
+                  row.automatic ? (
+                    "Automatic"
+                  ) : row.by_name ? (
+                    <>
+                      <span className="sm:hidden">By </span>
+                      {row.by_name}
+                    </>
+                  ) : (
+                    NONE
+                  ),
               },
               {
                 key: "amount",
                 header: "Amount",
                 align: "end",
                 cell: (row) => (
-                  <span className="staff-num">{moneyFigure(row.amount, row.currency) ?? "—"}</span>
+                  <span className="staff-num">{moneyFigure(row.amount, row.currency) ?? NONE}</span>
                 ),
               },
             ]}

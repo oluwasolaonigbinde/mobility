@@ -39,6 +39,33 @@ export const WORK_BLOCK_WORDS: Record<WorkBlock, string> = {
 export const workBlockLines = (blocks: readonly WorkBlock[] | undefined): string[] =>
   (blocks ?? []).map((block) => WORK_BLOCK_WORDS[block]);
 
+type Driver = Pick<
+  components["schemas"]["AdminDriverProfileRead"],
+  "stage" | "onboarding_status" | "login_status" | "work_blocks"
+>;
+
+/**
+ * The stage the chip shows. A driver suspended or refused while their application is still
+ * open keeps the server stage "Applied": the stronger state is the chip, the stage a note.
+ */
+export function shownStage(driver: Driver): Stage {
+  if (driver.onboarding_status === "suspended") return "suspended";
+  if (driver.onboarding_status === "rejected") return "not_approved";
+  return driver.stage;
+}
+
+/** What the stage chip alone doesn't say about a stopped driver, one line each. */
+export function stageLines(driver: Driver): string[] {
+  if (driver.stage === "applied" && shownStage(driver) !== "applied")
+    return ["Application still open"];
+  // "other": their login is off, or their fleet isn't active.
+  if (driver.stage === "other" && ["suspended", "disabled"].includes(driver.login_status))
+    return ["Login turned off"];
+  return ["needs_renewal", "other"].includes(driver.stage)
+    ? workBlockLines(driver.work_blocks)
+    : [];
+}
+
 /** The tone of a driver's stage chip, the same on the drivers list and the driver page. */
 export const DRIVER_STAGE_TONES: Partial<Record<Stage, ChipTone>> = {
   applied: "gold",
@@ -58,7 +85,8 @@ export const DRIVER_STAGES = [
 ] as const;
 
 /**
- * A driver's step bar: each stage done, current or later.
+ * A driver's step bar: each stage done, current or later. The pin stands on the next stage,
+ * marked "Not yet"; the stage reached is the chip beside the name.
  * `stage` is the server's driver stage; `bankChecked` says Finance has checked the account,
  * and is null for a driver who sent none because their fleet is paid: no such step then;
  * `submitted` is false while the driver has not yet sent everything we ask for.
@@ -69,7 +97,7 @@ export function driverStops(
   appliedNote?: string,
   submitted = true,
 ): Stop[] {
-  const approved = ["approved", "available", "on_a_job", "needs_renewal", "other"].includes(stage);
+  const approved = ["approved", "available", "on_a_job"].includes(stage);
   const done = [
     approved || submitted,
     approved || bankChecked !== false,
@@ -78,9 +106,12 @@ export function driverStops(
     stage === "on_a_job",
   ];
   const current = done.findIndex((value) => !value);
-  return DRIVER_STAGES.map((name, index): Stop => ({
-    name,
-    state: done[index] ? "done" : index === current ? "current" : "later",
-    ...(index === 0 && appliedNote ? { note: appliedNote } : {}),
-  })).filter((stop) => bankChecked !== null || stop.name !== "Bank check");
+  return DRIVER_STAGES.map((name, index): Stop => {
+    const note = index === 0 ? appliedNote : index === current ? "Not yet" : undefined;
+    return {
+      name,
+      state: done[index] ? "done" : index === current ? "current" : "later",
+      ...(note ? { note } : {}),
+    };
+  }).filter((stop) => bankChecked !== null || stop.name !== "Bank check");
 }

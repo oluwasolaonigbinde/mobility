@@ -1,7 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
@@ -12,7 +11,8 @@ vi.mock("../fleet-owner-actions", () => ({
   fleetStatusAction: vi.fn(),
 }));
 
-import { FleetPanel } from "./fleet-panel";
+import { ActionDialog } from "@/components/staff/action-dialog";
+import { changeFleetDialog, FleetPanel, readOtherFleets } from "./fleet-panel";
 
 type Props = Parameters<typeof FleetPanel>[0];
 const fleet = {
@@ -26,44 +26,67 @@ const fleet = {
 };
 const driver = { id: "d1", full_name: "Ada Obi", fleet: null, own_account: null };
 
-async function show(over: object, caps: Partial<Props> = {}) {
-  const node = await FleetPanel({
-    driver: { ...driver, ...over } as unknown as Props["driver"],
-    api: { GET: mocks.get } as unknown as Props["api"],
-    canMove: false,
-    canSuspend: false,
-    canAddBank: false,
-    ...caps,
-  });
-  render(node);
+const jabi = { ...fleet, id: "f2", name: "Jabi Motors" };
+
+function show(over: object, caps: Partial<Props> = {}) {
+  render(
+    <FleetPanel
+      driver={{ ...driver, ...over } as unknown as Props["driver"]}
+      others={[jabi] as unknown as Props["others"]}
+      canMove={false}
+      canRestore={false}
+      canAddBank={false}
+      {...caps}
+    />,
+  );
 }
 const buttons = () =>
   within(screen.getByRole("region", { name: "Fleet" }))
     .queryAllByRole("button")
     .map((button) => button.textContent);
 
-beforeEach(() => {
-  mocks.get.mockReset().mockResolvedValue({
-    data: { items: [fleet, { ...fleet, id: "f2", name: "Jabi Motors" }], total: 2 },
-  });
-});
-
-it("names the fleet and its contact to everyone, with nothing to press", async () => {
-  await show({ fleet });
+it("names the fleet and its contact to everyone, with nothing to press", () => {
+  show({ fleet });
   const panel = screen.getByRole("region", { name: "Fleet" });
-  for (const text of ["Eko Cabs", "Bola Ade", "+2348030000000", "bola@eko.example", "Active"])
+  for (const text of ["Eko Cabs", "Bola Ade", "+2348030000000", "bola@eko.example"])
     expect(within(panel).getByText(text)).toBeVisible();
+  // Suspending the whole fleet is done from the list its name opens, never from here.
+  expect(within(panel).getByRole("link", { name: "Eko Cabs" })).toHaveAttribute(
+    "href",
+    "/admin/drivers?tab=fleets",
+  );
+  // The normal state carries no chip.
+  expect(within(panel).queryByText("Active")).toBeNull();
   expect(buttons()).toEqual([]);
-  expect(mocks.get).not.toHaveBeenCalled();
 });
 
-it("shows nothing for a single driver to someone who can't move drivers", async () => {
-  await show({}, { canSuspend: true, canAddBank: true });
-  expect(screen.queryByRole("region", { name: "Fleet" })).toBeNull();
+it("shows nothing for a driver outside a fleet, whoever looks", () => {
+  show({}, { canMove: true, canRestore: true, canAddBank: true });
+  expect(screen.queryByRole("region")).toBeNull();
+});
+
+it("keeps Add bank details for a driver outside a fleet who is still owed pay", () => {
+  const own_account = { payee_id: "p1", bank_account_version_id: null, checked: false };
+  show({ own_account }, { canMove: true, canAddBank: true });
+  const panel = within(screen.getByRole("region", { name: "Bank details" }));
+  expect(panel.getAllByRole("button").map((button) => button.textContent)).toEqual([
+    "Add bank details",
+  ]);
+});
+
+it("reads the active fleets other than the driver's own, and says when it couldn't", async () => {
+  const get = vi.fn().mockResolvedValue({ data: { items: [fleet, jabi], total: 2 } });
+  type Read = Parameters<typeof readOtherFleets>;
+  const read = () =>
+    readOtherFleets({ GET: get } as unknown as Read[0], { ...driver, fleet } as unknown as Read[1]);
+  expect((await read())?.map((item) => item.name)).toEqual(["Jabi Motors"]);
+  expect(get.mock.calls[0]![1].params.query).toMatchObject({ status: "active" });
+  get.mockRejectedValue(new Error("offline"));
+  expect(await read()).toBeUndefined();
 });
 
 it("offers Operations the other active fleets, or none", async () => {
-  await show({ fleet }, { canMove: true });
+  show({ fleet }, { canMove: true });
   screen.getByRole("button", { name: "Change fleet" }).click();
   const choices = await screen.findAllByRole("option");
   expect(choices.map((option) => option.textContent)).toEqual([
@@ -72,40 +95,45 @@ it("offers Operations the other active fleets, or none", async () => {
     "Jabi Motors",
   ]);
   expect(screen.getByText(/Their cars are retired/)).toBeVisible();
-  expect(mocks.get.mock.calls[0]![1].params.query).toMatchObject({ status: "active" });
 });
 
 it("doesn't tell staff to add an applicant's car for them", async () => {
-  await show({ fleet, stage: "applied" }, { canMove: true });
+  show({ fleet, stage: "applied" }, { canMove: true });
   screen.getByRole("button", { name: "Change fleet" }).click();
   expect(await screen.findByText(/again from their application link/)).toBeVisible();
   expect(screen.queryByText(/add them again here/)).toBeNull();
 });
 
-it("offers a single driver every active fleet, and nothing when there is none", async () => {
-  await show({}, { canMove: true });
-  expect(screen.getByText(/Not in a fleet/)).toBeVisible();
-  screen.getByRole("button", { name: "Change fleet" }).click();
-  expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
+it("adds a driver to their first fleet, with no choice of none", async () => {
+  const words = changeFleetDialog(
+    driver as unknown as Props["driver"],
+    [fleet, jabi] as unknown as NonNullable<Props["others"]>,
+  );
+  render(<ActionDialog {...words} />);
+  screen.getByRole("button", { name: "Add to a fleet" }).click();
+  expect(await screen.findByRole("dialog", { name: "Add Ada Obi to a fleet" })).toBeVisible();
+  expect(screen.getByText(/Their cars are retired/)).toBeVisible();
+  expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
     "Choose",
     "Eko Cabs",
     "Jabi Motors",
   ]);
+  expect(screen.getByRole("button", { name: "Add to fleet" })).toBeVisible();
 });
 
-it("has no Change fleet while no fleet is active", async () => {
-  mocks.get.mockResolvedValue({ data: { items: [], total: 0 } });
-  await show({}, { canMove: true });
-  expect(buttons()).toEqual([]);
+it("says so when the other fleets couldn't be read", async () => {
+  show({ fleet }, { canMove: true, others: undefined });
+  screen.getByRole("button", { name: "Change fleet" }).click();
+  expect(await screen.findByText("Couldn't load the fleets.")).toBeVisible();
 });
 
 it.each([
-  [{}, ["Suspend fleet"]],
+  [{}, []],
   [{ status: "suspended" }, ["Restore fleet"]],
-  [{ restore_unfinished: true }, ["Suspend fleet", "Finish restoring"]],
+  [{ restore_unfinished: true }, ["Finish restoring"]],
   [{ status: "pending" }, []],
 ])("offers what fits the fleet's standing (%o)", async (over, expected) => {
-  await show({ fleet: { ...fleet, ...over } }, { canSuspend: true });
+  show({ fleet: { ...fleet, ...over } }, { canRestore: true });
   expect(buttons()).toEqual(expected);
 });
 
@@ -115,7 +143,7 @@ it("lets Finance add the account of a driver who is still owed their own pay", a
     vi.fn(async () => Response.json([{ code: "058", name: "GTBank" }])),
   );
   const own_account = { payee_id: "p1", bank_account_version_id: "v1", checked: true };
-  await show({ fleet, own_account }, { canAddBank: true });
+  show({ fleet, own_account }, { canAddBank: true });
   screen.getByRole("button", { name: "Add bank details" }).click();
   expect(await screen.findByRole("option", { name: "GTBank" })).toBeInTheDocument();
   for (const label of ["Account number", "Account name", "Test-transfer reference"])

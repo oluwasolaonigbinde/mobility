@@ -7,6 +7,6 @@ export const FLEET_STATUS: Record<
   { label: string; tone: ChipTone }
 > = {
   pending: { label: "Waiting for bank check", tone: "gold" },
-  active: { label: "Active", tone: "green" },
+  active: { label: "Active", tone: "quiet" },
   suspended: { label: "Suspended", tone: "red" },
 };

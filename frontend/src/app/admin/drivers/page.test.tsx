@@ -56,22 +56,43 @@ const fleet = {
 };
 const running = { ...fleet, id: "f2", name: "Sunrise Cabs", status: "active" };
 
-it("lists every fleet with its contact and status, to suspend or restore (D235)", async () => {
-  const { unmount } = render(await page({}));
-  expect(mocks.fleets.mock.calls[0]![0].params.query).toEqual({ limit: 25, offset: 0 });
-  expect(screen.queryByRole("region", { name: "Fleets" })).toBeNull();
-  unmount();
+const tabs = () => screen.queryByRole("navigation", { name: "Drivers and fleets" });
 
+it("gives fleets a tab of their own, only once there is one", async () => {
+  const { unmount } = render(await page({}));
+  expect(mocks.fleets.mock.calls[0]![0].params.query).toEqual({ limit: 1, offset: 0 });
+  expect(tabs()).toBeNull();
+  unmount();
+  mocks.fleets.mockResolvedValue({ data: { items: [fleet], total: 1 } });
+  render(await page({}));
+  expect(within(tabs()!).getByRole("link", { name: "Fleets" })).toHaveAttribute(
+    "href",
+    "/admin/drivers?tab=fleets",
+  );
+  // The fleets themselves are on that tab only.
+  expect(screen.queryByRole("region", { name: "Fleets" })).toBeNull();
+});
+
+it("lists every fleet with its contact and status, to suspend or restore (D235)", async () => {
   const applied = { ...fleet, id: "f3", name: "Abuja Rides", status: "pending" };
   mocks.fleets.mockResolvedValue({ data: { items: [fleet, running, applied], total: 3 } });
-  render(await page({}));
+  render(await page({ tab: "fleets" }));
+  expect(mocks.fleets.mock.calls[0]![0].params.query).toEqual({ limit: 25, offset: 0 });
+  // Search, Status and Add driver belong to the drivers.
+  expect(mocks.get).not.toHaveBeenCalled();
+  expect(screen.queryByRole("search")).toBeNull();
+  expect(screen.queryByRole("link", { name: "Add driver" })).toBeNull();
   const [, eko, sunrise, abuja] = within(
     screen.getByRole("table", { name: "Fleets" }),
   ).getAllByRole("row");
   expect(eko).toHaveTextContent(/Eko Cabs.*Bola Ade.*bola@eko\.example.*\+2348031111111/);
   expect(within(eko!).getByText("Suspended")).toBeVisible();
+  // The normal state is plain words, not a coloured chip.
+  expect(within(sunrise!).getByText("Active")).toHaveAttribute("data-tone", "quiet");
   expect(within(abuja!).queryByRole("button")).toBeNull();
-  fireEvent.click(within(sunrise!).getByRole("button", { name: "Suspend fleet" }));
+  const suspendFleet = within(sunrise!).getByRole("button", { name: "Suspend fleet" });
+  expect(suspendFleet).toHaveClass("staff-link");
+  fireEvent.click(suspendFleet);
   const suspend = within(screen.getByRole("dialog", { name: "Suspend Sunrise Cabs?" }));
   expect(suspend.getByText(/We email the owner\.$/)).toBeVisible();
   fireEvent.click(suspend.getByRole("button", { name: "Cancel" }));
@@ -79,27 +100,32 @@ it("lists every fleet with its contact and status, to suspend or restore (D235)"
   expect(screen.getByRole("dialog", { name: "Restore Eko Cabs?" })).toBeVisible();
 });
 
-it("pages the fleets on their own, leaving the drivers where they were", async () => {
+it("pages the fleets on their own tab", async () => {
   mocks.fleets.mockResolvedValue({ data: { items: [fleet], total: 60 } });
-  render(await page({ q: "Ada", offset: "25", fleets_offset: "25" }));
+  render(await page({ tab: "fleets", offset: "25" }));
   expect(mocks.fleets.mock.calls[0]![0].params.query).toEqual({ limit: 25, offset: 25 });
-  const [drivers, fleets] = screen.getAllByRole("link", { name: /Next/ });
-  expect(drivers).toHaveAttribute("href", "/admin/drivers?q=Ada&offset=50&fleets_offset=25");
-  expect(fleets).toHaveAttribute("href", "/admin/drivers?q=Ada&offset=25&fleets_offset=50");
+  expect(screen.getByRole("link", { name: /Next/ })).toHaveAttribute(
+    "href",
+    "/admin/drivers?tab=fleets&offset=50",
+  );
 });
 
 it("says when the fleets couldn't be read, never that there are none", async () => {
   mocks.fleets.mockRejectedValue(new Error("offline"));
-  render(await page({}));
-  const region = within(screen.getByRole("region", { name: "Fleets" }));
-  expect(region.getByRole("link")).toHaveAttribute("href", "/admin/drivers");
+  const { unmount } = render(await page({}));
   expect(screen.getByRole("link", { name: "Ada Obi" })).toBeVisible();
+  expect(within(tabs()!).getByRole("link", { name: "Fleets" })).toBeVisible();
+  unmount();
+  render(await page({ tab: "fleets" }));
+  const region = within(screen.getByRole("region", { name: "Fleets" }));
+  expect(region.getByText("Couldn't load fleets.")).toBeVisible();
+  expect(region.getByRole("link")).toHaveAttribute("href", "/admin/drivers?tab=fleets");
 });
 
 it("shows fleets without actions to staff who can't suspend or restore them", async () => {
   mocks.can.mockImplementation((capability) => capability !== "drivers.status");
   mocks.fleets.mockResolvedValue({ data: { items: [fleet, running], total: 2 } });
-  render(await page({}));
+  render(await page({ tab: "fleets" }));
   const region = within(screen.getByRole("region", { name: "Fleets" }));
   expect(region.getByText("Sunrise Cabs")).toBeVisible();
   expect(region.queryByRole("button")).toBeNull();
@@ -148,7 +174,7 @@ it("shows one column set, with the action last", async () => {
   ]);
 });
 
-it("ignores the old tab parameter", async () => {
+it("ignores a tab it doesn't have", async () => {
   render(await page({ tab: "suspended" }));
   expect(mocks.get.mock.calls[0]?.[1].params.query).toEqual({ limit: 25, offset: 0 });
 });
@@ -345,8 +371,9 @@ it("shows which campaign and car each driver is on, and since when", async () =>
   });
   render(await page({ status: "on_a_job" }));
   const [first, second, third] = screen.getAllByRole("row").slice(1);
-  expect(within(first!).getByText("KJA-123, since Fri 20 Nov")).toHaveClass("staff-sub");
-  expect(within(second!).getByText("KJA-123, not started")).toBeVisible();
+  expect(within(first!).getByText("KJA-123")).toHaveClass("staff-sub");
+  expect(within(first!).getByText("Since Fri 20 Nov")).toHaveClass("staff-sub");
+  expect(within(second!).getByText("Not started")).toBeVisible();
   expect(third).toHaveTextContent("—");
   expect(screen.getAllByRole("link", { name: "Wuse Blitz" })[0]).toHaveAttribute(
     "href",

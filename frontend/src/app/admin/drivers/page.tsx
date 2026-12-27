@@ -5,13 +5,19 @@ import { Chip } from "@/components/staff/chips";
 import { DataTable, TableToolbar, type Column } from "@/components/staff/data-table";
 import { ListFoot } from "@/components/staff/list-foot";
 import { Empty, Unavailable } from "@/components/staff/states";
+import { ViewTabs } from "@/components/ui/tabs";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { getSessionToken } from "@/lib/auth/session";
 import { requireStaff } from "@/lib/staff/access";
 import { shortDay } from "@/lib/staff/format";
-import { DRIVER_STAGE_TONES, DRIVER_STAGE_WORDS, workBlockLines } from "@/lib/staff/driver-stages";
+import {
+  DRIVER_STAGE_TONES,
+  DRIVER_STAGE_WORDS,
+  shownStage,
+  stageLines,
+} from "@/lib/staff/driver-stages";
 import { NONE } from "@/lib/staff/none";
 import { hrefWith, offsetOf, searchOf } from "@/lib/staff/query";
 import { resendSetupLinkAction } from "./actions";
@@ -22,6 +28,7 @@ export const metadata: Metadata = { title: "Drivers" };
 
 type Driver = components["schemas"]["AdminDriverProfileRead"];
 const PAGE = 25;
+const FLEETS = "/admin/drivers?tab=fleets";
 /** The Status choices and what each asks the API for; All asks for neither filter. */
 const STATUSES = [
   { id: "applied", label: "Applied", query: { stage: "applied" } },
@@ -45,16 +52,6 @@ function login(driver: Driver) {
   return "Not set up";
 }
 
-/**
- * The stage the chip shows. A driver suspended or refused while their application is still
- * open keeps the server stage "Applied": the stronger state is the chip, the stage the note.
- */
-function shownStage(driver: Driver): Driver["stage"] {
-  if (driver.onboarding_status === "suspended") return "suspended";
-  if (driver.onboarding_status === "rejected") return "not_approved";
-  return driver.stage;
-}
-
 /** Where each applicant's application stands, from the review lists (D157: the same rules). */
 type Waiting = { person: Set<string>; bank: Set<string>; car: Set<string>; complete: boolean };
 
@@ -68,22 +65,11 @@ function appliedNote(driver: Driver, waiting: Waiting | undefined) {
   return day ? `Since ${day}` : null;
 }
 
-/** Why an approved driver can't take jobs ("other"): their login is off or their fleet isn't active. */
-function otherNote(driver: Driver) {
-  if (driver.login_status === "suspended" || driver.login_status === "disabled")
-    return "Login turned off";
-  return workBlockLines(driver.work_blocks);
-}
-
 /** What the status chip alone does not say. */
-function statusNote(driver: Driver, waiting: Waiting | undefined) {
-  if (shownStage(driver) !== driver.stage && driver.stage === "applied")
-    return "Application still open";
-  if (driver.stage === "applied") return appliedNote(driver, waiting);
-  if (driver.stage === "approved") return login(driver);
-  if (driver.stage === "needs_renewal") return workBlockLines(driver.work_blocks);
-  if (driver.stage === "other") return otherNote(driver);
-  return null;
+function statusNotes(driver: Driver, waiting: Waiting | undefined) {
+  if (shownStage(driver) === "applied") return [appliedNote(driver, waiting)];
+  if (driver.stage === "approved") return [login(driver)];
+  return stageLines(driver);
 }
 
 /**
@@ -129,37 +115,38 @@ export default async function DriversPage({
     status?: string;
     q?: string;
     offset?: string;
-    fleets_offset?: string;
+    tab?: string;
   }>;
 }) {
   const access = await requireStaff();
   const params = await searchParams;
+  const onFleets = params.tab === "fleets";
   const status = STATUSES.find((item) => item.id === params.status);
   const offset = offsetOf(params.offset);
   const q = searchOf(params.q);
   const api = createApiClient(await getSessionToken());
-  const page = await api
-    .GET("/api/v1/admin/drivers", {
-      params: { query: { ...status?.query, q, limit: PAGE, offset } },
-    })
-    .then(({ data }) => data)
-    .catch(adminValueFailure);
+  const [page, fleets] = await Promise.all([
+    onFleets
+      ? undefined
+      : api
+          .GET("/api/v1/admin/drivers", {
+            params: { query: { ...status?.query, q, limit: PAGE, offset } },
+          })
+          .then(({ data }) => data)
+          .catch(adminValueFailure),
+    // Beside the drivers only to know whether there is a fleet to show a tab for.
+    api
+      .GET("/api/v1/admin/fleets", {
+        params: { query: { limit: onFleets ? PAGE : 1, offset: onFleets ? offset : 0 } },
+      })
+      .then(({ data }) => data)
+      .catch(adminValueFailure),
+  ]);
   const waiting = page?.items.some((row) => shownStage(row) === "applied")
     ? await readWaiting(api, q)
     : undefined;
-  const fleetsOffset = offsetOf(params.fleets_offset);
-  const fleets = await api
-    .GET("/api/v1/admin/fleets", { params: { query: { limit: PAGE, offset: fleetsOffset } } })
-    .then(({ data }) => data)
-    .catch(adminValueFailure);
-  // Moving one list's page leaves the other where it was.
-  const href = (next: { offset?: number; fleets_offset?: number }) =>
-    hrefWith("/admin/drivers", {
-      status: status?.id,
-      q,
-      offset: next.offset ?? offset,
-      fleets_offset: next.fleets_offset ?? fleetsOffset,
-    });
+  const href = (next: number) =>
+    hrefWith("/admin/drivers", { status: status?.id, q, offset: next });
   const canResend = access.can("drivers.manage");
 
   const columns: Column<Driver>[] = [
@@ -187,7 +174,7 @@ export default async function DriversPage({
           {DRIVER_STAGE_WORDS[shownStage(row)]}
         </Chip>
       ),
-      notes: (row) => [statusNote(row, waiting)].flat(),
+      notes: (row) => statusNotes(row, waiting),
     },
     {
       key: "campaign",
@@ -198,8 +185,9 @@ export default async function DriversPage({
             <Link href={`/admin/campaigns/${job.campaign_id}?tab=cars`} className="staff-link">
               {job.campaign_name}
             </Link>
-            <span className="staff-sub">
-              {job.plate}, {job.started_at ? `since ${shortDay(job.started_at)}` : "not started"}
+            <span className="staff-sub">{job.plate}</span>
+            <span className="staff-sub mt-0">
+              {job.started_at ? `Since ${shortDay(job.started_at)}` : "Not started"}
             </span>
           </span>
         ) : (
@@ -242,59 +230,69 @@ export default async function DriversPage({
     <>
       <header className="staff-head">
         <h1>Drivers</h1>
-        {canResend ? (
+        {canResend && !onFleets ? (
           <Link href="/admin/drivers/new" className="staff-btn staff-btn-primary">
             Add driver
           </Link>
         ) : null}
       </header>
-      <TableToolbar
-        label="Find drivers"
-        q={q ?? ""}
-        searchLabel="Name, phone, email or fleet"
-        autoApply
-        filters={[
-          {
-            name: "status",
-            label: "Status",
-            value: status?.id ?? "",
-            options: [
-              { value: "", label: "All" },
-              ...STATUSES.map((item) => ({ value: item.id, label: item.label })),
-            ],
-          },
-        ]}
-        clearHref={q || status ? "/admin/drivers" : undefined}
-      />
-      <section className="staff-surface" aria-label="Drivers">
-        {!page ? (
-          <Unavailable what="drivers" retryHref={href({ offset })} />
-        ) : (
-          <>
-            <DataTable
-              caption={status ? `${status.label} drivers` : "Drivers"}
-              columns={columns}
-              rows={page.items}
-              rowKey={(row) => row.id}
-              stack="rows"
-              empty={<Empty>{q || status ? "No drivers match." : "No drivers yet."}</Empty>}
-            />
-            <ListFoot
-              total={page.total}
-              limit={PAGE}
-              offset={offset}
-              hrefFor={(next) => href({ offset: next })}
-            />
-          </>
-        )}
-      </section>
-      <Fleets
-        page={fleets}
-        limit={PAGE}
-        offset={fleetsOffset}
-        hrefFor={(next) => href({ fleets_offset: next })}
-        canChange={access.can("drivers.status")}
-      />
+      {/* Fleets that couldn't be read keep their tab, which says so. */}
+      {onFleets || !fleets || fleets.total ? (
+        <ViewTabs
+          label="Drivers and fleets"
+          items={[
+            { href: "/admin/drivers", label: "Drivers", active: !onFleets },
+            { href: FLEETS, label: "Fleets", active: onFleets },
+          ]}
+        />
+      ) : null}
+      {onFleets ? (
+        <Fleets
+          page={fleets}
+          limit={PAGE}
+          offset={offset}
+          hrefFor={(next) => hrefWith("/admin/drivers", { tab: "fleets", offset: next })}
+          canChange={access.can("drivers.status")}
+        />
+      ) : (
+        <>
+          <TableToolbar
+            label="Find drivers"
+            q={q ?? ""}
+            searchLabel="Name, phone, email or fleet"
+            autoApply
+            filters={[
+              {
+                name: "status",
+                label: "Status",
+                value: status?.id ?? "",
+                options: [
+                  { value: "", label: "All" },
+                  ...STATUSES.map((item) => ({ value: item.id, label: item.label })),
+                ],
+              },
+            ]}
+            clearHref={q || status ? "/admin/drivers" : undefined}
+          />
+          <section className="staff-surface" aria-label="Drivers">
+            {!page ? (
+              <Unavailable what="drivers" retryHref={href(offset)} />
+            ) : (
+              <>
+                <DataTable
+                  caption={status ? `${status.label} drivers` : "Drivers"}
+                  columns={columns}
+                  rows={page.items}
+                  rowKey={(row) => row.id}
+                  stack="rows"
+                  empty={<Empty>{q || status ? "No drivers match." : "No drivers yet."}</Empty>}
+                />
+                <ListFoot total={page.total} limit={PAGE} offset={offset} hrefFor={href} />
+              </>
+            )}
+          </section>
+        </>
+      )}
     </>
   );
 }
