@@ -40,7 +40,7 @@ describe("EditCampaignPage", () => {
     get.mockResolvedValue({ data: campaign });
     const { container } = render(await EditCampaignPage(input));
 
-    expect(screen.getByLabelText("Campaign name")).toHaveValue("Launch");
+    expect(screen.getByLabelText("Campaign name *")).toHaveValue("Launch");
     expect(screen.getByLabelText("Starts, Nigeria time (WAT)")).toHaveValue("2026-10-01T09:00");
     expect(screen.getByLabelText("Ends, Nigeria time (WAT)")).toHaveValue("");
     expect(screen.getByLabelText("Total budget (NGN)")).toHaveValue("500000.00");

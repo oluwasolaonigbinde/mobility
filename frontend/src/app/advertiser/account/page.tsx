@@ -3,6 +3,7 @@ import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import { loadAdvertiserPageData } from "@/lib/advertiser/page-data";
 import { CompanyProfileForm } from "@/components/company/company-profile-form";
+import { buttonClass } from "@/components/ui/button";
 import { DataUnavailable } from "@/components/ui/data-unavailable";
 import { ChangePasswordForm } from "@/components/auth/change-password-form";
 import { SessionLogoutButton } from "@/components/driver/logout-button";
@@ -47,6 +48,7 @@ export default async function AccountPage({
             what="Your company details"
             reason={company.reason}
             retryHref="/advertiser/account"
+            plain
           />
         )}
       </Panel>
@@ -60,7 +62,7 @@ export default async function AccountPage({
         <h2 className="font-display mb-5 text-xl font-semibold">Change password</h2>
         <ChangePasswordForm />
       </Panel>
-      <SessionLogoutButton label="Sign out" className="brand-secondary" />
+      <SessionLogoutButton label="Sign out" className={buttonClass("ghost")} />
     </div>
   );
 }

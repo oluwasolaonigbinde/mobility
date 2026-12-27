@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
+import { buttonClass } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { StatusChip } from "@/components/ui/status-chip";
 import { AssignmentActions } from "./assignment-actions";
@@ -102,7 +103,7 @@ function JobCard({
         approvedUntil={evidence?.approved_until ?? undefined}
       />
       {readyToDrive ? (
-        <Link href="/driver" className="brand-action mt-4 w-full">
+        <Link href="/driver" className={buttonClass("primary", "mt-4 w-full")}>
           Go to the Home tab →
         </Link>
       ) : null}

@@ -2568,44 +2568,6 @@ a.staff-tile-body {
   text-transform: none;
   letter-spacing: normal;
 }
-.brand-action {
-  display: inline-flex;
-  min-height: 3.25rem;
-  align-items: center;
-  justify-content: center;
-  gap: 0.75rem;
-  border-radius: 999px;
-  padding: 0.75rem 1.5rem;
-  background: #0a1c09;
-  color: white;
-  font-size: 0.9375rem;
-  font-weight: 600;
-  text-align: center;
-}
-.brand-action:hover {
-  background: #256f1a;
-}
-.brand-action:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-.brand-secondary {
-  display: inline-flex;
-  min-height: 2.75rem;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  border: 1px solid var(--color-edge);
-  border-radius: 999px;
-  padding: 0.5rem 1rem;
-  background: white;
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-.brand-secondary:hover {
-  border-color: #256f1a;
-  background: #f5f8f4;
-}
 .brand-nav a[data-nav-item] {
   min-height: 3rem;
   padding-inline: 1rem;
@@ -2637,14 +2599,11 @@ a.staff-tile-body {
     linear-gradient(180deg, #f0f6e9, #f8f4ea);
 }
 .portal-top {
-  height: 150px;
+  height: 96px;
   background:
     url("/portal/abuja-skyline.svg") center bottom / cover no-repeat,
     url("/portal/stripes.svg") 0 0 / 180px,
     linear-gradient(180deg, #e9f3e2, #f6f4ea 80%, #fbf8f1);
-}
-.portal-main {
-  margin-top: -30px;
 }
 .portal-hero {
   position: relative;
@@ -2679,10 +2638,19 @@ a.staff-tile-body {
   background: url("/portal/welcome-van.svg") center / contain no-repeat;
 }
 .portal-hero .brand-action {
+  display: inline-flex;
+  min-height: 3rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  border-radius: 999px;
+  padding: 0.75rem 1.5rem;
   background: #f2c94c;
   color: #0a1c09;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-align: center;
   box-shadow: 0 6px 18px rgb(242 201 76 / 0.25);
-  min-height: 3rem;
 }
 .portal-hero .brand-action:hover {
   background: #ffda65;
@@ -2707,12 +2675,6 @@ a.staff-tile-body {
 .portal-icon-coral {
   background: #fde4e6;
   color: #c4202f;
-}
-.portal-zone {
-  border: 1px solid #e4ecdb;
-  border-radius: 1.75rem;
-  background: linear-gradient(180deg, #eef5e8, #f6f3ea);
-  padding: 1.5rem;
 }
 .portal-card {
   box-shadow: 0 8px 24px rgb(14 58 10 / 0.05);
@@ -2757,12 +2719,14 @@ a.staff-tile-body {
 }
 @media (max-width: 767px) {
   .portal-top {
-    height: 130px;
+    height: 84px;
   }
-  .portal-main {
-    margin-top: -35px;
+  /* The header stays at the top, so a jump to a section stops below it. */
+  html:has(.advertiser-portal) {
+    scroll-padding-top: 5rem;
   }
   .portal-hero {
+    min-height: 0;
     padding-bottom: 0;
   }
   .portal-hero-copy {
@@ -2772,10 +2736,6 @@ a.staff-tile-body {
   }
   .portal-hero-art {
     display: none;
-  }
-  .portal-zone {
-    padding: 1rem;
-    border-radius: 1.5rem;
   }
   .campaign-card-visuals {
     grid-template-columns: 1fr;

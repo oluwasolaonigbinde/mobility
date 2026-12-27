@@ -137,7 +137,7 @@ it("offers both immutable downloads when ready and retains the old-issued identi
     "/api/advertiser/reports/issued/download?format=pdf&legacy=true",
   );
   expect(screen.getByText(/Issued report/)).toHaveTextContent(
-    "1 Oct 2026 → 7 Oct 2026 · Issued report",
+    "1 Oct 2026 to 7 Oct 2026 · Issued report",
   );
 });
 

@@ -3,6 +3,9 @@ import { redirect } from "next/navigation";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import type { components } from "@/lib/api/schema";
+import { BackLink } from "@/components/ui/back-link";
+import { buttonClass } from "@/components/ui/button";
+import { DataUnavailable } from "@/components/ui/data-unavailable";
 import { Panel } from "@/components/ui/panel";
 import { StatusChip } from "@/components/ui/status-chip";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -30,20 +33,6 @@ const BASE: Record<ComplaintParty, string> = {
   driver: "/driver/help",
   advertiser: "/advertiser/help",
 };
-
-function Unavailable({ title, retryHref }: { title: string; retryHref: string }) {
-  return (
-    <Panel className="p-5" role="alert">
-      <h2 className="text-base font-semibold">{title}</h2>
-      <p className="text-muted mt-1 text-sm">
-        Cardvert couldn&apos;t load this right now.{" "}
-        <Link href={retryHref} className="text-amber hover:underline">
-          Try again
-        </Link>
-      </p>
-    </Panel>
-  );
-}
 
 function ComplaintRow({ party, item }: { party: ComplaintParty; item: Summary }) {
   const status = COMPLAINANT_STATUS[item.status];
@@ -103,10 +92,7 @@ export async function ComplaintHelpPage({
           ) : null}
         </div>
         {list.state !== "missing" ? (
-          <a
-            href="#new-complaint"
-            className="bg-amber text-accent-ink hover:bg-amber-soft inline-flex h-11 items-center rounded-lg px-5 text-sm font-medium"
-          >
+          <a href="#new-complaint" className={buttonClass()}>
             Send a message
           </a>
         ) : null}
@@ -156,9 +142,13 @@ export async function ComplaintHelpPage({
             up.
           </p>
         ) : (
-          <div className="p-4">
-            <Unavailable title="Your messages couldn't be loaded" retryHref={BASE[party]} />
-          </div>
+          <DataUnavailable
+            what="Your messages"
+            reason="operational"
+            retryHref={BASE[party]}
+            className="p-5"
+            plain
+          />
         )}
       </Panel>
 
@@ -189,11 +179,7 @@ export async function ComplaintConversationPage({
   const detail = await readOwnConversation(party, complaintId);
   if (detail.state === "auth") redirect("/login");
 
-  const back = (
-    <Link href={BASE[party]} className="text-amber text-sm font-medium">
-      ← My messages and requests
-    </Link>
-  );
+  const back = <BackLink href={BASE[party]}>My messages and requests</BackLink>;
   if (detail.state === "missing") {
     return (
       <div className="mx-auto flex max-w-3xl flex-col gap-4">
@@ -206,8 +192,9 @@ export async function ComplaintConversationPage({
     return (
       <div className="mx-auto flex max-w-3xl flex-col gap-4">
         {back}
-        <Unavailable
-          title="This conversation couldn't be loaded"
+        <DataUnavailable
+          what="This conversation"
+          reason="operational"
           retryHref={`${BASE[party]}/${complaintId}`}
         />
       </div>

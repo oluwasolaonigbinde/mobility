@@ -4,6 +4,8 @@ import { startTransition, useActionState, useEffect, useRef, useState } from "re
 import type { components } from "@/lib/api/schema";
 import { formatDate, formatMoney } from "@/lib/format";
 import { Button } from "@/components/ui/button";
+import { Done } from "@/components/ui/done";
+import { Field, TextareaField } from "@/components/ui/field";
 import { Panel } from "@/components/ui/panel";
 import { StatusChip } from "@/components/ui/status-chip";
 import { carDays, guaranteeWords, type Guarantee } from "@/lib/campaigns/guarantee";
@@ -133,40 +135,20 @@ export function CampaignChangePanel({
           <input type="hidden" name="form_revision" value={formRevision} />
           <input type="hidden" name="campaign_id" value={campaignId} />
           <input type="hidden" name="client_request_id" value={commandId} />
-          <label className="text-sm">
-            <span className="micro text-muted">Total budget</span>
-            <input
-              name="budget_amount"
-              inputMode="decimal"
-              placeholder={`Amount in ${currency}`}
-              className="border-edge bg-raised mt-1 h-11 w-full rounded-lg border px-3.5"
-            />
-          </label>
-          <label className="text-sm">
-            <span className="micro text-muted">Daily budget</span>
-            <input
-              name="daily_budget_amount"
-              inputMode="decimal"
-              placeholder={`Amount in ${currency}`}
-              className="border-edge bg-raised mt-1 h-11 w-full rounded-lg border px-3.5"
-            />
-          </label>
-          <label className="text-sm">
-            <span className="micro text-muted">New start, Nigeria time (WAT)</span>
-            <input
-              name="start_at"
-              type="datetime-local"
-              className="border-edge bg-raised mt-1 h-11 w-full rounded-lg border px-3.5"
-            />
-          </label>
-          <label className="text-sm">
-            <span className="micro text-muted">New end, Nigeria time (WAT)</span>
-            <input
-              name="end_at"
-              type="datetime-local"
-              className="border-edge bg-raised mt-1 h-11 w-full rounded-lg border px-3.5"
-            />
-          </label>
+          <Field
+            label="Total budget"
+            name="budget_amount"
+            inputMode="decimal"
+            placeholder={`Amount in ${currency}`}
+          />
+          <Field
+            label="Daily budget"
+            name="daily_budget_amount"
+            inputMode="decimal"
+            placeholder={`Amount in ${currency}`}
+          />
+          <Field label="New start, Nigeria time (WAT)" name="start_at" type="datetime-local" />
+          <Field label="New end, Nigeria time (WAT)" name="end_at" type="datetime-local" />
           {guarantee ? (
             <p className="text-sm md:col-span-2">
               We guarantee {guaranteeWords(guarantee)}. That changes only if your new dates make the
@@ -175,16 +157,16 @@ export function CampaignChangePanel({
               many days as it lasts, also if you make it longer again. The price stays the same.
             </p>
           ) : null}
-          <label className="text-sm md:col-span-2">
-            <span className="micro text-muted">Reason</span>
-            <textarea
+          <div className="md:col-span-2">
+            <TextareaField
+              label="Reason"
               name="reason"
               required
               maxLength={1000}
-              className="border-edge bg-raised mt-1 min-h-20 w-full rounded-lg border px-3.5 py-2"
+              className="min-h-20"
               placeholder="Explain why this change is needed"
             />
-          </label>
+          </div>
           <div className="flex items-center justify-between gap-3 md:col-span-2">
             <div aria-live="polite" className="text-sm">
               {previewState.error ? (
@@ -200,9 +182,7 @@ export function CampaignChangePanel({
         </form>
       ) : null}
       {confirmState.done && !confirmState.error ? (
-        <p role="status" className="text-green mt-4 text-sm">
-          ✓ {confirmState.done}
-        </p>
+        <Done className="mt-4">{confirmState.done}</Done>
       ) : null}
       {editable && preview && proposal ? (
         <div

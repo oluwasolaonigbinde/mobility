@@ -29,16 +29,16 @@ describe("CampaignEditForm", () => {
       <CampaignEditForm campaignId="campaign-1" currency="NGN" defaults={defaults} />,
     );
 
-    await user.clear(screen.getByLabelText("Campaign name"));
-    await user.type(screen.getByLabelText("Campaign name"), "Launch v2");
-    await user.type(screen.getByLabelText("Daily budget (NGN)"), "900000");
+    await user.clear(screen.getByLabelText("Campaign name *"));
+    await user.type(screen.getByLabelText("Campaign name *"), "Launch v2");
+    await user.type(screen.getByLabelText("Daily budget (NGN), optional"), "900000");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "The daily budget cannot exceed the total budget.",
     );
-    expect(screen.getByLabelText("Campaign name")).toHaveValue("Launch v2");
-    expect(screen.getByLabelText("Daily budget (NGN)")).toHaveValue("900000");
+    expect(screen.getByLabelText("Campaign name *")).toHaveValue("Launch v2");
+    expect(screen.getByLabelText("Daily budget (NGN), optional")).toHaveValue("900000");
     // The comparison baseline stays the stored campaign, not the failed edit.
     expect(container.querySelector<HTMLInputElement>('input[name="original_name"]')?.value).toBe(
       "Launch",

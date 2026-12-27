@@ -4,6 +4,7 @@ import { useActionState, useId, useState } from "react";
 import Image from "next/image";
 import { saveArtworkWebsite, type WebsiteState } from "./website-actions";
 import { PortalIcon } from "@/components/brand/portal-icon";
+import { Button, buttonClass } from "@/components/ui/button";
 
 export function ArtworkWebsite({
   campaignId,
@@ -50,9 +51,9 @@ export function ArtworkWebsite({
               defaultValue={destination ?? ""}
               className="border-edge min-h-11 min-w-0 flex-1 rounded-lg border bg-white px-3 text-base"
             />
-            <button type="submit" className="brand-secondary" disabled={pending}>
+            <Button type="submit" variant="ghost" disabled={pending}>
               {pending ? "Saving…" : "Save link"}
-            </button>
+            </Button>
           </div>
           <p className="text-muted text-xs">
             Use a public https website. Changing the link keeps the same printed QR code.
@@ -91,7 +92,7 @@ export function ArtworkWebsite({
             </p>
           )}
           <div>
-            <a href={`${qr}?download=1`} download className="brand-secondary">
+            <a href={`${qr}?download=1`} download className={buttonClass("ghost")}>
               Download QR code
             </a>
           </div>

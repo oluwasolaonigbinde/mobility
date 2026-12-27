@@ -268,8 +268,9 @@ Section head to its surface 12 px. Inside a surface, padding is 16 px on a phone
 gutters), 1200 px (figures three, four across), 1280 px (five figures across, two-column review and
 detail grids). The advertiser portal uses Tailwind's defaults, mainly 768 px.
 
-**Advertiser shell.** A light striped sidebar, a 150 px top band with the Abuja skyline (130 px under
-768 px), and the main column pulled up 30 px over it; side padding 20 px, 40 px from 768 px.
+**Advertiser shell.** A light striped sidebar, a 96 px top band with the Abuja skyline, and the main
+column below it; side padding 20 px, 40 px from 768 px. Under 768 px the band is 84 px, holds the menu
+button, the brand mark and the notices, and stays at the top while the page scrolls.
 
 ### Named Rules
 **The No Sideways Scroll Rule.** At 360–390 px no page scrolls horizontally. Tables stack, figures go one per line under 480 px, long names wrap (`overflow-wrap: anywhere`), and grid children use `minmax(0, 1fr)`. The one row that may scroll is the tab row, which fades on the side that has more.
@@ -296,10 +297,10 @@ faint and only mark things that float.
 
 Gently rounded and consistent by role: controls, menu items and inputs 8 px (`0.5rem`); surfaces,
 menus and toasts 12 px (`0.75rem`); dialogs 14 px; evidence tiles 10 px; chips, count pills and road
-segments fully round. The advertiser portal uses a larger panel radius (`1.25rem`) and pill-shaped
-`brand-action` buttons. Borders are 1 px hairlines in `edge`; inputs and secondary buttons use
-`edge-strong`. Icons come from one drawn stroke set (`PortalIcon`, 24 px box, stroke 1.8, round
-caps), sized 16–18 px in controls and always `aria-hidden`.
+segments fully round. The advertiser portal uses a larger panel radius (`1.25rem`); its one pill-shaped
+button is the gold `brand-action` in the green hero. Borders are 1 px hairlines in `edge`; inputs and
+secondary buttons use `edge-strong`. Icons come from one drawn stroke set (`PortalIcon`, 24 px box,
+stroke 1.8, round caps), sized 16–18 px in controls and always `aria-hidden`.
 
 Motion is short and functional: 0.18 s colour and border transitions on `--staff-ease`
 (`cubic-bezier(0.16, 1, 0.3, 1)`), a 0.22–0.25 s rise for dialogs and toasts, a pulsing skeleton.
@@ -309,8 +310,8 @@ Motion is short and functional: 0.18 s colour and border transitions on `--staff
 
 Staff screens use the `staff-` classes and `src/components/staff/**`, plus `ViewTabs`, `FilterChips`
 and `Pagination` from `src/components/ui`. Advertiser screens use `src/components/ui/**` (`Panel`,
-`Button`, `PageHeader`, `StatusChip`, `Field`, `DataUnavailable`, `EmptyState`) and the `brand-*`
-classes. Do not mix the two kits on one screen.
+`Button`, `PageHeader`, `BackLink`, `StatusChip`, `Field`, `FilePicker`, `Done`, `DataUnavailable`,
+`EmptyState`). Do not mix the two kits on one screen.
 
 ### Buttons
 - **Shape:** 40 px tall, 8 px radius, 16 px side padding, 0.875rem weight 600, never wraps. `staff-btn-small` is 34 px for a row action.
@@ -319,7 +320,7 @@ classes. Do not mix the two kits on one screen.
 - **Danger** (`staff-btn-danger`): white with red text, for opening a destructive action. **Danger solid** (`staff-btn-danger-solid`): the confirm button of a destructive dialog.
 - **Link** (`staff-link`): green 600 text, underline on hover; for "open" and "try again".
 - **States:** hover darkens; active primary goes to `amber-pressed`; disabled (`:disabled` or `aria-disabled="true"`) is a grey-green fill with no shadow and `not-allowed`; a pending confirm reads "Working…".
-- **Advertiser:** `Button` (44 px; primary, ghost, danger) and `brand-action` / `brand-secondary` pills.
+- **Advertiser:** `Button`, or `buttonClass` on a link (44 px; primary, ghost, danger). `brand-action` is the gold pill for the one main action in the green hero, nowhere else.
 
 ### Navigation: rail and workspace switcher
 - **Rail** (`StaffRail` inside `StaffShell`): brand mark, workspace switcher, the workspace's menu, the signed-in person. Menu items are 38 px, 0.875rem; hover raises the background; the current item (`aria-current="page"`) gets the active wash, white 600 text and a gold icon. A waiting count sits in a pill at the end and turns gold on the current item. Labels wrap rather than truncate.
@@ -373,6 +374,13 @@ The signature component. An ordered list drawn as a road: done stops are solid g
 - **Style:** 40 px, 8 px radius, white, strong-edge border, 0.875rem; textarea at least 96 px. Label above (0.8125rem 600 muted), hint below (faint).
 - **Focus:** green border and the 3 px green glow. **Invalid:** red border, red glow when focused.
 - **Checks** (`staff-check`): a 44 px bordered row per option; checked rows get a green border and the wash.
+
+- **Advertiser:** `Field`, `TextareaField` and `SelectField` hold the label, the hint and the error, and `FilePicker` holds every file. A required label ends in " *"; an optional field that looks required ends in ", optional".
+
+### Rows and figures in the advertiser portal
+- **Rows:** a row that opens something carries `data-row-link` on its one link; `OpenRowsMain` makes the whole row open it.
+- **Figures:** they share one panel, label above number, without icons. Home has four, two-up on a phone.
+- **`Done`:** the one line that says an action worked, with a check mark and `role="status"`.
 
 ### States
 - **Empty** (`Empty`): one plain sentence in the place of the list. No icon, no illustration.

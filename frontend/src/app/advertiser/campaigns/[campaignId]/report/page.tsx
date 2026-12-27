@@ -26,11 +26,14 @@ export default async function CampaignReportPage({
   if (!result.available) {
     if (result.reason === "missing") notFound();
     return (
-      <DataUnavailable
-        what="Your reports"
-        reason={result.reason}
-        retryHref={`/advertiser/campaigns/${campaignId}/report`}
-      />
+      <>
+        <PageHeader title="Reports" />
+        <DataUnavailable
+          what="Your reports"
+          reason={result.reason}
+          retryHref={`/advertiser/campaigns/${campaignId}/report`}
+        />
+      </>
     );
   }
   const data = result.data;

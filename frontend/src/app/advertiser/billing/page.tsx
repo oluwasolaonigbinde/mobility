@@ -60,7 +60,10 @@ export default async function AdvertiserBillingPage({
     ),
   ]);
   const unavailable = (reason: UnavailableReason = "protocol") => (
-    <DataUnavailable what="Your invoices" reason={reason} retryHref="/advertiser/billing" />
+    <div className="mx-auto max-w-6xl">
+      <PageHeader title="Billing" />
+      <DataUnavailable what="Your invoices" reason={reason} retryHref="/advertiser/billing" />
+    </div>
   );
   if (!historyResult.available) return unavailable(historyResult.reason);
   if (!campaignResult.available) return unavailable(campaignResult.reason);

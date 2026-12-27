@@ -19,7 +19,14 @@ export default async function ReportsPage() {
   );
   if (!result.available)
     return (
-      <DataUnavailable what="Your reports" reason={result.reason} retryHref="/advertiser/reports" />
+      <>
+        <PageHeader title="Reports" />
+        <DataUnavailable
+          what="Your reports"
+          reason={result.reason}
+          retryHref="/advertiser/reports"
+        />
+      </>
     );
   const now = new Date();
   const campaigns = result.data

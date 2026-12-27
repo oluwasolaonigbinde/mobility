@@ -7,7 +7,9 @@ import { formatDate } from "@/lib/format";
 import { CampaignArtwork } from "@/components/campaigns/campaign-artwork";
 import { VanPreview } from "@/components/brand/van-preview";
 import { PortalIcon } from "@/components/brand/portal-icon";
+import { buttonClass } from "@/components/ui/button";
 import { DataUnavailable } from "@/components/ui/data-unavailable";
+import { StatusChip } from "@/components/ui/status-chip";
 import { CreativeStatusActions } from "./creative-status-actions";
 import { ArtworkWebsite } from "./artwork-website";
 import { DesignChange } from "./design-change";
@@ -20,6 +22,24 @@ const labels: Record<string, string> = {
   draft: "Draft",
   archived: "Archived",
 };
+
+function ArtworkStatus({ status }: { status: string }) {
+  return (
+    <StatusChip
+      tone={
+        status === "approved"
+          ? "green"
+          : status === "rejected"
+            ? "coral"
+            : status === "archived"
+              ? "default"
+              : "amber"
+      }
+    >
+      {labels[status] ?? "Waiting"}
+    </StatusChip>
+  );
+}
 
 export async function CampaignAssets({
   api,
@@ -150,7 +170,7 @@ export async function CampaignAssets({
                           href={`/api/advertiser/artwork/${openFile}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="brand-secondary"
+                          className={buttonClass("ghost")}
                         >
                           Open artwork
                         </a>
@@ -168,11 +188,7 @@ export async function CampaignAssets({
                 </div>
                 {current ? (
                   <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-                    <span
-                      className={`rounded-full px-3 py-1 font-semibold ${current.status === "approved" ? "text-green bg-[#e3f4dd]" : current.status === "rejected" ? "text-coral bg-[#fde4e6]" : "bg-[#fdf3d3] text-[#7a5230]"}`}
-                    >
-                      {labels[current.status] ?? "Waiting"}
-                    </span>
+                    <ArtworkStatus status={current.status} />
                     <span className="text-muted">
                       {fileDetails
                         ? `Uploaded ${formatDate(fileDetails.created_at)}`
@@ -234,6 +250,7 @@ export async function CampaignAssets({
                 reason="operational"
                 retryHref={`/advertiser/campaigns/${campaignId}`}
                 className="mt-5"
+                plain
               />
             )}
             {websites.map(({ item, result, uploadedFile, itemFileId }) => (
@@ -263,11 +280,7 @@ export async function CampaignAssets({
                           : item.name}
                       </h3>
                       <p className="text-muted mt-1 text-sm">
-                        <span
-                          className={`inline-block rounded-full px-2 py-0.5 font-semibold ${item.status === "approved" ? "text-green bg-[#e3f4dd]" : item.status === "rejected" ? "text-coral bg-[#fde4e6]" : "bg-[#fdf3d3] text-[#7a5230]"}`}
-                        >
-                          {labels[item.status]}
-                        </span>
+                        <ArtworkStatus status={item.status} />
                         {newDesigns.has(item.id) ? " · New design" : null}
                         {" · "}
                         {uploadedFile

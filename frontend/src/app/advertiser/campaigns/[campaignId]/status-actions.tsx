@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
+import { Done } from "@/components/ui/done";
 import type { CampaignStatus } from "@/lib/campaigns/status";
 import { submitCampaignForReviewAction, type CampaignReviewActionState } from "./actions";
 
@@ -66,7 +67,7 @@ export function StatusActions({
           {state.error}
         </p>
       ) : null}
-      {state.done && !state.error ? <p className="text-green text-xs">✓ {state.done}</p> : null}
+      {state.done && !state.error ? <Done>{state.done}</Done> : null}
     </form>
   );
 }

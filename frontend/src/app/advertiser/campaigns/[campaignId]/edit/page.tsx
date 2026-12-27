@@ -8,6 +8,7 @@ import { loadAdvertiserPageData } from "@/lib/advertiser/page-data";
 import { toLagosDatetimeLocal } from "@/lib/campaigns/schema";
 import { statusLabel } from "@/lib/campaigns/status";
 import { DataUnavailable } from "@/components/ui/data-unavailable";
+import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
 import { CampaignEditForm } from "./campaign-edit-form";
 
@@ -30,11 +31,14 @@ export default async function EditCampaignPage({
   if (!result.available) {
     if (result.reason === "missing") notFound();
     return (
-      <DataUnavailable
-        what="This campaign"
-        reason={result.reason}
-        retryHref={`${campaignHref}/edit`}
-      />
+      <>
+        <PageHeader title="Edit details" />
+        <DataUnavailable
+          what="This campaign"
+          reason={result.reason}
+          retryHref={`${campaignHref}/edit`}
+        />
+      </>
     );
   }
   const campaign = result.data;

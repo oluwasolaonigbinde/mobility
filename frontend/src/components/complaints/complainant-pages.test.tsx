@@ -130,7 +130,7 @@ describe("complainant conversation page", () => {
     expect(screen.getByText(/^Trip on 3 Sep 2026/)).toBeInTheDocument();
     expect(screen.getByText(/reply below and it will reopen/)).toBeInTheDocument();
     expect(screen.queryByText(ID)).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "← My messages and requests" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "My messages and requests" })).toHaveAttribute(
       "href",
       "/advertiser/help",
     );

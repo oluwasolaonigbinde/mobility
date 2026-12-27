@@ -2,14 +2,15 @@
 
 import { startTransition, useActionState } from "react";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
+import { SelectField } from "@/components/ui/field";
+import { FilePicker } from "@/components/ui/file-picker";
 import type { components } from "@/lib/api/schema";
 import { isOutstandingInvoice } from "@/lib/billing/commercial-history";
 import { invoiceBalance } from "@/lib/billing/invoice-balance";
 import { formatVatRate } from "@/lib/billing/invoice-document";
 import { isOpenDesignChange } from "@/lib/campaigns/design-change";
-import { CREATIVE_UPLOAD_PHASE_LABELS } from "@/lib/files/creative-upload";
-import { useCreativeUpload } from "@/lib/files/use-creative-upload";
+import { ARTWORK_TYPES, useCreativeUpload } from "@/lib/files/use-creative-upload";
 import { formatMoney } from "@/lib/format";
 import { acceptQuoteAction, type CommercialActionState } from "./commercial-actions";
 import {
@@ -86,9 +87,9 @@ export function DesignChange({
       {owed && (printed || (running && change?.step === "awaiting_payment")) ? (
         <Link
           href={`/advertiser/billing/${campaignId}/invoices/${invoice.id}`}
-          className="brand-action mt-4"
+          className={buttonClass("primary", "mt-4")}
         >
-          Pay for the new design →
+          Pay for the new design
         </Link>
       ) : null}
       {open && running ? (
@@ -251,46 +252,36 @@ function DesignRequest({ campaignId, replaceable }: { campaignId: string; replac
       {/* The stored file belongs to one request, so sending it again repeats that one. */}
       <input type="hidden" name="client_request_id" value={file.stored?.storedFileId ?? ""} />
       {replaceable.length > 1 ? (
-        <label className="grid gap-1.5">
-          Which design does it replace?
-          <select
-            name="replaces_creative_id"
-            required
-            defaultValue=""
-            className="border-edge h-11 w-full rounded-lg border bg-white px-3"
-          >
-            <option value="" disabled>
-              Choose one
+        <SelectField
+          label="Which design does it replace?"
+          name="replaces_creative_id"
+          required
+          defaultValue=""
+        >
+          <option value="" disabled>
+            Choose one
+          </option>
+          {replaceable.map((design) => (
+            <option key={design.id} value={design.id}>
+              {design.name}
             </option>
-            {replaceable.map((design) => (
-              <option key={design.id} value={design.id}>
-                {design.name}
-              </option>
-            ))}
-          </select>
-        </label>
+          ))}
+        </SelectField>
       ) : (
         <input type="hidden" name="replaces_creative_id" value={replaceable[0]!.id} />
       )}
-      <label className="grid gap-1.5">
-        Your new design (PNG, JPEG, WebP or PDF)
-        <input
-          type="file"
-          accept="image/png,image/jpeg,image/webp,application/pdf"
-          className="border-edge block w-full min-w-0 rounded-lg border bg-white p-2"
-          onChange={(event) => void upload(event.currentTarget.files?.[0])}
-        />
-      </label>
-      {file.phase ? (
-        <p className="text-muted" aria-live="polite">
-          {CREATIVE_UPLOAD_PHASE_LABELS[file.phase]}
-        </p>
-      ) : null}
+      <FilePicker
+        label="Your new design (PNG, JPEG, WebP or PDF)"
+        accept={ARTWORK_TYPES}
+        state={file.state}
+        error={file.error}
+        onFile={(chosen) => void upload(chosen)}
+      />
       <p className="text-muted">Use the QR code you already have.</p>
       <Button type="submit" disabled={pending || !file.stored} className="justify-self-start">
         {pending ? "Sending…" : "Send new design"}
       </Button>
-      <Problem message={file.error ?? state.error} />
+      <Problem message={state.error} />
     </form>
   );
 }

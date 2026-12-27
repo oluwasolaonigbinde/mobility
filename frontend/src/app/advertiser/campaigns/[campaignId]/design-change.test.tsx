@@ -75,7 +75,7 @@ it.each<[string, Change["step"], Props["invoice"], RegExp, boolean, boolean]>([
     expect(screen.getByText(NOT_FINISHED)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Send new design" })).toBeNull();
     expect(Boolean(screen.queryByRole("button", { name: "Withdraw this request" }))).toBe(withdraw);
-    const link = screen.queryByRole("link", { name: "Pay for the new design →" });
+    const link = screen.queryByRole("link", { name: "Pay for the new design" });
     expect(link?.getAttribute("href") ?? null).toBe(
       pay ? "/advertiser/billing/campaign/invoices/invoice" : null,
     );
@@ -196,7 +196,7 @@ it("points to Terrax Media when no design can be changed here", () => {
   );
 });
 
-const PAY = "Pay for the new design →";
+const PAY = "Pay for the new design";
 it.each<[string, Partial<Props>]>([
   ["cars are being changed", { change: change("changing_cars", PRINTED) }],
   ["it is finished", { change: change("finished", PRINTED), replaceable: [old] }],

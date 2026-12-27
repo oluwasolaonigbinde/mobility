@@ -35,7 +35,8 @@ vi.mock("@/lib/auth/change-password-action", () => ({ changePasswordAction: vi.f
 vi.mock("@/components/driver/tab-bar", () => ({ TabBar: () => <div /> }));
 vi.mock("@/components/driver/sw-register", () => ({ ServiceWorkerRegister: () => null }));
 vi.mock("@/components/shell/advertiser-navigation", () => ({
-  AdvertiserNavigation: () => <nav />,
+  AdvertiserSidebar: () => <nav />,
+  AdvertiserMenu: () => <button type="button">Open menu</button>,
 }));
 
 function me(role: "admin" | "advertiser" | "driver", membershipRole?: "advertiser") {

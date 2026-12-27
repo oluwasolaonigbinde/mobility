@@ -1,6 +1,8 @@
 "use client";
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { TextareaField } from "@/components/ui/field";
 import {
   requestCampaignCancellation,
   type CancellationRequestState,
@@ -75,9 +77,10 @@ export function CampaignCancellationPanel({
         Tell Terrax Media why you’d like to stop {campaignName}.
       </p>
       <form onSubmit={submit}>
-        <label className="mt-4 grid gap-2 text-sm">
-          <span>Why would you like to cancel?</span>
-          <textarea
+        <div className="mt-4">
+          <TextareaField
+            label="Why would you like to cancel?"
+            error={reasonError}
             value={reason}
             onChange={(event) => {
               setReason(event.target.value);
@@ -90,24 +93,17 @@ export function CampaignCancellationPanel({
             disabled={pending}
             minLength={1}
             maxLength={2000}
-            aria-invalid={Boolean(reasonError)}
-            aria-describedby={reasonError ? "cancel-reason-error" : undefined}
-            className="border-edge min-h-24 w-full rounded-xl border bg-white p-3"
+            className="min-h-24"
           />
-        </label>
-        {reasonError ? (
-          <p id="cancel-reason-error" role="alert" className="text-coral mt-2 text-sm">
-            {reasonError}
-          </p>
-        ) : null}
+        </div>
         {state.error ? (
           <p role="alert" className="text-coral mt-2 text-sm">
             {state.error}
           </p>
         ) : null}
-        <button type="submit" disabled={pending} className="brand-action mt-4">
+        <Button type="submit" disabled={pending} className="mt-4">
           {pending ? "Sending…" : "Ask Terrax Media to cancel"}
-        </button>
+        </Button>
       </form>
     </section>
   );

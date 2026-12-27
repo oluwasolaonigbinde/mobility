@@ -1,7 +1,9 @@
 "use client";
 
-import { useActionState, useId, useRef } from "react";
+import { useActionState, useRef } from "react";
 import { Button } from "@/components/ui/button";
+import { Done } from "@/components/ui/done";
+import { SelectField, TextareaField } from "@/components/ui/field";
 import type { ComplaintActionState } from "@/lib/complaints/actions";
 import { CATEGORY_LABELS, PARTY_CATEGORIES, type ComplaintParty } from "@/lib/complaints/labels";
 
@@ -36,9 +38,6 @@ function useIdempotentAction(action: Action) {
   }, initial);
 }
 
-const inputClass =
-  "border-edge bg-raised text-ink focus:border-amber w-full rounded-lg border px-3 py-2 text-sm focus:outline-none";
-
 function Feedback({ state }: { state: ComplaintActionState }) {
   return (
     <div aria-live="polite">
@@ -47,27 +46,21 @@ function Feedback({ state }: { state: ComplaintActionState }) {
           {state.error}
         </p>
       ) : null}
-      {state.done && !state.error ? <p className="text-green text-sm">✓ {state.done}</p> : null}
+      {state.done && !state.error ? <Done>{state.done}</Done> : null}
     </div>
   );
 }
 
 function MessageField({ label, placeholder }: { label: string; placeholder: string }) {
-  const id = useId();
   return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="micro text-muted">
-        {label}
-      </label>
-      <textarea
-        id={id}
-        name="message"
-        required
-        maxLength={2000}
-        placeholder={placeholder}
-        className={`${inputClass} min-h-28`}
-      />
-    </div>
+    <TextareaField
+      label={label}
+      name="message"
+      required
+      maxLength={2000}
+      placeholder={placeholder}
+      className="min-h-28"
+    />
   );
 }
 
@@ -82,34 +75,27 @@ export function RaiseComplaintForm({
   references: ReferenceGroups | null;
 }) {
   const [state, formAction, pending] = useIdempotentAction(action);
-  const categoryId = useId();
-  const referenceId = useId();
   const groups: Array<[string, "campaign" | "trip" | "payout", ReferenceOption[]]> = references
     ? [[party === "driver" ? "Jobs" : "Campaigns", "campaign", references.campaigns]]
     : [];
 
   return (
     <form action={formAction} className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={categoryId} className="micro text-muted">
-          What is it about?
-        </label>
-        <select id={categoryId} name="category" required defaultValue="" className={inputClass}>
-          <option value="" disabled>
-            Choose one
+      <SelectField label="What is it about?" name="category" required defaultValue="">
+        <option value="" disabled>
+          Choose one
+        </option>
+        {PARTY_CATEGORIES[party].map((category) => (
+          <option key={category} value={category}>
+            {CATEGORY_LABELS[category]}
           </option>
-          {PARTY_CATEGORIES[party].map((category) => (
-            <option key={category} value={category}>
-              {CATEGORY_LABELS[category]}
-            </option>
-          ))}
-        </select>
-      </div>
+        ))}
+      </SelectField>
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={referenceId} className="micro text-muted">
-          Which {party === "driver" ? "job" : "campaign"} is this about? (optional)
-        </label>
-        <select id={referenceId} name="reference" className={inputClass}>
+        <SelectField
+          label={`Which ${party === "driver" ? "job" : "campaign"} is this about? (optional)`}
+          name="reference"
+        >
           <option value="">It’s about something else</option>
           {groups
             .filter(([, , options]) => options.length > 0)
@@ -122,7 +108,7 @@ export function RaiseComplaintForm({
                 ))}
               </optgroup>
             ))}
-        </select>
+        </SelectField>
         {references === null ? (
           <p className="text-muted text-xs">
             Your {party === "driver" ? "jobs" : "campaigns"} couldn&apos;t be loaded, so you

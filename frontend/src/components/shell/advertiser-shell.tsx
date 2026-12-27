@@ -4,7 +4,8 @@ import type { MeResponse } from "@/lib/auth/current-user";
 import { SessionLogoutButton } from "@/components/driver/logout-button";
 import { NotificationCenter } from "@/components/notifications/notification-center";
 import { BrandWordmark } from "./brand-wordmark";
-import { AdvertiserNavigation } from "./advertiser-navigation";
+import { AdvertiserMenu, AdvertiserSidebar } from "./advertiser-navigation";
+import { OpenRowsMain } from "@/components/ui/open-rows";
 
 export function AdvertiserShell({ me, children }: { me: MeResponse; children: ReactNode }) {
   const org = me.advertiser_organization;
@@ -26,16 +27,15 @@ export function AdvertiserShell({ me, children }: { me: MeResponse; children: Re
       >
         Skip to content
       </a>
-      <AdvertiserNavigation account={account} />
+      <AdvertiserSidebar account={account} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="portal-top relative flex shrink-0 items-start justify-between gap-3 px-5 pt-5 md:px-10 md:pt-7">
-          <div className="ml-14 md:hidden">
-            <Link href="/advertiser">
-              <BrandWordmark />
-            </Link>
-          </div>
-          <p className="text-ink hidden text-base font-semibold md:block">{org?.name}</p>
-          <div className="flex items-center gap-3">
+        {/* On a phone it stays in view, so the menu and the notices are always in reach. */}
+        <header className="portal-top sticky -top-3 z-40 flex shrink-0 items-start gap-3 px-5 pt-5 md:relative md:top-0 md:px-10 md:pt-6">
+          <AdvertiserMenu account={account} />
+          <Link href="/advertiser" className="flex min-h-11 items-center md:hidden">
+            <BrandWordmark />
+          </Link>
+          <div className="ml-auto">
             <NotificationCenter
               compact
               sessionScope={me.user.id}
@@ -43,9 +43,9 @@ export function AdvertiserShell({ me, children }: { me: MeResponse; children: Re
             />
           </div>
         </header>
-        <main id="main" className="portal-main relative min-w-0 flex-1 px-5 pb-12 md:px-10">
+        <OpenRowsMain id="main" className="min-w-0 flex-1 px-5 pt-5 pb-12 md:px-10">
           {children}
-        </main>
+        </OpenRowsMain>
       </div>
     </div>
   );

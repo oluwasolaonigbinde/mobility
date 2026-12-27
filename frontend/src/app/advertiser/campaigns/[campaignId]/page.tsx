@@ -6,6 +6,7 @@ import { createApiClient } from "@/lib/api/client";
 import { requireRole } from "@/lib/auth/current-user";
 import { loadAdvertiserPageData } from "@/lib/advertiser/page-data";
 import { DataUnavailable } from "@/components/ui/data-unavailable";
+import { PageHeader } from "@/components/ui/page-header";
 import { getSessionToken } from "@/lib/auth/session";
 import { formatDate, formatDateRange, formatMoney } from "@/lib/format";
 import { statusLabel } from "@/lib/campaigns/status";
@@ -65,7 +66,12 @@ export default async function CampaignDetailPage({
   );
   if (!loaded.available) {
     if (loaded.reason === "missing") notFound();
-    return <DataUnavailable what="This campaign" reason={loaded.reason} retryHref={base} />;
+    return (
+      <>
+        <PageHeader title="Campaign" />
+        <DataUnavailable what="This campaign" reason={loaded.reason} retryHref={base} />
+      </>
+    );
   }
   const campaign = loaded.data;
   const showPerformance = ["approved", "active", "paused", "finished", "cancelled"].includes(
@@ -129,6 +135,7 @@ export default async function CampaignDetailPage({
         reason={cancellations.reason}
         retryHref={base}
         className="mt-6"
+        plain
       />
     ) : (
       <CampaignCancellationPanel
@@ -312,7 +319,7 @@ export default async function CampaignDetailPage({
             <p className="mt-4 text-sm text-[#e4f0df]">{status.filter(Boolean).join(" ")}</p>
           ) : null}
           <Link href={next.href} className="brand-action mt-5">
-            {next.label} <span aria-hidden="true">→</span>
+            {next.label}
           </Link>
         </div>
         <div className="portal-hero-art" aria-hidden="true" />
@@ -366,6 +373,7 @@ export default async function CampaignDetailPage({
             <PerformanceCard
               {...performance}
               cars={live ? (positions?.length ?? null) : undefined}
+              retryHref={base}
             />
           </Panel>
         </div>
@@ -374,8 +382,8 @@ export default async function CampaignDetailPage({
       <Panel className="mb-7 flex items-start gap-4 p-5 md:p-6">
         <IconTile name="wallet" tone="gold" />
         <div className="min-w-0 flex-1">
-          <h2 className="text-sm">Budget remaining</h2>
-          <BudgetRemaining campaign={campaign} showDay />
+          <h2 className="text-sm">Budget</h2>
+          <BudgetRemaining campaign={campaign} />
         </div>
       </Panel>
       <p className="mb-6 text-sm">
@@ -383,7 +391,7 @@ export default async function CampaignDetailPage({
           href={`/advertiser/billing#campaign-${campaignId}`}
           className="text-green font-semibold"
         >
-          View invoices in Billing →
+          View invoices in Billing
         </Link>
       </p>
       <div className="grid gap-4">
@@ -429,6 +437,7 @@ export default async function CampaignDetailPage({
                   what="Your quotation"
                   reason={commercial.reason}
                   retryHref={base}
+                  plain
                 />
               )}
             </div>
@@ -456,6 +465,7 @@ export default async function CampaignDetailPage({
                 reason={history.reason}
                 retryHref={base}
                 className="mt-6"
+                plain
               />
             )}
           </div>
@@ -487,7 +497,12 @@ export default async function CampaignDetailPage({
                   />
                 ) : null
               ) : (
-                <DataUnavailable what="Campaign changes" reason={changes.reason} retryHref={base} />
+                <DataUnavailable
+                  what="Campaign changes"
+                  reason={changes.reason}
+                  retryHref={base}
+                  plain
+                />
               )}
               {cancellation}
             </div>

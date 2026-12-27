@@ -5,6 +5,7 @@ import Link from "next/link";
 import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import type { components } from "@/lib/api/schema";
 import { Button } from "@/components/ui/button";
+import { Done } from "@/components/ui/done";
 import { Panel } from "@/components/ui/panel";
 import { StatusChip } from "@/components/ui/status-chip";
 import { formatVatRate } from "@/lib/billing/invoice-document";
@@ -337,14 +338,14 @@ export function CommercialPanel({
         </div>
         {error ? <p className="text-coral mb-4 text-sm">{error}</p> : null}
         {[requestState, acceptState, waiverState].map((state, index) =>
-          state.error || (state.done && (index !== 0 || !latest)) ? (
-            <p
-              key={index}
-              role={state.error ? "alert" : "status"}
-              className={`${state.error ? "text-coral" : "text-green"} mb-4 text-sm`}
-            >
-              {state.error ?? `✓ ${state.done}`}
+          state.error ? (
+            <p key={index} role="alert" className="text-coral mb-4 text-sm">
+              {state.error}
             </p>
+          ) : state.done && (index !== 0 || !latest) ? (
+            <Done key={index} className="mb-4">
+              {state.done}
+            </Done>
           ) : null,
         )}
         {beforeApproval[campaignStatus] ? (

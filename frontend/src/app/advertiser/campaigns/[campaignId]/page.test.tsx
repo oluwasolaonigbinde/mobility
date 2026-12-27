@@ -132,7 +132,7 @@ it("keeps campaign visuals and safe controls when performance is unavailable", a
 });
 it("shows the remaining budget without an as-at line", async () => {
   render(await Page(input));
-  expect(screen.getByRole("heading", { name: "Budget remaining" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Budget" })).toBeInTheDocument();
   expect(screen.queryByText(/^As at/)).toBeNull();
 });
 it("opens Manage to a cancellation request, never permanent cancellation", async () => {

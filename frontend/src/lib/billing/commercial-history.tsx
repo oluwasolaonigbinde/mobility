@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { components } from "@/lib/api/schema";
 import { formatDate, formatMoney } from "@/lib/format";
+import { buttonClass } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { StatusChip } from "@/components/ui/status-chip";
 import { startInvoicePayment } from "@/app/advertiser/billing/actions";
@@ -116,10 +117,7 @@ export function InvoicePayForm({
   return (
     <form action={startInvoicePayment} className="mt-4">
       <input type="hidden" name="invoiceId" value={invoice.id} />
-      <button
-        type="submit"
-        className="bg-amber text-ink rounded-lg px-4 py-2 text-sm font-semibold"
-      >
+      <button type="submit" className={buttonClass()}>
         Pay invoice online
       </button>
       {showNote ? <p className="text-muted mt-2 text-sm">Pay by card or bank transfer.</p> : null}

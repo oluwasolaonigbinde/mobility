@@ -2,8 +2,9 @@
 
 import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
-import { CREATIVE_UPLOAD_PHASE_LABELS } from "@/lib/files/creative-upload";
-import { useCreativeUpload } from "@/lib/files/use-creative-upload";
+import { Done } from "@/components/ui/done";
+import { FilePicker } from "@/components/ui/file-picker";
+import { ARTWORK_TYPES, useCreativeUpload } from "@/lib/files/use-creative-upload";
 import {
   replaceCreativeAndSubmitAction,
   submitCreativeForReviewAction,
@@ -51,32 +52,16 @@ export function CreativeStatusActions({
             {state.error}
           </p>
         ) : null}
-        {state.done && !state.error ? (
-          <p className="text-green max-w-56 text-right text-xs">✓ {state.done}</p>
-        ) : null}
+        {state.done && !state.error ? <Done className="max-w-56">{state.done}</Done> : null}
       </form>
-      <label className="micro text-muted text-right">
-        {status === "rejected" ? "Upload this artwork again" : "Replace artwork"}
-        <input
-          type="file"
-          accept="image/png,image/jpeg,image/webp,application/pdf"
-          className="border-edge mt-1 block w-full rounded border p-1 text-xs"
-          onChange={(event) => void uploadReplacement(event.currentTarget.files?.[0])}
-        />
-      </label>
+      <FilePicker
+        label={status === "rejected" ? "Upload this artwork again" : "Replace artwork"}
+        accept={ARTWORK_TYPES}
+        state={replacement.state}
+        error={replacement.error}
+        onFile={(file) => void uploadReplacement(file)}
+      />
       <p className="text-muted text-right text-xs">Add a PNG or JPG to see it on the car.</p>
-      {replacement.phase ? (
-        <p className="text-muted text-right text-xs" aria-live="polite">
-          {replacement.phase === "clean"
-            ? "✓ Replacement is ready"
-            : CREATIVE_UPLOAD_PHASE_LABELS[replacement.phase]}
-        </p>
-      ) : null}
-      {replacement.error ? (
-        <p role="alert" className="text-coral text-right text-xs">
-          {replacement.error}
-        </p>
-      ) : null}
       {replacement.stored ? (
         <form action={replaceAction} className="flex flex-col items-end gap-1.5">
           <input type="hidden" name="campaign_id" value={campaignId} />
@@ -91,9 +76,7 @@ export function CreativeStatusActions({
               {replaceState.error}
             </p>
           ) : null}
-          {replaceState.done ? (
-            <p className="text-green max-w-56 text-right text-xs">✓ {replaceState.done}</p>
-          ) : null}
+          {replaceState.done ? <Done className="max-w-56">{replaceState.done}</Done> : null}
         </form>
       ) : null}
     </div>

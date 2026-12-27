@@ -12,16 +12,12 @@ vi.mock("./actions", () => ({
   replaceCreativeAndSubmitAction: mocks.replace,
   submitCreativeForReviewAction: mocks.submit,
 }));
-vi.mock("@/lib/files/creative-upload", () => ({
+vi.mock("@/lib/files/creative-upload", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/files/creative-upload")>()),
   uploadCreativeFile: mocks.upload,
-  CREATIVE_UPLOAD_PHASE_LABELS: {
-    hashing: "Preparing file…",
-    uploading: "Uploading…",
-    scanning: "Checking file…",
-    clean: "File ready",
-  },
 }));
 
+import { CreativeUploadError } from "@/lib/files/creative-upload";
 import { CreativeStatusActions } from "./creative-status-actions";
 
 const CAMPAIGN_ID = "00000000-0000-4000-8000-00000000000a";
@@ -75,9 +71,7 @@ describe("CreativeStatusActions", () => {
 
     await user.click(screen.getByRole("button", { name: "Send artwork" }));
 
-    expect(
-      await screen.findByText("✓ Artwork sent to Terrax Media for review."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Artwork sent to Terrax Media for review.")).toBeInTheDocument();
     const form = mocks.submit.mock.calls[0]?.[1] as FormData;
     expect(form.get("campaign_id")).toBe(CAMPAIGN_ID);
     expect(form.get("creative_id")).toBe(CREATIVE_ID);
@@ -103,7 +97,7 @@ describe("CreativeStatusActions", () => {
       "This artwork has changed. Refresh the page. Refresh and try again.",
     );
     expect(screen.getByRole("button", { name: "Resubmit current artwork" })).toBeEnabled();
-    expect(screen.queryByText(/✓/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
   it("does not start an upload when the file picker is dismissed", () => {
@@ -123,7 +117,7 @@ describe("CreativeStatusActions", () => {
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Replace and submit" })).not.toBeInTheDocument(),
     );
-    expect(screen.queryByText("✓ Replacement is ready")).not.toBeInTheDocument();
+    expect(screen.queryByText("Uploaded")).not.toBeInTheDocument();
     expect(mocks.upload).toHaveBeenCalledTimes(1);
   });
 
@@ -152,11 +146,11 @@ describe("CreativeStatusActions", () => {
     });
 
     release({ storedFileId: STORED_FILE_ID, creativeType: "image" });
-    expect(await screen.findByText("✓ Replacement is ready")).toBeInTheDocument();
+    expect(await screen.findByText("Uploaded")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Replace and submit" }));
 
     expect(
-      await screen.findByText("✓ Replacement artwork sent to Terrax Media for review."),
+      await screen.findByText("Replacement artwork sent to Terrax Media for review."),
     ).toBeInTheDocument();
     const form = mocks.replace.mock.calls[0]?.[1] as FormData;
     expect(Object.fromEntries(form.entries())).toEqual({
@@ -193,18 +187,20 @@ describe("CreativeStatusActions", () => {
 
   it("reuses the upload identity when the same file is retried after a failure", async () => {
     mocks.upload
-      .mockRejectedValueOnce(new Error("We couldn't check this file. Retry the upload."))
+      .mockRejectedValueOnce(
+        new CreativeUploadError("We couldn't check this file. Select it again to retry."),
+      )
       .mockResolvedValueOnce({ storedFileId: STORED_FILE_ID, creativeType: "image" });
     renderActions("rejected");
 
     chooseReplacement(wrap());
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "We couldn't check this file. Retry the upload.",
+      "We couldn't check this file. Select it again to retry.",
     );
     expect(screen.queryByRole("button", { name: "Replace and submit" })).not.toBeInTheDocument();
 
     chooseReplacement(wrap());
-    expect(await screen.findByText("✓ Replacement is ready")).toBeInTheDocument();
+    expect(await screen.findByText("Uploaded")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(mocks.upload.mock.calls.map((call) => call[2])).toEqual([
       { clientRequestId: FIRST_UPLOAD_ID },
@@ -228,7 +224,7 @@ describe("CreativeStatusActions", () => {
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(2));
 
     releases[1]?.({ storedFileId: SECOND_STORED_FILE_ID, creativeType: "image" });
-    expect(await screen.findByText("✓ Replacement is ready")).toBeInTheDocument();
+    expect(await screen.findByText("Uploaded")).toBeInTheDocument();
     await act(async () => {
       releases[0]?.({ storedFileId: STORED_FILE_ID, creativeType: "image" });
     });
@@ -247,7 +243,9 @@ describe("CreativeStatusActions", () => {
     renderActions("rejected");
 
     chooseReplacement(wrap("first.png"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("The upload failed. Try again.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The upload couldn't be finished. Select the file again to retry.",
+    );
     expect(screen.queryByText(/secret\.internal/)).not.toBeInTheDocument();
 
     chooseReplacement(wrap("second.png", "different artwork"));
