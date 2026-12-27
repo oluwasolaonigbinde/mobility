@@ -71,7 +71,7 @@ target-version = "py312"
 [tool.ruff.lint]
 select = [
     "E", "F", "I", "UP", "B", "C90", "TID251",
-    # REQ-430: each of these names a mistake that reached a branch before.
+    # REQ-430: general hygiene, cheap because the code already passes them.
     "ASYNC",  # blocking calls inside async code
     "DTZ",  # dates and times with no time zone
     "PGH003", "PGH004",  # blanket "type: ignore" and "noqa" that hide later errors

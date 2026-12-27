@@ -69,5 +69,6 @@ def report_unexpected(exc: Exception, *, expected_codes: frozenset[str] | None =
         if not is_expected_outcome(exc, expected_codes=expected_codes):
             cause = exc.__cause__ if isinstance(exc, AppError) else None
             capture_exception(cause if isinstance(cause, Exception) else exc)
+    # pattern-ok: silent-broad-except: the error tracker itself is what failed
     except Exception:
         logger.warning("event=error_report_unavailable")

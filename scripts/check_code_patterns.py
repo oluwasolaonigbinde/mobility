@@ -13,7 +13,6 @@ so stale ones are removed rather than left to hide a later mistake.
 
 from __future__ import annotations
 
-import argparse
 import ast
 import io
 import re
@@ -26,17 +25,14 @@ from pathlib import Path
 OPT_OUT = re.compile(r"#\s*pattern-ok:\s*(?P<rule>[a-z0-9-]+):\s*(?P<reason>.*\S)?\s*$")
 MIN_REASON = 10
 
-# Calls that leave a trace of a caught error: the error tracker, the
-# unexpected-error reporter, a log line, or a message printed by a command.
-REPORTERS = {
-    "capture_exception",
-    "report_unexpected",
-    "exception",
-    "critical",
-    "error",
-    "warning",
-    "print",
-}
+# Calls that hand a caught error to people in full: the error tracker, the
+# unexpected-error reporter, or a log line with the traceback.
+REPORTERS = {"capture_exception", "report_unexpected", "exception"}
+# Outside jobs and services a plain log line or a command's printed message is
+# enough: adapters and probes fail open on purpose.
+LOGGERS = {"critical", "error", "warning", "print"}
+STRICT = ("app/jobs/", "app/services/")
+CLOCK_FIRST = "read database_clock(...) into a variable before setting the first field of this row"
 ADMIN_CHECK = re.compile(r"^_*(?:require_|ensure_|check_|is_)?active_admin$")
 BROAD = {"Exception", "BaseException"}
 CLOCKS = {"perf_counter", "perf_counter_ns", "monotonic", "monotonic_ns", "process_time"}
@@ -95,8 +91,9 @@ def _walk_same_scope(nodes: list[ast.stmt]) -> Iterator[ast.AST]:
 
 
 def silent_broad_except(path: str, tree: ast.Module) -> Iterator[tuple[int, str]]:
-    """REQ-381, REQ-377, f6ff378a: a catch-all that left no trace hid crashes in
-    jobs and health checks."""
+    """REQ-381, REQ-377, f6ff378a: a catch-all that left no trace, or only the
+    error's class name, hid crashes in jobs and health checks."""
+    accepted = REPORTERS if path.startswith(STRICT) else REPORTERS | LOGGERS
     for node in ast.walk(tree):
         if not isinstance(node, ast.ExceptHandler) or not (_caught(node) & BROAD):
             continue
@@ -104,14 +101,18 @@ def silent_broad_except(path: str, tree: ast.Module) -> Iterator[tuple[int, str]
         if any(isinstance(item, ast.Raise) for item in body):
             continue
         if any(
-            isinstance(item, ast.Call) and (_name(item) in REPORTERS or "raise" in _name(item))
+            isinstance(item, ast.Call)
+            and (_name(item) in accepted or _name(item).startswith(("raise_", "_raise_")))
+            and _name(item) != "raise_for_status"
             for item in body
         ):
             continue
         yield (
             node.lineno,
-            "a catch-all handler must re-raise, report (capture_exception, "
-            "report_unexpected) or log what it caught",
+            "a catch-all handler must re-raise or report what it caught "
+            "(report_unexpected, capture_exception or logger.exception)"
+            if path.startswith(STRICT)
+            else "a catch-all handler must re-raise, report or log what it caught",
         )
 
 
@@ -192,6 +193,30 @@ def second_admin_check(path: str, tree: ast.Module) -> Iterator[tuple[int, str]]
             )
 
 
+def _reads_clock(statement: ast.stmt) -> bool:
+    return any(
+        isinstance(item, ast.Await) and _name(item.value) == "database_clock"
+        for item in _walk_same_scope([statement])
+    )
+
+
+def _owners(statement: ast.stmt) -> set[str]:
+    if not isinstance(statement, ast.Assign | ast.AnnAssign | ast.AugAssign):
+        return set()
+    targets = statement.targets if isinstance(statement, ast.Assign) else [statement.target]
+    return {_dotted(target.value) for target in targets if isinstance(target, ast.Attribute)}
+
+
+def _starts_afresh(statement: ast.stmt) -> set[str] | None:
+    """Names a statement rebinds, or None when it writes every pending row."""
+    for item in _walk_same_scope([statement]):
+        if isinstance(item, ast.Call) and _name(item) in {"flush", "commit", "rollback"}:
+            return None
+    if isinstance(statement, ast.Assign):
+        return {target.id for target in statement.targets if isinstance(target, ast.Name)}
+    return set()
+
+
 def query_between_row_fields(path: str, tree: ast.Module) -> Iterator[tuple[int, str]]:
     """cf2dfd27, 4b840a54: reading the database clock after some fields of a new
     row were set made the session write the half-filled row first."""
@@ -199,23 +224,30 @@ def query_between_row_fields(path: str, tree: ast.Module) -> Iterator[tuple[int,
         body = getattr(node, "body", None)
         if not isinstance(body, list):
             continue
+        # Rows with a field set since they were last written or rebound.
         touched: set[str] = set()
+        pending: list[tuple[int, set[str]]] = []  # clock reads waiting for a later field
         for statement in body:
-            if not isinstance(statement, ast.Assign | ast.AnnAssign):
+            owners = _owners(statement) - {""}
+            if isinstance(statement, ast.Assign | ast.AnnAssign) and _reads_clock(statement):
+                if owners & touched:
+                    yield statement.lineno, CLOCK_FIRST
+                else:
+                    pending.append((statement.lineno, set(touched)))
+            for line, rows in list(pending):
+                if owners & rows:
+                    pending.remove((line, rows))
+                    yield line, CLOCK_FIRST
+            rebound = _starts_afresh(statement)
+            if rebound is None:
+                touched.clear()
+                pending.clear()
                 continue
-            targets = statement.targets if isinstance(statement, ast.Assign) else [statement.target]
-            owners = {
-                _dotted(target.value) for target in targets if isinstance(target, ast.Attribute)
-            }
-            value = statement.value
-            reads_clock = isinstance(value, ast.Await) and _name(value.value) == "database_clock"
-            if reads_clock and owners & touched:
-                yield (
-                    statement.lineno,
-                    "read database_clock(...) into a variable before setting the first "
-                    "field of this row",
-                )
-            touched |= owners
+            touched = {row for row in touched if row.split(".")[0] not in rebound} | owners
+            pending = [
+                (line, {row for row in rows if row.split(".")[0] not in rebound})
+                for line, rows in pending
+            ]
 
 
 def _clock_names(function: ast.AST) -> set[str]:
@@ -358,11 +390,15 @@ def check_source(path: str, source: str) -> list[Finding]:
     findings: list[Finding] = []
     lines = source.splitlines()
     # Real comments only: the same text inside a string is not an opt-out.
-    comments = [
-        token
-        for token in tokenize.generate_tokens(io.StringIO(source).readline)
-        if token.type == tokenize.COMMENT
-    ]
+    comments = (
+        [
+            token
+            for token in tokenize.generate_tokens(io.StringIO(source).readline)
+            if token.type == tokenize.COMMENT
+        ]
+        if "pattern-ok" in source
+        else []
+    )
     for token in comments:
         number, line = token.start[0], lines[token.start[0] - 1]
         match = OPT_OUT.search(token.string)
@@ -437,10 +473,7 @@ def check_repo(repo: Path) -> list[Finding]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[1])
-    args = parser.parse_args()
-    findings = check_repo(args.repo)
+    findings = check_repo(Path(__file__).resolve().parents[1])
     for finding in findings:
         print(finding.render())
     if findings:

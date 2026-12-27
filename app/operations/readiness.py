@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import hashlib
 import json
+import logging
 import os
 import sys
 import time
@@ -26,6 +27,8 @@ from app.adapters.scanner import MalwareScanVerdict, build_malware_scanner
 from app.adapters.storage import build_storage_provider
 from app.core.config import LOCAL_ENVIRONMENTS, Settings, get_settings
 from app.operations.recovery_authority import CAPABILITY, validate_authority
+
+logger = logging.getLogger(__name__)
 
 WORKER_HEALTH_KEY = "arq:queue:health-check"
 WORKER_HEALTH_MAX_TTL_SECONDS = 31
@@ -189,7 +192,8 @@ async def _component_state(configured: bool, check) -> str:
         return "not_configured"
     try:
         await asyncio.wait_for(check(), timeout=COMPONENT_TIMEOUT_SECONDS)
-    except Exception:  # pattern-ok: silent-broad-except: a health probe: unavailable is the answer
+    except Exception as exc:
+        logger.warning("event=readiness_component_unavailable error_class=%s", type(exc).__name__)
         return "unavailable"
     return "ok"
 

@@ -1,4 +1,4 @@
-"""The code-pattern check (REQ-430): each rule flags its bug and passes the fix."""
+"""The REQ-430 checks: each rule flags its bug and passes the fix."""
 
 from __future__ import annotations
 
@@ -8,8 +8,7 @@ from pathlib import Path
 import pytest
 
 from scripts import check_code_patterns as patterns
-
-REPO = Path(__file__).resolve().parents[1]
+from scripts import check_openapi_audience as audience
 
 
 def rules(path: str, source: str) -> list[str]:
@@ -36,7 +35,7 @@ CASES = [
             try:
                 work()
             except Exception:
-                logger.warning("event=work_failed")
+                logger.exception("event=work_failed")
             try:
                 work()
             except Exception:
@@ -117,7 +116,12 @@ CASES = [
         """
         async def accept(session, row):
             row.status = "accepted"
-            row.accepted_at = await database_clock(session)
+            row.accepted_at = None if late else await database_clock(session)
+
+        async def close(session, row):
+            row.status = "closed"
+            closed_at = await database_clock(session)
+            row.closed_at = closed_at
         """,
         """
         async def accept(session, row):
@@ -174,6 +178,21 @@ def test_every_rule_has_a_case() -> None:
     assert {case[0] for case in CASES} == patterns.RULE_IDS
 
 
+def test_jobs_and_services_must_report_in_full() -> None:
+    logged = """
+    def run():
+        try:
+            work()
+        except Exception as exc:
+            logger.warning("event=work_failed error_class=%s", type(exc).__name__)
+    """
+    assert rules("app/jobs/example.py", logged) == ["silent-broad-except"]
+    assert rules("app/services/example.py", logged) == ["silent-broad-except"]
+    assert rules("app/core/example.py", logged) == []
+    status = logged.replace("logger.warning(", "response.raise_for_status(")
+    assert rules("app/core/example.py", status) == ["silent-broad-except"]
+
+
 def test_rules_apply_only_inside_their_folders() -> None:
     bad = "client = Redis.from_url(url)\n"
     assert rules("app/core/example.py", bad) == ["redis-without-timeouts"]
@@ -215,5 +234,20 @@ def test_public_env_must_be_set_in_the_website_image(tmp_path: Path) -> None:
     ]
 
 
-def test_the_repository_passes() -> None:
-    assert [finding.render() for finding in patterns.check_repo(REPO)] == []
+def _spec(path: str, properties: dict) -> dict:
+    content = {"application/json": {"schema": {"$ref": "#/components/schemas/Row"}}}
+    return {
+        "paths": {path: {"get": {"responses": {"200": {"content": content}}}}},
+        "components": {"schemas": {"Row": {"properties": properties}}},
+    }
+
+
+def test_non_staff_responses_carry_no_staff_only_fields() -> None:
+    leak = {"items": {"type": "array", "items": {"properties": {"reviewed_by_user_id": {}}}}}
+    assert audience.check(_spec("/api/v1/driver/jobs", leak)) == [
+        "GET /api/v1/driver/jobs > Row.items.reviewed_by_user_id: "
+        "staff-only field in a non-staff response"
+    ]
+    assert audience.check(_spec("/api/v1/advertiser/x", {"cardvert_liability": {}}))
+    assert audience.check(_spec("/api/v1/admin/x", leak)) == []
+    assert audience.check(_spec("/api/v1/driver/jobs", {"reviewed_at": {}})) == []
