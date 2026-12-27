@@ -1094,6 +1094,9 @@ h2.staff-record-title {
   gap: 8px;
   align-items: center;
 }
+.staff-toolbar-clear {
+  padding-inline: 8px;
+}
 /* Filters a phone keeps behind its toggle; wider screens show them in line, with no toggle. */
 .staff-toolbar-more {
   display: contents;
@@ -2909,6 +2912,19 @@ a.staff-tile-body {
   align-items: center;
   gap: 8px;
 }
+/* At the foot of a panel, under its text. */
+.staff-surface > .staff-section-actions {
+  padding: 0 16px 16px;
+}
+@media (min-width: 640px) {
+  .staff-surface > .staff-section-actions {
+    padding: 0 24px 20px;
+  }
+}
+/* A panel with nothing but its button. */
+.staff-panel-head + .staff-section-actions {
+  padding-top: 16px;
+}
 .staff-section-actions:empty {
   display: none;
 }
@@ -3035,6 +3051,15 @@ a.staff-tile-body {
   gap: 8px;
   margin: 0 0 16px;
   font-size: 0.875rem;
+}
+/* The company's own reason, on its own line. */
+.staff-asked-words {
+  display: block;
+  flex-basis: 100%;
+  max-width: 60ch;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 /* In a record's header it stands right under the title. */
 .staff-head .staff-request-note {
@@ -3301,7 +3326,17 @@ a.staff-tile-body {
     max-width: none;
   }
   .staff-toolbar:has(> label > input[type="search"]) > .staff-toolbar-actions {
+    display: contents;
+  }
+  .staff-toolbar:has(> label > input[type="search"]) .staff-toolbar-actions > button {
     order: 1;
+  }
+  /* Clear stands with the filters, so the search field stays as wide with it as without. */
+  .staff-toolbar:has(> label > input[type="search"]) .staff-toolbar-clear {
+    order: 3;
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
   }
   /* The first line ends after the buttons, so no other filter squeezes the search field. */
   .staff-toolbar:has(> label > input[type="search"])::after {
@@ -3324,6 +3359,12 @@ a.staff-tile-body {
     flex-direction: row;
     align-items: center;
     gap: 12px;
+  }
+
+  /* The only filter leaves room for Clear on its line. */
+  .staff-toolbar:has(.staff-toolbar-clear):not(:has(> label:nth-of-type(3)))
+    > label:nth-of-type(2):has(> select) {
+    flex-basis: 0;
   }
 
   /* Filter chips wrap onto more lines, each chip whole: a row cut at the screen's edge hid

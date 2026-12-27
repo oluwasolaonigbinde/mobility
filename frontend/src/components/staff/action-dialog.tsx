@@ -293,7 +293,11 @@ function problemWords(control: Control): string {
   const label = shown?.replace(/[A-Za-z]+/g, (word) =>
     word.length > 1 && word === word.toUpperCase() ? word : word.toLowerCase(),
   );
-  if (empty(control)) {
+  const dated = control instanceof HTMLInputElement && /^date/.test(control.type);
+  if (empty(control) || (dated && control.validity.badInput)) {
+    // "Received on" and "Offer expires" are no things to enter: the label is quoted.
+    if (dated && shown)
+      return `Choose a date${control.type === "date" ? "" : " and time"} for '${shown}'.`;
     if (asked) return chosen ? `Choose an answer to '${shown}'.` : `Fill in '${shown}'.`;
     // "VAT" takes no article.
     const article = /^[A-Z]{2}/.test(label ?? "")

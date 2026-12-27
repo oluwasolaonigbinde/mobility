@@ -227,7 +227,7 @@ export function TableToolbar({
             </button>
           )}
           {clearHref ? (
-            <Link href={clearHref} className="staff-link px-2">
+            <Link href={clearHref} className="staff-link staff-toolbar-clear">
               Clear
             </Link>
           ) : null}

@@ -174,3 +174,23 @@ it("quotes a field named by a question, and drops the unit from any other", asyn
   await userEvent.type(box.getByLabelText("VAT (₦)"), "5");
   expect(await refusal()).toBe("Choose an answer to 'Why'.");
 });
+
+it("asks for a date by its label, never as a thing to enter", async () => {
+  open(
+    <>
+      <DialogField label="Offer expires">
+        <input name="expires_at" type="datetime-local" required />
+      </DialogField>
+      <DialogField label="Received on">
+        <input name="received_on" type="date" required />
+      </DialogField>
+    </>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Record" }));
+  const box = within(screen.getByRole("dialog"));
+  fireEvent.click(box.getByRole("button", { name: "Save" }));
+  expect(box.getByRole("alert")).toHaveTextContent("Choose a date and time for 'Offer expires'.");
+  fireEvent.change(box.getByLabelText("Offer expires"), { target: { value: "2027-01-05T10:00" } });
+  fireEvent.click(box.getByRole("button", { name: "Save" }));
+  expect(box.getByRole("alert")).toHaveTextContent("Choose a date for 'Received on'.");
+});
