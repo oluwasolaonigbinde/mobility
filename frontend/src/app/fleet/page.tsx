@@ -21,7 +21,14 @@ const HEADING = "font-display text-xl font-semibold";
 export default async function FleetPage() {
   const [read, pay] = await Promise.all([readFleet(), readFleetPay()]);
   if (!read.available)
-    return <DataUnavailable what="Your fleet" reason={read.reason} retryHref="/fleet" />;
+    return (
+      <DataUnavailable
+        page="Your fleet"
+        what="Your fleet"
+        reason={read.reason}
+        retryHref="/fleet"
+      />
+    );
   const fleet = read.data;
   const toSend = fleet.bank_account === "not_sent" || fleet.bank_account === "refused";
   return (
