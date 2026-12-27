@@ -4,7 +4,8 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { DialogClose } from "@/components/ui/dialog-close";
 
 /**
- * A button that shows something to read in a dialog, with Close and, when asked, Print.
+ * A button that shows something to read in a dialog, with Close and, for a document, Print:
+ * a document is as wide as its page, anything else as wide as every other dialog.
  * The content mounts only while open, so the page itself prints as itself.
  */
 export function InfoDialog({
@@ -69,7 +70,7 @@ export function InfoDialog({
       </button>
       <dialog
         ref={dialog}
-        className="staff-dialog staff-dialog-wide"
+        className={`staff-dialog ${print ? "staff-dialog-wide" : ""}`}
         aria-labelledby={titleId}
         onClose={() => {
           setOpen(false);

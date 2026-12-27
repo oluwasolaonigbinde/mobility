@@ -265,7 +265,7 @@ it("never says there is nothing to do while a list couldn't be read", async () =
   mocks.routes["/api/v1/admin/campaigns/pending-review"] = offline();
   mocks.routes["/api/v1/admin/campaign-change-requests/pending"] = offline();
   await renderPage();
-  expect(screen.getByText("Couldn't load campaigns to approve, change requests.")).toBeVisible();
+  expect(screen.getByText("Couldn't load campaigns to approve and change requests.")).toBeVisible();
   expect(screen.queryByText("Nothing to do.")).toBeNull();
 });
 

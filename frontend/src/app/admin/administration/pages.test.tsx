@@ -503,7 +503,7 @@ describe("System", () => {
       limit: 50,
       offset: 0,
     });
-    expect(screen.getByText("Emails aren't connected yet.")).toBeVisible();
+    expect(screen.getByText("Emails aren't connected yet")).toBeVisible();
     expect(screen.queryByText("3 hours")).toBeNull();
     // The menu, the tab and the alerts already say what these are.
     expect(screen.queryByText("System check needs attention")).toBeNull();

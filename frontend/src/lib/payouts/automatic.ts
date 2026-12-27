@@ -54,17 +54,22 @@ const HEALTH_CHECKS: Record<string, [problem: string, advice: string]> = {
   stale_trips: ["Some trips need checking", "Review the affected trips."],
   partition_coverage: ["Location storage needs extending", TELL],
   email_failures: ["Emails failed or are waiting too long", TELL],
+  email_unavailable: ["Emails aren't connected yet", TELL],
 };
 
 /** Either working or not: a "(1)" after these would say nothing. */
-const UNCOUNTED = new Set(["paused_payouts", "gps_telemetry_unavailable", "partition_coverage"]);
+const UNCOUNTED = new Set([
+  "paused_payouts",
+  "gps_telemetry_unavailable",
+  "partition_coverage",
+  "email_unavailable",
+]);
 
 /** An alert's problem, then what to do: two lines on System, one sentence after the other elsewhere. */
 export function systemAlertWords(alert: AutomaticAlert): { problem: string; advice?: string } {
   if (alert.kind !== "business_health")
     return { problem: alertLabel(alert.kind), advice: alertDetail(alert) ?? undefined };
   const { check, count } = alert.detail as Record<string, unknown>;
-  if (check === "email_unavailable") return { problem: "Emails aren't connected yet." };
   const known = typeof check === "string" ? HEALTH_CHECKS[check] : undefined;
   if (!known) return { problem: alertLabel(alert.kind), advice: TELL };
   const [problem, advice] = known;

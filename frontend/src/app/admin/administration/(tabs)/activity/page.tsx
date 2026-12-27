@@ -85,6 +85,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
             name: "person",
             label: "Person",
             value: person,
+            narrow: true,
             options: [{ value: "", label: "Everyone" }, ...choices],
           },
           {
@@ -102,6 +103,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
             label: "What",
             value: action,
             phone: "more",
+            narrow: true,
             options: [{ value: "", label: "Everything" }, ...activityFilterOptions],
           },
         ]}

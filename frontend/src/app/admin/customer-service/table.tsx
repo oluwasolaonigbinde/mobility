@@ -100,6 +100,7 @@ function filtersOf(view: InboxView): ToolbarFilter[] {
       name: "topic",
       label: "Topic",
       phone: "more",
+      narrow: true,
       value: view.topic ?? "",
       options: [
         { value: "", label: "All" },
@@ -286,6 +287,8 @@ export async function InboxTable({ view, can }: { view: InboxView; can: { record
             name: "type",
             label: "Type",
             value: view.type === "all" ? "" : view.type,
+            // Messages have two filters more, and all of them fit one line.
+            narrow: view.type === "complaints",
             // One person's or company's conversations are messages only; Clear leaves them.
             options: scoped
               ? [{ value: "complaints", label: "Messages" }]

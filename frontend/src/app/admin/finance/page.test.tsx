@@ -209,12 +209,16 @@ describe("Finance Dashboard", () => {
     expect(waiting.queryByRole("table")).toBeNull();
   });
 
-  it("says when a kind can't be read and still counts it from the menu's numbers", async () => {
+  it("counts a kind it can't read from the menu's numbers, and names those it can't count", async () => {
     replies["/payout-lines"] = () => new Error("down");
+    replies["/money-queues"] = () => new Error("down");
     mocks.counts = { failed_payments: 3 };
     await open();
     const waiting = within(screen.getByRole("region", { name: "Waiting for Finance" }));
-    expect(waiting.getByText(/Couldn.t load failed driver payments\./)).toBeVisible();
+    // Failed driver payments is counted below: only its oldest day is missing.
+    expect(waiting.getByText(/^Couldn.t load/)).toHaveTextContent(
+      "Couldn't load invoices to issue, funding to approve and refunds due.",
+    );
     const row = waiting.getByRole("row", { name: /Failed driver payments/ });
     expect(
       within(row)

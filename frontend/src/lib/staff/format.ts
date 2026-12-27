@@ -88,6 +88,13 @@ export function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
+/** Names in one sentence, in small letters: "bank checks, quotations to send and refunds due". */
+export function namesTogether(names: readonly string[]): string {
+  const text =
+    names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "");
+  return text.toLowerCase();
+}
+
 /**
  * The note under "Cars that drove today": "of 12 cars on running jobs". A running job is an
  * Active job not past its end date, on a campaign that is Active and not paused; the big

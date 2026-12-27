@@ -98,7 +98,7 @@ it.each([
 
 it("shows the disconnected email state without implying failed delivery", () => {
   expect(alertDetail(alert("business_health", { check: "email_unavailable", count: 1 }))).toBe(
-    "Emails aren't connected yet.",
+    "Emails aren't connected yet. Tell the developer.",
   );
 });
 
@@ -107,7 +107,8 @@ it("keeps the problem and what to do apart for the System list", () => {
     systemAlertWords(alert("business_health", { check: "unprocessed_webhooks", count: 4 })),
   ).toEqual({ problem: "Payment updates are waiting (4)", advice: "Tell the developer." });
   expect(systemAlertWords(alert("business_health", { check: "email_unavailable" }))).toEqual({
-    problem: "Emails aren't connected yet.",
+    problem: "Emails aren't connected yet",
+    advice: "Tell the developer.",
   });
   expect(systemAlertWords(alert("business_health", { check: "secret" }))).toEqual({
     problem: "System check needs attention",

@@ -193,6 +193,8 @@ export async function Invoices({
         // To issue has no search on the server, so it offers none.
         q={toIssue ? undefined : (q ?? "")}
         searchLabel="Invoice, company or campaign"
+        // The box is too narrow on a phone for all three.
+        placeholder="Invoice or company"
         autoApply
         hidden={{ tab: "invoices" }}
         filters={[

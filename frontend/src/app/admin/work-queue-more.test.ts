@@ -45,7 +45,7 @@ it("names another operations check by its label and detail", async () => {
   ]);
   expect(await rows("tracking_alerts")).toEqual([
     expect.objectContaining({
-      lines: ["Emails aren't connected yet."],
+      lines: ["Emails aren't connected yet. Tell the developer."],
       href: "/admin/tracking",
     }),
   ]);

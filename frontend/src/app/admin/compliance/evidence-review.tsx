@@ -402,7 +402,7 @@ function ChangesFields({
   return (
     <>
       <fieldset className="staff-fieldset">
-        <legend>What needs changing</legend>
+        <legend>What needs to change</legend>
         <div className="staff-checks">
           {options.map((option) => {
             const exclusive =

@@ -8,7 +8,7 @@ import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import { readSourceCounts, sourceCount } from "@/lib/staff/counts";
-import { moneyFigure, shortDay } from "@/lib/staff/format";
+import { moneyFigure, namesTogether, shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
 import { WORK_SOURCES } from "@/lib/staff/workspaces";
 import { readOldestAcross } from "../work-queue";
@@ -57,7 +57,10 @@ export default async function FinanceDashboard() {
     count: read?.total ?? sourceCount(counts, id),
     oldest: read?.items[0]?.at,
   }));
-  const failed = reads.filter((item) => !item.read).map((item) => WORK_SOURCES[item.id]!.label);
+  // One whose number still shows below has loaded all but its oldest day.
+  const failed = kinds
+    .filter((kind) => kind.count === undefined)
+    .map((kind) => WORK_SOURCES[kind.id]!.label);
 
   const money = (value: string | null | undefined) => {
     const text = moneyFigure(value);
@@ -115,7 +118,7 @@ function WaitingForFinance({ kinds, failed }: { kinds: Kind[]; failed: string[] 
       </h2>
       <div className="staff-surface">
         {failed.length ? (
-          <Unavailable what={failed.join(", ").toLowerCase()} retryHref="/admin/finance" />
+          <Unavailable what={namesTogether(failed)} retryHref="/admin/finance" />
         ) : null}
         <DataTable
           caption="Waiting for Finance"

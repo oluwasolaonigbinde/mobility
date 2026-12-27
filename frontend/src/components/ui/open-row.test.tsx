@@ -20,6 +20,13 @@ function List() {
             </td>
             <td>Lagos</td>
             <td>
+              <span>The bank returned it</span>
+              <details>
+                <summary>14 trips</summary>
+                <p>Mon 7 Dec</p>
+              </details>
+            </td>
+            <td>
               <button type="button">Pay</button> <span>due</span>
             </td>
           </tr>
@@ -76,6 +83,15 @@ it("opens the pop-up a row's name opens, also from the name's own cell", () => {
   fireEvent.click(screen.getByText("Close"));
   fireEvent(screen.getByText("Kano"), new MouseEvent("auxclick", { bubbles: true, button: 1 }));
   expect(opened).toHaveBeenCalledTimes(3);
+});
+
+it("opens the row from beside a fold-out, but not from the fold-out itself", () => {
+  render(<List />);
+  fireEvent.click(screen.getByText("14 trips"));
+  fireEvent.click(screen.getByText("Mon 7 Dec"));
+  expect(opened).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("The bank returned it"));
+  expect(opened).toHaveBeenCalledOnce();
 });
 
 it("follows the link once when the link itself is clicked", () => {

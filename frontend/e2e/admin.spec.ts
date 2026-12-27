@@ -381,7 +381,7 @@ test("a review offers its decisions only once ready, with a keyboard-safe refusa
   await page.getByRole("button", { name: "Show documents" }).click();
   await ask.click();
   const dialog = page.getByRole("dialog", { name: "Ask for changes" });
-  await expect(dialog.getByRole("group", { name: "What needs changing" })).toBeVisible();
+  await expect(dialog.getByRole("group", { name: "What needs to change" })).toBeVisible();
   // A select is named by its label alone.
   await expect(dialog.getByRole("combobox", { name: "Reason", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");

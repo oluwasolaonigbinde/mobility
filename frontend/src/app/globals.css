@@ -995,11 +995,11 @@ html:has(.staff-topbar) {
 .staff-table tbody tr:hover {
   background: var(--staff-wash);
 }
-/* The row a link named (a payment opened from Received): marked until the page is left. */
 /* The whole row opens what its name links to (components/ui/open-row.ts). */
 :is(tr, li):has(.staff-row-link, a[data-row-link]) {
   cursor: pointer;
 }
+/* The row a link named (a payment opened from Received): marked until the page is left. */
 .staff-table tbody tr[data-marked] {
   background: rgb(214 160 52 / 0.12);
   box-shadow: inset 3px 0 0 var(--color-amber);
@@ -1104,7 +1104,8 @@ button.staff-row-link {
   padding-inline: 8px;
 }
 /* Filters a phone keeps behind its toggle; wider screens show them in line, with no toggle. */
-.staff-toolbar-more {
+.staff-toolbar-more,
+.staff-toolbar-dates {
   display: contents;
 }
 @media (max-width: 639px) {
@@ -1120,25 +1121,36 @@ button.staff-row-link {
 /* Wide screens: a filter is as wide as its words need, not a share of the page. */
 @media (min-width: 640px) {
   /* Its name stands beside it, so it lines up with a search field, which has none above. */
-  :is(.staff-toolbar, .staff-toolbar-more) > label:has(> :is(select, [type="date"])) {
+  :is(.staff-toolbar, .staff-toolbar-more, .staff-toolbar-dates)
+    > label:has(> :is(select, [type="date"])) {
     flex: 0 1 auto;
     flex-direction: row;
     align-items: center;
     gap: 8px;
     white-space: nowrap;
   }
-  :is(.staff-toolbar, .staff-toolbar-more) > label > :is(select, [type="date"]) {
+  :is(.staff-toolbar, .staff-toolbar-more, .staff-toolbar-dates)
+    > label
+    > :is(select, [type="date"]) {
     width: auto;
   }
-  .staff-toolbar > label:has(> input[type="search"]) {
-    flex: 0 1 22rem;
+  .staff-toolbar label > .staff-toolbar-narrow {
+    width: 9rem;
+    text-overflow: ellipsis;
   }
-}
-/* A filter on its own stays a sensible width instead of spanning the page. */
-.staff-toolbar:not(:has(> .staff-toolbar-toggle)) > label:only-of-type {
-  flex-grow: 0;
-  flex-basis: 16.25rem;
-  max-width: 16.25rem;
+  /* From and To are one range: they move to another line together. */
+  .staff-toolbar-dates {
+    display: flex;
+    gap: 12px;
+  }
+  .staff-toolbar-dates > label > [type="date"] {
+    width: 8.75rem;
+  }
+  /* The search field gives up width before a filter is pushed onto a second line. */
+  .staff-toolbar > label:has(> input[type="search"]) {
+    flex: 1 1 12rem;
+    max-width: 22rem;
+  }
 }
 
 /* The page buttons under a list, in line with its rows. */
@@ -2074,7 +2086,7 @@ a.staff-stop:hover .staff-stop-name {
 .staff-page:has(.staff-actionbar) > header > .staff-head {
   margin-bottom: 0;
 }
-.staff-page:has(.staff-actionbar) > .staff-review {
+.staff-page:has(.staff-actionbar) > :is(.staff-review, .staff-surface) {
   margin-bottom: 24px;
 }
 @media (min-width: 640px) {
@@ -3506,7 +3518,9 @@ a.staff-tile-body {
     padding-bottom: calc(80px + env(safe-area-inset-bottom));
   }
   /* Above a decision bar the room is between the bar and the page's last card. */
-  body:has([data-feedback-widget]) .staff-page:has(.staff-actionbar) > .staff-review {
+  body:has([data-feedback-widget])
+    .staff-page:has(.staff-actionbar)
+    > :is(.staff-review, .staff-surface) {
     margin-bottom: 72px;
   }
 }

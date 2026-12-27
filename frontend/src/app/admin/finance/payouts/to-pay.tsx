@@ -43,18 +43,18 @@ export async function ToPay({ query, canPay }: { query: PayoutQuery; canPay: boo
         ]}
         clearHref={q || all ? payoutsHref({}) : undefined}
       />
-      <section className="staff-surface" aria-label="To pay">
-        {!page ? (
+      {!page ? (
+        <section className="staff-surface" aria-label="To pay">
           <Unavailable what="drivers to pay" retryHref={href(offset)} />
-        ) : (
-          <ToPayTable
-            rows={page.items}
-            canPay={canPay}
-            empty={q ? noMatch(q) : all ? "No pay is waiting." : "Nothing to pay."}
-          />
-        )}
-        {page ? <ListFoot total={page.total} limit={PAGE} offset={offset} hrefFor={href} /> : null}
-      </section>
+        </section>
+      ) : (
+        <ToPayTable
+          rows={page.items}
+          canPay={canPay}
+          empty={q ? noMatch(q) : all ? "No pay is waiting." : "Nothing to pay."}
+          foot={<ListFoot total={page.total} limit={PAGE} offset={offset} hrefFor={href} />}
+        />
+      )}
     </>
   );
 }

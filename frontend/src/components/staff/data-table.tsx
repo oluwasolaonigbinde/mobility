@@ -138,6 +138,11 @@ export interface ToolbarFilter {
   options: { value: string; label: string }[];
   /** On a phone, kept behind the "Filters" toggle. */
   phone?: "more";
+  /**
+   * Its longest choice would push the other filters onto a second line: on a wide screen the
+   * box stays 9rem wide, and the open list shows each choice whole.
+   */
+  narrow?: boolean;
 }
 
 /** A GET filter form over a table; paging stays with the page's pagination. */
@@ -174,6 +179,7 @@ export function TableToolbar({
         defaultValue={filter.value ?? ""}
         // Named by its label alone; wrapped in the label, it would also take every option.
         aria-label={filter.label}
+        className={filter.narrow ? "staff-toolbar-narrow" : undefined}
       >
         {filter.options.map((option) => (
           <option key={option.value} value={option.value}>
@@ -212,7 +218,7 @@ export function TableToolbar({
         >
           {filters.filter((filter) => filter.phone).map(select)}
           {dateRange ? (
-            <>
+            <div className="staff-toolbar-dates">
               <label>
                 From
                 <input name="from" type="date" defaultValue={dateRange.from} />
@@ -221,7 +227,7 @@ export function TableToolbar({
                 To
                 <input name="to" type="date" defaultValue={dateRange.to} />
               </label>
-            </>
+            </div>
           ) : null}
         </ToolbarMore>
       ) : null}

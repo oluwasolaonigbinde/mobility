@@ -13,7 +13,7 @@ import { ApiError } from "@/lib/api/errors";
 import { getSessionToken } from "@/lib/auth/session";
 import { carDays } from "@/lib/campaigns/guarantee";
 import { readSourceCounts, sourceCount } from "@/lib/staff/counts";
-import { countFigure, plural, runningCarsNote, shortDay } from "@/lib/staff/format";
+import { countFigure, namesTogether, plural, runningCarsNote, shortDay } from "@/lib/staff/format";
 import { JOB_STATES } from "@/lib/staff/job-states";
 import { sumSources, WORK_SOURCES } from "@/lib/staff/workspaces";
 import { readOldestAcross, readQueueSource, type QueueTask, type QueueWords } from "../work-queue";
@@ -193,11 +193,7 @@ export default async function OperationsDashboard({
             {failed.length ? (
               // The buttons above already name every kind.
               <Unavailable
-                what={
-                  failed.length === SOURCES.length
-                    ? "the to-do list"
-                    : failed.join(", ").toLowerCase()
-                }
+                what={failed.length === SOURCES.length ? "the to-do list" : namesTogether(failed)}
                 retryHref={href()}
               />
             ) : null}

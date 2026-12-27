@@ -6,8 +6,8 @@ const OWN_CONTROLS = "a, button, input, select, textarea, label, summary, detail
  * A click anywhere on a row opens what its name links to. Put it on a list's container, as
  * `onClick` and `onAuxClick`: a row is a `tr` or `li` whose name is an `a[data-row-link]` or a
  * `.staff-row-link`, which is a button when the row opens a pop-up. The row's own links and
- * controls, and the cells that hold them, keep their clicks; selecting text opens nothing; the
- * keyboard uses the name.
+ * controls, and the cells that hold a button or a field, keep their clicks; beside a fold-out the
+ * cell opens the row; selecting text opens nothing; the keyboard uses the name.
  */
 export function openRow(event: MouseEvent<HTMLElement>) {
   const middle = event.type === "auxclick" && event.button === 1;
@@ -23,7 +23,7 @@ export function openRow(event: MouseEvent<HTMLElement>) {
   const control = event.target.closest(OWN_CONTROLS);
   if (control && row.contains(control)) return;
   // The name itself, and what its closed pop-up holds, are not controls to keep clear of.
-  const beside = event.target.closest("td")?.querySelectorAll("button, input, select, summary");
+  const beside = event.target.closest("td")?.querySelectorAll("button, input, select");
   if (
     Array.from(beside ?? []).some(
       (item) => !item.matches(".staff-row-link") && !item.closest("dialog"),
