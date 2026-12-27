@@ -1083,8 +1083,16 @@ h2.staff-record-title {
 }
 /* Wide screens: a filter is as wide as its words need, not a share of the page. */
 @media (min-width: 640px) {
+  /* Its name stands beside it, so it lines up with a search field, which has none above. */
   .staff-toolbar > label:has(> select) {
-    flex: 0 1 14rem;
+    flex: 0 1 auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+  .staff-toolbar > label:has(> select) > select {
+    width: auto;
   }
   .staff-toolbar > label:has(> input[type="search"]) {
     flex: 0 1 22rem;
