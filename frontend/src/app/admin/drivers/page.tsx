@@ -29,7 +29,6 @@ export const metadata: Metadata = { title: "Drivers" };
 
 type Driver = components["schemas"]["AdminDriverProfileRead"];
 const PAGE = 25;
-const FLEETS = "/admin/drivers?tab=fleets";
 /** The Status choices and what each asks the API for; All asks for neither filter. */
 const STATUSES = [
   { id: "applied", label: "Applied", query: { stage: "applied" } },
@@ -118,6 +117,7 @@ export default async function DriversPage({
     q?: string;
     offset?: string;
     tab?: string;
+    fleet_offset?: string;
   }>;
 }) {
   const access = await requireStaff();
@@ -125,6 +125,7 @@ export default async function DriversPage({
   const onFleets = params.tab === "fleets";
   const status = STATUSES.find((item) => item.id === params.status);
   const offset = offsetOf(params.offset);
+  const fleetOffset = offsetOf(params.fleet_offset);
   const q = searchOf(params.q);
   const api = createApiClient(await getSessionToken());
   const [page, fleets] = await Promise.all([
@@ -139,7 +140,7 @@ export default async function DriversPage({
     // Beside the drivers only to know whether there is a fleet to show a tab for.
     api
       .GET("/api/v1/admin/fleets", {
-        params: { query: { limit: onFleets ? PAGE : 1, offset: onFleets ? offset : 0 } },
+        params: { query: { limit: onFleets ? PAGE : 1, offset: onFleets ? fleetOffset : 0 } },
       })
       .then(({ data }) => data)
       .catch(adminValueFailure),
@@ -147,8 +148,16 @@ export default async function DriversPage({
   const waiting = page?.items.some((row) => shownStage(row) === "applied")
     ? await readWaiting(api, q)
     : undefined;
-  const href = (next: number) =>
-    hrefWith("/admin/drivers", { status: status?.id, q, offset: next });
+  // Each tab's link and pages keep the other list's place.
+  const link = (changed: { tab?: "fleets"; offset?: number; fleet_offset?: number }) =>
+    hrefWith("/admin/drivers", {
+      status: status?.id,
+      q,
+      offset,
+      fleet_offset: fleetOffset,
+      ...changed,
+    });
+  const href = (next: number) => link({ offset: next });
   const canResend = access.can("drivers.manage");
 
   const columns: Column<Driver>[] = [
@@ -243,8 +252,8 @@ export default async function DriversPage({
         <ViewTabs
           label="Drivers and fleets"
           items={[
-            { href: "/admin/drivers", label: "Drivers", active: !onFleets },
-            { href: FLEETS, label: "Fleets", active: onFleets },
+            { href: link({}), label: "Drivers", active: !onFleets },
+            { href: link({ tab: "fleets" }), label: "Fleets", active: onFleets },
           ]}
         />
       ) : null}
@@ -252,8 +261,8 @@ export default async function DriversPage({
         <Fleets
           page={fleets}
           limit={PAGE}
-          offset={offset}
-          hrefFor={(next) => hrefWith("/admin/drivers", { tab: "fleets", offset: next })}
+          offset={fleetOffset}
+          hrefFor={(next) => link({ tab: "fleets", fleet_offset: next })}
           canChange={access.can("drivers.status")}
         />
       ) : (

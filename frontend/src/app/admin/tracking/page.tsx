@@ -125,6 +125,8 @@ export default async function TrackingPage({
                 {quietAlert ? (
                   <p className="text-muted text-sm">
                     Alert raised {waitingFor(quietAlert.created_at, now)?.toLowerCase()} ago
+                    {/* Beside an empty table the open alert needs its reason. */}
+                    {quiet && !quiet.total ? ". It stays open until it is marked followed up." : ""}
                   </p>
                 ) : null}
               </div>
