@@ -115,6 +115,20 @@ describe("Home's first card", () => {
     ).toBe("Your job");
   });
 
+  it("leads to the job that hasn't started, or to the photos it is waiting for", () => {
+    const accepted = {
+      offers: { state: "available", value: { ...noOffers, accepted: 1 } },
+      activation: { state: "available", value: null },
+    } as const;
+    expect(presentHomeWork(work(accepted))).toMatchObject({
+      heading: "Your job hasn't started yet",
+      action: { label: "See job", href: "/driver/assignments" },
+    });
+    expect(
+      presentHomeWork(work(accepted, { photoStatus: "installation_required" })).action,
+    ).toEqual({ label: "Send installation photos", href: "/driver/assignments" });
+  });
+
   it("says trips are paused, and still asks for photos that are owed", () => {
     expect(presentHomeWork(work({ tripsPaused: true }))).toMatchObject({
       text: [TRIPS_PAUSED],

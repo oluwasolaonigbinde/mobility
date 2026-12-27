@@ -45,3 +45,10 @@ it("shows a count only above zero", () => {
   expect(screen.getByRole("link", { name: "Invoices" })).toHaveTextContent(/^Invoices$/);
   expect(screen.getByRole("link", { name: /Received/ })).toHaveTextContent("Received3");
 });
+
+it("shows the filter's lead-in only when it is given one", () => {
+  const { rerender } = render(<FilterChips label="Campaigns" items={tabItems(0)} />);
+  expect(screen.queryByText("Show")).not.toBeInTheDocument();
+  rerender(<FilterChips label="Campaigns" visibleLabel="Show" items={tabItems(0)} />);
+  expect(screen.getByText("Show")).toBeVisible();
+});

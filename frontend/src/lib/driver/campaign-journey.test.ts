@@ -174,6 +174,34 @@ describe("driver campaign journey authority projection", () => {
     });
   });
 
+  it("waits for documents that aren't approved yet", () => {
+    const facts = readyFacts();
+    facts.personPayee = { state: "available", value: "documents_not_approved" };
+
+    expect(nextStep(projectDriverCampaignJourney(facts))).toMatchObject({
+      state: "pending",
+      detail: "You can't take jobs until they are.",
+    });
+  });
+
+  it("treats a driver with no job history as waiting, and two running jobs as a problem", () => {
+    const facts = readyFacts();
+    facts.activation = { state: "available", value: null };
+    facts.offers = { state: "absent" };
+    expect(nextStep(projectDriverCampaignJourney(facts))).toMatchObject({
+      id: "offer",
+      state: "pending",
+    });
+
+    facts.offers = { state: "available", value: { ...emptyOffers, active: 2 } };
+    const journey = projectDriverCampaignJourney(facts);
+    expect(journey.canStart).toBe(false);
+    expect(nextStep(journey)).toMatchObject({
+      id: "offer",
+      action: { label: "Contact support" },
+    });
+  });
+
   it("counts the offers a driver has to answer", () => {
     const facts = readyFacts();
     facts.activation = { state: "available", value: null };
