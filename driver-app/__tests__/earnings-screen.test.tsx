@@ -176,7 +176,24 @@ describe("Earnings (web page.test.tsx)", () => {
     expect(screen.queryByRole("button", { name: "Show all payments" })).toBeNull();
   });
 
-  it("links a held day without one trip to Help", async () => {
+  it("opens a held day's trips from the words that say why to", async () => {
+    const trip_ids = [TRIP_ID, "00000000-0000-4000-8000-000000000099"];
+    answer({ [DAYS]: { ...HOURS, totals: [], days: [rawDay({ status: "on_hold", trip_ids })] } });
+    await renderScreen(EarningsScreen);
+    expect(screen.queryByRole("link", { name: "Help" })).toBeNull();
+    await fireEvent.press(await screen.findByText("Open the trips to see why"));
+    expect(screen.getByRole("link", { name: "Trip 2" })).toBeTruthy();
+  });
+
+  it("asks for missing bank details, with the way to Profile", async () => {
+    answer({ [DAYS]: { ...HOURS, own_pay_waits: "bank_details_needed", totals: [], days: [rawDay({})] } });
+    await renderScreen(EarningsScreen);
+    expect(await screen.findByText(/^We need your bank details before we can pay you\./)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("link", { name: "Add bank details" }));
+    expect(await screen.findByText("route:Portal/Profile")).toBeTruthy();
+  });
+
+  it("links a held day without a trip to Help", async () => {
     answer({ [DAYS]: { ...HOURS, totals: [], days: [rawDay({ status: "on_hold" })] } });
     await renderScreen(EarningsScreen);
     expect(await screen.findByText("On hold – contact support")).toBeTruthy();

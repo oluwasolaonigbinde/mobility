@@ -124,9 +124,9 @@ describe("Earnings page parity", () => {
         `/driver/earnings/trips/${trip.tripId}`,
       );
     }
-    // A held day opens its one trip, where the check is explained; Help is for the rest.
+    // A held day opens its one trip, where the check is explained; returned money is on its payment.
     expect(screen.getAllByRole("link", { name: "See why" })).toHaveLength(1);
-    expect(screen.getAllByRole("link", { name: "Help" })).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: "Check your bank details" })).toHaveLength(1);
     unmount();
 
     const all = await renderEarnings({ days: "all" });

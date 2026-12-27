@@ -93,6 +93,15 @@ it("places the safe Start control under today's job and car", async () => {
   expect(screen.queryByText("Go to Start")).toBeNull();
 });
 
+it("says an offer waits, under the job and its Start", async () => {
+  journey.mockResolvedValue({ ...ready, otherOffers: 1 });
+  await open();
+  expect(screen.getByRole("button", { name: "Start trip" })).toBeTruthy();
+  expect(screen.getByText("You have a job offer")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("link", { name: "See offer" }));
+  expect(await screen.findByText("route:Portal/Jobs")).toBeTruthy();
+});
+
 it("hides the job and earnings while Cardvert can't be reached, and retries", async () => {
   api.GET.mockRejectedValueOnce(new TypeError("Network request failed"));
   await renderScreen(HomeScreen);

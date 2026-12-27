@@ -1,7 +1,7 @@
 import { useNavigation, type NavigationProp } from "@react-navigation/native";
 import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { PAYMENTS_SHOWN, presentEarningsPage, recentDays } from "@web/lib/driver/earnings-views";
+import { presentEarningsPage, recentDays, recentPayments } from "@web/lib/driver/earnings-views";
 import { PAY_DAY } from "@web/lib/driver/weekly-pay";
 import { Disclosure } from "../components/Disclosure";
 import { Icon } from "../components/Icon";
@@ -57,6 +57,7 @@ function EarningsContent({ page }: { page: EarningsPage }) {
   // The website keeps these in the address; here they last while the screen is open.
   const [allPayments, setAllPayments] = useState(false);
   const [allDays, setAllDays] = useState(false);
+  const openLink = useDriverLink();
   if (page.days.length === 0)
     return (
       <Panel>
@@ -66,7 +67,7 @@ function EarningsContent({ page }: { page: EarningsPage }) {
         </AppText>
       </Panel>
     );
-  const payments = allPayments ? page.payments : page.payments.slice(0, PAYMENTS_SHOWN);
+  const payments = allPayments ? page.payments : recentPayments(page.payments);
   const days = allDays ? page.days : recentDays(page.days);
   return (
     <>
@@ -96,6 +97,18 @@ function EarningsContent({ page }: { page: EarningsPage }) {
           <AppText variant="h2" style={text.lg}>
             Payments
           </AppText>
+          {page.bankNeeded ? (
+            <>
+              <AppText variant="small" style={[styles.gap2, styles.warning]}>
+                {page.bankNeeded.text}
+              </AppText>
+              <TextLink
+                title={page.bankNeeded.link.label}
+                onPress={() => openLink(page.bankNeeded!.link.href)}
+                style={styles.link}
+              />
+            </>
+          ) : null}
           <AppText variant="muted" style={styles.gap1}>
             {PAY_DAY}
           </AppText>
@@ -161,9 +174,12 @@ function TripRow({ tripId, inset, children }: { tripId: string; inset?: boolean;
 }
 
 function Payment({ payment }: { payment: EarningsPage["payments"][number] }) {
+  const openLink = useDriverLink();
+  const { link } = payment;
   return (
-    <View role="listitem" style={[styles.row, styles.divider]}>
+    <View role="listitem" style={styles.divider}>
       <Disclosure
+        style={styles.row}
         summary={
           <View style={[styles.ends, styles.summary]}>
             <View style={styles.flex}>
@@ -174,31 +190,34 @@ function Payment({ payment }: { payment: EarningsPage["payments"][number] }) {
           </View>
         }
       >
-        {payment.weeks.map((week) => (
-          <View key={week.key}>
-            {payment.weeks.length > 1 ? (
-              <View style={[styles.ends, styles.week]}>
-                <AppText accessibilityRole="header" variant="small" style={styles.weekTitle}>
-                  {week.title}
-                </AppText>
-                <AppText style={styles.smallAmount}>{week.amount}</AppText>
-              </View>
-            ) : null}
-            {week.trips.map((trip) => (
-              <TripRow key={trip.key} tripId={trip.tripId}>
-                <View style={styles.ends}>
-                  <View style={styles.flex}>
-                    <AppText variant="label">{trip.date}</AppText>
-                    <AppText variant="muted">{trip.detail}</AppText>
-                    {trip.wentToDebt ? <AppText variant="muted">{trip.wentToDebt}</AppText> : null}
-                  </View>
-                  <AppText style={styles.smallAmount}>{trip.amount}</AppText>
+        <View style={styles.opened}>
+          {payment.weeks.map((week) => (
+            <View key={week.key}>
+              {payment.weeks.length > 1 ? (
+                <View style={[styles.ends, styles.week]}>
+                  <AppText accessibilityRole="header" variant="small" style={styles.weekTitle}>
+                    {week.title}
+                  </AppText>
+                  <AppText style={styles.smallAmount}>{week.amount}</AppText>
                 </View>
-              </TripRow>
-            ))}
-          </View>
-        ))}
+              ) : null}
+              {week.trips.map((trip) => (
+                <TripRow key={trip.key} tripId={trip.tripId}>
+                  <View style={styles.ends}>
+                    <View style={styles.flex}>
+                      <AppText variant="label">{trip.date}</AppText>
+                      <AppText variant="muted">{trip.detail}</AppText>
+                      {trip.wentToDebt ? <AppText variant="muted">{trip.wentToDebt}</AppText> : null}
+                    </View>
+                    <AppText style={styles.smallAmount}>{trip.amount}</AppText>
+                  </View>
+                </TripRow>
+              ))}
+            </View>
+          ))}
+        </View>
       </Disclosure>
+      {link ? <TextLink title={link.label} onPress={() => openLink(link.href)} style={styles.problem} /> : null}
     </View>
   );
 }
@@ -231,6 +250,7 @@ function WorkDay({ day }: { day: EarningsPage["days"][number] }) {
           ))}
         </>
       )}
+      {day.tripsHint ? <AppText style={styles.hint}>{day.tripsHint}</AppText> : null}
     </View>
   );
   return (
@@ -272,7 +292,12 @@ const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   weekHours: { fontFamily: fonts.sansSemibold },
   gap1: { marginTop: 4 },
+  gap2: { marginTop: 8 },
   gap3: { marginTop: 12 },
+  warning: { color: colors.coral },
+  link: { alignSelf: "flex-start" },
+  hint: { ...text.sm, marginTop: 8, fontFamily: fonts.sansMedium, color: colors.amber },
+  opened: { paddingBottom: 12 },
   part: { marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: colors.edge },
   totals: { gap: 8 },
   ends: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },

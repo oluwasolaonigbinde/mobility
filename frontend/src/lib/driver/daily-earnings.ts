@@ -1,4 +1,6 @@
 import type { components } from "@/lib/api/schema";
+import { RENEWALS, type DriverAction } from "./campaign-journey";
+import { ADD_BANK_DETAILS } from "./profile-views";
 import { formatMoney, formatMoneyExact } from "@/lib/format";
 
 type Day = components["schemas"]["DriverEarningsDayRead"];
@@ -88,16 +90,22 @@ export function payeeNote(payees: (string | null)[]): string | null {
     : `Your pay goes to ${names("and")}. Ask them for your share.`;
 }
 
-/** Why pay to the driver themselves can't be sent yet, when it is their bank account. */
-const OWN_PAY_WAITS: Record<NonNullable<OwnPayWaits>, string> = {
-  bank_details_checking: "We're checking your bank details. We can't pay you until that's done.",
-  bank_details_needed:
-    "We need your bank details before we can pay you. Open Profile, or contact Terrax Media.",
+/** Pay to the driver themselves that waits until they send their bank account. */
+const BANK_NEEDED: { text: string; link: DriverAction } = {
+  text: "We need your bank details before we can pay you. If you can't add them, contact Terrax Media.",
+  link: { label: ADD_BANK_DETAILS, href: RENEWALS },
 };
+export const bankNeeded = (waits: OwnPayWaits) =>
+  waits === "bank_details_needed" ? BANK_NEEDED : null;
 
-/** What a driver must know about who and what their pay waits for, on Home and Earnings. */
+/** Who is paid, and pay that waits only for our check of the driver's bank account. */
 export const payNotes = (payees: (string | null)[], waits: OwnPayWaits): string[] =>
-  [payeeNote(payees), waits && OWN_PAY_WAITS[waits]].filter((note) => note !== null);
+  [
+    payeeNote(payees),
+    waits === "bank_details_checking"
+      ? "We're checking your bank details. We can't pay you until that's done."
+      : null,
+  ].filter((note) => note !== null);
 
 /** Where a day's or a trip's money stands: one state in words, several each with its amount.
  * With only a deduction still to come, that line is the answer. */
@@ -188,6 +196,8 @@ export interface HomeEarnings {
   rows: HomeEarningsRow[];
   /** Under them: money owed, then who is paid and what their pay waits for. */
   notes: string[];
+  /** The driver can't be paid until they send this. */
+  bankNeeded: typeof BANK_NEEDED | null;
 }
 
 export function presentHomeEarnings(
@@ -239,5 +249,6 @@ export function presentHomeEarnings(
         })),
     ],
     notes: [...owedLines(owed), ...payNotes(payees, own_pay_waits)],
+    bankNeeded: bankNeeded(own_pay_waits),
   };
 }

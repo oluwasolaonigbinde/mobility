@@ -111,16 +111,23 @@ it("says why a day earned nothing and links all of a day's trips", async () => {
     screen.getAllByRole("link", { hidden: true }).map((link) => link.getAttribute("href")),
   ).toEqual(["outside", "extra", "paid", "same-day"].map((id) => `/driver/earnings/trips/${id}`));
 });
-it("opens a held day's one trip to say why, and Help for anything else stuck", async () => {
+it("says where a held day is explained, and puts returned money right on its payment", async () => {
   const held = { text: "On hold – contact support", tone: "held", help: true };
   mocks.earnings.mockResolvedValue({
     state: "ready",
     data: {
       ...HOURS,
       totals: [],
+      payments: [
+        ...[9, 8, 7, 6].map(payment),
+        { ...payment(5), status: "returned", paid_to: "Eko Cabs" },
+        { ...payment(4), status: "returned" },
+        { ...payment(3), status: "returned" },
+      ],
       days: [
         day(9, { lines: [held], tripIds: ["checked"] }),
         day(8, { lines: [held], tripIds: ["first", "second"] }),
+        day(5, { lines: [held] }),
         day(7, { lines: [{ text: "Returned by the bank", tone: "returned", help: true }] }),
         day(6, { lines: [{ text: "Your fleet is checking", tone: "returned" }] }),
       ],
@@ -131,8 +138,38 @@ it("opens a held day's one trip to say why, and Help for anything else stuck", a
     "href",
     "/driver/earnings/trips/checked",
   );
-  const help = screen.getAllByRole("link", { name: "Help" });
-  expect(help.map((link) => link.getAttribute("href"))).toEqual(["/driver/help", "/driver/help"]);
+  // Pressing the words opens the day's own list, so they are part of its row.
+  expect(screen.getByText("Open the trips to see why").closest("summary")).toHaveTextContent(
+    "8 Oct 2026",
+  );
+  expect(screen.getByRole("link", { name: "Help" })).toHaveAttribute("href", "/driver/help");
+  // One way to the bank details, on the newest payment that came back to the driver.
+  const check = screen.getByRole("link", { name: "Check your bank details" });
+  expect(check).toHaveAttribute("href", "/driver/profile#documents");
+  expect(check.closest("li")).toHaveTextContent("₦4,000.00");
+});
+it("asks for missing bank details above the pay day, once", async () => {
+  mocks.earnings.mockResolvedValue({
+    state: "ready",
+    data: {
+      ...HOURS,
+      own_pay_waits: "bank_details_needed",
+      totals: [],
+      payments: [{ ...payment(4), status: "returned" }],
+      days: [day(4, { lines: [{ text: "Returned by the bank", tone: "returned", help: true }] })],
+    },
+  });
+  await open();
+  const asked = screen.getByText(/^We need your bank details before we can pay you\./);
+  expect(
+    asked.compareDocumentPosition(screen.getByText(/^Paid every week/)) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Add bank details" })).toHaveAttribute(
+    "href",
+    "/driver/profile#documents",
+  );
+  expect(screen.queryByRole("link", { name: "Check your bank details" })).toBeNull();
 });
 it("shows the newest payments and days, any older money that came back, and the rest when asked", async () => {
   mocks.earnings.mockResolvedValue({

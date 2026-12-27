@@ -147,10 +147,11 @@ describe("Home earnings card", () => {
     );
 
   it("shows no rows when there is nothing yet, or nothing recent", () => {
-    expect(home([])).toEqual({ rows: [], notes: [] });
+    expect(home([])).toEqual({ rows: [], notes: [], bankNeeded: null });
     expect(home([shown({ day: "2026-11-20" }), shown({ amount: "0.00" })])).toEqual({
       rows: [],
       notes: [],
+      bankNeeded: null,
     });
   });
 
@@ -168,6 +169,7 @@ describe("Home earnings card", () => {
         { label: "This week", amount: expect.stringContaining("-") },
       ],
       notes: [],
+      bankNeeded: null,
     });
   });
 
@@ -294,12 +296,13 @@ describe("Home earnings card", () => {
     expect(payNotes([null], "bank_details_checking")).toEqual([
       "We're checking your bank details. We can't pay you until that's done.",
     ]);
-    const needed =
-      "We need your bank details before we can pay you. Open Profile, or contact Terrax Media.";
-    expect(payNotes(["Eko Cabs", null], "bank_details_needed")).toEqual([
-      expect.stringMatching(/^Pay for jobs you accept while in Eko Cabs/),
-      needed,
-    ]);
-    expect(home([], { own_pay_waits: "bank_details_needed" }).notes).toEqual([needed]);
+    expect(payNotes(["Eko Cabs", null], "bank_details_checking")).toHaveLength(2);
+    expect(home([], { own_pay_waits: "bank_details_needed" })).toMatchObject({
+      notes: [],
+      bankNeeded: {
+        text: "We need your bank details before we can pay you. If you can't add them, contact Terrax Media.",
+        link: { label: "Add bank details", href: "/driver/profile#documents" },
+      },
+    });
   });
 });

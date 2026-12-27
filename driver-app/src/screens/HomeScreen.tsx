@@ -104,7 +104,7 @@ function HomeContent({
   reload,
 }: Awaited<ReturnType<typeof loadHome>> & { reload: () => void }) {
   const openLink = useDriverLink();
-  const { job, heading, text, alert, start, action } = presentHomeWork(work);
+  const { job, heading, text, alert, start, action, offer } = presentHomeWork(work);
   return (
     <>
       <View style={styles.intro}>
@@ -137,10 +137,18 @@ function HomeContent({
           />
         ) : null}
       </Panel>
+      {offer ? (
+        <Panel style={styles.offer}>
+          <AppText style={styles.label}>{offer.title}</AppText>
+          <TextLink title={offer.action.label} onPress={() => openLink(offer.action.href)} textStyle={styles.seeAll} />
+        </Panel>
+      ) : null}
       {earnings.state === "ready" ? (
         <Earnings
           money={presentHomeEarnings(earnings.data, new Date())}
-          onOpen={() => openLink("/driver/earnings")}
+          // The card above already has the way there.
+          asked={action?.href}
+          openLink={openLink}
         />
       ) : (
         <Notice title="Your earnings couldn't be loaded." onRetry={reload} />
@@ -150,12 +158,21 @@ function HomeContent({
   );
 }
 
-function Earnings({ money, onOpen }: { money: HomeEarnings; onOpen: () => void }) {
+function Earnings({
+  money,
+  asked,
+  openLink,
+}: {
+  money: HomeEarnings;
+  asked?: string;
+  openLink: (href: string) => void;
+}) {
+  const bank = money.bankNeeded;
   return (
     <Panel>
       <View style={styles.earningsHead}>
         <AppText variant="h2">Earnings</AppText>
-        <TextLink title="See all" onPress={onOpen} textStyle={styles.seeAll} />
+        <TextLink title="See all" onPress={() => openLink("/driver/earnings")} textStyle={styles.seeAll} />
       </View>
       {money.rows.length ? (
         money.rows.map((row, index) => (
@@ -181,6 +198,16 @@ function Earnings({ money, onOpen }: { money: HomeEarnings; onOpen: () => void }
           {note}
         </AppText>
       ))}
+      {bank ? (
+        <>
+          <AppText variant="small" style={[styles.note, styles.warning]}>
+            {bank.text}
+          </AppText>
+          {bank.link.href === asked ? null : (
+            <TextLink title={bank.link.label} onPress={() => openLink(bank.link.href)} style={styles.link} />
+          )}
+        </>
+      ) : null}
     </Panel>
   );
 }
@@ -189,6 +216,7 @@ const styles = StyleSheet.create({
   intro: { paddingTop: 12, paddingBottom: 8 },
   card: { gap: 20 },
   words: { gap: 8 },
+  offer: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16, paddingVertical: 8 },
   action: { marginTop: 20 },
   muted: { color: colors.muted },
   // The 44-point "See all" doesn't push the heading down.
@@ -210,4 +238,6 @@ const styles = StyleSheet.create({
   figure: { flexShrink: 0 },
   amount: { fontFamily: fonts.sansMedium },
   note: { marginTop: 12, lineHeight: 24 },
+  warning: { color: colors.coral },
+  link: { alignSelf: "flex-start" },
 });

@@ -10,8 +10,10 @@ import type { components } from "@/lib/api/schema";
 import { ApiError } from "@/lib/api/errors";
 import { formatDate, formatDuration, formatMoneyExact } from "@/lib/format";
 import { presentTransferWeeks, tripCount } from "@/lib/payouts/transfer-weeks";
+import { RENEWALS, type DriverAction } from "./campaign-journey";
 import {
   addMoney,
+  bankNeeded,
   moneyLines,
   overpaidNote,
   owedLines,
@@ -42,11 +44,18 @@ export const recentDays = <T extends { lines: EarningsLine[] }>(days: T[]) =>
       index < DAYS_SHOWN || day.lines.some(({ tone }) => tone === "held" || tone === "returned"),
   );
 
-/** Where a day's problem is explained: a hold on its one trip's page, anything else in Help. */
-function problemLink(lines: EarningsLine[], trips: { id: string }[]) {
-  if (!lines.some((line) => line.help)) return null;
-  const held = trips.length === 1 && lines.some((line) => line.tone === "held");
-  return held ? { label: "See why", tripId: trips[0]!.id } : { label: "Help", tripId: null };
+/** The newest payments, and an older one the driver must act on. */
+export const recentPayments = <T extends { link: DriverAction | null }>(payments: T[]) =>
+  payments.filter((payment, index) => index < PAYMENTS_SHOWN || payment.link);
+
+/**
+ * Where a held day is explained: its one trip's page, or Help without a trip. A day of several
+ * trips says to open them (`tripsHint`), and returned money is put right on its payment.
+ */
+function heldLink(lines: EarningsLine[], trips: { id: string }[]) {
+  if (trips.length > 1 || !lines.some((line) => line.tone === "held")) return null;
+  const [trip] = trips;
+  return trip ? { label: "See why", tripId: trip.id } : { label: "Help", tripId: null };
 }
 
 /**
@@ -75,6 +84,14 @@ export function presentEarningsPage(
       tripIds: [],
       toCome: 0,
     }));
+  const bank = bankNeeded(data.own_pay_waits);
+  // Money sent back stays on its days until it is paid again; the newest returned payment is
+  // where the driver puts it right, unless Earnings already asks for the bank details.
+  const returned =
+    !bank &&
+    data.days.some(({ lines }) => lines.some((line) => line.tone === "returned" && line.help))
+      ? data.payments.find((payment) => payment.status === "returned" && !payment.paid_to)
+      : undefined;
   const days = [...data.days, ...unpaidDays].sort((a, b) => b.day.localeCompare(a.day));
   return {
     weekHours:
@@ -93,11 +110,16 @@ export function presentEarningsPage(
     })),
     owed: owedLines(data.owed),
     payNotes: payNotes(data.payees, data.own_pay_waits),
+    bankNeeded: bank,
     payments: data.payments.map((payment) => ({
       id: payment.id,
       amount: formatMoneyExact(payment.amount, payment.currency),
       status: paymentStatus(payment),
       paid: payment.status === "paid",
+      link:
+        payment === returned
+          ? ({ label: "Check your bank details", href: RENEWALS } satisfies DriverAction)
+          : null,
       trips: tripCount(payment.weeks),
       weeks: presentTransferWeeks(
         payment.weeks,
@@ -119,7 +141,12 @@ export function presentEarningsPage(
         /** One short state sits beside the hours; a long or second one gets its own line. */
         oneLine: day.lines.length === 1 && day.lines[0]!.tone !== "returned",
         trips,
-        link: problemLink(day.lines, trips),
+        link: heldLink(day.lines, trips),
+        /** On the row itself, which opens the list of trips. */
+        tripsHint:
+          trips.length > 1 && day.lines.some((line) => line.tone === "held")
+            ? "Open the trips to see why"
+            : null,
       };
     }),
   };

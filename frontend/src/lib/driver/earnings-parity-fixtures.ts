@@ -311,7 +311,6 @@ export const PARITY_EARNINGS_TEXT = [
   "30 Sept 2026",
   "₦1,800.00",
   "Returned by the bank – check your bank details or contact support",
-  "Help",
   "28 Sept 2026",
   "₦1,000.00",
   "Returned by the bank – your fleet is checking its bank details",

@@ -103,7 +103,7 @@ describe("Earnings screen parity", () => {
 
     expectInOrder(appText(view.toJSON()), PARITY_EARNINGS_TEXT);
     expect(screen.getAllByRole("link", { name: "See why" })).toHaveLength(1);
-    expect(screen.getAllByRole("link", { name: "Help" })).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: "Check your bank details" })).toHaveLength(1);
     await fireEvent.press(screen.getByRole("button", { name: /3 trips/ }));
     expectInOrder(appText(view.toJSON()), PARITY_PAYMENT_TEXT);
     await fireEvent.press(screen.getByRole("button", { name: /^9 Oct 2026/ }));

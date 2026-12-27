@@ -81,6 +81,54 @@ it("places the existing safe Start control under today's job and car", async () 
   expect(screen.queryByText("Go to Start")).not.toBeInTheDocument();
 });
 
+it("says an offer waits, under the job and its Start", async () => {
+  mocks.journey.mockResolvedValue({ ...ready, otherOffers: 1 });
+  render(await Home());
+  expect(screen.getByRole("button", { name: "Start trip" })).toBeVisible();
+  expect(screen.getByText("You have a job offer")).toBeVisible();
+  expect(screen.getByRole("link", { name: "See offer" })).toHaveAttribute(
+    "href",
+    "/driver/assignments",
+  );
+});
+
+it("asks for missing bank details beside the earnings, with the way there only once", async () => {
+  mocks.earnings.mockResolvedValue({
+    state: "ready",
+    data: {
+      ...{ totals: [], days: [], owed: [], payees: [null], payments: [] },
+      own_pay_waits: "bank_details_needed",
+    },
+  });
+  const { unmount } = render(await Home());
+  expect(screen.getByText(/^We need your bank details before we can pay you\./)).toBeVisible();
+  expect(screen.getByRole("link", { name: "Add bank details" })).toHaveAttribute(
+    "href",
+    "/driver/profile#documents",
+  );
+  unmount();
+
+  mocks.journey.mockResolvedValue({
+    ...ready,
+    activationAssignment: null,
+    trackerAssignment: null,
+    journey: {
+      canStart: false,
+      steps: [
+        {
+          id: "person_payee",
+          state: "blocked",
+          title: "We need your bank details",
+          detail: "You can't take jobs until we've checked them.",
+          action: { label: "Send bank details", href: "/driver/profile#documents" },
+        },
+      ],
+    },
+  });
+  render(await Home());
+  expect(actions()).toEqual(["Send bank details"]);
+});
+
 it("says the fleet isn't active, with nothing for the driver to press", async () => {
   mocks.journey.mockResolvedValue({
     ...ready,

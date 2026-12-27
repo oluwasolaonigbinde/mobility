@@ -1,7 +1,9 @@
 import {
   CONTACT_SUPPORT,
   nextStep,
+  offerWaiting,
   TRIPS_PAUSED,
+  VIEW_LIVE_TRIP,
   type DriverAction,
   type DriverTrackerAssignment,
 } from "./campaign-journey";
@@ -17,6 +19,8 @@ export interface HomeWork {
   /** Start trip itself is the action. */
   start: boolean;
   action?: DriverAction;
+  /** Under the card: an offer that would otherwise run out unseen beside a job. */
+  offer?: ReturnType<typeof offerWaiting>;
 }
 
 const PAY_STARTS = "Pay starts only once a campaign is running on your car.";
@@ -33,6 +37,7 @@ export function presentHomeWork(work: LoadedDriverCampaignJourney): HomeWork {
     // Under a job's own name, the title is the first thing said.
     text: job && title ? [title, ...text] : text,
     start: false,
+    ...(work.otherOffers ? { offer: offerWaiting(work.otherOffers) } : {}),
     ...rest,
   });
 
@@ -42,7 +47,7 @@ export function presentHomeWork(work: LoadedDriverCampaignJourney): HomeWork {
     return card(
       "You're on a trip now.",
       next?.state === "blocked" ? [`${next.title}.`, next.detail] : [],
-      { action: { label: "View live trip", href: "/driver/track" } },
+      { action: VIEW_LIVE_TRIP },
     );
   if (work.currentJobError)
     return card(job ? "" : "Your job", [], {

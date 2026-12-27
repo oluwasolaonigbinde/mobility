@@ -9,7 +9,7 @@ import { DriverDataUnavailable } from "@/components/driver/data-unavailable";
 import { FreshDriverAuthority } from "@/components/driver/fresh-authority";
 import { MoneyLine } from "@/components/driver/money-line";
 import { loadDailyEarnings } from "@/lib/driver/load-daily-earnings";
-import { PAYMENTS_SHOWN, presentEarningsPage, recentDays } from "@/lib/driver/earnings-views";
+import { presentEarningsPage, recentDays, recentPayments } from "@/lib/driver/earnings-views";
 import { PAY_DAY } from "@/lib/driver/weekly-pay";
 
 export const metadata: Metadata = { title: "Earnings" };
@@ -32,6 +32,16 @@ function ShowAll({ href, children }: { href: string; children: string }) {
     </div>
   );
 }
+
+/** Under a row, what to do about it. */
+const RowLink = ({ href, children }: { href: string; children: string }) => (
+  <Link
+    href={href}
+    className="text-green -mt-2 mb-1 ml-5 inline-flex min-h-11 items-center text-sm font-medium"
+  >
+    {children}
+  </Link>
+);
 
 const Down = () => (
   <PortalIcon
@@ -87,6 +97,7 @@ function Payment({ payment }: { payment: EarningsPage["payments"][number] }) {
           ))}
         </div>
       </details>
+      {payment.link ? <RowLink href={payment.link.href}>{payment.link.label}</RowLink> : null}
     </li>
   );
 }
@@ -119,6 +130,9 @@ function WorkDay({ day }: { day: EarningsPage["days"][number] }) {
             ))}
           </>
         )}
+        {day.tripsHint ? (
+          <span className="text-green mt-2 block text-sm font-medium">{day.tripsHint}</span>
+        ) : null}
       </span>
       {more.length ? (
         <Down />
@@ -152,12 +166,9 @@ function WorkDay({ day }: { day: EarningsPage["days"][number] }) {
         <div className="flex items-center gap-3 px-5 py-3.5">{row}</div>
       )}
       {day.link ? (
-        <Link
-          href={day.link.tripId ? tripHref(day.link.tripId) : "/driver/help"}
-          className="text-green -mt-2 mb-1 ml-5 inline-flex min-h-11 items-center text-sm font-medium"
-        >
+        <RowLink href={day.link.tripId ? tripHref(day.link.tripId) : "/driver/help"}>
           {day.link.label}
-        </Link>
+        </RowLink>
       ) : null}
     </li>
   );
@@ -181,11 +192,7 @@ export default async function DriverEarningsPage({
   const result = await loadDailyEarnings(createApiClient(await getSessionToken()));
   if (result.state === "auth") redirect("/login");
   const page = result.state === "ready" ? presentEarningsPage(result.data) : null;
-  const payments = page
-    ? allPayments
-      ? page.payments
-      : page.payments.slice(0, PAYMENTS_SHOWN)
-    : [];
+  const payments = page ? (allPayments ? page.payments : recentPayments(page.payments)) : [];
   const days = page ? (allDays ? page.days : recentDays(page.days)) : [];
   return (
     <div className="animate-rise flex flex-col gap-4">
@@ -236,6 +243,17 @@ export default async function DriverEarningsPage({
             <Panel className="overflow-hidden">
               <div className="px-5 pt-5 pb-4">
                 <h2 className="font-display text-lg font-semibold">Payments</h2>
+                {page.bankNeeded ? (
+                  <>
+                    <p className="text-coral mt-2 text-sm">{page.bankNeeded.text}</p>
+                    <Link
+                      href={page.bankNeeded.link.href}
+                      className="text-green inline-flex min-h-11 items-center text-sm font-medium"
+                    >
+                      {page.bankNeeded.link.label}
+                    </Link>
+                  </>
+                ) : null}
                 <p className="text-muted mt-1 text-sm">{PAY_DAY}</p>
                 {page.payNotes.map((note) => (
                   <p key={note} className="text-muted mt-1 text-sm">
