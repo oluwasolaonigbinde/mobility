@@ -514,6 +514,10 @@ button.staff-switcher[aria-expanded="true"] {
   border-bottom: 1px solid var(--color-edge);
   padding: 0 16px;
 }
+/* The top bar stays, so a field the page moves to stops below it, its label in view. */
+html:has(.staff-topbar) {
+  scroll-padding-top: 9.5rem;
+}
 .staff-topbar-inner {
   max-width: 1120px;
   margin: 0 auto;
@@ -1815,6 +1819,9 @@ a.staff-stop:hover .staff-stop-name {
   .staff-topbar {
     padding: 0 36px;
   }
+  html:has(.staff-topbar) {
+    scroll-padding-top: 6.5rem;
+  }
   .staff-topbar-inner {
     flex-wrap: nowrap;
     height: 64px;
@@ -2329,6 +2336,7 @@ a.staff-tile-body {
 }
 .staff-field {
   display: grid;
+  align-content: start;
   gap: 6px;
   min-width: 0;
 }

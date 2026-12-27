@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -62,9 +62,33 @@ it("lands on the new driver with a short confirmation", async () => {
 it("shows a refusal in the form and stays", async () => {
   mocks.add.mockResolvedValue({ error: "That email already has a login." });
   render(await AddDriverPage());
+  fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Ada Obi" } });
+  fireEvent.change(screen.getByLabelText("Email"), { target: { value: "ada@example.com" } });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Wuse II" }));
   fireEvent.click(screen.getByRole("button", { name: "Add driver" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("That email already has a login.");
   expect(mocks.push).not.toHaveBeenCalled();
+});
+
+it("names each field left out under it and moves there, before anything is sent", async () => {
+  render(await AddDriverPage());
+  const add = () => fireEvent.click(screen.getByRole("button", { name: "Add driver" }));
+  add();
+  expect(screen.getByRole("alert")).toHaveTextContent("Enter a full name.");
+  expect(screen.getByLabelText("Full name")).toHaveFocus();
+  fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Ada Obi" } });
+  add();
+  expect(screen.getByRole("alert")).toHaveTextContent("Enter an email.");
+  expect(screen.getByLabelText("Email")).toHaveFocus();
+  fireEvent.change(screen.getByLabelText("Email"), { target: { value: "ada@example.com" } });
+  add();
+  const areas = within(screen.getByRole("group", { name: "Usual areas" }));
+  expect(areas.getByRole("alert")).toHaveTextContent("Choose at least one area.");
+  expect(areas.getAllByRole("checkbox")[0]).toHaveFocus();
+  // What was typed stays while the messages come and go.
+  expect(screen.getByLabelText("Full name")).toHaveValue("Ada Obi");
+  expect(screen.getByLabelText("Email")).toHaveValue("ada@example.com");
+  expect(mocks.add).not.toHaveBeenCalled();
 });
 
 it("shows whose page it is to a login that cannot add drivers, and no form", async () => {

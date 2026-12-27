@@ -1192,7 +1192,9 @@ describe("Bank checks", () => {
     expect(fleets.getByRole("button", { name: "Couldn't confirm" })).toBeVisible();
     fireEvent.click(fleets.getByRole("button", { name: "Check bank details" }));
     const dialog = within(screen.getByRole("dialog", { name: "Check bank details for Eko Cabs" }));
-    expect(dialog.getByRole("button", { name: "Show" })).toBeVisible();
+    expect(dialog.getByRole("button", { name: "Show bank details" })).toBeVisible();
+    // Nothing can be marked as checked before it has been seen.
+    expect(dialog.getByRole("button", { name: "Mark as checked" })).toBeDisabled();
     // Its next page keeps the drivers' place.
     expect(fleets.getByRole("link", { name: /Next/ })).toHaveAttribute(
       "href",
