@@ -789,6 +789,23 @@ it("offers to prepare a report again, or a first one that is due, and nothing be
   expect(screen.getByText("Prepare again")).toBeVisible();
 });
 
+it("keeps the report button when the list can't be read, and on a campaign cancelled early", async () => {
+  const started = (days: number) => ({
+    start_at: new Date(Date.now() - days * 86_400_000).toISOString(),
+  });
+  setup(["campaigns.operate"], started(8));
+  routes["/api/v1/admin/reports"] = new Error("offline");
+  await page({ tab: "reports" });
+  expect(screen.getByText("Couldn't load reports.")).toBeVisible();
+  expect(screen.getByText("Prepare again")).toBeVisible();
+  cleanup();
+
+  // Its last day was the day it was cancelled, so the final report can be due within a week.
+  setup(["campaigns.operate"], { ...started(3), status: "cancelled" });
+  await page({ tab: "reports" });
+  expect(screen.getByText("Prepare report")).toBeVisible();
+});
+
 it("keeps the state beside the name on the tabs whose progress line a phone leaves out", async () => {
   setup([], { status: "paused", pause: { kind: "budget" } });
   const { container } = await page({ tab: "cars" });

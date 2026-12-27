@@ -102,11 +102,32 @@ it("lists every fleet with its contact and status, to suspend or restore (D235)"
 
 it("pages the fleets on their own tab", async () => {
   mocks.fleets.mockResolvedValue({ data: { items: [fleet], total: 60 } });
-  render(await page({ tab: "fleets", offset: "25" }));
+  render(await page({ tab: "fleets", fleet_offset: "25" }));
   expect(mocks.fleets.mock.calls[0]![0].params.query).toEqual({ limit: 25, offset: 25 });
   expect(screen.getByRole("link", { name: /Next/ })).toHaveAttribute(
     "href",
-    "/admin/drivers?tab=fleets&offset=50",
+    "/admin/drivers?fleet_offset=50&tab=fleets",
+  );
+});
+
+it("keeps each list's search and page while the other tab is open", async () => {
+  mocks.fleets.mockResolvedValue({ data: { items: [fleet], total: 60 } });
+  render(
+    await page({
+      tab: "fleets",
+      fleet_offset: "25",
+      status: "applied",
+      q: "ada",
+      offset: "50",
+    }),
+  );
+  expect(within(tabs()!).getByRole("link", { name: "Drivers" })).toHaveAttribute(
+    "href",
+    "/admin/drivers?status=applied&q=ada&offset=50&fleet_offset=25",
+  );
+  expect(screen.getByRole("link", { name: /Previous/ })).toHaveAttribute(
+    "href",
+    "/admin/drivers?status=applied&q=ada&offset=50&tab=fleets",
   );
 });
 

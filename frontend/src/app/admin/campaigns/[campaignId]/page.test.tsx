@@ -796,15 +796,20 @@ it.each([
   for (const line of lines) expect(screen.getByText(line)).toBeVisible();
 });
 
-it("says nothing of production once the campaign is cancelled, even when it had started", async () => {
+it("says production had started on a cancelled campaign, and nothing when it never did", async () => {
   setup({
     status: "cancelled",
     commercial: money({ production_start: { started_at: "2026-12-01T09:00:00Z" } }),
   });
   await page();
   expect(screen.getByText("Cancelled")).toHaveClass("staff-chip");
+  expect(screen.getByText("Production")).toBeVisible();
+  expect(screen.getByText("Started Tue 1 Dec, then cancelled")).toBeVisible();
+  cleanup();
+
+  setup({ status: "cancelled", commercial: money({ production_start: null }) });
+  await page();
   expect(screen.queryByText("Production")).toBeNull();
-  expect(screen.queryByText(/^Started/)).toBeNull();
 });
 
 it.each([

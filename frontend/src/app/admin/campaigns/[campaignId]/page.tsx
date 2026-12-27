@@ -552,9 +552,11 @@ async function Overview({
           },
         ]
       : []),
-    // Before approval, and once cancelled, production isn't a step anyone waits for.
-    ...(["approved", "active", "paused", "finished"].includes(campaign.status)
-      ? [{ label: "Production", value: production(commercial) }]
+    // Before approval production isn't a step anyone waits for; once cancelled, only one that
+    // had started is worth saying.
+    ...(["approved", "active", "paused", "finished"].includes(campaign.status) ||
+    (campaign.status === "cancelled" && (!commercial || commercial.production_start))
+      ? [{ label: "Production", value: production(commercial, campaign.status === "cancelled") }]
       : []),
     ...(campaign.description?.trim()
       ? [{ label: "Description", value: campaign.description }]
@@ -616,10 +618,13 @@ async function Overview({
 /** Where production stands, and what it waits for, a line each. */
 function production(
   commercial: components["schemas"]["AdminCampaignCommercialRead"] | undefined,
+  cancelled: boolean,
 ): ReactNode {
   if (!commercial) return "Unavailable";
-  if (commercial.production_start)
-    return `Started ${shortDay(commercial.production_start.started_at) ?? ""}`.trim();
+  if (commercial.production_start) {
+    const started = `Started ${shortDay(commercial.production_start.started_at) ?? ""}`.trim();
+    return cancelled ? `${started}, then cancelled` : started;
+  }
   if (Number(invoiceBalance(issuedInvoice(commercial))) > 0)
     return "Waiting for the advertiser's payment";
   const lines = [
@@ -1274,12 +1279,13 @@ async function ReportsTab({
     .catch(adminValueFailure);
   return (
     <section aria-label="Reports">
-      {staffId && page && (page.total || reportDue(campaign)) ? (
+      {/* A list that couldn't be read hides no action: the server decides what is due. */}
+      {staffId && (page?.total || reportDue(campaign)) ? (
         <RerunReportForm
           key={staffId}
           campaignId={campaign.id}
           staffId={staffId}
-          first={!page.total}
+          first={page?.total === 0}
         />
       ) : null}
       <div className="staff-surface">
@@ -1369,10 +1375,14 @@ async function ReportsTab({
   );
 }
 
-/** A week after the campaign starts, or at its end if sooner, the server has a report to make. */
+/**
+ * A week after the campaign starts, or at its end if sooner, the server has a report to make. A
+ * cancelled one ends when it stopped, a day this page doesn't read, so it may be due once started.
+ */
 function reportDue({ status, start_at, end_at }: Campaign, now = Date.now()): boolean {
   if (!start_at || !end_at || !["active", "paused", "finished", "cancelled"].includes(status))
     return false;
+  if (status === "cancelled") return now >= Date.parse(start_at);
   return now >= Math.min(Date.parse(start_at) + 7 * 86_400_000, Date.parse(end_at));
 }
 

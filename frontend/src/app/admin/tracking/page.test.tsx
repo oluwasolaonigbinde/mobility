@@ -197,6 +197,28 @@ it("offers no Mark followed up to staff who cannot operate campaigns, and says a
   expect(screen.getByText("Every trip is reporting its location.")).toBeVisible();
 });
 
+it("says why the alert is still open once every trip reports again", async () => {
+  mocks.routes[ALERTS] = {
+    items: [
+      {
+        id: "a1",
+        kind: "business_health",
+        detail: { check: "stale_trips", count: 9 },
+        list: "trips_not_reporting",
+        created_at: "2026-12-01T09:00:00Z",
+      },
+    ],
+    total: 1,
+  };
+  await page();
+  expect(screen.getByText("Every trip is reporting its location.")).toBeVisible();
+  expect(
+    screen.getByText(
+      /^Alert raised \d+ days ago\. It stays open until it is marked followed up\.$/,
+    ),
+  ).toBeVisible();
+});
+
 it("names a tracking alert it has no words for by its kind, without a reason", async () => {
   mocks.routes[ALERTS] = {
     items: [
