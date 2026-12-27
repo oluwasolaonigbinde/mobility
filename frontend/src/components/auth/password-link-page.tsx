@@ -103,6 +103,8 @@ export function PasswordLinkPage({ purpose }: { purpose: PasswordLinkPurpose }) 
         </div>
       ) : (
         <form
+          // Another link opened in this tab starts with empty fields.
+          key={token}
           action={(formData) => {
             setSent(token);
             action(formData);

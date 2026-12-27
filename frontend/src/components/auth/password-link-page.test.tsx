@@ -172,6 +172,22 @@ it("starts again when another link is opened in the same tab", async () => {
   expect((setPassword.mock.calls[1]![2] as FormData).get("token")).toBe("newer-token");
 });
 
+it("empties the typed passwords, and hides them, when another link is opened", async () => {
+  const { Page } = await openPage("reset", "#token=old-token");
+  render(<Page />);
+  await userEvent.type(await screen.findByLabelText("New password"), "a-new-long-password");
+  await userEvent.type(screen.getByLabelText("Confirm new password"), "a-new-long-password");
+  await userEvent.click(screen.getAllByRole("button", { name: "Show password" })[0]!);
+  await act(async () => {
+    window.history.replaceState(null, "", "/reset-password#token=newer-token");
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+  for (const label of ["New password", "Confirm new password"]) {
+    expect(screen.getByLabelText(label)).toHaveValue("");
+    expect(screen.getByLabelText(label)).toHaveAttribute("type", "password");
+  }
+});
+
 it("renders a neutral loading state on the server, never the incomplete-link alert", async () => {
   const { Page } = await openPage("reset");
   const html = renderToString(<Page />);
