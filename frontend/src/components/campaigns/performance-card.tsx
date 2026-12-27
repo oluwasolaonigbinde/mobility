@@ -1,12 +1,42 @@
+import { StatusChip } from "@/components/ui/status-chip";
+import { cx } from "@/lib/cx";
 import { formatCount, formatDate } from "@/lib/format";
+import type { ReactNode } from "react";
 import type { PerformanceDay } from "@/lib/advertiser/performance";
 export function Trend({ value }: { value: number | null }) {
-  return value === null ? null : (
-    <span className={value < 0 ? "text-muted text-xs" : "text-green text-xs"}>
-      {value < 0 ? "↓" : "↑"} {Math.abs(value).toFixed(0)}%
+  if (value === null) return null;
+  const down = value < 0;
+  const percent = Math.abs(value).toFixed(0);
+  return (
+    <span className={down ? "text-muted text-xs" : "text-green text-xs"}>
+      <span aria-hidden="true">
+        {down ? "↓" : "↑"} {percent}%
+      </span>
+      <span className="sr-only">
+        {down ? "Down" : "Up"} {percent} percent on the 7 days before
+      </span>
     </span>
   );
 }
+
+function Figure({
+  label,
+  value,
+  children,
+}: {
+  label: string;
+  value: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div>
+      <dt className="text-muted text-sm">{label}</dt>
+      <dd className="font-display text-2xl font-semibold">{value}</dd>
+      {children}
+    </div>
+  );
+}
+
 export function PerformanceCard({
   estimatedViews,
   distance,
@@ -19,6 +49,7 @@ export function PerformanceCard({
   windowLabel,
   dailyMessage,
   unavailable = false,
+  retryHref,
   compact = false,
 }: {
   estimatedViews: string | null;
@@ -33,6 +64,8 @@ export function PerformanceCard({
   windowLabel: string;
   dailyMessage: string | null;
   unavailable?: boolean;
+  /** The page to load again when figures are missing. */
+  retryHref: string;
   compact?: boolean;
 }) {
   const maximum = Math.max(1, ...(days ?? []).map((d) => Number(d.estimated_impressions)));
@@ -70,130 +103,123 @@ export function PerformanceCard({
           <h2 className="font-display min-w-0 text-base font-semibold sm:text-lg">
             Campaign performance
           </h2>
-          <span className="text-green bg-green/10 inline-flex shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium whitespace-nowrap">
-            {windowLabel}
-          </span>
+          <StatusChip className="shrink-0 whitespace-nowrap">{windowLabel}</StatusChip>
         </header>
       )}
-      <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-        <div>
-          <dt className="text-muted text-sm">Estimated views</dt>
-          <dd className="font-display text-2xl font-semibold">{formatCount(estimatedViews)}</dd>
+      <dl className={cx("grid grid-cols-2 gap-4 sm:grid-cols-3", compact && "lg:grid-cols-5")}>
+        <Figure label="Estimated views" value={formatCount(estimatedViews)}>
           <Trend value={viewChange} />
-        </div>
-        <div>
-          <dt className="text-muted text-sm">Distance driven</dt>
-          <dd className="font-display text-2xl font-semibold">
-            {distance === null ? "—" : `${formatCount(Number(distance) / 1000)} km`}
-          </dd>
+          {estimatedViews === null ? null : (
+            <p className="text-muted text-xs">An estimate, not a count of people</p>
+          )}
+        </Figure>
+        <Figure
+          label="Distance driven"
+          value={distance === null ? "—" : `${formatCount(Number(distance) / 1000)} km`}
+        >
           <Trend value={distanceChange} />
-        </div>
+        </Figure>
+        <Figure label="Trips checked" value={formatCount(tripsChecked)} />
+        <Figure label="Trips passed" value={formatCount(tripsPassed)} />
         {cars === undefined ? null : (
-          <div>
-            <dt className="text-muted text-sm">Cars on the road</dt>
-            <dd className="font-display text-2xl font-semibold">{formatCount(cars)}</dd>
-            <p className="text-muted text-xs">About 15 minutes ago</p>
-          </div>
+          <Figure label="Cars on the road" value={formatCount(cars)}>
+            <p className="text-muted text-xs">As of about 15 minutes ago</p>
+          </Figure>
         )}
       </dl>
-      <p className="text-muted mt-3 text-xs">An estimate, not a count of people</p>
-      <p className="mt-3 text-sm">
-        Trips checked {formatCount(tripsChecked)} · Passed {formatCount(tripsPassed)}
-      </p>
-      <p className="text-muted text-xs">Every trip is checked before it counts.</p>
-      {unavailable && (
-        <p role="status" className="text-muted mt-3 text-sm">
-          Some performance figures couldn&apos;t be loaded. Refresh to try again.
+      {unavailable ? (
+        <p role="status" className="mt-4 text-sm">
+          Some figures couldn&apos;t be loaded.{" "}
+          <a href={retryHref} className="text-green font-semibold">
+            Try again
+          </a>
         </p>
-      )}
-      <div className="border-edge mt-4 border-t pt-3">
-        {days ? (
-          <>
-            <h3 className="text-sm font-semibold">Estimated views per day</h3>
-            <div
-              className="mt-3 grid grid-cols-[2.25rem_minmax(0,1fr)] gap-x-1"
-              role="img"
-              aria-label="Estimated views per day; daily figures below"
-            >
-              <div className="text-muted relative h-36 text-[11px]">
-                {ticks.map((tick) => (
-                  <span
-                    key={tick}
-                    className="absolute right-1 -translate-y-1/2"
-                    style={{ top: `${y(tick)}%` }}
-                  >
-                    {axisLabel(tick)}
-                  </span>
-                ))}
-              </div>
-              <div className="relative h-36 min-w-0">
-                <svg
-                  className="h-full w-full"
-                  viewBox="0 0 100 100"
-                  preserveAspectRatio="none"
-                  aria-hidden="true"
+      ) : days ? (
+        <div className="border-edge mt-4 border-t pt-3">
+          <h3 className="text-sm font-semibold">Estimated views per day</h3>
+          <div
+            className="mt-3 grid grid-cols-[2.25rem_minmax(0,1fr)] gap-x-1"
+            role="img"
+            aria-label="Estimated views per day; daily figures below"
+          >
+            <div className="text-muted relative h-36 text-[11px]">
+              {ticks.map((tick) => (
+                <span
+                  key={tick}
+                  className="absolute right-1 -translate-y-1/2"
+                  style={{ top: `${y(tick)}%` }}
                 >
-                  {ticks.map((tick) => (
-                    <line
-                      key={tick}
-                      x1="0"
-                      x2="100"
-                      y1={y(tick)}
-                      y2={y(tick)}
-                      stroke="#dce5d8"
-                      strokeWidth="1"
-                      vectorEffect="non-scaling-stroke"
-                    />
-                  ))}
-                  <polygon
-                    points={`${x(0)},92 ${points} ${x((days?.length ?? 1) - 1)},92`}
-                    fill="#e4f0df"
-                    fillOpacity="0.7"
-                  />
-                  <polyline
-                    points={points}
-                    fill="none"
-                    stroke="#235b3b"
-                    strokeWidth="2"
+                  {axisLabel(tick)}
+                </span>
+              ))}
+            </div>
+            <div className="relative h-36 min-w-0">
+              <svg
+                className="h-full w-full"
+                viewBox="0 0 100 100"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                {ticks.map((tick) => (
+                  <line
+                    key={tick}
+                    x1="0"
+                    x2="100"
+                    y1={y(tick)}
+                    y2={y(tick)}
+                    stroke="#dce5d8"
+                    strokeWidth="1"
                     vectorEffect="non-scaling-stroke"
                   />
-                </svg>
-                {days.map((d, i) => (
-                  <span
-                    key={d.date}
-                    aria-hidden="true"
-                    className="bg-green absolute size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white"
-                    style={{ left: `${x(i)}%`, top: `${y(Number(d.estimated_impressions))}%` }}
-                  />
                 ))}
-              </div>
-              <div
-                className="text-muted col-start-2 grid text-center text-[11px] sm:text-xs"
-                style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0,1fr))` }}
-              >
-                {days.map((d, i) => (
-                  <time key={d.date} dateTime={d.date} className="whitespace-nowrap">
-                    {dateLabel(d.date, i)}
-                  </time>
-                ))}
-              </div>
+                <polygon
+                  points={`${x(0)},92 ${points} ${x((days?.length ?? 1) - 1)},92`}
+                  fill="#e4f0df"
+                  fillOpacity="0.7"
+                />
+                <polyline
+                  points={points}
+                  fill="none"
+                  stroke="#235b3b"
+                  strokeWidth="2"
+                  vectorEffect="non-scaling-stroke"
+                />
+              </svg>
+              {days.map((d, i) => (
+                <span
+                  key={d.date}
+                  aria-hidden="true"
+                  className="bg-green absolute size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white"
+                  style={{ left: `${x(i)}%`, top: `${y(Number(d.estimated_impressions))}%` }}
+                />
+              ))}
             </div>
-            <details className="mt-4 text-sm">
-              <summary className="text-green cursor-pointer">Daily figures</summary>
-              <dl className="mt-3 grid grid-cols-2 gap-2">
-                {days.map((d) => (
-                  <div key={d.date} className="contents">
-                    <dt>{formatDate(d.date)}</dt>
-                    <dd>{formatCount(d.estimated_impressions)} views</dd>
-                  </div>
-                ))}
-              </dl>
-            </details>
-          </>
-        ) : (
-          dailyMessage && <p className="text-muted text-sm">{dailyMessage}</p>
-        )}
-      </div>
+            <div
+              className="text-muted col-start-2 grid text-center text-[11px] sm:text-xs"
+              style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0,1fr))` }}
+            >
+              {days.map((d, i) => (
+                <time key={d.date} dateTime={d.date} className="whitespace-nowrap">
+                  {dateLabel(d.date, i)}
+                </time>
+              ))}
+            </div>
+          </div>
+          <details className="mt-4 text-sm">
+            <summary className="text-green cursor-pointer">Daily figures</summary>
+            <dl className="mt-3 grid grid-cols-2 gap-2">
+              {days.map((d) => (
+                <div key={d.date} className="contents">
+                  <dt>{formatDate(d.date)}</dt>
+                  <dd>{formatCount(d.estimated_impressions)} views</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
+        </div>
+      ) : dailyMessage ? (
+        <p className="text-muted mt-4 text-sm">{dailyMessage}</p>
+      ) : null}
     </section>
   );
 }

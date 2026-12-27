@@ -106,13 +106,15 @@ the approved background-additions look: soft decorative Abuja skyline, faint
 Terrax stripes, cream/green backgrounds and white content. Advertiser Home has
 a fixed Terrax-van hero and actual artwork alongside the real campaign map;
 driver jobs put the actual frozen advert on the same van with Where to drive
-and Avoid chips. Wallet for money figures; megaphone for campaigns. Maps show
+and Avoid chips. Figures carry no icon tiles (owner, 27 December 2026, REQ-429);
+the menu keeps its megaphone for campaigns. Maps show
 actual areas with the existing component and activeMapStyle; no drawn roads or
 landmarks for a real campaign. The street map is our self-hosted Nigeria map (D180). Admin is plain white,
 minimal and spacious through shared styling, with existing behaviour/drawers.
 One Account combines company and sign-in details; invoices live only in Billing,
 linked from campaigns; Billing's approved design stays. Campaigns has a simple
-date timeline and advertiser/staff campaign pages/rows show Day X of Y using
+date timeline, shown below the list from two campaigns up, and advertiser/staff
+campaign pages/rows show Day X of Y while a campaign is running or paused, using
 current campaign dates, including extensions, with no new usage/delivery warning.
 The per-campaign Booked figure now shows amounts only, with no bar, percentage
 or colour (owner, 27–29 October 2026, REQ-253); D103/D104 money authority stays.
@@ -159,6 +161,7 @@ small labels use sans, and past jobs do not repeat their dated status. Demo
 work days use realistic qualifying mileage and separate next-day payments.
 
 **History:**
+- **2026-12-27** — Owner (REQ-429): the advertiser screens show only what is needed. The icon tiles beside figures, approved on 20 October as "Wallet for money figures; megaphone for campaigns" (D120), are gone, the figures share one panel, the skyline band is lower, and the timeline shows only from two campaigns up. The skyline, stripes, van and colours stay.
 - **2026-12-12** — Owner (REQ-376, D197): every password field on the website and in the driver app has the same eye button: sign in, reset password, account setup, change password, and the staff pop-ups that ask for your own password. A shown password stays out of feedback screenshots. Previously only the website's sign-in page had it. Built in `a17cb59a`, `0ee1c598`.
 - **2026-12-07** — Client, relayed by the owner (REQ-363): the sign-in page's password field has an eye button that shows or hides what is typed. Built in `dfc1d046`.
 - **2026-12-04** — Owner, 4 Dec 2026, after testing the preview on a phone (REQ-354, D185): enquiries are read and handled in the Inbox's Enquiries tab, and an advertiser invite lasts 7 days. Previously enquiries sat under Companies and an invite lasted 24 hours. Invites already sent keep their original deadline. Built in `4ffc0114`.

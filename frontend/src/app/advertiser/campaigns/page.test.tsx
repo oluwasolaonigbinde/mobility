@@ -19,20 +19,27 @@ beforeEach(() => {
 it("offers campaign creation to advertisers", async () => {
   mocks.role.mockResolvedValue({ advertiser_organization: { membership_role: "advertiser" } });
   render(await CampaignsPage({ searchParams: Promise.resolve({}) }));
-  expect(screen.getByRole("link", { name: "+ New campaign" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "New campaign" })).toBeInTheDocument();
+  expect(screen.getByText("No campaigns yet.")).toBeInTheDocument();
+  // With no campaign at all there is nothing to choose between.
+  expect(screen.queryByRole("navigation", { name: "Campaign groups" })).toBeNull();
 });
 
 it("shows only three campaign groups and marks the selected tab", async () => {
   mocks.role.mockResolvedValue({ advertiser_organization: { membership_role: "advertiser" } });
+  mocks.get.mockResolvedValue({
+    data: { items: [{ id: "one", name: "One", status: "active", currency: "NGN" }], total: 1 },
+  });
   render(await CampaignsPage({ searchParams: Promise.resolve({ group: "setup" }) }));
+  expect(screen.getByText("No campaigns being set up.")).toBeInTheDocument();
   const filters = screen.getByRole("navigation", { name: "Campaign groups" });
   const current = filters.querySelectorAll('[aria-current="page"]');
   expect(current).toHaveLength(1);
   expect(current[0]).toHaveAttribute("href", "/advertiser/campaigns?group=setup");
   expect(filters.querySelectorAll("a")).toHaveLength(3);
-  expect(filters.querySelector('a[href="/advertiser/campaigns"]')).not.toHaveAttribute(
-    "aria-current",
-  );
+  expect(
+    filters.querySelector('a[href="/advertiser/campaigns?group=running"]'),
+  ).not.toHaveAttribute("aria-current");
 });
 it.each([
   ["running", ["active", "paused"]],
@@ -88,10 +95,45 @@ it("never calls a paused campaign running: the tab says running or paused", asyn
   });
   render(await CampaignsPage({ searchParams: Promise.resolve({}) }));
   const filters = screen.getByRole("navigation", { name: "Campaign groups" });
-  expect(filters.querySelector('[aria-current="page"]')).toHaveTextContent("Running or paused");
-  expect(screen.getByText("3 campaigns · Running or paused")).toBeInTheDocument();
+  expect(filters.querySelector('[aria-current="page"]')).toHaveTextContent("Running or paused3");
+  expect(filters).toHaveTextContent("Being set up0");
   const pausedRow = screen.getByRole("link", { name: "Campaign 2" }).closest("tr")!;
   expect(pausedRow).toHaveTextContent("Paused");
+  // Running is the normal state of this tab.
+  expect(screen.getByRole("link", { name: "Campaign 1" }).closest("tr")).not.toHaveTextContent(
+    "Running",
+  );
+});
+it("opens the first group that has campaigns, and keeps a chosen empty one", async () => {
+  mocks.role.mockResolvedValue({ advertiser_organization: { membership_role: "advertiser" } });
+  mocks.get.mockResolvedValue({
+    data: { items: [{ id: "one", name: "One", status: "draft", currency: "NGN" }], total: 1 },
+  });
+  const view = render(await CampaignsPage({ searchParams: Promise.resolve({}) }));
+  expect(screen.getByRole("link", { name: "One" })).toHaveAttribute("data-row-link");
+  view.unmount();
+  render(await CampaignsPage({ searchParams: Promise.resolve({ group: "running" }) }));
+  expect(screen.getByText("No campaigns running or paused.")).toBeInTheDocument();
+});
+it("shows the last page when the list has become shorter than the address", async () => {
+  mocks.role.mockResolvedValue({ advertiser_organization: { membership_role: "advertiser" } });
+  mocks.get.mockResolvedValue({
+    data: {
+      items: Array.from({ length: 21 }, (_, i) => ({
+        id: `c${i}`,
+        name: `Campaign ${i}`,
+        status: "active",
+        currency: "NGN",
+      })),
+      total: 21,
+    },
+  });
+  render(await CampaignsPage({ searchParams: Promise.resolve({ offset: "400" }) }));
+  expect(screen.getByRole("link", { name: "Campaign 20" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Previous" })).toHaveAttribute(
+    "href",
+    "/advertiser/campaigns?group=running",
+  );
 });
 it("reads the complete population before applying a group filter", async () => {
   mocks.role.mockResolvedValue({ advertiser_organization: { membership_role: "advertiser" } });
@@ -138,6 +180,7 @@ it.each(["failed", "empty", "duplicate", "changed-total", "oversized"])(
       });
     render(await CampaignsPage({ searchParams: Promise.resolve({}) }));
     expect(screen.getByText(/^Your campaigns couldn't be loaded\./)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Campaigns" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "First campaign" })).toBeNull();
     expect(screen.queryByText("No campaigns yet")).toBeNull();
   },
@@ -168,10 +211,10 @@ it("shows each campaign's own remaining budget, never a total, and a dash when i
     },
   });
   render(await CampaignsPage({ searchParams: Promise.resolve({}) }));
-  expect(screen.getByRole("columnheader", { name: "Budget remaining" })).toBeInTheDocument();
+  expect(screen.getByRole("columnheader", { name: "Budget" })).toBeInTheDocument();
   const cell = (id: string) =>
     screen.getByRole("link", { name: `Campaign ${id}` }).closest("tr")!.lastElementChild!;
-  expect(cell("full")).toHaveTextContent("₦1,000Budget ₦1,000");
+  expect(cell("full")).toHaveTextContent("₦1,000 leftof ₦1,000");
   expect(cell("daily")).toHaveTextContent("—Budget —");
   expect(cell("missing")).toHaveTextContent("—Budget —");
   expect(document.body).not.toHaveTextContent("₦1,025.00");

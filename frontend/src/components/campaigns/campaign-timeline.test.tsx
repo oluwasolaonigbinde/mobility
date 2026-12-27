@@ -1,8 +1,8 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { CampaignTimeline } from "./campaign-timeline";
 
-it("lists running, scheduled and finished dates with extensions on the campaign itself", () => {
+it("lists the running campaign first, then the scheduled and the finished one", () => {
   const campaign = {
     id: "one",
     name: "Running",
@@ -40,16 +40,37 @@ it("lists running, scheduled and finished dates with extensions on the campaign 
     within(timeline)
       .getAllByRole("link")
       .map((link) => link.textContent),
-  ).toEqual(["Finished", "Running", "Scheduled"]);
+  ).toEqual(["Running", "Scheduled", "Finished"]);
   expect(within(timeline).getByRole("link", { name: "Running" })).toHaveAttribute(
     "href",
     "/advertiser/campaigns/one",
   );
   expect(timeline).toHaveTextContent("30 Nov 2026");
+  // Running is the normal state here; the others say theirs.
+  const rows = within(timeline).getAllByRole("listitem");
+  expect(rows[0]).not.toHaveTextContent("RunningRunning");
+  expect(rows[1]).toHaveTextContent("Approved");
+  expect(rows[2]).toHaveTextContent("Finished");
   expect(within(timeline).queryByText("Draft")).toBeNull();
   expect(within(timeline).queryByText("Undated")).toBeNull();
 });
-it("does not invent a timeline for an empty account", () => {
-  const { container } = render(<CampaignTimeline campaigns={[]} />);
+const finished = (month: number) => ({
+  id: String(month),
+  name: `Month ${month}`,
+  status: "finished",
+  start_at: `2026-0${month}-01T10:00Z`,
+  end_at: `2026-0${month}-20T10:00Z`,
+});
+it.each([[[]], [[finished(1)]]])("adds nothing to a list of fewer than two", (campaigns) => {
+  const { container } = render(<CampaignTimeline campaigns={campaigns} />);
   expect(container).toBeEmptyDOMElement();
+});
+it("shows the five latest and the rest after Show more", () => {
+  render(<CampaignTimeline campaigns={[1, 2, 3, 4, 5, 6, 7].map(finished)} />);
+  expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(
+    [7, 6, 5, 4, 3].map((month) => `Month ${month}`),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+  expect(screen.getAllByRole("link")).toHaveLength(7);
+  expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
 });

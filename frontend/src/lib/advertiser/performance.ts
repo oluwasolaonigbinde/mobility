@@ -87,9 +87,9 @@ export function summarizePerformance(c: Campaign, rows: PerformanceDay[] | null,
         : c.status === "finished"
           ? "Final 7 days"
           : "Last 7 days",
-    dailyMessage: empty
-      ? "No results yet"
-      : c.status === "cancelled"
+    // An empty window says so in its label, a cancelled campaign in its status.
+    dailyMessage:
+      empty || c.status === "cancelled"
         ? null
         : suppressed
           ? "Not enough cars yet to show daily figures."
