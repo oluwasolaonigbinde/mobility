@@ -15,7 +15,7 @@ from app.services.billing.gateway import (
     process_payment_gateway_event,
     record_payment_gateway_failure,
 )
-from app.services.unexpected_errors import report_unexpected
+from app.services.unexpected_errors import one_report_per_error, report_unexpected
 
 logger = logging.getLogger(__name__)
 
@@ -104,11 +104,12 @@ async def sweep_payment_gateway_events(ctx: dict[str, Any]) -> dict[str, int]:
     processed = 0
     failed = 0
     for event_id in event_ids:
-        try:
-            await process_payment_gateway_event_job(ctx, str(event_id))
-            processed += 1
-        except Exception as exc:
-            # Whatever the event job did not report itself; an error is reported once.
-            report_unexpected(exc)
-            failed += 1
+        with one_report_per_error():
+            try:
+                await process_payment_gateway_event_job(ctx, str(event_id))
+                processed += 1
+            except Exception as exc:
+                # Whatever the event job did not report itself.
+                report_unexpected(exc)
+                failed += 1
     return {"selected": len(event_ids), "processed": processed, "failed": failed}

@@ -64,55 +64,71 @@ const sentryInitFilters = {
     schema: [],
   },
   create(context) {
-    const namespaces = new Set(); // import * as Sentry, import Sentry
-    const inits = new Set(); // import { init }, import { init as start }
+    const { sourceCode } = context;
     const isSdkImport = (node) =>
       node?.type === "ImportExpression" && node.source.value === SENTRY_SDK;
-    // import("@sentry/nextjs").then((sentry) => ...): the callback's parameter is the SDK.
-    const noteThenParameter = (node) => {
-      const { callee } = node;
-      if (
-        callee.type === "MemberExpression" &&
-        callee.property.name === "then" &&
-        isSdkImport(callee.object) &&
-        node.arguments[0]?.params?.[0]?.type === "Identifier"
-      ) {
-        namespaces.add(node.arguments[0].params[0].name);
+    // What a name is bound to, by scope: "sdk" (the whole module), "init", or neither.
+    const binding = (identifier) => {
+      let scope = sourceCode.getScope(identifier);
+      let variable = null;
+      for (; scope && !variable; scope = scope.upper) variable = scope.set.get(identifier.name);
+      const definition = variable?.defs[0];
+      if (!definition) return null;
+      const { node, type } = definition;
+      if (type === "ImportBinding") {
+        if (definition.parent.source.value !== SENTRY_SDK) return null;
+        if (node.type !== "ImportSpecifier") return "sdk";
+        return node.imported.name === "init" ? "init" : null;
       }
+      // const sdk = await import("@sentry/nextjs")
+      if (type === "Variable" && node.id === definition.name) {
+        const value = node.init?.type === "AwaitExpression" ? node.init.argument : node.init;
+        return isSdkImport(value) ? "sdk" : null;
+      }
+      // import("@sentry/nextjs").then((sdk) => ...)
+      if (type === "Parameter" && node.params[0] === definition.name) {
+        const call = node.parent;
+        return call?.type === "CallExpression" &&
+          call.arguments[0] === node &&
+          call.callee.type === "MemberExpression" &&
+          call.callee.property.name === "then" &&
+          isSdkImport(call.callee.object)
+          ? "sdk"
+          : null;
+      }
+      return null;
     };
-    const isInit = ({ callee }) =>
-      callee.type === "Identifier"
-        ? inits.has(callee.name)
-        : callee.type === "MemberExpression" &&
-          (callee.property.name === "init" || callee.property.value === "init") &&
-          ((callee.object.type === "Identifier" && namespaces.has(callee.object.name)) ||
-            (callee.object.type === "AwaitExpression" && isSdkImport(callee.object.argument)));
-    const filters = (options) =>
-      options?.type === "ObjectExpression" &&
-      options.properties.some(
-        (property) =>
-          property.type === "Property" &&
-          (property.key.name === "beforeSend" || property.key.value === "beforeSend") &&
-          !(property.value.type === "Identifier" && property.value.name === "undefined") &&
-          !(property.value.type === "Literal" && property.value.value === null),
-      );
-    return {
-      ImportDeclaration(node) {
-        if (node.source.value !== SENTRY_SDK) return;
-        for (const specifier of node.specifiers) {
-          if (specifier.type === "ImportSpecifier") {
-            if (specifier.imported.name === "init") inits.add(specifier.local.name);
-          } else {
-            namespaces.add(specifier.local.name);
-          }
+    const isInit = ({ callee }) => {
+      if (callee.type === "Identifier") return binding(callee) === "init";
+      if (callee.type !== "MemberExpression") return false;
+      const named = callee.computed ? callee.property.value : callee.property.name;
+      if (named !== "init") return false;
+      const target = callee.object;
+      if (target.type === "Identifier") return binding(target) === "sdk";
+      return target.type === "AwaitExpression" && isSdkImport(target.argument);
+    };
+    // The last beforeSend wins, and a spread after it could replace it.
+    const filters = (options) => {
+      if (options?.type !== "ObjectExpression") return false;
+      let filtered = false;
+      for (const property of options.properties) {
+        if (property.type !== "Property") {
+          filtered = false;
+          continue;
         }
-      },
-      VariableDeclarator(node) {
-        const value = node.init?.type === "AwaitExpression" ? node.init.argument : null;
-        if (isSdkImport(value) && node.id.type === "Identifier") namespaces.add(node.id.name);
-      },
+        const key = property.computed
+          ? property.key.value
+          : (property.key.name ?? property.key.value);
+        if (key !== "beforeSend") continue;
+        const { value } = property;
+        filtered =
+          !(value.type === "Identifier" && value.name === "undefined") &&
+          !(value.type === "Literal" && value.value === null);
+      }
+      return filtered;
+    };
+    return {
       CallExpression(node) {
-        noteThenParameter(node);
         if (isInit(node) && !filters(node.arguments[0])) {
           context.report({ node, messageId: "unfiltered" });
         }

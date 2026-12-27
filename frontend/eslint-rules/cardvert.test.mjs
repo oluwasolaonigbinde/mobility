@@ -80,6 +80,12 @@ for (const [name, code] of [
   ["an undefined filter", `${sdk}Sentry.init({ dsn: "x", beforeSend: undefined });\n`],
   ["a null filter", `${sdk}Sentry.init({ dsn: "x", beforeSend: null });\n`],
   ["no options", `${sdk}Sentry.init();\n`],
+  ["a spread after the filter", `${sdk}Sentry.init({ beforeSend: (event) => event, ...rest });\n`],
+  ["a computed key", `${sdk}Sentry.init({ [beforeSend]: (event) => event });\n`],
+  [
+    "a call before the import",
+    'Sentry.init({ dsn: "x" });\nimport * as Sentry from "@sentry/nextjs";\n',
+  ],
   [
     "a dynamic import",
     'export const load = () => import("@sentry/nextjs").then((sentry) => sentry.init({ dsn: "x" }));\n',
@@ -98,6 +104,11 @@ for (const [name, code] of [
 for (const [name, code] of [
   ["a filter", `${sdk}Sentry.init({ dsn: "x", beforeSend: (event) => event });\n`],
   ["a quoted filter", `${sdk}Sentry.init({ dsn: "x", "beforeSend": (event) => event });\n`],
+  ["a spread before the filter", `${sdk}Sentry.init({ ...rest, beforeSend: (event) => event });\n`],
+  [
+    "a local name that shadows the import",
+    `${sdk}export function start(Sentry) {\n  Sentry.init({ dsn: "x" });\n}\n`,
+  ],
   [
     "a local object named sentry",
     "const sentry = { init: () => 1 };\nexport const x = sentry.init();\n",
