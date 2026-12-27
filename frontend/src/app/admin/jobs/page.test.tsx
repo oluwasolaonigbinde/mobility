@@ -399,7 +399,7 @@ it("says each list's empty state, and No jobs match for a search", async () => {
     ["offer_sent", "No offers waiting for an answer."],
     ["to_start", "No jobs are ready to start."],
     ["running", "No jobs running."],
-    ["not_driving", "Every car on a running job is driving."],
+    ["not_driving", "No car on a running campaign has gone 7 days without driving."],
     ["car_approval_expired", "No running job has a car whose approval expired."],
   ];
   for (const [status, words] of empties) {

@@ -122,7 +122,7 @@ export function FleetPanel({
   if (!fleet)
     return addBank ? (
       <Panel title="Bank details">
-        <div className="staff-section-actions p-4">{addBank}</div>
+        <div className="staff-section-actions">{addBank}</div>
       </Panel>
     ) : null;
   const restorable = canRestore && (fleet.status === "suspended" || fleet.restore_unfinished);
@@ -152,7 +152,7 @@ export function FleetPanel({
         ]}
       />
       {canMove || restorable || addBank ? (
-        <div className="staff-section-actions p-4">
+        <div className="staff-section-actions">
           {canMove ? (
             <ActionDialog {...changeFleetDialog(driver, others)} variant="secondary" />
           ) : null}

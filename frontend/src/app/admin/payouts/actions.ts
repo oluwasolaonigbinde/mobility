@@ -64,18 +64,18 @@ export async function processTripAction(formData: FormData): Promise<ActionResul
     });
     steps.push(
       payout
-        ? `Trip pay: ${formatMoney(payout.final_payout, payout.currency)} for ${formatDuration(payout.eligible_seconds)} in the campaign area · Status: ${adminStatus(payout.ledger_entry?.status)}`
+        ? `Trip pay: ${formatMoney(payout.final_payout, payout.currency)} for ${formatDuration(payout.eligible_seconds)} in the campaign area. Status: ${adminStatus(payout.ledger_entry?.status)}`
         : "Trip pay calculated",
     );
   } catch (error) {
     unstable_rethrow(error);
     const reason = error instanceof ApiError ? publicActionError(error, PAY_REFUSALS) : UNREACHABLE;
-    return { error: `${reason}${steps.length ? ` (completed: ${steps.join(" · ")})` : ""}` };
+    return { error: `${reason}${steps.length ? ` (completed: ${steps.join(", ")})` : ""}` };
   }
 
   revalidatePath("/admin/finance/payouts");
   revalidatePath("/admin/drivers/[driverId]", "page");
-  return { done: steps.join(" · ") };
+  return { done: `${steps.join(". ")}.` };
 }
 
 const DEDUCT_REFUSALS = {

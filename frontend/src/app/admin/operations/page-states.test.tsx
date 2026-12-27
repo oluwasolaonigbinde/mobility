@@ -269,6 +269,21 @@ it("never says there is nothing to do while a list couldn't be read", async () =
   expect(screen.queryByText("Nothing to do.")).toBeNull();
 });
 
+it("says once that the to-do list couldn't load when every kind failed", async () => {
+  for (const path of [
+    "/api/v1/admin/campaigns/pending-review",
+    "/api/v1/admin/campaign-change-requests/pending",
+    "/api/v1/admin/complaints",
+    "/api/v1/admin/campaigns",
+    "/api/v1/admin/campaign-assignments?jobs_to_fit",
+    "/api/v1/admin/campaign-assignments?jobs_to_start",
+    "/api/v1/admin/payouts/automatic/alerts",
+  ])
+    mocks.routes[path] = offline();
+  await renderPage();
+  expect(screen.getByText("Couldn't load the to-do list.")).toBeVisible();
+});
+
 it("says one unreadable figure is Unavailable beside the others", async () => {
   mocks.routes["/api/v1/admin/operations-summary"] = {
     data: { figures: { active_campaigns: null, cars_drove_today: 3, drivers_available: 2 } },

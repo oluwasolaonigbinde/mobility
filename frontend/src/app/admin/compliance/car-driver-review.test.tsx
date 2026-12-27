@@ -263,7 +263,7 @@ it("is not found for a malformed driver id or a driver the server does not know"
 });
 
 it.each([
-  ["applied", "The driver has not sent everything yet."],
+  ["applied", "Waiting for the driver's documents."],
   ["not_approved", "This application was not approved."],
 ])("shows no evidence, decision or read while the review is closed (%s)", async (stage, words) => {
   setup(["identity.decide", "vehicle_documents.decide", "drivers.status"]);
@@ -278,7 +278,7 @@ it.each([
     expect(container).toHaveTextContent(words);
     expect(screen.getByRole("link", { name: "Open driver" })).toBeVisible();
     expect(screen.queryAllByRole("button")).toHaveLength(0);
-    expect(screen.queryByText(/^Waiting/)).toBeNull();
+    expect(screen.queryByText(/^Waiting \d/)).toBeNull();
     unmount();
   }
 });

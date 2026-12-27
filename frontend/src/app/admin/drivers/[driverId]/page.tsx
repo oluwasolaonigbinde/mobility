@@ -24,7 +24,7 @@ import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { ApiError } from "@/lib/api/errors";
-import { HOLD_UPS } from "@/lib/assignments/start-message";
+import { fittingLines, HOLD_UPS } from "@/lib/assignments/start-message";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { getSessionToken } from "@/lib/auth/session";
 import { requireStaff } from "@/lib/staff/access";
@@ -32,11 +32,12 @@ import { readActivity } from "@/lib/staff/activity";
 import { carLook, carWords } from "@/lib/staff/car-states";
 import { documentKinds, documentLabel, reasonWords } from "@/lib/staff/documents";
 import { dayRange, moneyFigure, shortDay } from "@/lib/staff/format";
-import { jobLook } from "@/lib/staff/job-states";
+import { isIdle, jobLook, lastDrove } from "@/lib/staff/job-states";
 import { NONE } from "@/lib/staff/none";
 import { overpaidLines } from "@/lib/staff/payouts";
 import { oneOf } from "@/lib/staff/query";
 import {
+  appliedNote,
   DRIVER_STAGE_TONES,
   DRIVER_STAGE_WORDS,
   driverStops,
@@ -48,7 +49,6 @@ import { driverActions, type DriverAction } from "@/lib/staff/record-actions";
 import { readDriver } from "../../entity-reads";
 import { deductAction, processTripAction } from "../../payouts/actions";
 import { offerJobAction } from "../../assignments/actions";
-import { ReviewClosed } from "../../compliance/review-closed";
 import { JobCancelDialog } from "../../assignments/job-cancel-dialog";
 import { BankCheckFields } from "./bank-check-fields";
 import { changeFleetDialog, FleetPanel, readOtherFleets } from "./fleet-panel";
@@ -427,7 +427,21 @@ export default async function DriverPage({
   // No line for a stopped driver: it would point at a stage they can't move to.
   const onRoute = ["applied", "approved", "available", "on_a_job"].includes(stage);
   const unfinished = stage === "applied" && documents?.review_open === false;
-  const reasons = unfinished ? ["The driver has not sent everything yet"] : stageLines(driver);
+  const reasons =
+    stage === "applied"
+      ? [
+          // The same words as this applicant's row on Drivers.
+          appliedNote(
+            driver,
+            documents && {
+              person: personPending,
+              bank: Boolean(uncheckedBank),
+              car: Boolean(pendingCar),
+              complete: true,
+            },
+          ),
+        ]
+      : stageLines(driver);
   const chip = <Chip tone={DRIVER_STAGE_TONES[stage]}>{DRIVER_STAGE_WORDS[stage]}</Chip>;
 
   return (
@@ -653,31 +667,34 @@ async function Overview({
         ]),
   ];
   return (
-    <div className="staff-cols">
+    // A tall Current job leaves its extra height under the panels beside it, not between them.
+    <div className="staff-cols xl:grid-rows-[auto_1fr]">
       <section className="staff-surface" aria-label="Details">
         <Facts items={items} />
       </section>
       {job ? (
-        <Panel title="Current job">
-          <Facts
-            narrow
-            items={[
-              {
-                label: "Campaign",
-                value: (
-                  <Link href={`/admin/campaigns/${job.campaign_id}`} className="staff-link">
-                    {job.campaign_name}
-                  </Link>
-                ),
-              },
-              { label: "Car", value: job.plate },
-              {
-                label: "Since",
-                value: job.started_at ? shortDay(job.started_at) : "Accepted, not started",
-              },
-            ]}
-          />
-        </Panel>
+        <div className="xl:row-span-2">
+          <Panel title="Current job">
+            <Facts
+              narrow
+              items={[
+                {
+                  label: "Campaign",
+                  value: (
+                    <Link href={`/admin/campaigns/${job.campaign_id}`} className="staff-link">
+                      {job.campaign_name}
+                    </Link>
+                  ),
+                },
+                { label: "Car", value: job.plate },
+                {
+                  label: "Since",
+                  value: job.started_at ? shortDay(job.started_at) : "Accepted, not started",
+                },
+              ]}
+            />
+          </Panel>
+        </div>
       ) : null}
       {fleet}
     </div>
@@ -701,17 +718,22 @@ function DocumentsTab({
         <Unavailable what="the documents" retryHref={retry} />
       </section>
     );
-  if (!documents.review_open) return <ReviewClosed turnedDown={turnedDown} />;
+  // The header says whose turn it is.
+  if (!documents.review_open)
+    return (
+      <section className="staff-surface" aria-label="Documents">
+        <Empty>{turnedDown ? "This application was not approved." : "No documents yet."}</Empty>
+      </section>
+    );
   const person = documents.person_payee;
   const cars = documents.vehicles ?? [];
   const now = new Date();
   const carState = (car: (typeof cars)[number]) => {
     const { status, valid_until: until } = car;
-    if (
-      status === "expired" ||
-      (status === "approved" && until && Date.parse(until) <= now.getTime())
-    )
+    if (["expired", "approved"].includes(status) && until && Date.parse(until) <= now.getTime())
       return <Chip tone="red">Approval expired</Chip>;
+    // Never approved: the papers it was sent with were out of date.
+    if (status === "expired") return <Chip tone="red">Documents expired</Chip>;
     if (status === "approved" && until)
       return <Chip tone="quiet">Approved until {formatDate(until)}</Chip>;
     return look(REVIEW, status);
@@ -861,86 +883,86 @@ async function CarsTab({
     return [];
   };
   return (
-    <section className="staff-surface" aria-label="Cars">
+    <section aria-label="Cars">
       {addCar ? (
-        <div className="staff-panel-head">
-          <span className="ml-auto">
-            <ActionDialog {...addCar} variant="secondary" />
-          </span>
+        <div className="mb-4 flex justify-end">
+          <ActionDialog {...addCar} variant="secondary" />
         </div>
       ) : null}
-      {!page ? (
-        <Unavailable what="cars" retryHref={here} />
-      ) : (
-        <>
-          <DataTable
-            caption="Cars"
-            rows={page.items}
-            rowKey={(car) => car.id}
-            stack="rows"
-            empty={<Empty>No cars yet.</Empty>}
-            columns={[
-              {
-                key: "plate",
-                header: "Plate",
-                cell: (car) => (
-                  <span className="font-medium whitespace-nowrap">{car.plate_number}</span>
-                ),
-              },
-              {
-                key: "car",
-                header: "Car",
-                cell: (car) => carWords(car) ?? NONE,
-              },
-              {
-                key: "status",
-                header: "Status",
-                phone: "amount" as const,
-                cell: (car) => {
-                  const state = carLook(car, carsInReview?.has(car.id), now);
-                  return <Chip tone={state.tone}>{state.label}</Chip>;
-                },
-              },
-              {
-                key: "until",
-                header: "Approved until",
-                cell: (car) =>
-                  car.approval_valid_until ? (
-                    <span className="staff-num">
-                      <span className="sm:hidden">Approved until </span>
-                      {formatDate(car.approval_valid_until)}
-                    </span>
-                  ) : (
-                    NONE
+      <div className="staff-surface">
+        {!page ? (
+          <Unavailable what="cars" retryHref={here} />
+        ) : (
+          <>
+            <DataTable
+              caption="Cars"
+              rows={page.items}
+              rowKey={(car) => car.id}
+              stack="rows"
+              empty={<Empty>No cars yet.</Empty>}
+              columns={[
+                {
+                  key: "plate",
+                  header: "Plate",
+                  cell: (car) => (
+                    <span className="font-medium whitespace-nowrap">{car.plate_number}</span>
                   ),
-              },
-              ...(canManage
-                ? [
-                    {
-                      key: "actions",
-                      header: "Action",
-                      align: "end" as const,
-                      cell: (car: Car) => {
-                        const items = carMenu(car);
-                        return items.length ? (
-                          <span className="flex flex-wrap justify-end gap-x-4 gap-y-1">
-                            <NamedActions items={items} name={car.plate_number} links />
-                          </span>
-                        ) : null;
+                },
+                {
+                  key: "car",
+                  header: "Car",
+                  cell: (car) => carWords(car) ?? NONE,
+                },
+                {
+                  key: "status",
+                  header: "Status",
+                  phone: "amount" as const,
+                  cell: (car) => {
+                    const state = carLook(car, carsInReview?.has(car.id), now);
+                    return <Chip tone={state.tone}>{state.label}</Chip>;
+                  },
+                },
+                {
+                  key: "until",
+                  header: "Approved until",
+                  cell: (car) =>
+                    car.approval_valid_until ? (
+                      <span className="staff-num">
+                        <span className="sm:hidden">Approved until </span>
+                        {formatDate(car.approval_valid_until)}
+                      </span>
+                    ) : (
+                      NONE
+                    ),
+                },
+                ...(canManage
+                  ? [
+                      {
+                        key: "actions",
+                        header: "Action",
+                        align: "end" as const,
+                        cell: (car: Car) => {
+                          const items = carMenu(car);
+                          return items.length ? (
+                            <span className="flex flex-wrap justify-end gap-x-4 gap-y-1">
+                              <NamedActions items={items} name={car.plate_number} links />
+                            </span>
+                          ) : null;
+                        },
                       },
-                    },
-                  ]
-                : []),
-            ]}
-          />
-          <ListFoot
-            total={page.total}
-            limit={PAGE}
-            offset={offset}
-            hrefFor={(next) => `/admin/drivers/${driverId}?tab=cars&offset=${next}`}
-          />
-        </>
-      )}
+                    ]
+                  : []),
+              ]}
+            />
+            <ListFoot
+              total={page.total}
+              limit={PAGE}
+              offset={offset}
+              hrefFor={(next) => `/admin/drivers/${driverId}?tab=cars&offset=${next}`}
+            />
+          </>
+        )}
+      </div>
     </section>
   );
 }
@@ -971,6 +993,7 @@ async function JobsTab({
       </section>
     );
   type Job = (typeof page.items)[number];
+  const now = new Date();
   return (
     <section className="staff-surface" aria-label="Jobs">
       <DataTable
@@ -1013,7 +1036,12 @@ async function JobsTab({
               return <Chip tone={look.tone}>{look.label}</Chip>;
             },
             notes: (job) => [
-              job.held_up_by && job.held_up_by !== "paused" ? HOLD_UPS[job.held_up_by] : null,
+              ...(job.fitting?.fit_by
+                ? fittingLines(job.fitting, job.held_up_by)
+                : [
+                    job.held_up_by && job.held_up_by !== "paused" ? HOLD_UPS[job.held_up_by] : null,
+                  ]),
+              isIdle(job) ? lastDrove(job, now) : null,
             ],
           },
           {
@@ -1056,8 +1084,8 @@ async function JobsTab({
 }
 
 /**
- * When a job was offered until it starts, then the days it ran. An offer that is over without
- * starting keeps its last day.
+ * When a job was offered until it starts, then the days it ran. An offer that never ran adds
+ * what became of it, when that was on another day.
  */
 function jobDates(job: components["schemas"]["CampaignAssignmentRead"]): string | undefined {
   const ended =
@@ -1071,8 +1099,14 @@ function jobDates(job: components["schemas"]["CampaignAssignmentRead"]): string 
   const offered = shortDay(job.offered_at);
   if (!offered) return undefined;
   const last = shortDay(ended);
-  if (last === offered) return `Offered and ended ${offered}`;
-  return last ? `Offered ${offered}, ended ${last}` : `Offered ${offered}`;
+  if (!last || last === offered) return `Offered ${offered}`;
+  const over =
+    job.status === "finished"
+      ? "ended"
+      : job.status === "cancelled" && !job.accepted_at
+        ? "withdrawn"
+        : job.status;
+  return `Offered ${offered}, ${over} ${last}`;
 }
 
 const readBalance = (api: Api, driverId: string, currency: string) =>

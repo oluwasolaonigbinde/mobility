@@ -421,6 +421,17 @@ it("tells an empty filter apart from no drivers at all", async () => {
   render(await page({ status: "suspended" }));
   expect(screen.getByText("No drivers match.")).toBeVisible();
   expect(screen.getByRole("link", { name: "Clear" })).toHaveAttribute("href", "/admin/drivers");
+  expect(screen.queryByRole("link", { name: /Search cars/ })).toBeNull();
+});
+
+it("carries a search that finds no driver over to Cars, where a plate is found", async () => {
+  mocks.get.mockResolvedValue({ data: { items: [], total: 0 } });
+  render(await page({ q: "ABJ-482" }));
+  expect(screen.getByText("No drivers match.")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Search cars for ‘ABJ-482’" })).toHaveAttribute(
+    "href",
+    "/admin/cars?q=ABJ-482",
+  );
 });
 
 it("says a failed read is unavailable, never an empty list", async () => {

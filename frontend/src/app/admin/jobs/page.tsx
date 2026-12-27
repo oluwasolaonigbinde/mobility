@@ -13,8 +13,8 @@ import { earlyEndLines } from "@/lib/assignments/job-end";
 import { fittingLines, jobBlocker, tripsStoppedBy } from "@/lib/assignments/start-message";
 import { getSessionToken } from "@/lib/auth/session";
 import { requireStaff } from "@/lib/staff/access";
-import { countFigure, shortDay, waitingFor } from "@/lib/staff/format";
-import { isIdle, JOB_STATES, jobLook, type JobLook } from "@/lib/staff/job-states";
+import { countFigure, shortDay } from "@/lib/staff/format";
+import { isIdle, JOB_STATES, jobLook, lastDrove, type JobLook } from "@/lib/staff/job-states";
 import { NONE } from "@/lib/staff/none";
 import { startJobAction } from "../assignments/actions";
 import { JobCancelDialog } from "../assignments/job-cancel-dialog";
@@ -39,7 +39,7 @@ const LISTS = {
     counted: true,
   },
   to_fit: {
-    label: "To fit",
+    label: JOB_STATES.toFit.label,
     query: { attention: "jobs_to_fit" },
     empty: "No jobs are waiting to be fitted.",
     counted: true,
@@ -54,7 +54,7 @@ const LISTS = {
   not_driving: {
     label: JOB_STATES.idle.label,
     query: { attention: "inactive_car" },
-    empty: "Every car on a running job is driving.",
+    empty: "No car on a running campaign has gone 7 days without driving.",
     counted: true,
   },
   car_approval_expired: {
@@ -84,26 +84,12 @@ function rowState(job: Job, list: List, readiness: Readiness | undefined, now: D
       action: "remove",
     };
   }
-  if (job.fitting?.fit_by)
-    return {
-      chip: job.fitting.late ? { label: "Late", tone: "red" } : { label: "To fit", tone: "gold" },
-      lines: fittingLines(job.fitting, job.held_up_by),
-    };
   // A paused campaign (D187) and stopped trips lead the chip, keeping their own lines.
   const look = jobLook(job);
+  if (job.fitting?.fit_by) return { chip: look, lines: fittingLines(job.fitting, job.held_up_by) };
   const chip = list === "not_driving" && look === JOB_STATES.active ? JOB_STATES.idle : look;
-  if (list === "not_driving" || isIdle(job)) {
-    const flag = job.activity_flags?.find((item) => item.flag_type === "inactivity");
-    const drove = waitingFor(flag?.last_verified_activity_at, now);
-    return {
-      chip,
-      lines: [
-        tripsStoppedBy(job),
-        drove ? `Last drove ${drove.toLowerCase()} ago` : "Not driven since the job started",
-      ],
-      action: "remove",
-    };
-  }
+  if (list === "not_driving" || isIdle(job))
+    return { chip, lines: [tripsStoppedBy(job), lastDrove(job, now)], action: "remove" };
   if (job.status === "offered") {
     const expires = shortDay(job.expires_at);
     return { chip, lines: [expires && `Expires ${expires}`], action: "withdraw" };

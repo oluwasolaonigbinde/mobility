@@ -12,21 +12,20 @@ const CAR_STATES: Record<string, { label: string; tone?: ChipTone }> = {
 
 /**
  * The one chip of a car, the same on Cars and on its driver's record. An ended approval is
- * said whether or not the expiry check has moved the car back to pending yet, until new
- * documents are with Compliance. `inReview` is whether they are; undefined when that could
+ * said by its end date, the rule of Cars > Approval expired, whether or not the expiry check
+ * has moved the car back to pending yet, until new documents are with Compliance. `inReview` is whether they are; undefined when that could
  * not be read.
  */
 export function carLook(
-  car: Pick<Car, "status" | "approval_valid_until" | "work_block">,
+  car: Pick<Car, "status" | "approval_valid_until">,
   inReview: boolean | undefined,
   now: Date,
 ): { label: string; tone?: ChipTone } {
   const pending = car.status === "pending";
   const ended =
     (pending || car.status === "active") &&
-    (car.work_block === "car_approval_expired" ||
-      (Boolean(car.approval_valid_until) &&
-        Date.parse(car.approval_valid_until!) <= now.getTime()));
+    Boolean(car.approval_valid_until) &&
+    Date.parse(car.approval_valid_until!) <= now.getTime();
   if (ended && !(pending && inReview)) return { label: "Approval expired", tone: "red" };
   if (pending && inReview === false) return { label: "Waiting for documents" };
   return CAR_STATES[car.status] ?? { label: "Unknown" };

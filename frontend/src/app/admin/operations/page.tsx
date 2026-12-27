@@ -191,7 +191,15 @@ export default async function OperationsDashboard({
           />
           <div className="staff-surface">
             {failed.length ? (
-              <Unavailable what={failed.join(", ").toLowerCase()} retryHref={href()} />
+              // The buttons above already name every kind.
+              <Unavailable
+                what={
+                  failed.length === SOURCES.length
+                    ? "the to-do list"
+                    : failed.join(", ").toLowerCase()
+                }
+                retryHref={href()}
+              />
             ) : null}
             {!rows ? (
               <Unavailable what="this list" retryHref={href(selected, offset)} />

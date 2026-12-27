@@ -307,7 +307,7 @@ it("shows each identity document's state and why changes were asked", async () =
 });
 
 it.each([
-  ["pending", "The driver has not sent everything yet."],
+  ["pending", "No documents yet."],
   ["rejected", "This application was not approved."],
 ])("keeps the documents of a %s application closed", async (onboarding_status, words) => {
   setup([], {
@@ -338,7 +338,8 @@ it("shows each car's documents: approved until a day, or why changes were asked"
         reason_code: "document_unreadable",
       },
       { submission_id: "s3", status: "pending_review", make: "Kia", model: "Rio" },
-      { submission_id: "s4", plate_number: "KJA-4", status: "expired" },
+      { submission_id: "s4", plate_number: "KJA-4", status: "expired", valid_until: "2026-06-30" },
+      { submission_id: "s6", plate_number: "KJA-6", status: "expired" },
       { submission_id: "s5", plate_number: "KJA-5", status: "approved", valid_until: "2020-06-30" },
     ],
   };
@@ -351,6 +352,8 @@ it("shows each car's documents: approved until a day, or why changes were asked"
   expect(cars.getByText("Kia Rio")).toBeVisible();
   // One word for an approval that has ended, the same as on Cars.
   expect(cars.getAllByText("Approval expired")).toHaveLength(2);
+  // Its papers were out of date before any approval: none ended.
+  expect(cars.getByText("Documents expired")).toBeVisible();
 });
 
 it("says the documents are unavailable when they cannot be read", async () => {
@@ -503,8 +506,23 @@ it("lists jobs with Withdraw or Remove only on open ones, for staff who manage j
         offered_at: "2026-11-20T09:00:00Z",
         declined_at: "2026-11-20T15:00:00Z",
       },
+      {
+        id: "j10",
+        campaign_id: "c10",
+        status: "declined",
+        campaign: { name: "Late Answer", status: "approved" },
+        offered_at: "2026-11-20T09:00:00Z",
+        declined_at: "2026-11-21T09:00:00Z",
+      },
+      {
+        id: "j11",
+        campaign_id: "c11",
+        status: "accepted",
+        campaign: { name: "Late Fit", status: "approved" },
+        fitting: { fit_by: "2026-11-23T09:00:00Z", late: true, block: null },
+      },
     ],
-    total: 9,
+    total: 11,
   };
   await page({ tab: "jobs" });
   const table = within(screen.getByRole("table", { name: "Jobs" }));
@@ -531,8 +549,13 @@ it("lists jobs with Withdraw or Remove only on open ones, for staff who manage j
   expect(within(rows[7]!).getByText("Waiting for funding approval")).toBeVisible();
   // When a job ended: the same line as on the campaign when that was before it.
   expect(within(rows[0]!).getByText("Offered Fri 20 Nov")).toBeVisible();
-  expect(within(rows[1]!).getByText("Offered Fri 20 Nov, ended Sat 21 Nov")).toBeVisible();
-  expect(within(rows[8]!).getByText("Offered and ended Fri 20 Nov")).toBeVisible();
+  expect(within(rows[1]!).getByText("Offered Fri 20 Nov, withdrawn Sat 21 Nov")).toBeVisible();
+  // An offer that never ran is only offered; what became of it is said when that was later.
+  expect(within(rows[8]!).getByText("Offered Fri 20 Nov")).toBeVisible();
+  expect(within(rows[9]!).getByText("Offered Fri 20 Nov, declined Sat 21 Nov")).toBeVisible();
+  // The same words as on Jobs and the campaign's Cars tab.
+  expect(within(rows[10]!).getByText("Late")).toHaveAttribute("data-tone", "red");
+  expect(within(rows[10]!).getByText("Fit by Mon 23 Nov, 10:00")).toBeVisible();
   expect(within(rows[2]!).getByText(/^Mon 2 Nov.* – Sun 15 Nov/)).toBeVisible();
   expect(within(rows[4]!).getByText("Since Tue 24 Nov")).toBeVisible();
   expect(within(rows[5]!).getByText(/^Fri 4 Dec.* – Mon 11 Jan/)).toBeVisible();

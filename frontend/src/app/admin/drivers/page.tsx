@@ -4,7 +4,7 @@ import { ActionDialog } from "@/components/staff/action-dialog";
 import { Chip } from "@/components/staff/chips";
 import { DataTable, TableToolbar, type Column } from "@/components/staff/data-table";
 import { ListFoot } from "@/components/staff/list-foot";
-import { Empty, Unavailable } from "@/components/staff/states";
+import { Unavailable } from "@/components/staff/states";
 import { ViewTabs } from "@/components/ui/tabs";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
@@ -13,6 +13,7 @@ import { getSessionToken } from "@/lib/auth/session";
 import { requireStaff } from "@/lib/staff/access";
 import { shortDay } from "@/lib/staff/format";
 import {
+  appliedNote,
   DRIVER_STAGE_TONES,
   DRIVER_STAGE_WORDS,
   shownStage,
@@ -55,19 +56,20 @@ function login(driver: Driver) {
 /** Where each applicant's application stands, from the review lists (D157: the same rules). */
 type Waiting = { person: Set<string>; bank: Set<string>; car: Set<string>; complete: boolean };
 
-/** An applicant: what their application waits for, or when they applied when that is unknown. */
-function appliedNote(driver: Driver, waiting: Waiting | undefined) {
-  if (waiting?.person.has(driver.id)) return "Ready for review";
-  if (waiting?.bank.has(driver.id)) return "Waiting for Finance's bank check";
-  if (waiting?.car.has(driver.id)) return "Car ready for review";
-  if (waiting?.complete) return "Waiting for the driver's documents";
-  const day = shortDay(driver.created_at);
-  return day ? `Since ${day}` : null;
-}
-
 /** What the status chip alone does not say. */
 function statusNotes(driver: Driver, waiting: Waiting | undefined) {
-  if (shownStage(driver) === "applied") return [appliedNote(driver, waiting)];
+  if (shownStage(driver) === "applied")
+    return [
+      appliedNote(
+        driver,
+        waiting && {
+          person: waiting.person.has(driver.id),
+          bank: waiting.bank.has(driver.id),
+          car: waiting.car.has(driver.id),
+          complete: waiting.complete,
+        },
+      ),
+    ];
   if (driver.stage === "approved") return [login(driver)];
   return stageLines(driver);
 }
@@ -285,7 +287,17 @@ export default async function DriversPage({
                   rows={page.items}
                   rowKey={(row) => row.id}
                   stack="rows"
-                  empty={<Empty>{q || status ? "No drivers match." : "No drivers yet."}</Empty>}
+                  empty={
+                    <div className="staff-state">
+                      <p>{q || status ? "No drivers match." : "No drivers yet."}</p>
+                      {/* A plate names a car, which only Cars searches. */}
+                      {q ? (
+                        <Link href={hrefWith("/admin/cars", { q })} className="staff-link">
+                          Search cars for &lsquo;{q}&rsquo;
+                        </Link>
+                      ) : null}
+                    </div>
+                  }
                 />
                 <ListFoot total={page.total} limit={PAGE} offset={offset} hrefFor={href} />
               </>

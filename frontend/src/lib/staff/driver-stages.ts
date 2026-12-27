@@ -1,6 +1,7 @@
 import type { ChipTone } from "@/components/staff/chips";
 import type { Stop } from "@/components/staff/route-line";
 import type { components } from "@/lib/api/schema";
+import { shortDay } from "./format";
 
 type Stage = components["schemas"]["AdminDriverProfileRead"]["stage"];
 
@@ -19,6 +20,9 @@ export const DRIVER_STAGE_WORDS: Record<Stage, string> = {
 };
 
 type WorkBlock = components["schemas"]["DriverProfileRead"]["work_blocks"][number];
+
+/** An applicant who hasn't sent everything, the same on Drivers, the record and Compliance. */
+export const WAITING_FOR_DOCUMENTS = "Waiting for the driver's documents";
 
 /** Why a driver's approvals are not current, in staff words (D221). */
 export const WORK_BLOCK_WORDS: Record<WorkBlock, string> = {
@@ -64,6 +68,27 @@ export function stageLines(driver: Driver): string[] {
   return ["needs_renewal", "other"].includes(driver.stage)
     ? workBlockLines(driver.work_blocks)
     : [];
+}
+
+/** What an applicant's application waits for; `complete` while everything else was read. */
+export interface ApplicationWaits {
+  person: boolean;
+  bank: boolean;
+  car: boolean;
+  complete: boolean;
+}
+
+/** What an applicant waits for, or since when they have applied while that is unknown. */
+export function appliedNote(
+  driver: Pick<components["schemas"]["AdminDriverProfileRead"], "created_at">,
+  waiting: ApplicationWaits | undefined,
+): string | undefined {
+  if (waiting?.person) return "Ready for review";
+  if (waiting?.bank) return "Waiting for Finance's bank check";
+  if (waiting?.car) return "Car ready for review";
+  if (waiting?.complete) return WAITING_FOR_DOCUMENTS;
+  const day = shortDay(driver.created_at);
+  return day && `Since ${day}`;
 }
 
 /** The tone of a driver's stage chip, the same on the drivers list and the driver page. */

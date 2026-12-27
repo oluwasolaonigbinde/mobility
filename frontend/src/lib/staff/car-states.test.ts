@@ -17,7 +17,8 @@ it.each([
   // The expiry check moved it back to pending: still an ended approval, until new papers arrive.
   [car({ status: "pending", approval_valid_until: past }), false, "Approval expired", "red"],
   [car({ status: "pending", approval_valid_until: past }), true, "In review", "gold"],
-  // The server's own word, when the end date was never kept.
+  // Its papers were out of date before it was ever approved: no approval ended, and Cars >
+  // Approval expired, which goes by the end date, doesn't list it.
   [
     car({
       status: "pending",
@@ -25,8 +26,8 @@ it.each([
       work_block: "car_approval_expired" as const,
     }),
     false,
-    "Approval expired",
-    "red",
+    "Waiting for documents",
+    undefined,
   ],
   [
     car({ status: "pending", approval_valid_until: null }),

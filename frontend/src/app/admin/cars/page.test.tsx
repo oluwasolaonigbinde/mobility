@@ -218,6 +218,34 @@ it("says Approval expired for a car the expiry check moved back to pending, unle
   expect(within(second!).getByText("In review")).toHaveClass("staff-chip");
 });
 
+it("never says Approval expired for a car the Approval expired filter wouldn't list", async () => {
+  // Its papers were out of date when first sent, so no approval ever ended.
+  mocks.get.mockImplementation(
+    async (_path: string, options: { params: { query: Record<string, unknown> } }) =>
+      options.params.query.status === "pending"
+        ? { data: { items: [], total: 0 } }
+        : {
+            data: {
+              items: [
+                {
+                  ...car,
+                  status: "pending",
+                  approval_valid_until: null,
+                  work_block: "car_approval_expired",
+                },
+              ],
+              total: 1,
+            },
+          },
+  );
+  await page();
+  const [row] = within(screen.getByRole("table", { name: "Cars" }))
+    .getAllByRole("row")
+    .slice(1);
+  expect(within(row!).getByText("Waiting for documents")).toHaveClass("staff-chip");
+  expect(within(row!).queryByText("Approval expired")).toBeNull();
+});
+
 it("says In review only for a car the In review filter lists; another pending car waits for documents", async () => {
   const ready = { ...car, id: "v1", status: "pending", current_job: null };
   const notReady = {

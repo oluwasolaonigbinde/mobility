@@ -405,7 +405,8 @@ it("says an application is not all in yet: nothing to review or check, but it ca
   };
   mocks.documents = { ...documents, review_open: false };
   const { unmount } = await page();
-  expect(screen.getByText("The driver has not sent everything yet")).toBeVisible();
+  // The same words as this applicant's row on Drivers.
+  expect(screen.getByText("Waiting for the driver's documents")).toBeVisible();
   expect(screen.queryByRole("link", { name: "Review" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Check bank details" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Don't approve" }));
@@ -414,7 +415,8 @@ it("says an application is not all in yet: nothing to review or check, but it ca
 
   mocks.documents = { ...documents, review_open: true };
   await page();
-  expect(screen.queryByText("The driver has not sent everything yet")).toBeNull();
+  expect(screen.queryByText("Waiting for the driver's documents")).toBeNull();
+  expect(screen.getByText("Waiting for Finance's bank check")).toBeVisible();
   expect(screen.getByRole("button", { name: "Check bank details" })).toBeVisible();
 });
 

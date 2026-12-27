@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Empty } from "@/components/staff/states";
+import { WAITING_FOR_DOCUMENTS } from "@/lib/staff/driver-stages";
 
 /**
  * In place of the evidence while the server keeps it closed (`review_open`): the first
@@ -10,20 +11,15 @@ export function ReviewClosed({
   driverHref,
 }: {
   turnedDown: boolean;
-  /** Left out on the driver's own record. */
-  driverHref?: string;
+  driverHref: string;
 }) {
   return (
     <section className="staff-surface">
       <Empty>
-        {turnedDown
-          ? "This application was not approved."
-          : "The driver has not sent everything yet."}{" "}
-        {driverHref ? (
-          <Link href={driverHref} className="staff-link">
-            Open driver
-          </Link>
-        ) : null}
+        {turnedDown ? "This application was not approved." : `${WAITING_FOR_DOCUMENTS}.`}{" "}
+        <Link href={driverHref} className="staff-link">
+          Open driver
+        </Link>
       </Empty>
     </section>
   );
