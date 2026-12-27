@@ -20,6 +20,7 @@ import {
   personRenewal,
   renewalDetails,
   renewalFileHint,
+  sendLabel,
   uploadingMessage,
   vehicleApprovalLine,
   vehiclePausedLine,
@@ -220,6 +221,7 @@ function PersonDocumentsPart({
   const paused = closed ? null : personPausedLine(person);
   return (
     <>
+      {bankAsk ? <AppText style={[styles.line, styles.problem]}>{bankAsk}</AppText> : null}
       <DocumentStatus papers={person} target={target} />
       {bankLine ? (
         <AppText variant="small" style={styles.line}>
@@ -237,7 +239,6 @@ function PersonDocumentsPart({
           Your previous documents and saved details have been removed. Send a new set for Terrax Media to review.
         </AppText>
       ) : null}
-      {bankAsk ? <AppText style={[styles.line, styles.problem]}>{bankAsk}</AppText> : null}
       {person.replace_nin && !person.purged_at ? (
         <AppText style={[styles.line, styles.problem]}>
           Identity details did not match. Enter your corrected NIN.
@@ -514,7 +515,7 @@ function RenewalForm({
         <FilePicker
           key={kind}
           label={labels[kind] ?? kind}
-          hint={target.reasons[kind]}
+          reason={target.reasons[kind]}
           types={DOCUMENT_PICKER_TYPES}
           file={files[kind]}
           disabled={busy}
@@ -537,7 +538,7 @@ function RenewalForm({
         </AppText>
       ) : null}
       <Button
-        title={busy ? uploadStatus || "Sending…" : "Send for review"}
+        title={busy ? uploadStatus || "Sending…" : sendLabel(target)}
         disabled={busy}
         onPress={() => void submit()}
       />

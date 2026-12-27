@@ -106,8 +106,12 @@ export const CONTACT_SUPPORT: DriverAction = {
   label: "Contact Terrax Media",
   href: "/driver/help",
 };
+/** The one step on a job that can run, on Home, Jobs and Track. */
+export const START_TRIP: DriverAction = { label: "Start trip", href: "/driver/track" };
+export const VIEW_LIVE_TRIP: DriverAction = { label: "View live trip", href: "/driver/track" };
 const TRY_AGAIN: DriverAction = { label: "Try again", href: "/driver" };
-const RENEWALS = "/driver/profile#documents";
+/** Profile's documents and bank details. */
+export const RENEWALS = "/driver/profile#documents";
 
 /** Two sources that disagree: only a person can put it right. */
 const JOB_PROBLEM = {
@@ -245,6 +249,14 @@ function vehicleStep(source: DriverJourneyFacts["vehicle"]): DriverJourneyStep {
   };
 }
 
+/** Offers waiting for an answer: Home's step without a job, and its last line beside one. */
+export function offerWaiting(offered: number): { title: string; action: DriverAction } {
+  return {
+    title: offered === 1 ? "You have a job offer" : `You have ${offered} job offers`,
+    action: { label: offered === 1 ? "See offer" : "See offers", href: "/driver/assignments" },
+  };
+}
+
 function offerStep(source: DriverJourneyFacts["offers"]): DriverJourneyStep {
   const id = "offer";
   if (source.state === "unavailable")
@@ -263,9 +275,8 @@ function offerStep(source: DriverJourneyFacts["offers"]): DriverJourneyStep {
     return {
       id,
       state: "current",
-      title: offered === 1 ? "You have a job offer" : `You have ${offered} job offers`,
       detail: "Answer before it expires.",
-      action: { label: offered === 1 ? "See offer" : "See offers", href: "/driver/assignments" },
+      ...offerWaiting(offered),
     };
   return {
     id,

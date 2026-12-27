@@ -79,11 +79,13 @@ function mockJobs(
     active = { assignment: null, photo_status: "ready" },
     blocks = [] as string[],
     onboarding = "active",
+    trip = null as unknown,
   } = {},
 ) {
   const get: Get = async (path) => {
     if (path === PROFILE) return { data: { work_blocks: blocks, onboarding_status: onboarding } };
     if (path === ACTIVE) return { data: active };
+    if (path === "/api/v1/driver/trips/current") return { data: { trip } };
     if (path === LIST) return { data: { items } };
     if (path === POLICY) return { data: { required_views: views, evidence_validity_hours: 168 } };
     if (path === HISTORY) return { data: { items: history } };
@@ -532,16 +534,20 @@ describe("Jobs page (web page.test.tsx)", () => {
     expect(text).not.toMatch(/Currency: NGN/);
   });
 
-  it("sends a running job with approved photos to Track", async () => {
+  it.each([
+    [null, "Start trip"],
+    [{ id: "trip" }, "View live trip"],
+  ])("sends a running job with approved photos to Track in Home's words (trip %o)", async (trip, name) => {
     mockJobs([job({ status: "active" })], {
       history: [{ status: "approved", approved_until: "2999-01-01T00:00:00Z" }],
       active: {
         assignment: job({ status: "active" }),
         photo_status: "ready",
       } as never,
+      trip,
     });
     await renderJobs();
-    await fireEvent.press(await screen.findByRole("link", { name: "Open Track" }));
+    await fireEvent.press(await screen.findByRole("link", { name }));
     expect(await screen.findByText("route:Portal/Track")).toBeTruthy();
   });
 
@@ -552,7 +558,7 @@ describe("Jobs page (web page.test.tsx)", () => {
     });
     await renderJobs();
     expect(await screen.findByText("New trips are paused for now. This page will show when you can drive again.")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "Open Track" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Start trip" })).toBeNull();
     expect(allText()).not.toMatch(/drive and earn/);
   });
 
@@ -575,7 +581,7 @@ describe("Jobs page (web page.test.tsx)", () => {
     expect(
       await screen.findByText(`You can't start a trip until Terrax Media approves new photos. ${TAKE}`),
     ).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "Open Track" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Start trip" })).toBeNull();
   });
 
   it("shows nothing it can't refresh while signed out mid-trip", async () => {
@@ -604,6 +610,9 @@ describe("job actions (web assignment-actions.test.tsx)", () => {
     await waitFor(() => expect(api.GET.mock.calls.filter(([path]) => path === LIST)).toHaveLength(2));
 
     await fireEvent.press(await screen.findByRole("button", { name: "Decline offer" }));
+    expect(api.POST).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("You can't accept this offer afterwards.")).toBeTruthy();
+    await fireEvent.press(screen.getAllByRole("button", { name: "Decline offer" }).at(-1)!);
     await waitFor(() =>
       expect(api.POST).toHaveBeenCalledWith("/api/v1/driver/campaign-assignments/{assignment_id}/decline", {
         params: { path: { assignment_id: ASSIGNMENT_ID } },
@@ -620,6 +629,7 @@ describe("job actions (web assignment-actions.test.tsx)", () => {
     expect(screen.queryByRole("button", { name: "Accept offer" })).toBeNull();
     expect(screen.getByText(/missing its pay or dates, so you can't accept it\. Contact Terrax Media\./)).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Decline offer" }));
+    await fireEvent.press(screen.getAllByRole("button", { name: "Decline offer" }).at(-1)!);
     await waitFor(() =>
       expect(api.POST).toHaveBeenCalledWith(
         "/api/v1/driver/campaign-assignments/{assignment_id}/decline",
@@ -851,7 +861,7 @@ describe("installation photos (web installation-evidence-actions.test.tsx)", () 
     expect(
       await screen.findByText("Terrax Media is checking your photos. You can still drive and earn."),
     ).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Open Track" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Start trip" })).toBeTruthy();
   });
 
   it("asks for new photos when the approved ones have expired", async () => {

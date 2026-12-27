@@ -5,7 +5,7 @@ import {
   ACCOUNT_CLOSED_NOTE,
   ACCOUNT_LABELS,
   accountClosed,
-  driverMustRenew,
+  documentsLink,
   paintingLines,
   papersFirst,
   workBlockLine,
@@ -87,6 +87,7 @@ function ProfileContent({ profile, cars, reload }: LoadedProfile & { reload: () 
   const closed = accountClosed(profile.onboarding_status);
   // D221: an Active driver whose documents or car lapsed stays Active; this line says why.
   const blockLine = active ? workBlockLine(profile.work_blocks) : null;
+  const sendLink = documentsLink(profile.work_blocks);
   const documentsFirst = !closed && papersFirst(profile.work_blocks);
   const documents = (
     <View ref={documentsPart} style={styles.documents}>
@@ -124,9 +125,9 @@ function ProfileContent({ profile, cars, reload }: LoadedProfile & { reload: () 
         {blockLine ? (
           <>
             <AppText style={styles.problem}>{blockLine}</AppText>
-            {driverMustRenew(profile.work_blocks) ? (
+            {sendLink ? (
               <TextLink
-                title="See your documents"
+                title={sendLink}
                 onPress={() => showPart(documentsPart.current)}
                 style={styles.link}
               />

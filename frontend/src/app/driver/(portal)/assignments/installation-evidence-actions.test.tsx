@@ -18,6 +18,7 @@ vi.mock("@/lib/files/installation-evidence-upload", () => ({
 }));
 
 import type { DriverAssignment } from "@/lib/driver/assignments";
+import { START_TRIP } from "@/lib/driver/campaign-journey";
 import { InstallationEvidenceActions } from "./installation-evidence-actions";
 
 const ASSIGNMENT_ID = "00000000-0000-4000-8000-000000000001";
@@ -48,7 +49,12 @@ describe("InstallationEvidenceActions", () => {
     mocks.upload.mockResolvedValueOnce("front-file").mockResolvedValueOnce("close-file");
     mocks.postJson.mockResolvedValue({ id: "submission" });
     const { container } = render(
-      <InstallationEvidenceActions a={job()} requiredViews={["front", "close_up"]} task={task} />,
+      <InstallationEvidenceActions
+        drive={null}
+        a={job()}
+        requiredViews={["front", "close_up"]}
+        task={task}
+      />,
     );
     const inputs = container.querySelectorAll<HTMLInputElement>('input[type="file"]');
     await user.upload(inputs[0]!, new File(["front"], "front.png", { type: "image/png" }));
@@ -76,6 +82,7 @@ describe("InstallationEvidenceActions", () => {
     const user = userEvent.setup();
     render(
       <InstallationEvidenceActions
+        drive={null}
         a={job()}
         requiredViews={["front"]}
         task={{ ...task, afterFitting: true }}
@@ -87,10 +94,31 @@ describe("InstallationEvidenceActions", () => {
     expect(screen.getByRole("button", { name: "Send installation photos" })).toBeVisible();
   });
 
+  it("keeps one main button: an open photo form comes before the trip", async () => {
+    const user = userEvent.setup();
+    render(
+      <InstallationEvidenceActions
+        a={job()}
+        requiredViews={["front"]}
+        task={{ ...task, afterFitting: true }}
+        drive={START_TRIP}
+      />,
+    );
+    const start = () => screen.getByRole("link", { name: "Start trip" });
+    expect(start()).toHaveAttribute("href", "/driver/track");
+    expect(start()).toHaveClass("bg-amber");
+    await user.click(screen.getByRole("button", { name: "Send photos after the fitting" }));
+    expect(start()).not.toHaveClass("bg-amber");
+    expect(screen.getByRole("button", { name: "Send installation photos" })).toHaveClass(
+      "bg-amber",
+    );
+  });
+
   it("names only the missing views before any upload", async () => {
     const user = userEvent.setup();
     const { container } = render(
       <InstallationEvidenceActions
+        drive={null}
         a={job()}
         requiredViews={["front", "back", "close_up"]}
         task={task}
@@ -111,7 +139,12 @@ describe("InstallationEvidenceActions", () => {
 
   it("shows nothing while no photos are asked for", () => {
     const { container } = render(
-      <InstallationEvidenceActions a={job()} requiredViews={["front", "back"]} task={null} />,
+      <InstallationEvidenceActions
+        drive={null}
+        a={job()}
+        requiredViews={["front", "back"]}
+        task={null}
+      />,
     );
     expect(container).toBeEmptyDOMElement();
   });
@@ -120,6 +153,7 @@ describe("InstallationEvidenceActions", () => {
     const line = "Your photos weren't approved: <strong>Retake the close-up.</strong>";
     const { container } = render(
       <InstallationEvidenceActions
+        drive={null}
         a={job()}
         requiredViews={["front"]}
         task={{ line, afterFitting: false }}
@@ -142,6 +176,7 @@ it("asks which design is in the photos, with no answer chosen, and sends the ans
   mocks.postJson.mockResolvedValue({ id: "submission" });
   const { container } = render(
     <InstallationEvidenceActions
+      drive={null}
       a={job({
         car_design: { id: "old", creative_type: "image" },
         new_design: { id: "new", creative_type: "image" },
@@ -182,7 +217,7 @@ it("starts empty again after sending", async () => {
   mocks.upload.mockResolvedValue("front-file");
   mocks.postJson.mockResolvedValue({ id: "submission" });
   const { container } = render(
-    <InstallationEvidenceActions a={job()} requiredViews={["front"]} task={task} />,
+    <InstallationEvidenceActions drive={null} a={job()} requiredViews={["front"]} task={task} />,
   );
   await user.upload(
     container.querySelector<HTMLInputElement>('input[type="file"]')!,
@@ -207,6 +242,7 @@ it("uses an answer only while its question shows and the job still has that desi
   const design = (id: string) => ({ id, creative_type: "image" });
   const photos = (car: string, next: string | null) => (
     <InstallationEvidenceActions
+      drive={null}
       a={job({ car_design: design(car), new_design: next && design(next) })}
       requiredViews={["front"]}
       task={task}

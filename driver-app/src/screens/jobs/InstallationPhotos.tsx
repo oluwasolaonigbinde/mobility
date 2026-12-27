@@ -12,6 +12,7 @@ import {
   type DriverAssignment,
   type PhotoTask,
 } from "@web/lib/driver/assignments";
+import type { DriverAction } from "@web/lib/driver/campaign-journey";
 import { Button } from "../../components/Button";
 import { RadioChoice } from "../../components/RadioChoice";
 import { FormMessage } from "../../components/FormMessage";
@@ -24,6 +25,7 @@ import {
 } from "../../jobs/photo-upload";
 import { discardTempFiles } from "../../jobs/temp-files";
 import { expoRandom, expoSecrets } from "../../platform/expo";
+import { useDriverLink } from "../../navigation/driver-links";
 import { photoFileBody, pickPhoto, sha256File, storageFetch } from "../../platform/files";
 import { useApiClients } from "../../runtime/hooks";
 import { colors, fonts, text } from "../../theme/tokens";
@@ -41,22 +43,26 @@ const stateText: Record<Exclude<PhotoState, "idle">, string> = {
 /**
  * The website's `assignments/installation-evidence-actions.tsx`: the weekly
  * installation photos for staff approval, one photo per required view, uploaded one
- * by one through the shared upload flow and submitted as one revision.
+ * by one through the shared upload flow and submitted as one revision, then the way to
+ * the job's trip.
  */
 export function InstallationPhotos({
   a,
   requiredViews,
   task,
+  drive,
   onSent,
 }: {
   a: DriverAssignment;
   requiredViews: string[];
   /** Null while no photos are asked for; the answer to the last set still shows. */
   task: PhotoTask | null;
+  drive: DriverAction | null;
   /** The revision was sent: reload the page, as the website refreshes it. */
   onSent: () => void;
 }) {
   const { api } = useApiClients();
+  const openLink = useDriverLink();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
   const [done, setDone] = useState<string>();
@@ -181,10 +187,11 @@ export function InstallationPhotos({
     }
   }
 
-  if (!task && !error && !done) return null;
+  if (!task && !error && !done && !drive) return null;
+  const formOpen = task && (!task.afterFitting || opened);
   return (
     <View style={styles.wrap}>
-      {task?.afterFitting && !opened ? (
+      {task && !formOpen ? (
         <Button title="Send photos after the fitting" variant="ghost" onPress={() => setOpened(true)} />
       ) : task ? (
         <View accessibilityLabel="Installation photos" style={styles.section}>
@@ -229,6 +236,16 @@ export function InstallationPhotos({
 
       <FormMessage text={error} />
       <FormMessage tone="success" text={done} />
+      {drive ? (
+        <Button
+          title={drive.label}
+          // One main button: an open photo form comes before the next trip.
+          variant={formOpen ? "ghost" : "primary"}
+          size={formOpen ? "default" : "large"}
+          accessibilityRole="link"
+          onPress={() => openLink(drive.href)}
+        />
+      ) : null}
     </View>
   );
 }

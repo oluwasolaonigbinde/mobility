@@ -94,9 +94,15 @@ const WAITING_BLOCKS: readonly DriverWorkBlock[] = [
   "car_in_review",
 ];
 
-/** The driver must send something before they can work again. */
-export function driverMustRenew(blocks: readonly DriverWorkBlock[]): boolean {
-  return blocks.some((block) => !WAITING_BLOCKS.includes(block));
+export const ADD_BANK_DETAILS = "Add bank details";
+
+/** The link to what the driver must send before they can work again; null when they only wait. */
+export function documentsLink(blocks: readonly DriverWorkBlock[]): string | null {
+  const due = blocks.filter((block) => !WAITING_BLOCKS.includes(block));
+  if (!due.length) return null;
+  return due.every((block) => block === "bank_details_missing")
+    ? ADD_BANK_DETAILS
+    : "See your documents";
 }
 
 /** Papers that need something or are being checked: Profile shows them before the rest. */

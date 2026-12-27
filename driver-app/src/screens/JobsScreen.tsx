@@ -120,9 +120,9 @@ function JobsContent({ view, one, reload }: { view: JobsView; one?: DriverAssign
       {note ? (
         <Panel>
           <AppText>{note.text}</AppText>
-          {note.renew ? (
+          {note.link ? (
             <TextLink
-              title="See your documents"
+              title={note.link}
               onPress={() => openLink("/driver/profile#documents")}
               style={styles.gap2}
             />
@@ -187,17 +187,16 @@ function JobTerms({ a }: { a: DriverAssignment }) {
 }
 
 function JobCard({ a, view, reload }: { a: DriverAssignment; view: Ready; reload: () => void }) {
-  const openLink = useDriverLink();
-  const { sentence, photos, openTrack } = jobCardState({
+  const { sentence, photos, drive } = jobCardState({
     a,
     evidence: view.evidence.get(a.id),
     activeId: view.activeId,
     photoStatus: view.photoStatus,
     tripsPaused: view.tripsPaused,
+    onTrip: view.onTrip,
     now: view.now,
   });
   const offer = a.status === "offered";
-  const photosDue = Boolean(photos && !photos.afterFitting);
   const canAccept = !offer || canAcceptOffer(a);
   const answer = canAccept ? answerBy(a) : null;
   return (
@@ -231,19 +230,14 @@ function JobCard({ a, view, reload }: { a: DriverAssignment; view: Ready; reload
       ) : null}
       <JobExtension view={jobExtension(a)} onChanged={reload} style={styles.gap4} />
       {offer ? null : (
-        <InstallationPhotos a={a} requiredViews={view.policy.required_views} task={photos} onSent={reload} />
-      )}
-      {openTrack ? (
-        <Button
-          title="Open Track"
-          // One main button: photos asked for now come before the next trip.
-          variant={photosDue ? "ghost" : "primary"}
-          size="large"
-          accessibilityRole="link"
-          style={styles.gap4}
-          onPress={() => openLink("/driver/track")}
+        <InstallationPhotos
+          a={a}
+          requiredViews={view.policy.required_views}
+          task={photos}
+          drive={drive}
+          onSent={reload}
         />
-      ) : null}
+      )}
       {canAccept ? <JobTerms a={a} /> : null}
       {offer && canAccept ? (
         <AppText variant="small" style={[styles.sentence, styles.gap3]}>

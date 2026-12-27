@@ -24,6 +24,7 @@ export function FilePicker({
   capture,
   required,
   disabled,
+  reason,
   hint,
   state = "idle",
   plain,
@@ -36,6 +37,8 @@ export function FilePicker({
   capture?: "environment" | "user";
   required?: boolean;
   disabled?: boolean;
+  /** Why this file is asked for again, read before choosing one. */
+  reason?: string;
   hint?: string;
   state?: FilePickerState;
   /** No box of its own, for a list of pickers with a line between them. */
@@ -72,7 +75,11 @@ export function FilePicker({
     onFile?.(undefined);
   }
 
-  const describedBy = [hint ? `${id}-hint` : null, error ? `${id}-error` : null]
+  const describedBy = [
+    reason ? `${id}-reason` : null,
+    hint ? `${id}-hint` : null,
+    error ? `${id}-error` : null,
+  ]
     .filter(Boolean)
     .join(" ");
 
@@ -81,6 +88,11 @@ export function FilePicker({
       <label htmlFor={id} className="text-ink text-sm font-medium">
         {label}
       </label>
+      {reason ? (
+        <p id={`${id}-reason`} className="text-coral text-sm">
+          {reason}
+        </p>
+      ) : null}
       <input
         ref={inputRef}
         id={id}

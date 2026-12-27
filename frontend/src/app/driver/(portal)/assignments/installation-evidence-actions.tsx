@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { Done } from "@/components/ui/done";
 import { FilePicker, type FilePickerState } from "@/components/ui/file-picker";
 import { FormMessage } from "@/components/ui/form-message";
@@ -17,6 +18,7 @@ import {
   type DriverAssignment,
   type PhotoTask,
 } from "@/lib/driver/assignments";
+import type { DriverAction } from "@/lib/driver/campaign-journey";
 import { postJson, uploadInstallationImage } from "@/lib/files/installation-evidence-upload";
 
 const PHOTO_TYPES = "image/png,image/jpeg,image/webp";
@@ -30,17 +32,19 @@ function deviceId(): string {
   return created;
 }
 
-/** Weekly installation photos for staff approval. */
+/** Weekly installation photos for staff approval, then the way to the job's trip. */
 export function InstallationEvidenceActions({
   a,
   requiredViews,
   task,
+  drive,
 }: {
   /** Sent to the browser, so never the whole job: its offer terms are private. */
   a: Pick<DriverAssignment, "id" | "car_design" | "new_design">;
   requiredViews: string[];
   /** Null while no photos are asked for; the answer to the last set still shows. */
   task: PhotoTask | null;
+  drive: DriverAction | null;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -102,10 +106,11 @@ export function InstallationEvidenceActions({
     });
   }
 
-  if (!task && !error && !done) return null;
+  if (!task && !error && !done && !drive) return null;
+  const formOpen = task && (!task.afterFitting || opened);
   return (
     <div className="mt-4 flex flex-col gap-3">
-      {task?.afterFitting && !opened ? (
+      {task && !formOpen ? (
         <Button type="button" variant="ghost" onClick={() => setOpened(true)} className="w-full">
           Send photos after the fitting
         </Button>
@@ -174,6 +179,15 @@ export function InstallationEvidenceActions({
 
       <FormMessage>{error}</FormMessage>
       {done ? <Done>{done}</Done> : null}
+      {drive ? (
+        <Link
+          href={drive.href}
+          // One main button: an open photo form comes before the next trip.
+          className={buttonClass(formOpen ? "ghost" : "primary", "w-full")}
+        >
+          {drive.label}
+        </Link>
+      ) : null}
     </div>
   );
 }

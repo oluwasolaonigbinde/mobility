@@ -26,6 +26,9 @@ import { uploadDocument, type PickedDocument } from "../src/profile/document-upl
 import { DocumentRenewals } from "../src/screens/profile/DocumentRenewals";
 import { api, renderScreen, resetHooks } from "./helpers/screen-hooks";
 
+/** The form's button, whatever it sends (`sendLabel`). */
+const SEND = /^Send /;
+
 /**
  * The website's `profile/document-renewals.test.tsx`, scenario by scenario, on the
  * app's screen, plus the app's own rules: the phone's two file sources, PDFs, the
@@ -157,7 +160,7 @@ async function choose(label: string, document = phoneFile(), source: "Choose fil
   await fireEvent.press(screen.getByRole("button", { name: `${source}: ${label}` }));
   return document;
 }
-const sendButtons = () => screen.getAllByRole("button", { name: "Send for review" });
+const sendButtons = () => screen.getAllByRole("button", { name: SEND });
 const posts = () => api.POST.mock.calls;
 const deferred = <T,>() => {
   let resolve!: (value: T) => void;
@@ -187,7 +190,7 @@ describe("Your documents (website document-renewals.tsx)", () => {
       // The other form, still idle, sends and the documents are read again.
       await fireEvent.press(sendButtons()[0]!);
       await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
-      expect(screen.getAllByRole("button", { name: "Send for review" })).toHaveLength(2);
+      expect(screen.getAllByRole("button", { name: SEND })).toHaveLength(2);
       await act(async () => late.resolve("old-record-file"));
       expect(posts()).toHaveLength(1);
       expect(JSON.stringify(posts()[0])).not.toContain("old-record-file");
@@ -240,7 +243,7 @@ describe("Your documents (website document-renewals.tsx)", () => {
   });
 
   it.each([
-    [{ status: "approved", bank_account_verified: true }, "Bank account verified."],
+    [{ status: "approved", bank_account_verified: true }, "Bank account verified. To change it, contact Terrax Media."],
     [{ status: "approved", bank_account_verified: false }, "Terrax Media is checking your bank account."],
     [{ status: "pending_review", bank_account_verified: false }, "Terrax Media is checking your bank account."],
     [{ status: "not_submitted", bank_account_verified: false }, "Bank account not added yet."],
@@ -286,7 +289,7 @@ describe("Your documents (website document-renewals.tsx)", () => {
     await open();
     expect(await screen.findByText("All documents accepted.")).toBeTruthy();
     expect(screen.getByText("Paid to Eko Cabs. Ask them for your share.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Send for review" })).toBeNull();
+    expect(screen.queryByRole("button", { name: SEND })).toBeNull();
   });
 
   it("asks a driver who left a fleet for bank details, with their papers kept", async () => {
@@ -294,7 +297,7 @@ describe("Your documents (website document-renewals.tsx)", () => {
     answerDocuments({ person_payee: { ...approved, replace_bank: true }, vehicles: [] });
     await open();
     expect(await screen.findByText(/You're no longer in a fleet/)).toBeTruthy();
-    expect(sendButtons()).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Send bank details" })).toBeTruthy();
     expect(screen.queryByLabelText("Driving licence")).toBeNull();
   });
 
@@ -394,7 +397,7 @@ describe("Your documents (website document-renewals.tsx)", () => {
     await open();
     expect(await screen.findByText("Being checked.")).toBeTruthy();
     expect(screen.getByText("All documents accepted.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Send for review" })).toBeNull();
+    expect(screen.queryByRole("button", { name: SEND })).toBeNull();
   });
 
   it("offers zero-file renewal for an expired whole-car approval without relabelling accepted insurance", async () => {
@@ -414,7 +417,7 @@ describe("Your documents (website document-renewals.tsx)", () => {
     expect(await screen.findByText(/Car approval expired on/)).toBeTruthy();
     expect(screen.getByText("All documents accepted.")).toBeTruthy();
     expect(screen.queryByLabelText("Insurance")).toBeNull();
-    await fireEvent.press(screen.getByRole("button", { name: "Send for review" }));
+    await fireEvent.press(screen.getByRole("button", { name: SEND }));
     await waitFor(() =>
       expect(api.POST).toHaveBeenCalledWith("/api/v1/driver/vehicles/{vehicle_id}/evidence-submissions", {
         params: { path: { vehicle_id: "11111111-1111-4111-8111-111111111111" } },
@@ -670,7 +673,7 @@ describe("the app's document rules", () => {
     await open();
     expect(await screen.findByText("Driver agreement")).toBeTruthy();
     expect(screen.getByText("You work as an independent contractor.")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Send for review" }));
+    await fireEvent.press(screen.getByRole("button", { name: SEND }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Read and agree to the driver agreement.");
     expect(api.POST).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("link", { name: "Read the full agreement" }));
@@ -680,7 +683,7 @@ describe("the app's document rules", () => {
     await waitFor(() => expect(screen.queryByText("Version 2")).toBeNull());
     expect(openURL).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("checkbox", { name: "I agree" }));
-    await fireEvent.press(screen.getByRole("button", { name: "Send for review" }));
+    await fireEvent.press(screen.getByRole("button", { name: SEND }));
     await waitFor(() =>
       expect(api.POST).toHaveBeenCalledWith("/api/v1/driver/documents/person-payee", {
         body: {

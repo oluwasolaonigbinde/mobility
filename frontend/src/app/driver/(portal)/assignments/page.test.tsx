@@ -287,7 +287,10 @@ describe("DriverAssignmentsPage history availability", () => {
     expect(screen.queryByText(/checks you're still ready/)).not.toBeInTheDocument();
     expect(screen.queryByText(/authority|PWA|independent admin/i)).not.toBeInTheDocument();
   });
-  it("sends a driver ready to drive straight to Track", async () => {
+  it.each([
+    [null, "Start trip"],
+    [{ id: "trip" }, "View live trip"],
+  ])("sends a driver ready to drive to Track in Home's words (trip %o)", async (trip, name) => {
     const job = {
       id: "00000000-0000-4000-8000-000000000020",
       campaign_id: "00000000-0000-4000-8000-000000000021",
@@ -317,15 +320,13 @@ describe("DriverAssignmentsPage history availability", () => {
             ],
           },
         };
+      if (path === "/api/v1/driver/trips/current") return { data: { trip } };
       throw new Error(`Unexpected request: ${path}`);
     });
 
     render(await DriverAssignmentsPage({}));
 
-    expect(screen.getByRole("link", { name: "Open Track" })).toHaveAttribute(
-      "href",
-      "/driver/track",
-    );
+    expect(screen.getByRole("link", { name })).toHaveAttribute("href", "/driver/track");
     expect(screen.queryByText("Installation photos")).toBeNull();
   });
   it("lists the accepted terms in words without the fingerprint or raw JSON (D38c)", async () => {

@@ -13,6 +13,7 @@ import {
   jobsNote,
   pastJob,
 } from "./assignments";
+import { START_TRIP, VIEW_LIVE_TRIP } from "./campaign-journey";
 
 type Input = Parameters<typeof jobCardState>[0];
 
@@ -44,7 +45,7 @@ it.each([
   expect(card(status, evidence)).toEqual({
     sentence: says,
     photos: photos ? { line: photos, afterFitting: false } : null,
-    openTrack: false,
+    drive: null,
   });
 });
 
@@ -68,7 +69,7 @@ it("says when the wrap will be fitted, and asks for the photos after it", () => 
   expect(fitting("waiting", "2026-12-28T13:05:00Z")).toEqual({
     sentence: "Your wrap will be fitted by Mon 28 Dec, 14:05. We’ll contact you to arrange it.",
     photos: { line: TAKE, afterFitting: true },
-    openTrack: false,
+    drive: null,
   });
   expect(fitting("late").sentence).toBe("Your fitting is late. We’ll contact you.");
 });
@@ -88,8 +89,18 @@ it("leads to Track once the running job may be driven, with nothing left to say"
   expect(card("active", "approved", { activeId: "job", photoStatus: "ready" })).toEqual({
     sentence: null,
     photos: null,
-    openTrack: true,
+    drive: START_TRIP,
   });
+});
+
+it("leads to the trip that is running, also while no new one could start", () => {
+  const onTrip = { activeId: "job", onTrip: true };
+  for (const photoStatus of ["ready", "installation_required"])
+    expect(card("active", "approved", { ...onTrip, photoStatus }).drive).toEqual(VIEW_LIVE_TRIP);
+  expect(
+    card("active", "approved", { ...onTrip, photoStatus: "ready", tripsPaused: true }).drive,
+  ).toEqual(VIEW_LIVE_TRIP);
+  expect(card("accepted", "approved", onTrip).drive).toBeNull();
 });
 
 it("says a trip can't start before new photos are approved", () => {
@@ -98,7 +109,7 @@ it("says a trip can't start before new photos are approved", () => {
   expect(card("active", "approved", due)).toEqual({
     sentence: null,
     photos: { line: `${blocked} ${TAKE}`, afterFitting: false },
-    openTrack: false,
+    drive: null,
   });
   expect(card("active", "rejected", due).photos?.line).toBe(`${REFUSED} ${blocked}`);
 });
@@ -239,10 +250,14 @@ it("tells a driver without jobs why none can come, and only the fleet's part bes
   expect(jobsNote({ onboarding_status: "active", work_blocks: [] }, false)).toBeNull();
   expect(jobsNote({ onboarding_status: "suspended", work_blocks: [] }, false)).toEqual({
     text: "Your account is suspended, so you can't take jobs.",
-    renew: false,
+    link: null,
   });
   expect(jobsNote({ onboarding_status: "active", work_blocks: licence }, false)).toMatchObject({
-    renew: true,
+    link: "See your documents",
+  });
+  const bank: typeof licence = ["bank_details_missing"];
+  expect(jobsNote({ onboarding_status: "active", work_blocks: bank }, false)).toMatchObject({
+    link: "Add bank details",
   });
   expect(jobsNote({ onboarding_status: "active", work_blocks: licence }, true)).toBeNull();
 });
@@ -314,7 +329,7 @@ it("keeps the car driving with the old design until the new one is fitted", () =
   expect(card("active", "approved", { a, activeId: "job", photoStatus: "ready" })).toEqual({
     sentence: COMING,
     photos: { line: TAKE, afterFitting: true },
-    openTrack: true,
+    drive: START_TRIP,
   });
 });
 
@@ -324,12 +339,12 @@ it("lets a car drive on its earlier photos while newer ones are checked or refus
   expect(card("active", "pending_review", over)).toEqual({
     sentence: "Terrax Media is checking your photos. You can still drive and earn.",
     photos: null,
-    openTrack: true,
+    drive: START_TRIP,
   });
   expect(card("active", "rejected", over)).toEqual({
     sentence: null,
     photos: { line: `${REFUSED} You can still drive and earn.`, afterFitting: false },
-    openTrack: true,
+    drive: START_TRIP,
   });
 });
 
@@ -375,10 +390,10 @@ it("never offers a trip while new trips are paused, and gives no reason", () => 
   expect(card("active", "approved", paused)).toEqual({
     sentence: "New trips are paused for now. This page will show when you can drive again.",
     photos: null,
-    openTrack: false,
+    drive: null,
   });
   const checking = card("active", "pending_review", paused);
-  expect(checking.openTrack).toBe(false);
+  expect(checking.drive).toBeNull();
   expect(checking.sentence).toMatch(
     /New trips are paused for now\. This page will show when you can drive again\.$/,
   );

@@ -16,7 +16,7 @@ import {
   ACCOUNT_CLOSED_NOTE,
   ACCOUNT_LABELS as accountLabel,
   accountClosed,
-  driverMustRenew,
+  documentsLink,
   paintingLines,
   papersFirst,
   workBlockLine,
@@ -25,6 +25,16 @@ import {
 export const metadata: Metadata = { title: "Profile" };
 
 const linkClass = "text-green inline-flex min-h-11 items-center text-sm font-medium";
+
+/** Under the page, whatever could be read. */
+const account = (
+  <div className="flex flex-col items-start">
+    <Link href="/driver/change-password" className={linkClass}>
+      Change password
+    </Link>
+    <DriverLogoutButton />
+  </div>
+);
 
 export default async function DriverProfilePage() {
   const api = createApiClient(await getSessionToken());
@@ -42,7 +52,7 @@ export default async function DriverProfilePage() {
           detail="Try again shortly."
           retryHref="/driver/profile"
         />
-        <DriverLogoutButton />
+        {account}
       </div>
     );
   }
@@ -52,6 +62,7 @@ export default async function DriverProfilePage() {
   const closed = p ? accountClosed(p.onboarding_status) : false;
   // D221: an Active driver whose documents or car lapsed stays Active; this line says why.
   const blockLine = p && active ? workBlockLine(p.work_blocks) : null;
+  const sendLink = p ? documentsLink(p.work_blocks) : null;
   const documentsFirst = p ? !closed && papersFirst(p.work_blocks) : false;
   const documents = p ? (
     <DocumentRenewals
@@ -102,9 +113,9 @@ export default async function DriverProfilePage() {
               {blockLine ? (
                 <>
                   <p className="text-coral mt-3 text-sm">{blockLine}</p>
-                  {driverMustRenew(p.work_blocks) ? (
+                  {sendLink ? (
                     <a href="#documents" className={linkClass}>
-                      See your documents
+                      {sendLink}
                     </a>
                   ) : null}
                 </>
@@ -131,12 +142,7 @@ export default async function DriverProfilePage() {
           </>
         )}
       </FreshDriverAuthority>
-      <div className="flex flex-col items-start">
-        <Link href="/driver/change-password" className={linkClass}>
-          Change password
-        </Link>
-        <DriverLogoutButton />
-      </div>
+      {account}
     </div>
   );
 }

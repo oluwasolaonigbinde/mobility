@@ -7,6 +7,7 @@ import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
 import { FormMessage } from "@/components/ui/form-message";
 import {
   assignmentNextStep,
+  assignmentQuestion,
   DECLINE_OFFER,
   OFFER_INCOMPLETE,
   type AssignmentAction,
@@ -33,6 +34,8 @@ export function AssignmentActions({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const step = assignmentNextStep(status, canAccept);
   if (!step && status !== "offered") return null;
+  /** The one step here that is asked about first. */
+  const question = status === "offered" ? "decline" : "deactivate";
 
   function run(action: AssignmentAction) {
     setConfirming(false);
@@ -73,10 +76,11 @@ export function AssignmentActions({
       )}
       {status === "offered" ? (
         <Button
+          ref={triggerRef}
           type="button"
           variant="ghost"
           disabled={pending}
-          onClick={() => run("decline")}
+          onClick={() => setConfirming(true)}
           className="h-11 w-full"
         >
           {label(DECLINE_OFFER)}
@@ -86,11 +90,8 @@ export function AssignmentActions({
       <ConfirmationDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title={`Stop ${campaignName}?`}
-        description="You stop earning from this job and can't record trips for it. Ask Terrax Media if you want it back."
-        cancelLabel="Keep this job"
-        confirmLabel="Stop job"
-        onConfirm={() => run("deactivate")}
+        {...assignmentQuestion(question, campaignName)}
+        onConfirm={() => run(question)}
         returnFocusRef={triggerRef}
         pending={pending}
       />

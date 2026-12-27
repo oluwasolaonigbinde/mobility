@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AssignmentActions } from "./assignment-actions";
@@ -34,6 +34,12 @@ describe("AssignmentActions", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Decline offer" }));
+    expect(mocks.assignmentAction).not.toHaveBeenCalledWith(
+      expect.objectContaining({ action: "decline" }),
+    );
+    const question = screen.getByRole("alertdialog", { name: "Decline Abuja Airport launch?" });
+    expect(question).toHaveTextContent("You can't accept this offer afterwards.");
+    await user.click(within(question).getByRole("button", { name: "Decline offer" }));
     await waitFor(() =>
       expect(mocks.assignmentAction).toHaveBeenCalledWith({
         assignmentId: ASSIGNMENT_ID,
@@ -58,6 +64,9 @@ describe("AssignmentActions", () => {
       screen.getByText(/missing its pay or dates, so you can't accept it\. Contact Terrax Media\./),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Decline offer" }));
+    await user.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Decline offer" }),
+    );
     await waitFor(() =>
       expect(mocks.assignmentAction).toHaveBeenCalledWith({
         assignmentId: ASSIGNMENT_ID,
@@ -80,12 +89,30 @@ describe("AssignmentActions", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: "Decline offer" }));
+    await user.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Decline offer" }),
+    );
     expect(screen.getByRole("button", { name: "Declining…" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Accept offer" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Declining…" }));
     answer();
     expect(await screen.findByRole("button", { name: "Decline offer" })).toBeEnabled();
     expect(mocks.assignmentAction).toHaveBeenCalledOnce();
+  });
+
+  it("keeps an offer when the driver changes their mind about declining", async () => {
+    const user = userEvent.setup();
+    render(
+      <AssignmentActions
+        assignmentId={ASSIGNMENT_ID}
+        campaignName="Abuja Airport launch"
+        status="offered"
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Decline offer" }));
+    await user.click(screen.getByRole("button", { name: "Keep this offer" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(mocks.assignmentAction).not.toHaveBeenCalled();
   });
 
   it("has nothing to press on an accepted job", () => {

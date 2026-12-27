@@ -2,6 +2,7 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import {
   assignmentNextStep,
+  assignmentQuestion,
   DECLINE_OFFER,
   OFFER_INCOMPLETE,
   type AssignmentAction,
@@ -18,8 +19,8 @@ import { useApiClients } from "../../runtime/hooks";
 import { colors } from "../../theme/tokens";
 
 /**
- * The website's `assignments/assignment-actions.tsx`: accept or decline an offer, or stop a
- * running job after a confirmation.
+ * The website's `assignments/assignment-actions.tsx`: accept an offer, or decline it or
+ * stop a running job after a confirmation.
  */
 export function AssignmentActions({
   assignmentId,
@@ -43,6 +44,8 @@ export function AssignmentActions({
   const [confirming, setConfirming] = useState(false);
   const step = assignmentNextStep(status, canAccept);
   if (!step && status !== "offered") return null;
+  /** The one step here that is asked about first. */
+  const question = status === "offered" ? "decline" : "deactivate";
 
   async function run(action: AssignmentAction) {
     setConfirming(false);
@@ -77,7 +80,7 @@ export function AssignmentActions({
           title={label(DECLINE_OFFER)}
           variant="ghost"
           disabled={pending}
-          onPress={() => void run("decline")}
+          onPress={() => setConfirming(true)}
           style={styles.decline}
         />
       ) : null}
@@ -85,11 +88,8 @@ export function AssignmentActions({
       <ConfirmationDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title={`Stop ${campaignName}?`}
-        description="You stop earning from this job and can't record trips for it. Ask Terrax Media if you want it back."
-        cancelLabel="Keep this job"
-        confirmLabel="Stop job"
-        onConfirm={() => void run("deactivate")}
+        {...assignmentQuestion(question, campaignName)}
+        onConfirm={() => void run(question)}
         pending={pending}
       />
     </View>

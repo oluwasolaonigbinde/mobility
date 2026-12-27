@@ -63,6 +63,7 @@ function JobCard({
   activeId,
   photoStatus,
   tripsPaused,
+  onTrip,
   now,
 }: {
   a: Assignment;
@@ -71,18 +72,19 @@ function JobCard({
   activeId?: string;
   photoStatus?: string;
   tripsPaused: boolean;
+  onTrip: boolean;
   now: number;
 }) {
-  const { sentence, photos, openTrack } = jobCardState({
+  const { sentence, photos, drive } = jobCardState({
     a,
     evidence,
     activeId,
     photoStatus,
     tripsPaused,
+    onTrip,
     now,
   });
   const offer = a.status === "offered";
-  const photosDue = Boolean(photos && !photos.afterFitting);
   const canAccept = !offer || canAcceptOffer(a);
   const answer = canAccept ? answerBy(a) : null;
   return (
@@ -104,17 +106,9 @@ function JobCard({
           a={{ id: a.id, car_design: a.car_design, new_design: a.new_design }}
           requiredViews={policy.required_views}
           task={photos}
+          drive={drive}
         />
       )}
-      {openTrack ? (
-        <Link
-          href="/driver/track"
-          // One main button: photos asked for now come before the next trip.
-          className={buttonClass(photosDue ? "ghost" : "primary", "mt-4 w-full")}
-        >
-          Open Track
-        </Link>
-      ) : null}
       {canAccept ? <JobTerms a={a} /> : null}
       {offer && canAccept ? <p className="mt-3 text-sm leading-6">{OFFER_EXTENSION_NOTE}</p> : null}
       {canAccept ? <JobVisual visual={jobVisual(a)} /> : null}
@@ -270,8 +264,11 @@ export default async function DriverAssignmentsPage({
       history.state === "ready" ? history.data.items.at(-1) : undefined,
     ]),
   );
-  // Only a note: the jobs stay readable when it can't be read.
-  const profile = await readDriverApi(() => api.GET("/api/v1/driver/profile"));
+  // Only a note and a button's name: the jobs stay readable when they can't be read.
+  const [profile, trip] = await Promise.all([
+    readDriverApi(() => api.GET("/api/v1/driver/profile")),
+    readDriverApi(() => api.GET("/api/v1/driver/trips/current"), { notFoundIsMissing: true }),
+  ]);
   const note = profile.state === "ready" ? jobsNote(profile.data, items.length > 0) : null;
   const { current, offers, past } = groupAssignments(items);
   const pastRows = pastShown === "all" ? past : past.slice(0, PAST_JOBS_SHOWN);
@@ -284,6 +281,7 @@ export default async function DriverAssignmentsPage({
       activeId={active.data.assignment?.id}
       photoStatus={active.data.photo_status}
       tripsPaused={active.data.trips_paused}
+      onTrip={trip.state === "ready" && Boolean(trip.data.trip)}
       policy={evidencePolicy.data}
       evidence={evidenceByAssignment.get(a.id)}
     />
@@ -320,12 +318,12 @@ export default async function DriverAssignmentsPage({
         {note ? (
           <Panel className="p-5">
             <p>{note.text}</p>
-            {note.renew ? (
+            {note.link ? (
               <Link
                 href="/driver/profile#documents"
                 className="text-green mt-2 inline-flex min-h-11 items-center font-medium"
               >
-                See your documents
+                {note.link}
               </Link>
             ) : null}
           </Panel>

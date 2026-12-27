@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api/errors";
 
 const get = vi.hoisted(() => vi.fn());
 
@@ -77,6 +78,14 @@ describe("DriverProfilePage", () => {
     expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
   });
 
+  it("still offers Change password and Sign out when the profile can't be read", async () => {
+    get.mockRejectedValue(new ApiError(503, { code: "UNAVAILABLE", message: "down" }));
+    render(await DriverProfilePage());
+    expect(screen.getByRole("alert")).toHaveTextContent("Your profile couldn't be loaded");
+    expect(screen.getByRole("link", { name: "Change password" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+  });
+
   it("passes on every car the server counts, not only those on the page", async () => {
     await open({}, { total: 23 });
     expect(documentsLine()).toHaveTextContent("Documents: 1 of 23 cars, closed false");
@@ -105,6 +114,14 @@ describe("DriverProfilePage", () => {
       "#documents",
     );
     expect(documentsFirst()).toBe(true);
+  });
+
+  it("names bank details when nothing else is asked for", async () => {
+    await open({ work_blocks: ["bank_details_missing"] });
+    expect(screen.getByRole("link", { name: "Add bank details" })).toHaveAttribute(
+      "href",
+      "#documents",
+    );
   });
 
   it.each([

@@ -6,10 +6,15 @@
  */
 import type { components } from "@/lib/api/schema";
 import { installationViewLabel } from "@/lib/assignments/installation-views";
-import { TRIPS_PAUSED } from "@/lib/driver/campaign-journey";
+import {
+  START_TRIP,
+  TRIPS_PAUSED,
+  VIEW_LIVE_TRIP,
+  type DriverAction,
+} from "@/lib/driver/campaign-journey";
 import { frozenJob } from "@/lib/driver/frozen-job";
 import type { DriverWorkBlock } from "@/lib/driver/profile-views";
-import { driverMustRenew, fleetNote, workBlockLine } from "@/lib/driver/profile-views";
+import { documentsLink, fleetNote, workBlockLine } from "@/lib/driver/profile-views";
 import { PAY_DAY, WEEKLY_PAY_RULE, weeklyPayAmount } from "@/lib/driver/weekly-pay";
 import { endClock, formatDate, formatDateRange, formatDayTime, formatEnd } from "@/lib/format";
 
@@ -185,13 +190,14 @@ export interface PhotoTask {
   afterFitting: boolean;
 }
 
-/** What a job card says under the car, the photos it asks for, and whether a trip can start. */
+/** What a job card says under the car, the photos it asks for, and the way to its trip. */
 export function jobCardState({
   a,
   evidence,
   activeId,
   photoStatus,
   tripsPaused,
+  onTrip,
   now,
 }: {
   a: DriverAssignment;
@@ -200,9 +206,11 @@ export function jobCardState({
   photoStatus?: string;
   /** No new trip can start on the running job for now. */
   tripsPaused?: boolean;
+  /** A trip is running now. */
+  onTrip?: boolean;
   now: number;
-}): { sentence: string | null; photos: PhotoTask | null; openTrack: boolean } {
-  if (!CURRENT.includes(a.status)) return { sentence: null, photos: null, openTrack: false };
+}): { sentence: string | null; photos: PhotoTask | null; drive: DriverAction | null } {
+  if (!CURRENT.includes(a.status)) return { sentence: null, photos: null, drive: null };
   const approved =
     evidence?.status === "approved" &&
     (!evidence.approved_until || Date.parse(evidence.approved_until) > now);
@@ -237,7 +245,7 @@ export function jobCardState({
   return {
     sentence: sentences.filter(Boolean).join(" ") || null,
     photos,
-    openTrack: mayDrive && !tripsPaused,
+    drive: running && onTrip ? VIEW_LIVE_TRIP : mayDrive && !tripsPaused ? START_TRIP : null,
   };
 }
 
@@ -271,8 +279,8 @@ function photoLine({
 /** What a driver without any jobs is told, or one whose fleet keeps them from work. */
 export interface JobsNote {
   text: string;
-  /** Something in Profile must be renewed first. */
-  renew: boolean;
+  /** The link to what must be sent in Profile first. */
+  link: string | null;
 }
 
 export const NO_JOBS_YET =
@@ -288,11 +296,11 @@ export function jobsNote(
 ): JobsNote | null {
   const { onboarding_status: status, work_blocks: blocks } = profile;
   const fleet = fleetNote(blocks);
-  if (hasJobs || fleet) return fleet ? { text: fleet, renew: false } : null;
+  if (hasJobs || fleet) return fleet ? { text: fleet, link: null } : null;
   if (status === "suspended")
-    return { text: "Your account is suspended, so you can't take jobs.", renew: false };
+    return { text: "Your account is suspended, so you can't take jobs.", link: null };
   const text = workBlockLine(blocks);
-  return text ? { text, renew: driverMustRenew(blocks) } : null;
+  return text ? { text, link: documentsLink(blocks) } : null;
 }
 
 /** When a past job ended, and whether that was the job's own end. */
@@ -343,6 +351,24 @@ export const DECLINE_OFFER: AssignmentStep = {
   label: "Decline offer",
   pendingLabel: "Declining…",
 };
+
+/** What the driver is asked before a step that can't be undone. */
+export function assignmentQuestion(action: "decline" | "deactivate", campaignName: string) {
+  return action === "decline"
+    ? {
+        title: `Decline ${campaignName}?`,
+        description: "You can't accept this offer afterwards.",
+        cancelLabel: "Keep this offer",
+        confirmLabel: DECLINE_OFFER.label,
+      }
+    : {
+        title: `Stop ${campaignName}?`,
+        description:
+          "You stop earning from this job and can't record trips for it. Ask Terrax Media if you want it back.",
+        cancelLabel: "Keep this job",
+        confirmLabel: "Stop job",
+      };
+}
 
 /** The job's primary action, if any; an offer without complete pay terms has none. */
 export function assignmentNextStep(status: DriverAssignmentStatus, canAccept = true) {

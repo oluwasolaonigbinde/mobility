@@ -18,8 +18,8 @@ import { publicErrorMessage } from "../api/public-error";
  * The website Jobs page's reads (`driver/(portal)/assignments/page.tsx`), in the same
  * order and with the same stops: the jobs (or the one job a link names), the photo
  * policy, every job's photo history, the current photo task, then why no job can be
- * taken. The page has one answer for every failure but that last one's; the session
- * handles a refused token itself.
+ * taken and whether a trip is running. The page has one answer for every failure but those
+ * last two; the session handles a refused token itself.
  */
 
 export type JobsView =
@@ -36,6 +36,8 @@ export type JobsView =
       activeId?: string;
       photoStatus?: string;
       tripsPaused: boolean;
+      /** A trip is running now. */
+      onTrip: boolean;
       /** Why no job can be taken, as the website says it. */
       note: JobsNote | null;
       now: number;
@@ -79,8 +81,11 @@ export async function loadJobs(api: ApiClient, selectedAssignmentId?: string): P
   if (active.state !== "ready" || (active.data.assignment && active.data.photo_status === "unavailable"))
     return { state: "unavailable" };
 
-  // Only a note: the jobs stay readable when it can't be read.
-  const profile = await readDriverApi(() => api.GET("/api/v1/driver/profile"));
+  // Only a note and a button's name: the jobs stay readable when they can't be read.
+  const [profile, trip] = await Promise.all([
+    readDriverApi(() => api.GET("/api/v1/driver/profile")),
+    readDriverApi(() => api.GET("/api/v1/driver/trips/current"), { notFoundIsMissing: true }),
+  ]);
 
   return {
     state: "ready",
@@ -92,6 +97,7 @@ export async function loadJobs(api: ApiClient, selectedAssignmentId?: string): P
     activeId: active.data.assignment?.id,
     photoStatus: active.data.photo_status,
     tripsPaused: active.data.trips_paused,
+    onTrip: trip.state === "ready" && Boolean(trip.data.trip),
     note: profile.state === "ready" ? jobsNote(profile.data, items.length > 0) : null,
     now: Date.now(),
   };

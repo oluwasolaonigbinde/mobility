@@ -31,6 +31,7 @@ import {
   personRenewal,
   renewalDetails,
   renewalFileHint,
+  sendLabel,
   uploadingMessage,
   vehicleApprovalLine,
   vehiclePausedLine,
@@ -159,7 +160,7 @@ function RenewalForm({
           key={kind}
           name={kind}
           label={labels[kind] ?? kind}
-          hint={target.reasons[kind]}
+          reason={target.reasons[kind]}
           accept="application/pdf,image/jpeg,image/png,image/webp"
           required
           disabled={busy}
@@ -173,7 +174,7 @@ function RenewalForm({
         </p>
       ) : null}
       <Button type="submit" disabled={busy}>
-        {busy ? uploadStatus || "Sending…" : "Send for review"}
+        {busy ? uploadStatus || "Sending…" : sendLabel(target)}
       </Button>
       <FormMessage>{error}</FormMessage>
     </form>
@@ -364,6 +365,7 @@ function PersonDocumentsPart({
   const paused = closed ? null : personPausedLine(person);
   return (
     <>
+      {bankAsk ? <p className="text-coral mt-3 text-sm">{bankAsk}</p> : null}
       <DocumentStatus papers={person} target={target} />
       {bankLine ? <p className="mt-3 text-sm">{bankLine}</p> : null}
       {sent ? <Done className="mt-3">{DOCUMENTS_SENT}</Done> : null}
@@ -374,7 +376,6 @@ function PersonDocumentsPart({
           Media to review.
         </p>
       ) : null}
-      {bankAsk ? <p className="text-coral mt-3 text-sm">{bankAsk}</p> : null}
       {person.replace_nin && !person.purged_at ? (
         <p className="text-coral mt-3 text-sm">
           Identity details did not match. Enter your corrected NIN.

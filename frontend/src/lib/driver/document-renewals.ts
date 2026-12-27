@@ -40,6 +40,15 @@ const REASONS: Record<string, string> = {
 
 export const DOCUMENTS_LOAD_FAILED = "Couldn't load your documents. Try again.";
 export const DOCUMENTS_SEND_FAILED = "Couldn't send your documents. Try again.";
+/** What the renewal form's button sends, in Home's words for the same step. */
+export function sendLabel(
+  target: Pick<RenewalTarget, "vehicleId" | "kinds" | "replaceBank" | "replaceNin">,
+): string {
+  if (target.kinds.length) return target.vehicleId ? "Send car documents" : "Send new documents";
+  if (target.replaceNin) return "Send your details";
+  // Without a file or new details, a car or the driver only goes back for a check.
+  return target.replaceBank ? "Send bank details" : "Send for review";
+}
 export const DOCUMENTS_SENT = "Sent. Terrax Media will check it.";
 export const NO_CARS = "No car yet. Terrax Media adds it once it's approved.";
 export const AGREEMENT_REQUIRED = "Read and agree to the driver agreement.";
@@ -52,7 +61,8 @@ export function bankStatus(
 ): string | undefined {
   if (fleetName) return paidToText(fleetName);
   if (person.purged_at || person.replace_bank) return undefined;
-  if (person.bank_account_verified) return "Bank account verified.";
+  if (person.bank_account_verified)
+    return "Bank account verified. To change it, contact Terrax Media.";
   if (person.status === "not_submitted") return "Bank account not added yet.";
   if (person.status === "pending_review" || person.status === "approved")
     return "Terrax Media is checking your bank account.";

@@ -23,7 +23,7 @@ const stateText: Record<Exclude<FilePickerState, "idle">, string> = {
  */
 export function FilePicker({
   label,
-  hint,
+  reason,
   types,
   file,
   state = "idle",
@@ -31,8 +31,8 @@ export function FilePicker({
   onFile,
 }: {
   label: string;
-  /** What to know about this file, under its box. */
-  hint?: string;
+  /** Why this file is asked for again, read before choosing one. */
+  reason?: string;
   types: readonly string[];
   file: PickedDocument | undefined;
   state?: FilePickerState;
@@ -54,6 +54,7 @@ export function FilePicker({
   return (
     <View role="group" accessibilityLabel={label} style={styles.wrap}>
       <AppText variant="label">{label}</AppText>
+      {reason ? <AppText style={styles.reason}>{reason}</AppText> : null}
       <View style={[styles.box, state === "failed" ? styles.failed : null]}>
         {file || state !== "idle" ? (
           <View style={styles.name}>
@@ -100,7 +101,6 @@ export function FilePicker({
           ) : null}
         </View>
       </View>
-      {hint ? <AppText style={styles.hint}>{hint}</AppText> : null}
       {problem ? (
         <AppText role="alert" style={styles.problem}>
           {problem}
@@ -128,6 +128,6 @@ const styles = StyleSheet.create({
   stateFailed: { color: colors.coral },
   stateDone: { color: colors.green },
   buttons: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  hint: { ...text.xs, color: colors.muted },
+  reason: { ...text.sm, color: colors.coral },
   problem: { ...text.xs, color: colors.coral },
 });
