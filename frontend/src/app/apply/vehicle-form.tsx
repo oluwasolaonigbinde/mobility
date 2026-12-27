@@ -4,6 +4,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { FilePicker } from "@/components/ui/file-picker";
+import { FormMessage } from "@/components/ui/form-message";
 import { Panel } from "@/components/ui/panel";
 import { acceptedCarYear, CAR_YEAR_MESSAGE, MIN_CAR_YEAR } from "@/lib/apply/car-year";
 import { onboardingResponseJson, uploadOnboardingFile } from "@/lib/files/onboarding-upload";
@@ -133,9 +134,7 @@ export function VehicleForm({
       onSent();
     } catch (caught) {
       if (!isCurrent()) return;
-      setError(
-        caught instanceof Error ? caught.message : "Something went wrong. Please try again.",
-      );
+      setError(caught instanceof Error ? caught.message : "Something went wrong. Try again.");
     } finally {
       if (fileUploads.alive()) {
         if (!isCurrent()) uploads.clearUploading();
@@ -186,11 +185,7 @@ export function VehicleForm({
             onFile={() => fileChanged("photo")}
           />
         </div>
-        {error ? (
-          <p role="alert" className="text-coral text-sm">
-            {error}
-          </p>
-        ) : null}
+        <FormMessage>{error}</FormMessage>
         <Button type="submit" disabled={pending}>
           {pending ? "Sending…" : "Send my car"}
         </Button>

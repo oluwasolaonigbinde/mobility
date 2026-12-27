@@ -154,7 +154,7 @@ it("saves a changed phone, clears code and reports failed issuance without secre
   expect(onChanged).toHaveBeenCalled();
   issue = () => new ApiError(503, { code: "PROVIDER_UNAVAILABLE", message: "Verification unavailable" });
   await press("Verify my phone");
-  expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Please try again.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
   expect(screen.queryByText(code)).toBeNull();
 });
 

@@ -10,6 +10,7 @@ const details: Partial<Record<UnavailableReason, string>> = {
 /** One line for something that couldn't be read, with "Try again" where that can help. */
 export function DataUnavailable({
   what,
+  page,
   reason,
   retryHref,
   className,
@@ -17,6 +18,8 @@ export function DataUnavailable({
 }: {
   /** What is missing, as the start of the sentence: "Your invoices". */
   what: string;
+  /** The page's heading, when nothing of the page could be read. */
+  page?: string;
   reason: UnavailableReason;
   retryHref: string;
   className?: string;
@@ -28,7 +31,7 @@ export function DataUnavailable({
       ? "Results appear after more trips are recorded."
       : details[reason] && `${what} ${details[reason]}`;
   const Box = plain ? "div" : Panel;
-  return (
+  const message = (
     <Box className={plain ? className : `p-5 ${className ?? ""}`} role="status">
       <p>
         {detail ?? (
@@ -41,5 +44,12 @@ export function DataUnavailable({
         )}
       </p>
     </Box>
+  );
+  if (!page) return message;
+  return (
+    <div className="grid gap-5">
+      <h1 className="font-display text-3xl font-semibold">{page}</h1>
+      {message}
+    </div>
   );
 }

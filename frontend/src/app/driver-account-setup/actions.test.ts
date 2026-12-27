@@ -55,7 +55,7 @@ describe("completeDriverAccountSetupAction", () => {
   it("rejects mismatched passwords without spending the setup authority", async () => {
     await expect(
       completeDriverAccountSetupAction({}, setupForm({ confirm_password: "different-password" })),
-    ).resolves.toEqual({ error: "Passwords do not match" });
+    ).resolves.toEqual({ error: "The passwords don't match." });
     expect(mocks.post).not.toHaveBeenCalled();
   });
 });

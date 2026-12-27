@@ -51,11 +51,11 @@ it.each([
 it("keeps what was typed beside each problem", async () => {
   register.mockResolvedValue({
     values: { company_name: "Sunrise Foods", email: "nope" },
-    fieldErrors: { email: "Enter a valid email address" },
+    fieldErrors: { email: "Enter a valid email address." },
   });
   render(<RegisterCompanyPage />);
   await userEvent.click(screen.getByRole("button", { name: "Register" }));
-  expect(await screen.findByText("Enter a valid email address")).toBeVisible();
+  expect(await screen.findByText("Enter a valid email address.")).toBeVisible();
   expect(screen.getByLabelText("Company name")).toHaveValue("Sunrise Foods");
   expect(screen.getByLabelText("Email")).toHaveAttribute("aria-invalid", "true");
 });
@@ -71,9 +71,11 @@ it("cannot be sent twice while the first try is on its way", async () => {
 });
 
 it("says why registering failed and leaves the form to try again", async () => {
-  register.mockResolvedValue({ error: "Too many tries. Please try again in an hour." });
+  register.mockResolvedValue({ error: "Too many attempts. Try again in an hour." });
   render(<RegisterCompanyPage />);
   await userEvent.click(screen.getByRole("button", { name: "Register" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("Too many tries.");
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Too many attempts. Try again in an hour.",
+  );
   expect(screen.getByRole("button", { name: "Register" })).toBeEnabled();
 });

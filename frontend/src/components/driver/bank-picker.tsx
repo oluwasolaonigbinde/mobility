@@ -1,9 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState, type ChangeEvent } from "react";
 import { Button } from "@/components/ui/button";
-import { filterBanks, type Bank } from "@/lib/driver/document-renewals";
+import { FormMessage } from "@/components/ui/form-message";
+import { filterBanks, onlyBankLeft, type Bank } from "@/lib/driver/document-renewals";
 
+const CONTROL =
+  "border-edge bg-raised text-ink placeholder:text-faint h-11 w-full rounded-lg border px-3 text-sm";
+
+/**
+ * One question, "Bank": typing narrows the list and chooses the only bank left. A bank the
+ * person picked is never replaced; one chosen by itself goes when the text stops matching it.
+ */
 export function BankPicker({
   disabled,
   onBank,
@@ -14,8 +22,10 @@ export function BankPicker({
   const [banks, setBanks] = useState<Bank[]>([]);
   const [query, setQuery] = useState("");
   const [value, setValue] = useState("");
+  const [picked, setPicked] = useState(false);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const id = useId();
   useEffect(() => {
     let current = true;
     fetch("/api/apply/onboarding/banks", { cache: "no-store" })
@@ -38,32 +48,42 @@ export function BankPicker({
   }, [attempt]);
   const filtered = filterBanks(banks, query);
   const selected = banks.find((bank) => bank.code === value);
+  function choose(code: string, byHand: boolean) {
+    setValue(code);
+    setPicked(byHand && Boolean(code));
+    onBank?.(code);
+  }
+  function search(event: ChangeEvent<HTMLInputElement>) {
+    const text = event.target.value;
+    setQuery(text);
+    const code = picked ? value : onlyBankLeft(banks, text);
+    // A search that leaves the bank as it was isn't an edit to the form around this.
+    if (code === value) event.stopPropagation();
+    else choose(code, false);
+  }
   return (
-    <div className="grid gap-2">
-      <label className="flex flex-col gap-1.5 text-sm">
-        Search banks
+    <div className="grid gap-1.5">
+      <label htmlFor={id} className="text-ink text-sm font-medium">
+        Bank
+      </label>
+      <div className="grid gap-1">
         <input
           type="search"
-          name="bank_search"
+          aria-label="Search banks"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          disabled={disabled}
-          placeholder="Type your bank's name"
-          className="border-edge bg-raised text-ink h-11 rounded-lg border px-3"
+          onChange={search}
+          disabled={disabled || !banks.length}
+          placeholder="Search by name"
+          className={CONTROL}
         />
-      </label>
-      <label className="flex flex-col gap-1.5 text-sm">
-        Bank
         <select
+          id={id}
           name="bank_code"
           value={value}
           required
           disabled={disabled || !banks.length}
-          onChange={(event) => {
-            setValue(event.target.value);
-            onBank?.(event.target.value);
-          }}
-          className="border-edge bg-raised text-ink h-11 rounded-lg border px-3"
+          onChange={(event) => choose(event.target.value, true)}
+          className={CONTROL}
         >
           <option value="">Choose your bank</option>
           {selected && !filtered.some((bank) => bank.code === value) ? (
@@ -75,7 +95,7 @@ export function BankPicker({
             </option>
           ))}
         </select>
-      </label>
+      </div>
       {!banks.length && !error ? (
         <p role="status" className="text-muted text-sm">
           Loading banks…
@@ -87,11 +107,12 @@ export function BankPicker({
         </p>
       ) : null}
       {error ? (
-        <p role="alert" className="text-coral text-sm">
-          We couldn&apos;t load banks.{" "}
+        <div>
+          <FormMessage>We couldn&apos;t load banks.</FormMessage>
           <Button
             type="button"
             variant="ghost"
+            className="mt-2"
             onClick={() => {
               setError(false);
               setAttempt(attempt + 1);
@@ -99,7 +120,7 @@ export function BankPicker({
           >
             Try again
           </Button>
-        </p>
+        </div>
       ) : null}
     </div>
   );

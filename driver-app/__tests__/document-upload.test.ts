@@ -203,7 +203,7 @@ describe("document upload (app transport)", () => {
     const progress: DocumentUploadProgress<PickedDocument> = {};
     const file = pdf();
     await expect(uploadDocument(file, REQUEST_ID, "driver_kyc", progress, d)).rejects.toThrow(
-      "Something went wrong. Please try again.",
+      "Something went wrong. Try again.",
     );
     await expect(uploadDocument(file, REQUEST_ID, "driver_kyc", progress, d)).resolves.toBe(FILE_ID);
     expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([CREATE, CONFIRM, READ, READ]);
@@ -221,15 +221,15 @@ describe("document upload (app transport)", () => {
       "One of your files couldn't be accepted. Choose a different file and try again.",
     );
     await expect(uploadDocument(pdf(), REQUEST_ID, "driver_kyc", progress, d)).rejects.toThrow(
-      "Please choose your files again, then send.",
+      "Choose your files again, then send.",
     );
   });
 
   it.each([
-    ["FILE_UPLOAD_EXPIRED", "Please choose your files again, then send."],
+    ["FILE_UPLOAD_EXPIRED", "Choose your files again, then send."],
     ["VALIDATION_ERROR", "Some details aren't right. Check what you typed, then send again."],
     ["FILE_SCOPE_NOT_FOUND", "This link doesn't work any more. Ask for a new one on the Apply page."],
-    ["SOMETHING_ELSE", "Something went wrong. Please try again."],
+    ["SOMETHING_ELSE", "Something went wrong. Try again."],
   ])("shows the website's words for %s, never the server's text", async (code, message) => {
     const { api } = fakeApi({ [CREATE]: [refused(422, code)] });
     const { deps: d } = deps(api);
@@ -237,7 +237,7 @@ describe("document upload (app transport)", () => {
   });
 
   it("words a call that never answered as the website's retry line", () => {
-    expect(documentCallMessage(new TypeError("Network request failed"))).toBe("Something went wrong. Please try again.");
+    expect(documentCallMessage(new TypeError("Network request failed"))).toBe("Something went wrong. Try again.");
   });
 });
 
@@ -323,11 +323,11 @@ describe("applicant document upload (stage 5, the website's onboarding-upload.ts
       identity: { file, accessToken: null, clientRequestId: REQUEST_ID, purpose: "driver_kyc" },
     };
     await expect(uploadOnboardingDocument(APPLICATION_TOKEN, file, REQUEST_ID, "driver_kyc", progress, d)).rejects.toThrow(
-      "Please choose your files again, then send.",
+      "Choose your files again, then send.",
     );
     progress.identity = { file, accessToken: "another-application", clientRequestId: REQUEST_ID, purpose: "driver_kyc" };
     await expect(uploadOnboardingDocument(APPLICATION_TOKEN, file, REQUEST_ID, "driver_kyc", progress, d)).rejects.toThrow(
-      "Please choose your files again, then send.",
+      "Choose your files again, then send.",
     );
   });
 });

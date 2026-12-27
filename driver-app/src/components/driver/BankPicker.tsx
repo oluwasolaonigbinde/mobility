@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { filterBanks, type Bank } from "@web/lib/driver/document-renewals";
+import { filterBanks, onlyBankLeft, type Bank } from "@web/lib/driver/document-renewals";
 import type { ApiClient } from "../../api/client";
 import { readBanks } from "../../profile/profile-data";
 import { colors, text } from "../../theme/tokens";
@@ -10,8 +10,9 @@ import { Field } from "../Field";
 import { AppText } from "../Text";
 
 /**
- * The website's `components/driver/bank-picker.tsx`: search, then choose from the named
- * list. The list is the same public read for Profile and for an applicant; `api` is the
+ * The website's `components/driver/bank-picker.tsx`: typing
+ * narrows the list and chooses the only bank left. A bank the person picked is never
+ * replaced; one chosen by itself goes when the text stops matching it. The list is the same public read for Profile and for an applicant; `api` is the
  * client the screen already uses for its other calls.
  */
 export function BankPicker({
@@ -27,6 +28,7 @@ export function BankPicker({
 }) {
   const [banks, setBanks] = useState<Bank[]>([]);
   const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState(false);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -51,22 +53,35 @@ export function BankPicker({
     ...(selected && !filtered.some((bank) => bank.code === value) ? [selected] : []),
     ...filtered,
   ].map((bank) => ({ value: bank.code, label: bank.name }));
+  function search(typed: string) {
+    setQuery(typed);
+    const code = picked && value ? value : onlyBankLeft(banks, typed);
+    if (code === value) return;
+    setPicked(false);
+    onBank(code);
+  }
   return (
     <View style={styles.banks}>
+      <AppText variant="label">Bank</AppText>
       <Field
         label="Search banks"
+        labelHidden
         value={query}
-        onChangeText={setQuery}
-        editable={!disabled}
-        placeholder="Type your bank's name"
+        onChangeText={search}
+        editable={!disabled && banks.length > 0}
+        placeholder="Search by name"
         autoCorrect={false}
       />
       <ChoiceField
         label="Bank"
+        labelHidden
         placeholder="Choose your bank"
         choices={choices}
         value={value}
-        onChange={onBank}
+        onChange={(code) => {
+          setPicked(true);
+          onBank(code);
+        }}
         disabled={disabled || !banks.length}
       />
       {!banks.length && !failed ? (
@@ -97,7 +112,7 @@ export function BankPicker({
 }
 
 const styles = StyleSheet.create({
-  banks: { gap: 8 },
+  banks: { gap: 4 },
   bankError: { gap: 4 },
   error: { ...text.sm, color: colors.coral },
 });

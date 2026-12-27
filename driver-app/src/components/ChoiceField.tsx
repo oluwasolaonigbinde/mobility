@@ -22,6 +22,7 @@ export interface ChoiceGroup {
  */
 export function ChoiceField({
   label,
+  labelHidden = false,
   placeholder,
   choices,
   groups = [],
@@ -30,6 +31,8 @@ export function ChoiceField({
   disabled = false,
 }: {
   label: string;
+  /** The label is read out but not shown: a caller's own label stands above. */
+  labelHidden?: boolean;
   placeholder?: string;
   choices: Choice[];
   groups?: ChoiceGroup[];
@@ -61,7 +64,7 @@ export function ChoiceField({
   };
   return (
     <View style={styles.wrap}>
-      <AppText style={styles.label}>{label}</AppText>
+      {labelHidden ? null : <AppText style={styles.label}>{label}</AppText>}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}

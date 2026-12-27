@@ -33,6 +33,19 @@ describe("PasswordField", () => {
     expect(screen.getByRole("button", { name: "Show password" })).toBeDisabled();
   });
 
+  it("says its rule before anything is typed, and the error in its place", () => {
+    const { rerender } = render(
+      <PasswordField label="New password" hint="At least 12 characters" />,
+    );
+    const input = screen.getByLabelText("New password");
+    expect(input).toHaveAccessibleDescription("At least 12 characters");
+    rerender(
+      <PasswordField label="New password" hint="At least 12 characters" error="Too short." />,
+    );
+    expect(input).toHaveAccessibleDescription("Too short.");
+    expect(screen.queryByText("At least 12 characters")).toBeNull();
+  });
+
   it("is a bare input for a form with its own label", () => {
     render(
       <>

@@ -113,7 +113,7 @@ describe("reset password", () => {
     await flow.pasteLink(link("good-token"));
     backend.failNext("/password-reset/complete", { status: 400, code: "PASSWORD_TOO_SHORT" });
     await flow.complete(GOOD, GOOD);
-    expect(flow.getState()).toEqual({ hasLink: true, pending: false, error: RESET_COPY.passwordShortRefused });
+    expect(flow.getState()).toEqual({ hasLink: true, pending: false, error: RESET_COPY.passwordShort });
     backend.failNext("/password-reset/complete", "network");
     await flow.complete(GOOD, GOOD);
     expect(flow.getState()).toEqual({ hasLink: true, pending: false, error: RESET_COPY.resetFailed });

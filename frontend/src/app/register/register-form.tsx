@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
+import { FormMessage } from "@/components/ui/form-message";
 import { registerCompanyAction, type CompanyKind, type RegisterCompanyState } from "./actions";
 
 const initialState: RegisterCompanyState = {};
@@ -78,11 +79,7 @@ export function RegisterForm({ kind }: { kind: CompanyKind }) {
         required
         error={state.fieldErrors?.phone}
       />
-      {state.error ? (
-        <p role="alert" className="text-coral text-sm">
-          {state.error}
-        </p>
-      ) : null}
+      <FormMessage>{state.error}</FormMessage>
       <Button type="submit" disabled={pending} className="w-full">
         {pending ? "Sending…" : "Register"}
       </Button>

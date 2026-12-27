@@ -34,7 +34,7 @@ it("lets advertisers edit company details", async () => {
 });
 
 it.each([
-  ["failed", "That didn't work. Please try again."],
+  ["failed", "That didn't work. Try again."],
   ["busy", "This page is busy. Try again in a moment."],
   ["unavailable", "Could not update company profile"],
   ["invalid", "Check the email addresses and the two-letter country code."],

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { ninProblem } from "@web/lib/apply/application-rules";
+import { bankDetailsProblem, ninProblem } from "@web/lib/apply/application-rules";
 import { detailsCopy } from "@web/lib/apply/continuation";
 import { DRIVER_AGREEMENT_VERSION } from "@web/lib/driver-agreement";
 import { createDocumentUploads } from "@web/lib/files/document-upload";
@@ -24,11 +24,11 @@ const FILES = ["license", "photo"] as const;
 type FileKey = (typeof FILES)[number];
 
 /** The checked account, or why it can't be sent yet, as the website's form says it. */
-function checkedBankDetails({ bank_check_outcome: outcome, bank_check_receipt: receipt, ...details }: BankDetails) {
-  if (!receipt || !details.account_name) throw new Error("Check your bank account name first.");
-  if (outcome === "resolved" && !details.account_name_confirmed)
-    throw new Error("Confirm that the account name is yours.");
-  return { ...details, bank_check_receipt: receipt };
+function checkedBankDetails(bank: BankDetails) {
+  const problem = bankDetailsProblem(bank);
+  if (problem) throw new Error(problem);
+  const { bank_code, account_number, account_name, bank_check_receipt, account_name_confirmed } = bank;
+  return { bank_code, account_number, account_name, bank_check_receipt, account_name_confirmed };
 }
 
 /**
@@ -134,7 +134,7 @@ export function PersonPayeeForm({
         onSent();
       } catch (caught) {
         if (!isCurrent()) return;
-        setError(caught instanceof Error ? caught.message : "Something went wrong. Please try again.");
+        setError(caught instanceof Error ? caught.message : "Something went wrong. Try again.");
       } finally {
         if (fileUploads.alive()) {
           if (!isCurrent()) uploads.clearUploading();

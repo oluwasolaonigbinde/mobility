@@ -56,10 +56,10 @@ it("asks for every missing detail and keeps what was typed", async () => {
     form({ company_name: " ", contact_name: "", email: "nope", phone: "" }),
   );
   expect(state.fieldErrors).toEqual({
-    company_name: "Enter your company name",
-    contact_name: "Enter your name",
-    email: "Enter a valid email address",
-    phone: "Enter a phone number we can call",
+    company_name: "Enter your company name.",
+    contact_name: "Enter your name.",
+    email: "Enter a valid email address.",
+    phone: "Enter a phone number we can call.",
   });
   expect(state.values?.email).toBe("nope");
   expect(mocks.post).not.toHaveBeenCalled();
@@ -67,7 +67,7 @@ it("asks for every missing detail and keeps what was typed", async () => {
 
 it.each(["12", "call me", "0803", "+234 803 call"])("refuses the phone %s", async (phone) => {
   const state = await registerCompanyAction("advertiser", {}, form({ phone }));
-  expect(state.fieldErrors?.phone).toBe("Enter a phone number we can call");
+  expect(state.fieldErrors?.phone).toBe("Enter a phone number we can call.");
   expect(mocks.post).not.toHaveBeenCalled();
 });
 
@@ -77,17 +77,9 @@ it.each(["0803 123 4567", "+234 (0)803-123-4567"])("accepts the phone %s", async
 });
 
 it.each([
-  [
-    "EMAIL_NOT_CONFIGURED",
-    503,
-    "Registration isn't available right now. Please contact Terrax Media.",
-  ],
-  ["RATE_LIMITED", 429, "Too many tries. Please try again in an hour."],
-  [
-    "RATE_LIMIT_UNAVAILABLE",
-    503,
-    "We couldn't register your company right now. Please try again later.",
-  ],
+  ["EMAIL_NOT_CONFIGURED", 503, "Registration isn't available right now. Contact Terrax Media."],
+  ["RATE_LIMITED", 429, "Too many attempts. Try again in an hour."],
+  ["RATE_LIMIT_UNAVAILABLE", 503, "We couldn't register your company right now. Try again later."],
 ])("explains %s in plain words and keeps the form", async (code, status, words) => {
   mocks.post.mockRejectedValue(new ApiError(status, { code, message: "internal" }));
   const state = await registerCompanyAction("advertiser", {}, form());

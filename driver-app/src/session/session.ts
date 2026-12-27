@@ -575,7 +575,7 @@ export class SessionManager {
           },
         }));
       } catch (error) {
-        if (!(error instanceof ApiError)) return { status: "failed", error: SESSION_COPY.unreachable };
+        if (!(error instanceof ApiError)) return { status: "failed", error: SESSION_COPY.changeUnconfirmed };
         if (error.status === 429)
           return { status: "failed", error: SESSION_COPY.changeTooManyAttempts };
         if (error.code === "CURRENT_PASSWORD_INCORRECT")
@@ -585,7 +585,7 @@ export class SessionManager {
           };
         return { status: "failed", error: publicErrorMessage(error) };
       }
-      if (!issued) return { status: "failed", error: SESSION_COPY.emptyResponse };
+      if (!issued) return { status: "failed", error: SESSION_COPY.changeUnconfirmed };
       if (issued.user.role !== "driver" || issued.user.id !== record.driverId)
         return { status: "failed", error: SESSION_COPY.signInUnavailable };
       // The old token died with the password; only the new one is kept.

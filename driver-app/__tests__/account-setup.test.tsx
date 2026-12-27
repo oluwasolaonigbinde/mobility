@@ -77,8 +77,8 @@ describe("completeAccountSetup (web actions.ts)", () => {
 
   it("rejects mismatched or short passwords without spending the setup authority", async () => {
     for (const [newPassword, confirmPassword, message] of [
-      ["replacement-password", "different-password", "Passwords do not match"],
-      ["short", "short", "Use at least 12 characters"],
+      ["replacement-password", "different-password", "The passwords don't match."],
+      ["short", "short", "Use at least 12 characters."],
     ] as const)
       await expect(
         completeAccountSetup(publicApi as never, { token: "t", newPassword, confirmPassword }),
@@ -173,7 +173,7 @@ describe("Account setup screen (web page.tsx, setup-link.tsx, setup-form.tsx)", 
   it("keeps password errors editable without spending the link", async () => {
     await pasteLink();
     await setPassword("replacement-password", "different-password");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Passwords do not match");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The passwords don't match.");
     expect(screen.getByRole("button", { name: "Set password" })).toBeTruthy();
     expect(publicApi.POST).not.toHaveBeenCalled();
   });

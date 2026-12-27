@@ -1,6 +1,7 @@
 import { useNavigation } from "@react-navigation/native";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { NEW_PASSWORD_HINT } from "@web/lib/auth/password-rules";
 import { Button } from "../components/Button";
 import { Field } from "../components/Field";
 import { PasswordField } from "../components/PasswordField";
@@ -74,6 +75,7 @@ export function ResetPasswordScreen() {
         {!state.error ? <Message tone="plain" text={APP_COPY.linkAccepted} /> : null}
         <PasswordField
           label="New password"
+          hint={NEW_PASSWORD_HINT}
           value={newPassword}
           onChangeText={setNewPassword}
           autoCapitalize="none"

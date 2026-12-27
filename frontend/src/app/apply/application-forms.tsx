@@ -3,6 +3,7 @@ import { useActionState } from "react";
 import { UsualAreasField } from "@/components/driver/usual-areas-field";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
+import { FormMessage } from "@/components/ui/form-message";
 import { Panel } from "@/components/ui/panel";
 import { joiningFleetText } from "@/lib/apply/application-rules";
 import {
@@ -69,11 +70,7 @@ export function DriverApplicationForms({ fleet }: { fleet?: JoiningFleet }) {
               error={state.fieldErrors?.usual_areas}
             />
             <input type="hidden" name="country_code" value="NG" />
-            {state.error ? (
-              <p role="alert" className="text-coral text-sm">
-                {state.error}
-              </p>
-            ) : null}
+            <FormMessage>{state.error}</FormMessage>
             <Button type="submit" disabled={pending}>
               {pending ? "Sending…" : "Send application"}
             </Button>
@@ -118,16 +115,10 @@ export function NewCodePanel() {
         <Button type="submit" variant="ghost" disabled={pending}>
           {pending ? "Sending…" : "Email me a link"}
         </Button>
-        {state.error ? (
-          <p role="alert" className="text-coral text-sm sm:col-span-2">
-            {state.error}
-          </p>
-        ) : null}
-        {state.done ? (
-          <p role="status" className="text-green text-sm sm:col-span-2">
-            {state.done}
-          </p>
-        ) : null}
+        <FormMessage className="sm:col-span-2">{state.error}</FormMessage>
+        <FormMessage tone="success" className="sm:col-span-2">
+          {state.done}
+        </FormMessage>
       </form>
     </div>
   );

@@ -63,6 +63,6 @@ it("names each refusal by API error code", () => {
   );
   expect(PASSWORD_RESET_COMPLETE_ERRORS).toEqual({
     PASSWORD_RESET_INVALID: PASSWORD_RESET_COPY.linkInvalid,
-    PASSWORD_TOO_SHORT: PASSWORD_RESET_COPY.passwordShortRefused,
+    PASSWORD_TOO_SHORT: PASSWORD_RESET_COPY.passwordShort,
   });
 });

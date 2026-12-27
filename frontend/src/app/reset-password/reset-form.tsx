@@ -3,7 +3,9 @@
 import { useActionState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { FormMessage } from "@/components/ui/form-message";
 import { PasswordField } from "@/components/ui/password-field";
+import { NEW_PASSWORD_HINT } from "@/lib/auth/password-rules";
 import {
   completeAdvertiserInviteAction,
   completePasswordResetAction,
@@ -45,21 +47,19 @@ export function PasswordResetForm({
   const [state, action, pending] = useActionState(complete, initialState);
   if (state.done)
     return (
-      <div
-        role="status"
-        className="border-green/40 bg-green/10 text-green rounded-lg border p-3 text-sm"
-      >
-        <p>{state.done}</p>
-        <Link href="/login" className="mt-2 inline-block underline">
+      <FormMessage tone="success">
+        {state.done}
+        <Link href="/login" className="mt-2 block underline">
           Continue to sign in
         </Link>
-      </div>
+      </FormMessage>
     );
   return (
     <form action={action} className="flex flex-col gap-5" noValidate>
       <input type="hidden" name="token" value={token} />
       <PasswordField
         label="New password"
+        hint={NEW_PASSWORD_HINT}
         name="new_password"
         autoComplete="new-password"
         required
@@ -71,10 +71,7 @@ export function PasswordResetForm({
         required
       />
       {state.error ? (
-        <p
-          role="alert"
-          className="border-coral/40 bg-coral/10 text-coral rounded-lg border p-3 text-sm"
-        >
+        <FormMessage>
           {state.error}
           {state.requestNewLink
             ? whenDead.map(({ href, label }) => (
@@ -83,7 +80,7 @@ export function PasswordResetForm({
                 </Link>
               ))
             : null}
-        </p>
+        </FormMessage>
       ) : null}
       <Button type="submit" disabled={pending} className="w-full">
         {pending ? "Saving…" : submit}

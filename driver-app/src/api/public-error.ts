@@ -14,7 +14,7 @@ export type PublicErrorMessage = (
   fallback?: string,
 ) => string;
 
-export const DEFAULT_FALLBACK = "That didn't work. Please try again.";
+export const DEFAULT_FALLBACK = "That didn't work. Try again.";
 
 /** Logs only the status (as the web does) and returns the plain message. */
 export const publicErrorMessage: PublicErrorMessage = (error, messages, fallback) => {

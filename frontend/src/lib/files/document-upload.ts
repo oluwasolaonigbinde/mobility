@@ -61,17 +61,17 @@ export interface DocumentUploadSteps<F> {
 const UNSAFE_FILE =
   "One of your files couldn't be accepted. Choose a different file and try again.";
 const CODE_NOT_WORKING = "This link doesn't work any more. Ask for a new one on the Apply page.";
-export const CHOOSE_FILES_AGAIN = "Please choose your files again, then send.";
+export const CHOOSE_FILES_AGAIN = "Choose your files again, then send.";
 export const CHECK_DETAILS = "Some details aren't right. Check what you typed, then send again.";
-export const SOMETHING_WENT_WRONG = "Something went wrong. Please try again.";
+export const SOMETHING_WENT_WRONG = "Something went wrong. Try again.";
 
 /**
  * Plain words for the onboarding errors an applicant can meet. Every way a code can fail
  * shares one message, as the server does, so the text never reveals which check failed.
  */
 const APPLICANT_MESSAGES: Record<string, string> = {
-  BANK_CHECK_INVALID: "Check your bank and account details again",
-  BANK_CHECK_LIMITED: "Try checking your account again in a few minutes",
+  BANK_CHECK_INVALID: "Check your bank and account number again.",
+  BANK_CHECK_LIMITED: "Too many bank checks. Wait a few minutes.",
   ONBOARDING_ACCESS_INVALID: CODE_NOT_WORKING,
   PERSON_PAYEE_AUTHORITY_INVALID: CODE_NOT_WORKING,
   VEHICLE_ONBOARDING_AUTHORITY_INVALID: CODE_NOT_WORKING,
@@ -92,7 +92,7 @@ const APPLICANT_MESSAGES: Record<string, string> = {
   INVALID_PLATE_NUMBER: "Enter your plate number as it appears on the car.",
   DUPLICATE_VEHICLE_PLATE:
     "A car with this plate number is already registered. Check the plate number.",
-  VEHICLE_NOT_FOUND: "We couldn't find that car. Tap Find my cars and choose again.",
+  VEHICLE_NOT_FOUND: "We couldn't find that car. Reload this page and choose your car again.",
   VEHICLE_REVIEW_PENDING: "We're still checking this car. You can send it again after we finish.",
   FILE_UPLOAD_RETRY_CONFLICT: CHOOSE_FILES_AGAIN,
   FILE_UPLOAD_ALREADY_CLOSED: CHOOSE_FILES_AGAIN,
@@ -147,7 +147,7 @@ async function waitForClean<F>(
     if (["infected", "rejected"].includes(file.scan_status)) throw new Error(UNSAFE_FILE);
     await steps.wait(1500);
   }
-  throw new Error("We're still checking your files. Please try again in a minute.");
+  throw new Error("We're still checking your files. Try again in a minute.");
 }
 
 async function resumeDocumentFile<F extends DocumentFile>(
@@ -265,7 +265,7 @@ export function createDocumentUploads<F>(randomUUID: () => string) {
     context: string,
     send: (requestId: string, progress: DocumentUploadProgress<F>) => Promise<string>,
   ): Promise<string> {
-    if (!active) return Promise.reject(new Error("Please sign in again."));
+    if (!active) return Promise.reject(new Error("Sign in again."));
     let entry = entries.get(key);
     if (entry && (entry.file !== file || entry.context !== context)) {
       remove(key);

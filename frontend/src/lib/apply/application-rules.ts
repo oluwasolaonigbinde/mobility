@@ -15,8 +15,8 @@ const optionalText = (max: number) =>
   }, z.string().max(max).optional());
 
 export const applicationSchema = z.object({
-  email: z.string().trim().toLowerCase().email("Enter a valid email address"),
-  full_name: z.string().trim().min(1, "Enter your full name").max(255),
+  email: z.string().trim().toLowerCase().email("Enter a valid email address."),
+  full_name: z.string().trim().min(1, "Enter your full name.").max(255),
   phone: optionalText(32),
   usual_areas: usualAreasSchema,
   country_code: optionalText(2).transform((value) => value?.toUpperCase()),
@@ -25,12 +25,12 @@ export const applicationSchema = z.object({
 });
 
 export const onboardingAccessSchema = z.object({
-  email: z.string().trim().toLowerCase().email("Enter a valid email address"),
+  email: z.string().trim().toLowerCase().email("Enter a valid email address."),
 });
 
 export const APPLICATION_COPY = {
-  emailInvalid: "Enter a valid email address",
-  sendFailed: "We couldn't send your application right now. Please try again later.",
+  emailInvalid: "Enter a valid email address.",
+  sendFailed: "We couldn't send your application right now. Try again later.",
   noConnection: "We couldn't connect. Check your internet connection and try again.",
   linkSent: "If your application is still open, we've emailed you a link to continue.",
   joiningLinkDead: "This joining link doesn't work. Check it with the fleet.",
@@ -42,21 +42,37 @@ export const APPLICATION_COPY = {
 export const ninProblem = (nin: string): string | undefined =>
   /^\d{11}$/.test(nin) ? undefined : "Your NIN has 11 digits. Type it again.";
 
-/** The steps' own words under their names. */
-export const CAR_STEP_DETAIL = "Your car (2010 or newer) and its papers";
+/** What is still missing from the bank details, or nothing: said before anything is sent. */
+export function bankDetailsProblem(details: {
+  bank_code: string;
+  account_number: string;
+  account_name: string;
+  bank_check_receipt: string;
+  account_name_confirmed: boolean;
+  /** Empty until the name check answers; "failed" while its error is showing. */
+  bank_check_outcome: string;
+}): string | undefined {
+  if (!details.bank_code || !/^\d{10}$/.test(details.account_number))
+    return "Choose your bank and enter your 10-digit account number.";
+  if (details.bank_check_outcome === "failed")
+    return "The account name isn't checked yet. Tap Try again.";
+  if (!details.bank_check_receipt) return "Wait while we check the account name.";
+  if (!details.account_name) return "Enter the name on your bank account.";
+  if (details.bank_check_outcome === "resolved" && !details.account_name_confirmed)
+    return "Confirm the account name.";
+  return undefined;
+}
 
 /** Approved words for a refused application, by error code. */
 export const APPLICATION_ERRORS: Readonly<Record<string, string>> = {
-  EMAIL_NOT_CONFIGURED:
-    "Driver applications aren't available right now. Please contact Terrax Media.",
+  EMAIL_NOT_CONFIGURED: "Driver applications aren't available right now. Contact Terrax Media.",
   FLEET_LINK_INVALID:
     "This joining link doesn't work. Check it with the fleet, or apply without a fleet.",
 };
 
 /** Approved words for a refused "email me a link", by error code. */
 export const ONBOARDING_ACCESS_ERRORS: Readonly<Record<string, string>> = {
-  EMAIL_NOT_CONFIGURED:
-    "Application links aren't available right now. Please contact Terrax Media.",
+  EMAIL_NOT_CONFIGURED: "Application links aren't available right now. Contact Terrax Media.",
 };
 
 /** A fleet's joining link: whose it is and what it means for pay. */

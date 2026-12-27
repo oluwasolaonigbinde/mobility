@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
+import { FormMessage } from "@/components/ui/form-message";
 import { requestPasswordResetAction, type PasswordResetRequestState } from "./actions";
 
 const initialState: PasswordResetRequestState = {};
@@ -20,22 +21,8 @@ export function PasswordResetRequestForm() {
         placeholder="you@example.com"
         required
       />
-      {state.error ? (
-        <p
-          role="alert"
-          className="border-coral/40 bg-coral/10 text-coral rounded-lg border p-3 text-sm"
-        >
-          {state.error}
-        </p>
-      ) : null}
-      {state.done ? (
-        <p
-          role="status"
-          className="border-green/40 bg-green/10 text-green rounded-lg border p-3 text-sm"
-        >
-          {state.done}
-        </p>
-      ) : null}
+      <FormMessage>{state.error}</FormMessage>
+      <FormMessage tone="success">{state.done}</FormMessage>
       <Button type="submit" disabled={pending} className="w-full">
         {pending ? "Sending…" : "Send reset instructions"}
       </Button>

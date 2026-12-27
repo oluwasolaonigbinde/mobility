@@ -1,10 +1,10 @@
 import { useFocusEffect, useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { CAR_STEP_DETAIL, paidToText } from "@web/lib/apply/application-rules";
+import { paidToText } from "@web/lib/apply/application-rules";
 import {
   APPLICATION_REVIEW_COPY,
-  detailsCopy,
+  applicationSteps,
   isApplicationStep,
   type ApplicationContinuation,
 } from "@web/lib/apply/continuation";
@@ -46,7 +46,7 @@ export function ApplyScreen() {
     <Screen variant="standalone">
       <AppText variant="title">Apply to drive</AppText>
       <AppText variant="muted" style={styles.intro}>
-        Tell us about yourself and your car. We’ll guide you through the checks.
+        Your car must be 2010 or newer.
       </AppText>
       <AppText style={styles.intro}>
         There is no waiting list. We accept you once your details, documents and car pass our checks. Pay starts only once a campaign is running on your car. {PAY_DAY}
@@ -195,19 +195,7 @@ export function ApplicationJourney({ requestedStep, fleet }: { requestedStep?: s
   return (
     <>
       <View style={styles.steps}>
-        <Steps
-          label="Application steps"
-          items={[
-            { key: "apply", title: "Apply", detail: "Your contact details", current: step === "apply" },
-            {
-              key: "details",
-              title: "Your details",
-              detail: detailsCopy(current?.fleet_name ?? fleet?.name ?? null).title,
-              current: step === "details",
-            },
-            { key: "car", title: "Your car", detail: CAR_STEP_DETAIL, current: step === "car" },
-          ]}
-        />
+        <Steps label="Application steps" items={applicationSteps(step, current?.fleet_name ?? fleet?.name ?? null)} />
       </View>
       {checking ? (
         <Panel style={styles.panel}>

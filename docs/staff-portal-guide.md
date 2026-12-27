@@ -359,13 +359,14 @@ The account button at the bottom of the menu opens two choices:
 - **Change password** (with a key icon) opens a **Change password** pop-up with **Current
   password**, **New password** (at least 12 characters, different from the current one) and
   **Confirm new password**, and the button **Update password**. On success the person stays
-  signed in here and is signed out on every other device. Messages include "Current password is
-  incorrect" and "Too many attempts. Please try again shortly."
+  signed in here and is signed out on every other device. Messages include "Your current password
+  is incorrect.", "Too many attempts. Try again in a few minutes." and, when no answer came back,
+  "We couldn't confirm your password change. Sign in again to check."
 - **Sign out** (with a sign-out icon) signs the person out on every device and returns to the
   sign-in page. It also forgets the Back trail in every open staff tab of that browser (see
   [Going back from a record](#going-back-from-a-record)). If sign-out cannot be confirmed with the
-  server, a line under the button says "Sign-out on every device could not be confirmed. Please
-  try again."
+  server, a line under the button says "We couldn't confirm you're signed out on every device. Try
+  again."
 
 Every menu in the staff portal follows one rule: within a menu, either every item has an icon
 (the account menu, the workspace switcher) or none does (the More menus on records).
@@ -378,11 +379,11 @@ Every menu in the staff portal follows one rule: within a menu, either every ite
 ### The Feedback button
 
 A dark round button at the bottom right of every page (labelled **Feedback**; on a phone a chat
-icon only). It opens **Send feedback** with **Your name** (filled in from the login),
-**Current page** (the page's address, filled in and fixed) and **Feedback** (the message).
-**Mark area** lets the person tap a spot on the page; the screen is captured as a picture with a
-pin on that spot (**Remove mark** takes it off). **Send feedback** sends it; **Cancel** closes.
-After sending, the panel says thanks. The note, page address and any picture are stored by
+icon only). It opens **Send feedback** with **Your name** (filled in from the login) and **Your
+feedback** (the message). **Mark a spot** lets the person tap a spot on the page; the screen is
+captured as a picture with a pin on that spot (**Remove mark** takes it off). **Send feedback**
+sends it, with the page's address; the X closes the panel. After sending, the panel says "Thanks.
+Your feedback is sent." The note, page address and any picture are stored by
 Cardvert and read on the feedback review page `/feedback`, which needs no sign-in: anyone with
 that address can read the notes. No email is sent. The button exists only on a build with
 feedback switched on, as on the preview.
@@ -461,7 +462,7 @@ digest that changes with each sign-in.
 password. Only an Active login can sign in; a wrong password, or a login that is Suspended,
 Turned off or Invited, gets "Invalid email or password, or the account is not active." After five
 failed attempts for the same email within 15 minutes, sign-in for that email is paused: "Too many
-attempts. Try again in N seconds." Every sign-in, failed sign-in and pause is recorded in
+attempts. Try again in N minutes." Every sign-in, failed sign-in and pause is recorded in
 Activity.
 
 **First sign-in.** A login made with Add staff carries a temporary password. The first sign-in
@@ -474,7 +475,7 @@ person enters the temporary password as **Current password** and chooses a new o
 can ask for a reset link by email ("If the account can be recovered, reset instructions will be
 sent."). The link works once, for 30 minutes. Setting the new password signs the person out on
 every device. If email is not connected the page says "Password reset isn't available right now.
-Please contact Terrax Media." A Super Admin can set a new temporary password for another staff
+Contact Terrax Media." A Super Admin can set a new temporary password for another staff
 member from that person's page in Administration (**Set temporary password**); the person then
 goes through the first sign-in step above again.
 
@@ -1282,7 +1283,7 @@ Two figures in a band titled **Pay**: **To pay** (the driver's pay that can go i
 - *When it is offered:* to Super Admin, on every listed trip (each already has pay worked out).
 - *What it shows:* the trip's start and campaign; **Recalculate** confirms.
 - *What happens on confirm:* three steps in order. 1: rechecks the route (distance, areas, quality and the suspicious-trip checks); this can open a new suspicious-trip flag (the driver is told "Trip pay on hold"), remove an open undisputed flag from the route checks no longer found, and give an open, undisputed flag from the route checks a new date if the same check still finds a problem. 2: re-estimates the trip's views. 3: reads the trip's pay. Pay, once worked out, is never rewritten here: if the trip's location record and pay terms are unchanged, the existing pay is shown as it was; if they differ, the step is refused. To change a trip's pay, Finance uses **Deduct** or a correction order. The route and view steps are recorded in Activity.
-- *Messages:* on success what each step gave, for example "Trip recalculated · Estimated views: 3,200 · Trip pay: ₦1,800.00 for 1 h in the campaign area · Status: Waiting" (**Waiting**: worked out, not yet released; **Ready for payout**: released, not yet paid; **Paid**: reached the driver). On a refusal "That didn't work. Please try again." with the steps already finished; those steps stay done.
+- *Messages:* on success what each step gave, for example "Trip recalculated · Estimated views: 3,200 · Trip pay: ₦1,800.00 for 1 h in the campaign area · Status: Waiting" (**Waiting**: worked out, not yet released; **Ready for payout**: released, not yet paid; **Paid**: reached the driver). On a refusal "That didn't work. Try again." with the steps already finished; those steps stay done.
 - *Undo:* none; it can be run again.
 - *Behind the screen:* `processTripAction` in `frontend/src/app/admin/payouts/actions.ts`; `POST /api/v1/admin/trips/{trip_id}/recompute-analytics` (`app/services/trip_analytics.py` `recompute_trip_analytics`, `replace_open_fraud_flags`), `estimate-impressions`, `calculate-payout` (`app/services/payouts/engine.py` `calculate_trip_payout`, write-once).
 
@@ -2895,7 +2896,7 @@ These are checked problems in the portal's logic or figures as built on the guid
 - **Links to pages the reader cannot open.** On the company record, the Messages tab's Topic links lead to Customer Service pages that Finance, Operations and Compliance cannot open.
 - **Jobs are never closed when a campaign pauses or ends.** The figures now count only running jobs (a Running job on a campaign that is Active, not paused and not past its end date), but the jobs themselves stay Running. So the driver pipeline and Drivers with Status On a job still count drivers on paused campaigns, and **Cars on jobs** reads 0 on every Approved and Paused campaign on Campaigns and on a paused campaign's record, although a paused campaign's cars are still on it (its Cars tab lists them under Current).
 - **Every alert is worded as a payout problem.** The in-app notice for a new tracking alert (to Operations) and for a Super Admin system check says "Cardvert found a problem with automatic driver payouts. Open Driver payouts to follow it up.", although neither is about payouts; Activity records system alerts as "Payment needs attention" and "Payment problem resolved".
-- **Refusals with no reason.** The third step of Recalculate a trip is offered where the server refuses, and the screen shows only a general message such as "That didn't work. Please try again." although trying again gives the same result. Finance's actions and Re-run report now give the server's reason in plain words for every refusal the screen can reach; a reason the screen does not know still shows the general message.
+- **Refusals with no reason.** The third step of Recalculate a trip is offered where the server refuses, and the screen shows only a general message such as "That didn't work. Try again." although trying again gives the same result. Finance's actions and Re-run report now give the server's reason in plain words for every refusal the screen can reach; a reason the screen does not know still shows the general message.
 
 ### Overview and Administration
 

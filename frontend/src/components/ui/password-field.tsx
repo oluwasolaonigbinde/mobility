@@ -54,12 +54,14 @@ export function PasswordInput({ className, disabled, ...props }: PasswordInputPr
 interface PasswordFieldProps extends PasswordInputProps {
   label: string;
   error?: string;
+  /** A rule to know before typing; the error takes its place. */
+  hint?: string;
 }
 
 /** `Field` for a password: the same label, error and look, plus the eye button. */
-export function PasswordField({ label, error, className, ...props }: PasswordFieldProps) {
+export function PasswordField({ label, error, hint, className, ...props }: PasswordFieldProps) {
   const id = useId();
-  const errorId = `${id}-error`;
+  const noteId = `${id}-note`;
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="text-ink text-sm font-medium">
@@ -68,7 +70,7 @@ export function PasswordField({ label, error, className, ...props }: PasswordFie
       <PasswordInput
         id={id}
         aria-invalid={error ? true : undefined}
-        aria-describedby={error ? errorId : undefined}
+        aria-describedby={error || hint ? noteId : undefined}
         className={cx(
           "bg-raised text-ink placeholder:text-faint h-11 w-full rounded-lg border pl-3.5 text-sm",
           "focus:border-amber transition-colors focus:outline-none",
@@ -78,8 +80,12 @@ export function PasswordField({ label, error, className, ...props }: PasswordFie
         {...props}
       />
       {error ? (
-        <p id={errorId} role="alert" className="text-coral text-xs">
+        <p id={noteId} role="alert" className="text-coral text-xs">
           {error}
+        </p>
+      ) : hint ? (
+        <p id={noteId} className="text-muted text-xs">
+          {hint}
         </p>
       ) : null}
     </div>

@@ -89,7 +89,7 @@ describe("start and current trip", () => {
       outcome: "failed",
       error: "Your car isn't ready for this job. Check your documents in Profile or contact Terrax Media.",
     });
-    await expect(api.startTrip(ASSIGNMENT, "r")).resolves.toEqual({ outcome: "failed", error: "That didn't work. Please try again." });
+    await expect(api.startTrip(ASSIGNMENT, "r")).resolves.toEqual({ outcome: "failed", error: "That didn't work. Try again." });
     await expect(api.startTrip(ASSIGNMENT, "r")).resolves.toMatchObject({ outcome: "unknown" });
     await expect(api.startTrip(ASSIGNMENT, "r")).resolves.toMatchObject({ outcome: "unknown" });
     await expect(api.startTrip(ASSIGNMENT, "r")).resolves.toEqual({

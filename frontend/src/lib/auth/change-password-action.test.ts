@@ -47,16 +47,16 @@ describe("changePasswordAction", () => {
   it("shows the field rules before any request", async () => {
     await expect(changePasswordAction({}, form("", "short", ""))).resolves.toEqual({
       fieldErrors: {
-        currentPassword: "Enter your current password",
-        newPassword: "Use at least 12 characters",
-        confirmPassword: "Confirm your new password",
+        currentPassword: "Enter your current password.",
+        newPassword: "Use at least 12 characters.",
+        confirmPassword: "Confirm your new password.",
       },
     });
     await expect(changePasswordAction({}, form("old", GOOD, "different text"))).resolves.toEqual({
       fieldErrors: {
         currentPassword: undefined,
         newPassword: undefined,
-        confirmPassword: "Passwords do not match",
+        confirmPassword: "The passwords don't match.",
       },
     });
     expect(mocks.post).not.toHaveBeenCalled();
@@ -78,18 +78,21 @@ describe("changePasswordAction", () => {
   });
 
   it.each([
-    [{ data: undefined }, { error: "Unexpected empty response from the server." }],
+    [
+      { data: undefined },
+      { error: "We couldn't confirm your password change. Sign in again to check." },
+    ],
     [
       new ApiError(429, { code: "RATE_LIMITED", message: "x" }),
-      { error: "Too many attempts. Please try again shortly." },
+      { error: "Too many attempts. Try again in a few minutes." },
     ],
     [
       new ApiError(400, { code: "CURRENT_PASSWORD_INCORRECT", message: "x" }),
-      { fieldErrors: { currentPassword: "Current password is incorrect" } },
+      { fieldErrors: { currentPassword: "Your current password is incorrect." } },
     ],
     [
       new ApiError(500, { code: "INTERNAL", message: "backend secret" }),
-      { error: "That didn't work. Please try again." },
+      { error: "That didn't work. Try again." },
     ],
   ])("answers %j with fixed wording", async (reply, expected) => {
     if (reply instanceof ApiError) mocks.post.mockRejectedValue(reply);
@@ -98,8 +101,10 @@ describe("changePasswordAction", () => {
     await expect(changePasswordAction({}, form("old", GOOD, GOOD))).resolves.toEqual(expected);
   });
 
-  it("rethrows an unexpected failure", async () => {
+  it("says a change that got no answer is unconfirmed", async () => {
     mocks.post.mockRejectedValue(new TypeError("fetch failed"));
-    await expect(changePasswordAction({}, form("old", GOOD, GOOD))).rejects.toThrow("fetch failed");
+    await expect(changePasswordAction({}, form("old", GOOD, GOOD))).resolves.toEqual({
+      error: "We couldn't confirm your password change. Sign in again to check.",
+    });
   });
 });

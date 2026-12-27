@@ -1,6 +1,7 @@
 import { useNavigation } from "@react-navigation/native";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { NEW_PASSWORD_HINT } from "@web/lib/auth/password-rules";
 import { Button } from "../components/Button";
 import { PasswordField } from "../components/PasswordField";
 import { Panel } from "../components/Panel";
@@ -78,6 +79,7 @@ export function ChangePasswordScreen() {
           />
           <PasswordField
             label="New password"
+            hint={NEW_PASSWORD_HINT}
             value={newPassword}
             onChangeText={setNewPassword}
             autoCapitalize="none"

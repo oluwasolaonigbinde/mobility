@@ -9,6 +9,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { FilePicker } from "@/components/ui/file-picker";
+import { FormMessage } from "@/components/ui/form-message";
 import { Panel } from "@/components/ui/panel";
 import { onboardingResponseJson, uploadOnboardingFile } from "@/lib/files/onboarding-upload";
 import { ninProblem } from "@/lib/apply/application-rules";
@@ -39,8 +40,7 @@ export function PersonPayeeForm({
   const fileUploads = useDocumentUploads();
   const generation = useRef(0);
 
-  function changed(event?: FormEvent<HTMLFormElement>) {
-    if ((event?.target as HTMLInputElement | undefined)?.name === "bank_search") return;
+  function changed() {
     generation.current += 1;
     submissionRequestId.current = crypto.randomUUID();
   }
@@ -112,9 +112,7 @@ export function PersonPayeeForm({
       onSent();
     } catch (caught) {
       if (!isCurrent()) return;
-      setError(
-        caught instanceof Error ? caught.message : "Something went wrong. Please try again.",
-      );
+      setError(caught instanceof Error ? caught.message : "Something went wrong. Try again.");
     } finally {
       if (fileUploads.alive()) {
         if (!isCurrent()) uploads.clearUploading();
@@ -159,11 +157,7 @@ export function PersonPayeeForm({
           />
         </div>
         <DriverAgreement />
-        {error ? (
-          <p role="alert" className="text-coral text-sm">
-            {error}
-          </p>
-        ) : null}
+        <FormMessage>{error}</FormMessage>
         <Button type="submit" disabled={pending}>
           {pending ? "Sending…" : "Send my details"}
         </Button>

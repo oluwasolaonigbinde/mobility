@@ -5,8 +5,8 @@ import { z } from "zod";
 
 export const ACCOUNT_SETUP_COPY = {
   linkIncomplete: "This link is incomplete. Ask Terrax for a new account setup email.",
-  passwordShort: "Use at least 12 characters",
-  passwordsDiffer: "Passwords do not match",
+  passwordShort: "Use at least 12 characters.",
+  passwordsDiffer: "The passwords don't match.",
   checkFields: "Check the password fields.",
   unavailable: "Account setup is temporarily unavailable. Try again later.",
   done: "Account setup completed. Sign in with your new password.",
@@ -26,5 +26,5 @@ export const accountSetupSchema = z
 /** Setup refusals by API error code; anything else is `unavailable`. */
 export const ACCOUNT_SETUP_ERRORS = {
   DRIVER_ACCOUNT_SETUP_INVALID: "This link has expired or has already been used.",
-  PASSWORD_TOO_SHORT: "Use at least 12 characters.",
+  PASSWORD_TOO_SHORT: ACCOUNT_SETUP_COPY.passwordShort,
 } as const;

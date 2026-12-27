@@ -100,7 +100,7 @@ describe("sign-in", () => {
     const limited = new SessionManager({ baseUrl: BASE_URL, secrets: new MemorySecrets(), hooks: { hasTripData: async () => false, removeDriverData: async () => undefined, guardSignOut: (attempt) => attempt(null) }, fetch: backend.fetch });
     await expect(limited.login(user.email, user.password)).resolves.toEqual({
       status: "failed",
-      error: "Too many attempts. Try again in 42 seconds.",
+      error: "Too many attempts. Try again in 1 minute.",
     });
     void session;
   });
@@ -508,9 +508,9 @@ describe("change password", () => {
   it.each([
     [{ status: 400, code: "CURRENT_PASSWORD_INCORRECT" }, { status: "invalid", fieldErrors: { currentPassword: SESSION_COPY.currentPasswordWrong } }],
     [{ status: 429, code: "RATE_LIMITED" }, { status: "failed", error: SESSION_COPY.changeTooManyAttempts }],
-    [{ status: 400, code: "PASSWORD_REUSE" }, { status: "failed", error: "That didn't work. Please try again." }],
-    ["network" as const, { status: "failed", error: SESSION_COPY.unreachable }],
-    [{ body: null }, { status: "failed", error: SESSION_COPY.emptyResponse }],
+    [{ status: 400, code: "PASSWORD_REUSE" }, { status: "failed", error: "That didn't work. Try again." }],
+    ["network" as const, { status: "failed", error: SESSION_COPY.changeUnconfirmed }],
+    [{ body: null }, { status: "failed", error: SESSION_COPY.changeUnconfirmed }],
   ])("maps a refusal %p to the website's wording and keeps the session", async (fault, expected) => {
     const { backend, secrets, session } = setup();
     const user = backend.addUser();

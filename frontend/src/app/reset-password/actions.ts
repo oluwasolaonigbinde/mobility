@@ -45,7 +45,7 @@ const FLOWS = {
       ...PASSWORD_RESET_COMPLETE_ERRORS,
       COMPANY_REGISTRATION_INVALID: "This link is no longer valid.",
     },
-    failed: "We couldn't finish your registration. Please try again.",
+    failed: "We couldn't finish your registration. Try again.",
     done: "Your company is registered. Sign in with your new password.",
   },
 } as const;

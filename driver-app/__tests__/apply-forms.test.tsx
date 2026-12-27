@@ -150,7 +150,7 @@ describe("Your contact details (website actions.ts, application-forms.tsx)", () 
     await tick("Jabi");
     await fireEvent.press(screen.getByRole("button", { name: "Send application" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "We couldn't send your application right now. Please try again later.",
+      "We couldn't send your application right now. Try again later.",
     );
     expect(screen.queryByText("hidden")).toBeNull();
     expect(screen.getByLabelText("Email")).toHaveDisplayValue("driver@example.com");
@@ -166,7 +166,7 @@ describe("Your contact details (website actions.ts, application-forms.tsx)", () 
     });
     await tick("Garki II");
     await fireEvent.press(screen.getByRole("button", { name: "Send application" }));
-    expect(await screen.findByText("Enter a valid email address")).toBeTruthy();
+    expect(await screen.findByText("Enter a valid email address.")).toBeTruthy();
     expect(screen.getByLabelText("Full name")).toHaveDisplayValue("Ada Driver");
     expect(screen.getByLabelText("Email")).toHaveDisplayValue("ada@");
     expect(screen.getByLabelText("Phone (optional)")).toHaveDisplayValue("+2348000000000");
@@ -235,7 +235,7 @@ describe("Email me a link (website requestDriverOnboardingAccessAction, NewCodeP
     await show(<NewCodePanel />);
     await fireEvent.changeText(screen.getByLabelText("Email you applied with"), "nope");
     await fireEvent.press(screen.getByRole("button", { name: "Email me a link" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Enter a valid email address");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Enter a valid email address.");
     expect(publicApi.POST).not.toHaveBeenCalled();
   });
 
@@ -247,13 +247,13 @@ describe("Email me a link (website requestDriverOnboardingAccessAction, NewCodeP
     await fireEvent.press(screen.getByLabelText("Jabi"));
     await fireEvent.press(screen.getByRole("button", { name: "Send application" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Driver applications aren't available right now. Please contact Terrax Media.",
+      "Driver applications aren't available right now. Contact Terrax Media.",
     );
     await fireEvent.press(screen.getByRole("button", { name: "Check your application or get a new link" }));
     await fireEvent.changeText(screen.getByLabelText("Email you applied with"), "driver@example.test");
     await fireEvent.press(screen.getByRole("button", { name: "Email me a link" }));
     expect(
-      await screen.findByText("Application links aren't available right now. Please contact Terrax Media."),
+      await screen.findByText("Application links aren't available right now. Contact Terrax Media."),
     ).toBeTruthy();
   });
 });
@@ -338,10 +338,10 @@ describe("Bank details (website application-bank-details.tsx, bank-picker.tsx)",
     });
     await show(<Bank token="private-code" />);
     await fill();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Please try again.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
     expect(screen.queryByLabelText("Name on bank account")).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByText("Account name: TEST DRIVER. Is this you?")).toBeTruthy();
+    expect(await screen.findByText("TEST DRIVER")).toBeTruthy();
     expect(checks).toBe(2);
     expect(publicApi.POST).toHaveBeenLastCalledWith("/api/v1/auth/driver-onboarding/account-name", {
       body: { application_access_token: "private-code", bank_code: "999992", account_number: "0123456789" },
@@ -365,6 +365,19 @@ describe("Bank details (website application-bank-details.tsx, bank-picker.tsx)",
     expect(details?.bank_code).toBe("035");
     await fireEvent.changeText(screen.getByLabelText("Search banks"), "missing");
     expect(screen.getByRole("status")).toHaveTextContent("No banks found. Try another name.");
+    // A bank the applicant picked stays.
+    expect(details?.bank_code).toBe("035");
+  });
+
+  it("chooses the only bank left while typing, and clears it when the text stops matching", async () => {
+    await show(<Bank token="private-code" />);
+    await screen.findByRole("button", { name: "Bank" });
+    await fireEvent.changeText(screen.getByLabelText("Search banks"), "m");
+    expect(details?.bank_code).toBe("");
+    await fireEvent.changeText(screen.getByLabelText("Search banks"), "mo");
+    expect(details?.bank_code).toBe("50515");
+    await fireEvent.changeText(screen.getByLabelText("Search banks"), "missing");
+    expect(details?.bank_code).toBe("");
   });
 
   it("shows the resolved name and binds confirmation until an account edit", async () => {
@@ -373,14 +386,15 @@ describe("Bank details (website application-bank-details.tsx, bank-picker.tsx)",
     }));
     await show(<Bank token="private-code" />);
     await fill();
-    expect(await screen.findByText("Account name: TEST DRIVER. Is this you?")).toBeTruthy();
+    expect(await screen.findByText("TEST DRIVER")).toBeTruthy();
     expect(screen.queryByLabelText("Name on bank account")).toBeNull();
     expect(details).toMatchObject({ account_name_confirmed: false, bank_check_receipt: "signed-check", account_name: "TEST DRIVER" });
     await fireEvent.press(screen.getByRole("button", { name: "This is me" }));
     expect(details?.account_name_confirmed).toBe(true);
-    expect(screen.getByRole("button", { name: "Confirmed" })).toBeTruthy();
+    expect(screen.getByText("Confirmed")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "This is me" })).toBeNull();
     await fireEvent.changeText(screen.getByLabelText("Account number (10 digits)"), "012345678");
-    expect(screen.queryByText(/Account name:/)).toBeNull();
+    expect(screen.queryByText(/TEST DRIVER/)).toBeNull();
     expect(details).toMatchObject({ bank_check_receipt: "", account_name_confirmed: false, account_name: "" });
   });
 
@@ -394,9 +408,9 @@ describe("Bank details (website application-bank-details.tsx, bank-picker.tsx)",
   });
 
   it.each([
-    ["BANK_CHECK_INVALID", 422, "Check your bank and account details again"],
-    ["BANK_CHECK_LIMITED", 429, "Try checking your account again in a few minutes"],
-    ["BANK_CHECK_LIMITED", 503, "Try checking your account again in a few minutes"],
+    ["BANK_CHECK_INVALID", 422, "Check your bank and account number again."],
+    ["BANK_CHECK_LIMITED", 429, "Too many bank checks. Wait a few minutes."],
+    ["BANK_CHECK_LIMITED", 503, "Too many bank checks. Wait a few minutes."],
   ])("does not offer typed name after %s (%s)", async (code, status, message) => {
     answerCheck(async () => {
       throw new ApiError(status, { code, message: "untrusted backend detail" });
@@ -556,7 +570,7 @@ describe("Your ID and bank details (website person-payee-form.tsx)", () => {
         await choose("Photo of you");
         await fireEvent.press(screen.getByLabelText("I agree"));
       },
-      "Check your bank account name first.",
+      "Choose your bank and enter your 10-digit account number.",
     ],
   ])("refuses to send with %s, before any upload", async (_name, prepare, message) => {
     answer();
@@ -577,13 +591,13 @@ describe("Your ID and bank details (website person-payee-form.tsx)", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Bank" }));
     await fireEvent.press(await screen.findByRole("radio", { name: "GTBank" }));
     await fireEvent.changeText(screen.getByLabelText("Account number (10 digits)"), "0123456789");
-    await screen.findByText("Account name: TEST DRIVER. Is this you?");
+    await screen.findByText("TEST DRIVER");
     await fireEvent.changeText(screen.getByLabelText("NIN (11 digits)"), "12345678901");
     await choose("Driver's licence");
     await choose("Photo of you");
     await fireEvent.press(screen.getByLabelText("I agree"));
     await fireEvent.press(screen.getByRole("button", { name: "Send my details" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Confirm that the account name is yours.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Confirm the account name.");
     expect(upload).not.toHaveBeenCalled();
   });
 
@@ -696,7 +710,7 @@ describe.each(cases)("$name upload retry (website upload-retry.test.tsx)", ({ sh
   const submit = () => fireEvent.press(screen.getByRole("button", { name: button }));
   async function fail() {
     await submit();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Please try again.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
   }
 
   it("shows which file failed to upload and which uploaded", async () => {
@@ -796,7 +810,7 @@ describe.each(cases)("$name upload retry (website upload-retry.test.tsx)", ({ sh
     await submit();
     await waitFor(() => expect(upload).toHaveBeenCalledTimes(labels.length + 1));
     await act(async () => sibling.resolve("continuing-sibling"));
-    await screen.findByText("Something went wrong. Please try again.");
+    await screen.findByText("Something went wrong. Try again.");
     expect(upload).toHaveBeenCalledTimes(labels.length + 1);
     await submit();
     await screen.findByRole("status");
@@ -833,7 +847,7 @@ describe.each(cases)("$name upload retry (website upload-retry.test.tsx)", ({ sh
     });
     await setup();
     await submit();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Please try again.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
     await waitFor(() => expect(screen.getAllByText("Uploaded")).toHaveLength(labels.length - 1));
     await submit();
     await screen.findByRole("status");
@@ -904,7 +918,7 @@ describe("leaving during a send (app only)", () => {
     await fireEvent.changeText(screen.getByLabelText("Year"), "2015");
     await fireEvent.press(screen.getByRole("radio", { name: "CAR-A" }));
     await fireEvent.press(screen.getByRole("button", { name: "Send my car" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Please try again.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
     expect(files.deleteFile).toHaveBeenCalledWith(camera.uri);
     await fireEvent.press(screen.getByRole("radio", { name: "CAR-B" }));
     await fireEvent.press(screen.getByRole("button", { name: "Send my car" }));
@@ -946,7 +960,7 @@ describe("vehicle upload scope (website upload-retry.test.tsx)", () => {
     await fireEvent.press(screen.getByRole("radio", { name: "CAR-A" }));
     const submissions = () => publicApi.POST.mock.calls.filter(([url]) => url === "/api/v1/auth/driver-onboarding/vehicle");
     await fireEvent.press(screen.getByRole("button", { name: "Send my car" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Please try again.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
     expect(upload).toHaveBeenCalledTimes(3);
     const first = submissions()[0]![1].body;
     expect(first.vehicle_id).toBe("car-a");
@@ -955,7 +969,7 @@ describe("vehicle upload scope (website upload-retry.test.tsx)", () => {
     expect(screen.queryAllByText("Uploaded")).toHaveLength(0);
     await fireEvent.press(screen.getByRole("button", { name: "Send my car" }));
     await waitFor(() => expect(submissions()).toHaveLength(2));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Please try again.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
     const second = submissions()[1]![1].body;
     expect(second.vehicle_id).toBe("car-b");
     expect(upload).toHaveBeenCalledTimes(6);

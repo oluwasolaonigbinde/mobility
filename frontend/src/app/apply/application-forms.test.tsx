@@ -30,7 +30,7 @@ it("keeps the joining link's fleet with the application, and offers applying alo
 
 it("shows the typed contact details again after a failed send", () => {
   actionState.state = {
-    fieldErrors: { email: "Enter a valid email address" },
+    fieldErrors: { email: "Enter a valid email address." },
     values: {
       full_name: "Ada Driver",
       email: "ada@",
@@ -48,5 +48,5 @@ it("shows the typed contact details again after a failed send", () => {
     areas.getByRole("checkbox", { name: "Garki II" }),
     areas.getByRole("checkbox", { name: "Wuse" }),
   ]);
-  expect(screen.getByText("Enter a valid email address")).toBeInTheDocument();
+  expect(screen.getByText("Enter a valid email address.")).toBeInTheDocument();
 });

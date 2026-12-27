@@ -3,7 +3,7 @@ import { ApiError } from "@/lib/api/errors";
 /** The account page shows only this fixed copy; the URL carries a code, never text. */
 const COMPANY_UPDATE_ERRORS = {
   busy: "This page is busy. Try again in a moment.",
-  failed: "That didn't work. Please try again.",
+  failed: "That didn't work. Try again.",
   unavailable: "Could not update company profile",
   invalid: "Check the email addresses and the two-letter country code.",
 } as const;

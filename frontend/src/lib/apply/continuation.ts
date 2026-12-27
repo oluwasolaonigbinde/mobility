@@ -32,6 +32,23 @@ export const detailsCopy = (fleetName: string | null) =>
           "Add your ID, bank details and two files. Read the agreement below. We keep your details private.",
       };
 
+/** The application's steps for the row above it: those before this one are done, all of them in review. */
+export function applicationSteps(step: "apply" | ApplicationStep, fleetName: string | null) {
+  const keys = ["apply", "details", "car"] as const;
+  const titles = {
+    apply: "Contact details",
+    details: fleetName ? "Your ID" : "ID and bank details",
+    car: "Your car",
+  };
+  const reached = step === "review" ? keys.length : keys.indexOf(step);
+  return keys.map((key, index) => ({
+    key,
+    title: titles[key],
+    done: index < reached,
+    current: index === reached,
+  }));
+}
+
 /**
  * The continuation answer, or null (shown as an unavailable link) when it is
  * expired or inconsistent. A reason comes only with a part to send again.

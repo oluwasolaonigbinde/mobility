@@ -129,7 +129,7 @@ describe("loginAction", () => {
     form.set("email", "person@example.test");
     form.set("password", "password");
     await expect(loginAction({}, form)).resolves.toEqual({
-      error: "Sign-in is temporarily unavailable. Please try again.",
+      error: "Sign-in is temporarily unavailable. Try again.",
       email: "person@example.test",
     });
   });
@@ -162,7 +162,7 @@ describe("loginAction", () => {
 
     await expect(loginAction({}, formData)).resolves.toEqual({
       email: "advertiser@example.com",
-      error: "Sign-in is temporarily unavailable. Please try again.",
+      error: "Sign-in is temporarily unavailable. Try again.",
     });
   });
 

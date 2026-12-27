@@ -2,11 +2,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Steps } from "@/components/ui/steps";
 import { Panel } from "@/components/ui/panel";
-import { CAR_STEP_DETAIL, paidToText } from "@/lib/apply/application-rules";
+import { paidToText } from "@/lib/apply/application-rules";
 import { takeApplicationLink } from "@/lib/apply/application-link";
 import {
   APPLICATION_REVIEW_COPY,
-  detailsCopy,
+  applicationSteps,
   isApplicationStep,
   validContinuation,
   type ApplicationContinuation,
@@ -124,27 +124,7 @@ export function ApplicationJourney({
     <>
       <Steps
         label="Application steps"
-        columns
-        items={[
-          {
-            key: "apply",
-            title: "Apply",
-            detail: "Your contact details",
-            current: step === "apply",
-          },
-          {
-            key: "details",
-            title: "Your details",
-            detail: detailsCopy(current?.fleet_name ?? fleet?.name ?? null).title,
-            current: step === "details",
-          },
-          {
-            key: "car",
-            title: "Your car",
-            detail: CAR_STEP_DETAIL,
-            current: step === "car",
-          },
-        ]}
+        items={applicationSteps(step, current?.fleet_name ?? fleet?.name ?? null)}
       />
       {checking ? (
         <Panel className="mt-5 p-6">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition, type ReactNode } from "react";
+import { FormMessage } from "@/components/ui/form-message";
 import { signOutAction, type SignOutResult } from "@/lib/auth/actions";
 import { SIGN_OUT_UNCONFIRMED } from "@/lib/auth/sign-in-rules";
 
@@ -91,9 +92,9 @@ export function SessionLogoutButton({
       className={formClassName}
     >
       <button type="submit" className={className} disabled={pending}>
-        {label}
+        {pending ? "Signing out…" : label}
       </button>
-      {error ? <p role="alert">{error}</p> : null}
+      <FormMessage>{error}</FormMessage>
     </form>
   );
 }

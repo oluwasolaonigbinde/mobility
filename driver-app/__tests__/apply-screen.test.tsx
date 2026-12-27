@@ -93,12 +93,15 @@ describe("Apply page (website app/apply/page.tsx)", () => {
   it("shows the application journey with a sign-in link for existing drivers", async () => {
     await open();
     expect(screen.getByRole("header", { name: "Apply to drive" })).toBeTruthy();
-    expect(screen.getByText("Tell us about yourself and your car. We’ll guide you through the checks.")).toBeTruthy();
+    expect(screen.getByText("Your car must be 2010 or newer.")).toBeTruthy();
     expect(screen.getByText(NO_WAITING_LIST)).toBeTruthy();
     expect(screen.getByText("Apply form")).toBeTruthy();
-    expect(screen.getByText("Your contact details")).toBeTruthy();
-    expect(screen.getByText("Your ID and bank details")).toBeTruthy();
-    expect(screen.getByText("Your car (2010 or newer) and its papers")).toBeTruthy();
+    expect(screen.getByLabelText("Application steps: step 1 of 3")).toBeTruthy();
+    expect(screen.getByText("Contact details")).toBeTruthy();
+    // On a phone only the current step shows its name; the others are read out.
+    expect(screen.queryByText("ID and bank details")).toBeNull();
+    expect(screen.getByLabelText("ID and bank details")).toBeTruthy();
+    expect(screen.getByLabelText("Your car")).toBeTruthy();
     expect(screen.queryByText("Drive the city.")).toBeNull();
     await fireEvent.press(screen.getByRole("link", { name: "Already have a driver account? Sign in" }));
     expect(await screen.findByText("route:SignIn")).toBeTruthy();

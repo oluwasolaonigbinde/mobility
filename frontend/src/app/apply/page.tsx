@@ -36,9 +36,7 @@ export default async function DriverApplicationPage({
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="font-display text-4xl font-semibold">Apply to drive</h1>
-            <p className="text-muted mt-3 max-w-xl">
-              Tell us about yourself and your car. We’ll guide you through the checks.
-            </p>
+            <p className="text-muted mt-3 max-w-xl">Your car must be 2010 or newer.</p>
             <p className="text-ink mt-3 max-w-xl">
               There is no waiting list. We accept you once your details, documents and car pass our
               checks. Pay starts only once a campaign is running on your car. {PAY_DAY}
