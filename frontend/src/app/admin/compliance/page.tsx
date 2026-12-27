@@ -4,7 +4,7 @@ import { Chip } from "@/components/staff/chips";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
 import { ListFoot } from "@/components/staff/list-foot";
 import { Empty, Unavailable } from "@/components/staff/states";
-import { readSourceCounts, sourceCount } from "@/lib/staff/counts";
+import { counted, readSourceCounts, sourceCount } from "@/lib/staff/counts";
 import { shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
 import { readFirst } from "@/lib/staff/read-first";
@@ -29,10 +29,6 @@ const KIND_WORD: Record<ReviewKind, string> = {
   installations: "Installation",
   trips: "Trip",
 };
-
-/** A Type choice with its waiting count, when the count is known. */
-const counted = (label: string, count: number | undefined) =>
-  count === undefined ? label : `${label} (${count})`;
 
 /** Every queue merged oldest first: each is read far enough to fill this page exactly. */
 async function readAll(offset: number): Promise<ReviewPage | undefined> {

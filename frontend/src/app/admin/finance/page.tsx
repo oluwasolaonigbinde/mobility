@@ -33,11 +33,6 @@ const KINDS = [
 
 type Kind = { id: string; count: number | undefined; oldest: string | undefined };
 
-/** "1 Dec": the start of this month in Nigeria. */
-function monthStart(now = new Date()) {
-  return `1 ${new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Lagos", month: "short" }).format(now)}`;
-}
-
 /**
  * Finance's home: the four cash figures the Overview shows, then one line per kind of work
  * waiting, with how many and the day the oldest began. Each line opens the tab that lists
@@ -69,7 +64,6 @@ export default async function FinanceDashboard() {
     return text === undefined ? undefined : <span className="staff-num">{text}</span>;
   };
   const onHold = moneyFigure(figures?.owed_to_drivers_on_hold);
-  const month = monthStart();
 
   return (
     <>
@@ -84,19 +78,16 @@ export default async function FinanceDashboard() {
             label: "Received this month",
             value: money(figures?.received_this_month),
             href: "/admin/finance/payments?tab=received&month=this",
-            note: `Advertiser payments recorded since ${month}.`,
           },
           {
             label: "Owed by advertisers",
             value: money(figures?.owed_by_advertisers),
             href: "/admin/finance/payments?tab=invoices&state=owing&currency=NGN",
-            note: "Issued invoices not yet paid.",
           },
           {
             label: "Paid to drivers this month",
             value: money(figures?.paid_to_drivers_this_month),
             href: "/admin/finance/payouts?tab=paid&month=this",
-            note: `Payments the bank confirmed since ${month}.`,
           },
           {
             // No list holds exactly this total (To pay nets money owed back), so it stays plain.
@@ -131,7 +122,7 @@ function WaitingForFinance({ kinds, failed }: { kinds: Kind[]; failed: string[] 
           rows={waiting}
           rowKey={(kind) => kind.id}
           empty={failed.length ? null : <Empty>Nothing waiting.</Empty>}
-          stack="compact"
+          stack="rows"
           columns={[
             {
               key: "kind",
@@ -146,13 +137,24 @@ function WaitingForFinance({ kinds, failed }: { kinds: Kind[]; failed: string[] 
               key: "waiting",
               header: "Waiting",
               align: "end",
+              phone: "amount",
               cell: (kind) =>
                 kind.count === undefined ? NONE : <span className="staff-num">{kind.count}</span>,
             },
             {
               key: "oldest",
               header: "Oldest",
-              cell: (kind) => <span className="staff-num">{shortDay(kind.oldest) ?? NONE}</span>,
+              cell: (kind) => {
+                const oldest = shortDay(kind.oldest);
+                return oldest ? (
+                  <span className="staff-num">
+                    <span className="sm:hidden">Oldest </span>
+                    {oldest}
+                  </span>
+                ) : (
+                  <span className="max-sm:hidden">{NONE}</span>
+                );
+              },
             },
           ]}
         />

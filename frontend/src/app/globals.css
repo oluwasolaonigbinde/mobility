@@ -3399,7 +3399,9 @@ a.staff-tile-body {
   }
 
   /* The only filter leaves room for Clear on its line. */
-  .staff-toolbar:has(.staff-toolbar-clear):not(:has(> label:nth-of-type(3)))
+  .staff-toolbar:has(> label > input[type="search"]):has(.staff-toolbar-clear):not(
+      :has(> label:nth-of-type(3))
+    )
     > label:nth-of-type(2):has(> select) {
     flex-basis: 0;
   }

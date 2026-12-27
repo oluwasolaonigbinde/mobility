@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { DataTable } from "@/components/staff/data-table";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { Pagination } from "@/components/ui/pagination";
@@ -7,7 +6,8 @@ import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import { companyLine, shortDay } from "@/lib/staff/format";
 import { offsetOf } from "@/lib/staff/query";
-import { chargedFor, paymentsHref, type PaymentQuery } from "./query";
+import { CampaignCell } from "./campaign-cell";
+import { paymentsHref, type PaymentQuery } from "./query";
 
 const PAGE = 25;
 
@@ -38,12 +38,11 @@ export async function Quotations({ query }: { query: PaymentQuery }) {
                 key: "campaign",
                 header: "Campaign",
                 cell: (row) => (
-                  <Link
+                  <CampaignCell
+                    name={row.campaign_name}
                     href={`/admin/campaigns/${row.campaign_id}?tab=money`}
-                    className="staff-row-link font-medium"
-                  >
-                    {row.campaign_name}
-                  </Link>
+                    newDesign={Boolean(row.design_change_id)}
+                  />
                 ),
               },
               {
@@ -55,7 +54,6 @@ export async function Quotations({ query }: { query: PaymentQuery }) {
                     <span className="max-sm:hidden">{row.organization_name}</span>
                   ),
               },
-              { key: "for", header: "For", cell: (row) => chargedFor(row) },
               {
                 key: "requested",
                 header: "Requested",

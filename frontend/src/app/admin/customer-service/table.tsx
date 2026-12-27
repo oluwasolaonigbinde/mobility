@@ -6,7 +6,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import { STAFF_TOPIC } from "@/lib/complaints/labels";
-import { readSourceCounts, sourceCount } from "@/lib/staff/counts";
+import { counted, readSourceCounts, sourceCount } from "@/lib/staff/counts";
 import { moneyFigure, shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
 import { sumSources } from "@/lib/staff/workspaces";
@@ -68,10 +68,6 @@ const EMPTY: Record<InboxView["type"], Record<InboxStatus, string>> = {
     closed: "No closed enquiries.",
   },
 };
-
-/** A Type choice with its waiting count, when the count is known. */
-const counted = (label: string, count: number | undefined) =>
-  count === undefined ? label : `${label} (${count})`;
 
 /** What a view says when it has no rows. */
 const emptyWords = (view: InboxView) =>

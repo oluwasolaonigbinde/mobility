@@ -81,7 +81,8 @@ describe("Finance Dashboard", () => {
     expect(
       cash.getByRole("link", { name: /₦300,000.00/ }).closest(".staff-figure"),
     ).toHaveAttribute("data-link");
-    expect(cash.getByText(/^Advertiser payments recorded since 1 [A-Z][a-z]{2}\.$/)).toBeVisible();
+    // The labels say it all: only money on hold adds a line.
+    expect(cash.queryByText(/since|not yet paid\./)).toBeNull();
   });
 
   it("says a figure is unavailable rather than zero", async () => {
@@ -172,18 +173,20 @@ describe("Finance Dashboard", () => {
       within(row)
         .getAllByRole("cell")
         .map((cell) => cell.textContent);
+    // On a phone, without column names, the day says it is the oldest.
+    const oldest = (daysAgo: number) => `Oldest ${shortDay(day(daysAgo))}`;
     // Each row reads only the oldest item: the count is the list's total, the date its first row's.
     expect(rows.map(cells)).toEqual([
-      ["Failed payments", "2", shortDay(day(1))],
-      ["To pay", "12", shortDay(day(9))],
-      ["Quotations to send", "2", shortDay(day(5))],
-      ["Paid designs not printed", "1", shortDay(day(4))],
-      ["Refunds due", "1", shortDay(day(3))],
+      ["Failed driver payments", "2", oldest(1)],
+      ["Drivers to pay", "12", oldest(9)],
+      ["Quotations to send", "2", oldest(5)],
+      ["Paid designs not printed", "1", oldest(4)],
+      ["Refunds due", "1", oldest(3)],
     ]);
     // Each kind opens the tab that lists exactly it.
     for (const [name, href] of [
-      ["Failed payments", "/admin/finance/payouts?tab=problems"],
-      ["To pay", "/admin/finance/payouts?tab=to-pay"],
+      ["Failed driver payments", "/admin/finance/payouts?tab=problems"],
+      ["Drivers to pay", "/admin/finance/payouts?tab=to-pay"],
       ["Quotations to send", "/admin/finance/payments?tab=quotations"],
       ["Paid designs not printed", "/admin/finance/payments?tab=invoices&state=design_not_printed"],
       ["Refunds due", "/admin/finance/payments?tab=refunds"],
@@ -211,13 +214,13 @@ describe("Finance Dashboard", () => {
     mocks.counts = { failed_payments: 3 };
     await open();
     const waiting = within(screen.getByRole("region", { name: "Waiting for Finance" }));
-    expect(waiting.getByText(/Couldn.t load failed payments\./)).toBeVisible();
-    const row = waiting.getByRole("row", { name: /Failed payments/ });
+    expect(waiting.getByText(/Couldn.t load failed driver payments\./)).toBeVisible();
+    const row = waiting.getByRole("row", { name: /Failed driver payments/ });
     expect(
       within(row)
         .getAllByRole("cell")
         .map((cell) => cell.textContent),
-    ).toEqual(["Failed payments", "3", "—"]);
+    ).toEqual(["Failed driver payments", "3", "—"]);
     expect(waiting.queryByText("Nothing waiting.")).toBeNull();
   });
 

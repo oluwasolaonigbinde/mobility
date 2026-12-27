@@ -11,14 +11,14 @@ export async function describe(source: string, tasks: QueueTask[]): Promise<Row[
   return Promise.all(tasks.map(async (task) => ({ ...task, ...(await task.describe()), source })));
 }
 
-/** What a row says after its kind, its first line: the chosen chip already names that. */
+/** What a row says after its kind, its first line: the Show filter already names that. */
 const details = (row: Row) => row.lines.slice(1).join(", ");
 
-/** The Funding tab's ledger; Details goes when no row has anything to say in it. */
+/** The Funding tab's ledger; Details and Amount go when no row has anything to say there. */
 export const fundingLedger = (rows: Row[]): Column<Row>[] => [
   {
     key: "name",
-    header: "Name",
+    header: "Campaign",
     cell: (row) => (
       <Link href={row.href} className="staff-row-link font-medium">
         {row.name}
@@ -29,24 +29,31 @@ export const fundingLedger = (rows: Row[]): Column<Row>[] => [
     ? [{ key: "what", header: "Details", cell: (row: Row) => details(row) || NONE }]
     : []),
   {
-    // Each kind starts waiting at its own event: the cell names it with its day.
+    // Each kind starts waiting at its own event, the same for all its rows: it names the day.
     key: "date",
-    header: "Date",
+    header: rows[0]?.event ?? "Date",
     cell: (row) => (
       <span className="staff-num">
-        {row.event} {shortDay(row.at)}
+        <span className="sm:hidden">{row.event} </span>
+        {shortDay(row.at)}
       </span>
     ),
   },
-  {
-    key: "amount",
-    header: "Amount",
-    align: "end",
-    cell: (row) =>
-      row.amount ? (
-        <span className="staff-num">{moneyFigure(row.amount.value, row.amount.currency)}</span>
-      ) : (
-        NONE
-      ),
-  },
+  ...(rows.some((row) => row.amount)
+    ? [
+        {
+          key: "amount",
+          header: "Amount",
+          align: "end" as const,
+          cell: (row: Row) =>
+            row.amount ? (
+              <span className="staff-num">
+                {moneyFigure(row.amount.value, row.amount.currency)}
+              </span>
+            ) : (
+              NONE
+            ),
+        },
+      ]
+    : []),
 ];
