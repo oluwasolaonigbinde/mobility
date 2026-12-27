@@ -387,6 +387,7 @@ async def flush_translating_exclusivity_conflict(session: AsyncSession) -> None:
         # A photo approval may isolate activation in a savepoint. Let that
         # savepoint unwind without discarding the already approved evidence.
         if not session.in_nested_transaction():
+            # pattern-ok: rollback-on-conflict: outside a savepoint the request ends with this 409
             await session.rollback()
         code, message = envelope
         raise AppError(code, message, status_code=status.HTTP_409_CONFLICT) from exc

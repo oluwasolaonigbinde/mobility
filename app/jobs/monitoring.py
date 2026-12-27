@@ -15,6 +15,7 @@ logger = logging.getLogger(__name__)
 def _checkin(**values: Any) -> str | None:
     try:
         return capture_checkin(**values)
+    # pattern-ok: silent-broad-except: the error tracker itself is what failed
     except Exception:
         # Telemetry must never turn successful money work into a retry.
         logger.warning("event=cron_checkin_unavailable")

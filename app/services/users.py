@@ -225,6 +225,7 @@ async def create_user(
     try:
         await session.flush()
     except IntegrityError as exc:
+        # pattern-ok: rollback-on-conflict: the request ends with this 409
         await session.rollback()
         raise AppError(
             "DUPLICATE_EMAIL",

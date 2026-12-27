@@ -370,7 +370,7 @@ def test_payout_event_job_records_the_failure_then_reports_and_reraises(
     assert recorded == [code]
     assert captured == ([error] if reported else [])
 
-    # The sweep only counts: the job it calls has already reported.
+    # The sweep reports only what the job it calls did not report itself.
     captured.clear()
     result = asyncio.run(disbursement_jobs.sweep_payout_provider_events(ctx))
     assert result == {"selected": 1, "processed": 0, "failed": 1}

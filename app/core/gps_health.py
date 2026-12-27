@@ -41,7 +41,9 @@ async def record_gps_attempt(settings: Settings, attempt: GPSAttempt) -> None:
         if not settings.redis_url:
             raise RuntimeError("GPS telemetry is not configured")
         async with asyncio.timeout(1):
-            async with Redis.from_url(settings.redis_url) as redis:
+            async with Redis.from_url(
+                settings.redis_url, socket_connect_timeout=1, socket_timeout=1
+            ) as redis:
                 await record_attempt(redis, rejected=attempt.rejected, now=now)
         return
     except Exception:

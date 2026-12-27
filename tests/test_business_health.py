@@ -669,8 +669,10 @@ def test_gps_recording_uses_fake_redis_and_never_leaks_exception(settings, monke
 
     class Client:
         @staticmethod
-        def from_url(url):
+        def from_url(url, **options):
             assert url == "redis://synthetic"
+            # A hung Redis must not hang the request that records the attempt.
+            assert options == {"socket_connect_timeout": 1, "socket_timeout": 1}
             return redis
 
     monkeypatch.setattr(gps_health, "Redis", Client)
@@ -709,7 +711,7 @@ def test_failed_counter_writes_invalidate_readable_window_across_recovery(
 
     class Client:
         @staticmethod
-        def from_url(url):
+        def from_url(url, **options):
             return redis
 
     async def covered(*args, **kwargs):

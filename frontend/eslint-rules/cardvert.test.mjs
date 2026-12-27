@@ -63,3 +63,74 @@ for (const code of [
     );
   });
 }
+
+test("browser prompts fail (REQ-430)", async () => {
+  assert.ok(
+    (await ruleIds('export const ok = () => window.confirm("Sure?");\n')).includes("no-alert"),
+  );
+});
+
+const SENTRY = "cardvert/sentry-init-filters";
+const sdk = 'import * as Sentry from "@sentry/nextjs";\n';
+
+for (const [name, code] of [
+  ["a namespace import", `${sdk}Sentry.init({ dsn: "x" });\n`],
+  ["a named import", 'import { init } from "@sentry/nextjs";\ninit({ dsn: "x" });\n'],
+  ["a renamed import", 'import { init as start } from "@sentry/nextjs";\nstart({ dsn: "x" });\n'],
+  ["an undefined filter", `${sdk}Sentry.init({ dsn: "x", beforeSend: undefined });\n`],
+  ["a null filter", `${sdk}Sentry.init({ dsn: "x", beforeSend: null });\n`],
+  ["no options", `${sdk}Sentry.init();\n`],
+  [
+    "a computed key after the filter",
+    `${sdk}Sentry.init({ beforeSend: (event) => event, [key]: undefined });\n`,
+  ],
+  ["a spread after the filter", `${sdk}Sentry.init({ beforeSend: (event) => event, ...rest });\n`],
+  ["a computed key", `${sdk}Sentry.init({ [beforeSend]: (event) => event });\n`],
+  [
+    "a call before the import",
+    'Sentry.init({ dsn: "x" });\nimport * as Sentry from "@sentry/nextjs";\n',
+  ],
+  [
+    "a dynamic import",
+    'export const load = () => import("@sentry/nextjs").then((sentry) => sentry.init({ dsn: "x" }));\n',
+  ],
+  [
+    "an awaited import",
+    'export async function load() {\n  const sentry = await import("@sentry/nextjs");\n  sentry.init({ dsn: "x" });\n}\n',
+  ],
+]) {
+  test(`Sentry init without a filter fails: ${name}`, async () => {
+    const ids = await ruleIds(code, "src/instrumentation.ts");
+    assert.ok(ids.includes(SENTRY), ids.join(","));
+  });
+}
+
+for (const [name, code] of [
+  ["a filter", `${sdk}Sentry.init({ dsn: "x", beforeSend: (event) => event });\n`],
+  ["a quoted filter", `${sdk}Sentry.init({ dsn: "x", "beforeSend": (event) => event });\n`],
+  ["a spread before the filter", `${sdk}Sentry.init({ ...rest, beforeSend: (event) => event });\n`],
+  [
+    "a local name that shadows the import",
+    `${sdk}export function start(Sentry) {\n  Sentry.init({ dsn: "x" });\n}\n`,
+  ],
+  [
+    "a local object named sentry",
+    "const sentry = { init: () => 1 };\nexport const x = sentry.init();\n",
+  ],
+  [
+    "a filtered dynamic import",
+    'export const load = () =>\n  import("@sentry/nextjs").then((sentry) => sentry.init({ beforeSend: (event) => event }));\n',
+  ],
+]) {
+  test(`Sentry init passes: ${name}`, async () => {
+    const ids = await ruleIds(code, "src/instrumentation.ts");
+    assert.ok(!ids.includes(SENTRY), ids.join(","));
+  });
+}
+
+test("an alert dialog is built only by the shared ConfirmationDialog", async () => {
+  const code = 'export const Box = () => <div role="alertdialog" />;\n';
+  assert.ok((await ruleIds(code)).includes("no-restricted-syntax"));
+  const shared = await ruleIds(code, "src/components/ui/confirmation-dialog.tsx");
+  assert.ok(!shared.includes("no-restricted-syntax"), shared.join(","));
+});

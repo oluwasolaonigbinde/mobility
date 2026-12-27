@@ -1,8 +1,10 @@
 import asyncio
 import importlib
+import inspect
 import json
 import logging
 import os
+import pkgutil
 import subprocess
 import sys
 from pathlib import Path
@@ -17,6 +19,7 @@ from arq.worker import get_kwargs
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
+import app.jobs
 from app.core.config import Settings
 from app.core.observability import JsonLogFormatter
 from app.jobs import worker
@@ -128,7 +131,17 @@ def test_worker_settings_importable_without_broker_or_database() -> None:
         "process_trip",
         "generate_campaign_report",
     }
-    assert len(WorkerSettings.cron_jobs) == 26
+    # Every sweep the jobs package defines is scheduled, however many there are.
+    scheduled = {inspect.unwrap(job.coroutine) for job in WorkerSettings.cron_jobs}
+    defined = {
+        value
+        for module in pkgutil.iter_modules(app.jobs.__path__)
+        for name, value in vars(importlib.import_module(f"app.jobs.{module.name}")).items()
+        if name.startswith("sweep_")
+        and inspect.iscoroutinefunction(value)
+        and value.__module__ == f"app.jobs.{module.name}"
+    }
+    assert defined and defined <= scheduled
     assert WorkerSettings.keep_result == 0
     assert WorkerSettings.on_startup is worker.on_startup
     assert WorkerSettings.on_shutdown is worker.on_shutdown
