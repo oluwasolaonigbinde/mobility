@@ -63,3 +63,25 @@ for (const code of [
     );
   });
 }
+
+test("browser prompts fail (REQ-430)", async () => {
+  assert.ok(
+    (await ruleIds('export const ok = () => window.confirm("Sure?");\n')).includes("no-alert"),
+  );
+});
+
+test("Sentry.init without beforeSend fails", async () => {
+  const syntax = "cardvert/sentry-init-filters";
+  const bare = 'import * as Sentry from "@sentry/nextjs";\nSentry.init({ dsn: "x" });\n';
+  const filtered = bare.replace('dsn: "x"', 'dsn: "x", beforeSend: (event) => event');
+  assert.ok((await ruleIds(bare, "src/instrumentation.ts")).includes(syntax));
+  assert.ok((await ruleIds(bare)).includes(syntax));
+  assert.ok(!(await ruleIds(filtered, "src/instrumentation.ts")).includes(syntax));
+});
+
+test("an alert dialog is built only by the shared ConfirmationDialog", async () => {
+  const code = 'export const Box = () => <div role="alertdialog" />;\n';
+  assert.ok((await ruleIds(code)).includes("no-restricted-syntax"));
+  const shared = await ruleIds(code, "src/components/ui/confirmation-dialog.tsx");
+  assert.ok(!shared.includes("no-restricted-syntax"), shared.join(","));
+});

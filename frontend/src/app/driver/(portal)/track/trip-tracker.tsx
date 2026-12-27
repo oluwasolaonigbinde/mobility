@@ -1371,6 +1371,7 @@ export function TripTracker({
           (receipt) => receipt.rejectedCount === 0 && receipt.outcome !== "quarantined",
         );
       const message = complete ? END_CONFIRM_COMPLETE : END_CONFIRM_INCOMPLETE;
+      // eslint-disable-next-line no-alert -- the End trip prompt predates the shared dialog
       if (!window.confirm(message)) {
         await reconcileAfterEnd(null);
         return;

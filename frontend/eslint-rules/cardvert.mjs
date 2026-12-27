@@ -50,7 +50,43 @@ const noServerModulesInClient = {
   },
 };
 
-const plugin = { rules: { "no-server-modules-in-client": noServerModulesInClient } };
+// f1126a12: error reports left the browser unfiltered.
+const sentryInitFilters = {
+  meta: {
+    type: "problem",
+    docs: { description: "Sentry.init must pass beforeSend." },
+    messages: {
+      unfiltered: "Sentry.init needs beforeSend, so every report passes the privacy filter.",
+    },
+    schema: [],
+  },
+  create(context) {
+    return {
+      CallExpression(node) {
+        const { callee } = node;
+        if (
+          callee.type !== "MemberExpression" ||
+          callee.property.name !== "init" ||
+          !/^sentry$/i.test(callee.object.name ?? "")
+        ) {
+          return;
+        }
+        const [options] = node.arguments;
+        const filtered =
+          options?.type === "ObjectExpression" &&
+          options.properties.some((property) => property.key?.name === "beforeSend");
+        if (!filtered) context.report({ node, messageId: "unfiltered" });
+      },
+    };
+  },
+};
+
+const plugin = {
+  rules: {
+    "no-server-modules-in-client": noServerModulesInClient,
+    "sentry-init-filters": sentryInitFilters,
+  },
+};
 
 const pollOnly = "No WebSocket or server-sent events: Cardvert polls (REQ-360).";
 
@@ -71,6 +107,23 @@ export const cardvertRules = [
           { object, property: "EventSource", message: pollOnly },
           { object, property: "WebSocket", message: pollOnly },
         ]),
+      ],
+      // REQ-430. 4768b746: a browser prompt cannot be styled, tested or read out well.
+      "no-alert": "error",
+      "cardvert/sentry-init-filters": "error",
+    },
+  },
+  {
+    // ee3e0fb6: a hand-built alert dialog missed focus handling.
+    files: ["src/**/*.tsx"],
+    ignores: ["src/components/ui/confirmation-dialog.tsx", "src/**/*.test.tsx"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "JSXAttribute[name.name='role'][value.value='alertdialog']",
+          message: "Use ConfirmationDialog from components/ui: it handles focus.",
+        },
       ],
     },
   },
