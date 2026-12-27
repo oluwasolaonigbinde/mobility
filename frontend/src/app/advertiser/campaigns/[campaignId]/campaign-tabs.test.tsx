@@ -14,7 +14,7 @@ it("shows where the campaign runs on one Map tab", () => {
   render(<CampaignTabs campaignId="one" />);
   expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([
     "Overview",
-    "Results",
+    "Reports",
     "Map",
   ]);
   expect(screen.getByRole("link", { name: "Map" })).toHaveAttribute(

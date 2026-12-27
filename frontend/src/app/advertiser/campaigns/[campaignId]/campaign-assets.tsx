@@ -3,6 +3,7 @@ import type { ApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { loadAdvertiserPageData } from "@/lib/advertiser/page-data";
 import { previewFile } from "@/lib/advertiser/campaign-visuals";
+import { cx } from "@/lib/cx";
 import { formatDate } from "@/lib/format";
 import { CampaignArtwork } from "@/components/campaigns/campaign-artwork";
 import { VanPreview } from "@/components/brand/van-preview";
@@ -81,28 +82,17 @@ export async function CampaignAssets({
       item.printing_started_at ? item.replaces_creative_id : item.creative_id,
     ),
   );
-  const current =
-    items.find((item) => item.status === "approved" && !notOnCars.has(item.id)) ??
-    items.find((item) => item.status !== "archived");
-  const file = previewFile(current ? [current] : []);
-  const isPDF = current?.mime_type === "application/pdf";
-  const metadataFile = current?.asset_source === "managed_file" ? current.stored_file_id : null;
-  const openFile = current?.scan_status === "clean" ? metadataFile : null;
-  const storedFile = metadataFile
-    ? await loadAdvertiserPageData(() =>
-        api.GET("/api/v1/advertiser/files/{file_id}", {
-          params: { path: { file_id: metadataFile } },
-        }),
-      )
-    : null;
-  const fileDetails =
-    storedFile?.available && storedFile.data.id === metadataFile ? storedFile.data : null;
-  const websites = await Promise.all(
-    items
+  const onCars = items.filter((item) => item.status === "approved" && !notOnCars.has(item.id));
+  const current = onCars[0] ?? items.find((item) => item.status !== "archived");
+  // The current artwork comes first and gets the large pictures.
+  const artworks = await Promise.all(
+    [...items]
       .filter((item) => item.status !== "archived")
+      .sort((a, b) => Number(b.id === current?.id) - Number(a.id === current?.id))
       .map(async (item) => {
         // A new design keeps the QR code of the one it replaces.
-        const result = newDesigns.has(item.id)
+        const isNew = newDesigns.has(item.id);
+        const website = isNew
           ? null
           : await loadAdvertiserPageData(() =>
               api.GET(
@@ -110,125 +100,119 @@ export async function CampaignAssets({
                 { params: { path: { campaign_id: campaignId, creative_id: item.id } } },
               ),
             );
-        const metadataId = item.asset_source === "managed_file" ? item.stored_file_id : null;
-        const itemFileId = item.scan_status === "clean" ? metadataId : null;
-        const detail =
-          item.id === current?.id
-            ? storedFile
-            : metadataId
-              ? await loadAdvertiserPageData(() =>
-                  api.GET("/api/v1/advertiser/files/{file_id}", {
-                    params: { path: { file_id: metadataId } },
-                  }),
-                )
-              : null;
-        const uploadedFile =
-          detail?.available && detail.data.id === metadataId ? detail.data : null;
-        return { item, result, uploadedFile, itemFileId };
+        const fileId = item.asset_source === "managed_file" ? item.stored_file_id : null;
+        const file = fileId
+          ? await loadAdvertiserPageData(() =>
+              api.GET("/api/v1/advertiser/files/{file_id}", {
+                params: { path: { file_id: fileId } },
+              }),
+            )
+          : null;
+        return {
+          item,
+          isNew,
+          website,
+          file: file?.available && file.data.id === fileId ? file.data : null,
+          openFile: item.scan_status === "clean" ? fileId : null,
+        };
       }),
   );
+  const page = `/advertiser/campaigns/${campaignId}`;
+  const canReplace = canWrite && changeAvailable && !locked;
   return (
     <details className="brand-disclosure mb-6" open id="campaign-assets">
-      <summary>
-        Campaign assets{" "}
-        <span className="text-muted mr-5 ml-auto hidden text-sm font-normal sm:inline">
-          Artwork and QR code
-        </span>
-      </summary>
-      <div className="border-edge border-t p-5 md:p-6">
+      <summary>Artwork and QR code</summary>
+      <div className="disclosure-body">
         {!available ? (
           <p className="text-muted">
             Artwork couldn&apos;t be loaded.{" "}
-            <Link href={`/advertiser/campaigns/${campaignId}`} className="underline">
+            <Link href={page} className="underline">
               Try again
             </Link>
           </p>
         ) : (
           <>
-            <div className="grid gap-6 lg:grid-cols-2">
-              <section>
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="font-semibold">Artwork</h2>
-                  {canWrite && changeAvailable && !locked ? (
-                    <a
-                      href={`/advertiser/campaigns/new?campaignId=${campaignId}`}
-                      className="text-green text-sm font-semibold"
-                    >
-                      {current ? "Replace artwork" : "Upload artwork"}
-                    </a>
-                  ) : null}
-                </div>
-                <div className="border-edge h-48 overflow-hidden rounded-xl border bg-[#f5f0e5]">
-                  {current && !file ? (
-                    <div className="flex h-full flex-col items-center justify-center gap-3 p-5 text-center">
-                      <PortalIcon name="bill" className="text-green size-10" />
-                      <p className="font-semibold">
-                        {fileDetails?.original_filename ?? current.name}
-                      </p>
-                      {openFile ? (
-                        <a
-                          href={`/api/advertiser/artwork/${openFile}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className={buttonClass("ghost")}
-                        >
-                          Open artwork
-                        </a>
-                      ) : (
-                        <p className="text-muted text-sm">Artwork file</p>
-                      )}
-                    </div>
-                  ) : (
-                    <CampaignArtwork
-                      name={campaignName}
-                      fileId={file}
-                      className="object-contain p-5"
-                    />
-                  )}
-                </div>
-                {current ? (
-                  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-                    <ArtworkStatus status={current.status} />
-                    <span className="text-muted">
-                      {fileDetails
-                        ? `Uploaded ${formatDate(fileDetails.created_at)}`
-                        : "Upload date unavailable"}
-                    </span>
-                  </div>
-                ) : (
-                  <p className="text-muted mt-3 text-sm">
-                    Upload your artwork to see it on the car.
-                  </p>
-                )}
-                {current?.status === "rejected" ? (
-                  <p className="text-coral mt-3 text-sm">
-                    {reasons.get(current.id) ??
-                      "The feedback couldn't be loaded. Refresh to try again."}
-                  </p>
-                ) : null}
-              </section>
-              <section>
-                <h2 className="mb-3 font-semibold">See it on a car</h2>
-                <div className="border-edge h-48 overflow-hidden rounded-xl border">
-                  <VanPreview
-                    source={file ? `/api/advertiser/artwork/${file}` : null}
-                    label="Preview of your artwork on a car"
-                  />
-                </div>
-                <p className="text-muted mt-3 text-sm">
-                  {isPDF
-                    ? "Preview shows image files"
-                    : current && !file
-                      ? "Your artwork preview is not available yet."
-                      : "A preview of the artwork. Terrax Media checks the fit before printing."}
-                </p>
-                {isPDF ? <p className="sr-only">PDF artwork</p> : null}
-              </section>
-            </div>
+            {artworks.length ? (
+              <ul className="divide-edge grid gap-6 divide-y [&>li+li]:pt-6">
+                {artworks.map(({ item, isNew, website, file, openFile }) => {
+                  const large = item.id === current?.id;
+                  const title =
+                    item.mime_type === "application/pdf"
+                      ? (file?.original_filename ?? item.name)
+                      : item.name;
+                  return (
+                    <li key={item.id} className={large ? undefined : "sm:flex sm:gap-5"}>
+                      <Pictures
+                        item={item}
+                        openFile={openFile}
+                        campaignName={campaignName}
+                        large={large}
+                      />
+                      <div className={large ? "mt-4 min-w-0" : "mt-3 min-w-0 flex-1 sm:mt-0"}>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                          <h3 className="min-w-0 font-semibold break-words">{title}</h3>
+                          <ArtworkStatus status={item.status} />
+                        </div>
+                        {isNew && title.toLowerCase() !== "new design" ? (
+                          <p className="mt-1 text-sm">New design</p>
+                        ) : null}
+                        {file ? (
+                          <p className="text-muted mt-1 text-sm">
+                            Uploaded {formatDate(file.created_at)}
+                          </p>
+                        ) : null}
+                        {item.status === "rejected" ? (
+                          <p className="text-coral mt-2 text-sm">
+                            {reasons.get(item.id) ??
+                              "The feedback couldn't be loaded. Refresh to try again."}
+                          </p>
+                        ) : null}
+                        {canReplace ? (
+                          <CreativeStatusActions
+                            campaignId={campaignId}
+                            creativeId={item.id}
+                            status={item.status}
+                          />
+                        ) : null}
+                        {!website ? null : website.available &&
+                          website.data.creative_id === item.id ? (
+                          <ArtworkWebsite
+                            campaignId={campaignId}
+                            creativeId={item.id}
+                            destination={website.data.destination}
+                            linked={Boolean(website.data.short_path)}
+                            canWrite={canWrite}
+                          />
+                        ) : (
+                          <p className="text-muted mt-4 text-sm">
+                            Website link and QR code couldn&apos;t be loaded.{" "}
+                            <Link href={page} className="underline">
+                              Try again
+                            </Link>
+                          </p>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="text-muted text-sm">
+                {canReplace ? "Upload your artwork to see it on the car." : "No artwork yet."}
+              </p>
+            )}
+            {canReplace ? (
+              <Link
+                href={`/advertiser/campaigns/new?campaignId=${campaignId}`}
+                className={buttonClass("ghost", artworks.length ? "mt-6" : "mt-4")}
+              >
+                {artworks.length ? "Add another artwork" : "Upload artwork"}
+              </Link>
+            ) : null}
             {canWrite && !changeAvailable ? (
               <p className="text-muted mt-4 text-sm">
                 Artwork changes couldn&apos;t be checked.{" "}
-                <Link href={`/advertiser/campaigns/${campaignId}`} className="underline">
+                <Link href={page} className="underline">
                   Refresh to try again
                 </Link>
                 .
@@ -241,6 +225,7 @@ export async function CampaignAssets({
                 replaceable={items.filter((item) =>
                   designs.replaceable_creative_ids.includes(item.id),
                 )}
+                severalDesigns={onCars.length > 1}
                 invoice={invoices.find((item) => change && item.design_change_id === change.id)}
                 running={canWrite}
               />
@@ -248,95 +233,104 @@ export async function CampaignAssets({
               <DataUnavailable
                 what="Your new design"
                 reason="operational"
-                retryHref={`/advertiser/campaigns/${campaignId}`}
+                retryHref={page}
                 className="mt-5"
                 plain
               />
             )}
-            {websites.map(({ item, result, uploadedFile, itemFileId }) => (
-              <section key={item.id} className="border-edge mt-5 border-t pt-5">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="flex min-w-0 items-start gap-4">
-                    <div className="border-edge h-20 w-28 shrink-0 overflow-hidden rounded-lg border bg-[#f5f0e5]">
-                      {previewFile([item]) ? (
-                        <CampaignArtwork
-                          name={item.name}
-                          fileId={previewFile([item])}
-                          className="h-full w-full object-contain p-2"
-                        />
-                      ) : (
-                        <div className="text-green flex h-full flex-col items-center justify-center gap-1 text-xs">
-                          <PortalIcon name="bill" className="size-6" />
-                          <span>
-                            {item.mime_type === "application/pdf" ? "PDF artwork" : "Artwork file"}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <h3 className="font-semibold">
-                        {item.mime_type === "application/pdf"
-                          ? (uploadedFile?.original_filename ?? item.name)
-                          : item.name}
-                      </h3>
-                      <p className="text-muted mt-1 text-sm">
-                        <ArtworkStatus status={item.status} />
-                        {newDesigns.has(item.id) ? " · New design" : null}
-                        {" · "}
-                        {uploadedFile
-                          ? `Uploaded ${formatDate(uploadedFile.created_at)}`
-                          : "Upload date unavailable"}
-                      </p>
-                      {itemFileId && !previewFile([item]) ? (
-                        <a
-                          href={`/api/advertiser/artwork/${itemFileId}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-green mt-2 inline-block text-sm font-semibold"
-                          aria-label={`Open ${item.name}`}
-                        >
-                          Open artwork
-                        </a>
-                      ) : null}
-                      {item.status === "rejected" ? (
-                        <p className="text-coral mt-2 text-sm">
-                          {reasons.get(item.id) ??
-                            "The feedback couldn't be loaded. Refresh to try again."}
-                        </p>
-                      ) : null}
-                    </div>
-                  </div>
-                  {canWrite && changeAvailable && !locked ? (
-                    <CreativeStatusActions
-                      campaignId={campaignId}
-                      creativeId={item.id}
-                      status={item.status}
-                    />
-                  ) : null}
-                </div>
-                {!result ? (
-                  <p className="text-muted mt-4 text-sm">Use the QR code you already have.</p>
-                ) : result.available && result.data.creative_id === item.id ? (
-                  <ArtworkWebsite
-                    campaignId={campaignId}
-                    creativeId={item.id}
-                    destination={result.data.destination}
-                    linked={Boolean(result.data.short_path)}
-                    canWrite={canWrite}
-                  />
-                ) : (
-                  <p className="text-muted mt-4 text-sm">
-                    Website link and QR code couldn&apos;t be loaded.{" "}
-                    <Link href={`/advertiser/campaigns/${campaignId}`} className="underline">
-                      Try again
-                    </Link>
-                  </p>
-                )}
-              </section>
-            ))}
           </>
         )}
       </div>
     </details>
+  );
+}
+
+/** The artwork itself, and for the current one how it looks on a car. */
+function Pictures({
+  item,
+  openFile,
+  campaignName,
+  large,
+}: {
+  item: Creative;
+  openFile: string | null;
+  campaignName: string;
+  large: boolean;
+}) {
+  const file = previewFile([item]);
+  const isPDF = item.mime_type === "application/pdf";
+  const frame = "border-edge overflow-hidden rounded-xl border";
+  const picture = file ? (
+    <CampaignArtwork
+      name={large ? campaignName : item.name}
+      fileId={file}
+      className={large ? "object-contain p-5" : "h-full w-full object-contain p-2"}
+    />
+  ) : (
+    <div className="flex h-full flex-col items-center justify-center gap-2 p-3 text-center">
+      <PortalIcon name="bill" className={large ? "text-green size-10" : "text-green size-6"} />
+      {large && openFile ? (
+        <OpenArtwork item={item} file={openFile} className={buttonClass("ghost")} />
+      ) : null}
+      {large && !openFile && !isPDF ? (
+        <p className="text-muted text-sm">Your artwork preview is not available yet.</p>
+      ) : null}
+    </div>
+  );
+  if (!large)
+    return (
+      <div className="w-28 shrink-0">
+        <div className={cx(frame, "h-20 bg-[#f5f0e5]")}>{picture}</div>
+        {openFile && !file ? (
+          <OpenArtwork
+            item={item}
+            file={openFile}
+            className="text-green inline-flex min-h-11 items-center text-sm font-semibold"
+          />
+        ) : null}
+      </div>
+    );
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <div>
+        <div className={cx(frame, "h-48 bg-[#f5f0e5] md:h-56")}>{picture}</div>
+        {isPDF ? (
+          <p className="text-muted mt-2 text-sm">A PDF can&apos;t be shown on the car.</p>
+        ) : null}
+      </div>
+      {file ? (
+        <div>
+          <div className={cx(frame, "h-48 md:h-56")}>
+            <VanPreview
+              source={`/api/advertiser/artwork/${file}`}
+              label="Preview of your artwork on a car"
+            />
+          </div>
+          <p className="text-muted mt-2 text-sm">Terrax Media checks the fit before printing.</p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function OpenArtwork({
+  item,
+  file,
+  className,
+}: {
+  item: Creative;
+  file: string;
+  className: string;
+}) {
+  return (
+    <a
+      href={`/api/advertiser/artwork/${file}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={className}
+      aria-label={`Open artwork, ${item.name}`}
+    >
+      Open artwork
+    </a>
   );
 }

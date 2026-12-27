@@ -2637,6 +2637,17 @@ a.staff-tile-body {
   width: 47%;
   background: url("/portal/welcome-van.svg") center / contain no-repeat;
 }
+/* A campaign's own hero: no van beside the campaign's name, and only as tall as its text. */
+@media (min-width: 768px) {
+  .portal-hero-plain {
+    min-height: 0;
+  }
+  .portal-hero-plain .portal-hero-copy {
+    width: 100%;
+    max-width: 52rem;
+    padding-right: 2.5rem;
+  }
+}
 .portal-hero .brand-action {
   display: inline-flex;
   min-height: 3rem;
@@ -2654,27 +2665,6 @@ a.staff-tile-body {
 }
 .portal-hero .brand-action:hover {
   background: #ffda65;
-}
-.portal-icon-tile {
-  display: inline-flex;
-  width: 46px;
-  height: 46px;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  border-radius: 14px;
-}
-.portal-icon-green {
-  background: #e3f4dd;
-  color: #256f1a;
-}
-.portal-icon-gold {
-  background: #fdf3d3;
-  color: #7a5230;
-}
-.portal-icon-coral {
-  background: #fde4e6;
-  color: #c4202f;
 }
 .portal-card {
   box-shadow: 0 8px 24px rgb(14 58 10 / 0.05);

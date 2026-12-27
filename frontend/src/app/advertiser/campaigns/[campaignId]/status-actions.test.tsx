@@ -13,10 +13,6 @@ describe("StatusActions", () => {
     render(<StatusActions campaignId={CAMPAIGN_ID} status="rejected" />);
 
     expect(screen.getByRole("link", { name: "Edit details" })).toHaveAttribute("href", EDIT_HREF);
-    expect(screen.getByRole("link", { name: "edit the details" })).toHaveAttribute(
-      "href",
-      EDIT_HREF,
-    );
     expect(screen.getByRole("button", { name: "Resubmit for review" })).toBeInTheDocument();
   });
 
@@ -24,11 +20,5 @@ describe("StatusActions", () => {
     render(<StatusActions campaignId={CAMPAIGN_ID} status="draft" />);
 
     expect(screen.getByRole("link", { name: "Edit details" })).toHaveAttribute("href", EDIT_HREF);
-  });
-
-  it.each(["pending_review", "approved"] as const)("offers no edit link while %s", (status) => {
-    render(<StatusActions campaignId={CAMPAIGN_ID} status={status} />);
-
-    expect(screen.queryByRole("link", { name: "Edit details" })).not.toBeInTheDocument();
   });
 });

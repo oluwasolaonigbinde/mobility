@@ -80,13 +80,20 @@ const campaignActionErrors = {
   CAMPAIGN_CHANGE_STALE: "Campaign details changed. Preview the change again.",
   CAMPAIGN_CHANGE_PREVIEW_STALE: "Something changed. Preview the change again.",
   CAMPAIGN_CHANGE_RETRY_CONFLICT: "This confirmation no longer matches the preview. Preview again.",
-  CAMPAIGN_REVIEW_STATE_CONFLICT: "The campaign state changed. Refresh and try again.",
+  CAMPAIGN_REVIEW_STATE_CONFLICT: "The campaign's status changed. Refresh and try again.",
   CAMPAIGN_INCOMPLETE_FOR_REVIEW:
-    "Add start and end dates, a total budget and at least one target area before submitting for review.",
-  CREATIVE_REVIEW_STATE_CONFLICT:
-    "This artwork has changed. Refresh the page. Refresh and try again.",
+    "Add start and end dates, a total budget and at least one main area before submitting for review.",
+  CREATIVE_REVIEW_STATE_CONFLICT: "This artwork has changed. Refresh the page and try again.",
   CREATIVE_FILE_NOT_CLEARED: "Your artwork file isn't ready yet.",
 } as const;
+
+/** What confirming a change led to; the list below it says what a waiting one waits for. */
+const changeResult: Record<string, string> = {
+  applied: "Change applied.",
+  pending_admin: "Change sent to Terrax Media for review.",
+  pending_funding: "Change saved. It doesn't apply yet.",
+  rejected: "This change was not approved.",
+};
 
 function safeCampaignError(error: unknown, fallback: string) {
   return publicActionError(error, campaignActionErrors, fallback);
@@ -267,7 +274,7 @@ export async function confirmCampaignChangeAction(
     revalidatePath("/admin/campaigns");
     return {
       commandId: parsed.data.clientRequestId,
-      done: "Campaign change confirmed.",
+      done: changeResult[data.status] ?? "Change request recorded.",
       confirmedRequest: data,
     };
   } catch (error) {

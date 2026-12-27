@@ -1,11 +1,13 @@
 "use client";
 
-import { startTransition, useActionState } from "react";
+import { startTransition, useActionState, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Button, buttonClass } from "@/components/ui/button";
+import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
 import { SelectField } from "@/components/ui/field";
 import { FilePicker } from "@/components/ui/file-picker";
 import type { components } from "@/lib/api/schema";
+import { cx } from "@/lib/cx";
 import { isOutstandingInvoice } from "@/lib/billing/commercial-history";
 import { invoiceBalance } from "@/lib/billing/invoice-balance";
 import { formatVatRate } from "@/lib/billing/invoice-document";
@@ -44,6 +46,7 @@ export function DesignChange({
   campaignId,
   change,
   replaceable,
+  severalDesigns,
   invoice,
   running,
 }: {
@@ -52,6 +55,8 @@ export function DesignChange({
   change?: Change;
   /** The designs a new one can replace now; empty when none can be asked for. */
   replaceable: Design[];
+  /** Cars carry more than one design, so another one may be waiting for its turn. */
+  severalDesigns: boolean;
   /** The new design's own invoice. */
   invoice?: Invoice;
   running: boolean;
@@ -64,9 +69,9 @@ export function DesignChange({
     <section
       id="change-design"
       aria-label="Change the design"
-      className="border-edge bg-raised mt-5 scroll-mt-24 rounded-xl border p-4"
+      className="border-edge mt-6 scroll-mt-24 border-t pt-5"
     >
-      <h2 className="font-semibold">Change the design</h2>
+      {change ? <h3 className="font-semibold">Change the design</h3> : null}
       {change ? (
         <p className="mt-2 text-sm">
           {open && !running ? null : (
@@ -100,10 +105,11 @@ export function DesignChange({
           {["in_review", "to_price", "priced"].includes(change.step) ? (
             <WithdrawRequest changeId={change.id} />
           ) : null}
-          <p className="text-muted mt-3 text-sm">
-            Your current design change isn&apos;t finished yet. You can ask for another one after
-            it.
-          </p>
+          {severalDesigns ? (
+            <p className="text-muted mt-3 text-sm">
+              You can ask for another change once this one is finished.
+            </p>
+          ) : null}
         </>
       ) : null}
       {!open && running ? (
@@ -113,9 +119,10 @@ export function DesignChange({
             key={change?.id ?? "first"}
             campaignId={campaignId}
             replaceable={replaceable}
+            last={change}
           />
         ) : (
-          <p className="text-muted mt-2 text-sm">
+          <p className={cx("text-muted text-sm", change && "mt-2")}>
             The design can&apos;t be changed here right now.{" "}
             <Link href="/advertiser/help" className="underline">
               Contact Terrax Media
@@ -150,7 +157,7 @@ function nextStep(change: Change, invoice: Invoice | undefined, running: boolean
     case "to_price":
       return "Your new design is approved. Terrax Media is working out the price for printing and fitting.";
     case "priced":
-      return "Read the price below, then accept it or withdraw your request.";
+      return "";
     case "awaiting_payment":
       if (invoice?.status !== "issued") return "Terrax Media is preparing your invoice.";
       return isOutstandingInvoice(invoice)
@@ -192,9 +199,8 @@ function DesignPrice({
         </div>
       </dl>
       <p className="mt-4 text-sm">
-        This price is for printing and fitting. Printing starts after your full payment arrives.
-        Cars keep showing the old design until each one is changed. You can&apos;t withdraw after
-        accepting.
+        Printing starts once you&apos;ve paid in full. Cars keep the old design until each one is
+        changed. You can&apos;t withdraw after accepting.
       </p>
       <label className="mt-3 flex items-start gap-3 text-sm">
         <input type="checkbox" name="confirmed" required className="mt-1" />
@@ -213,38 +219,87 @@ function WithdrawRequest({ changeId }: { changeId: string }) {
     withdrawDesignChangeAction,
     {} as DesignChangeState,
   );
+  const [asking, setAsking] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
   return (
-    <form action={action} className="mt-4">
-      <input type="hidden" name="change_id" value={changeId} />
-      <Button type="submit" variant="ghost" disabled={pending}>
-        {pending ? "Withdrawing…" : "Withdraw this request"}
+    <div className="mt-4">
+      <Button ref={button} variant="ghost" onClick={() => setAsking(true)}>
+        Withdraw this request
       </Button>
-      <Problem message={state.error} />
-    </form>
+      <ConfirmationDialog
+        open={asking}
+        onOpenChange={setAsking}
+        title="Withdraw this request?"
+        description="This new design won't be printed."
+        cancelLabel="Keep request"
+        confirmLabel="Withdraw request"
+        pending={pending}
+        error={state.error}
+        returnFocusRef={button}
+        onConfirm={() => {
+          const data = new FormData();
+          data.set("change_id", changeId);
+          startTransition(() => action(data));
+        }}
+      />
+    </div>
   );
 }
 
-function DesignRequest({ campaignId, replaceable }: { campaignId: string; replaceable: Design[] }) {
+const isLinked = () => window.location.hash === "#change-design";
+function onHashChange(changed: () => void) {
+  window.addEventListener("hashchange", changed);
+  return () => window.removeEventListener("hashchange", changed);
+}
+
+/** The form for a new design, behind its button until it is wanted. */
+function DesignRequest({
+  campaignId,
+  replaceable,
+  last,
+}: {
+  campaignId: string;
+  replaceable: Design[];
+  /** The request before this one, finished or closed. */
+  last?: Change;
+}) {
+  // A design sent back needs another one, and a link to this section asks for the form.
+  const linked = useSyncExternalStore(onHashChange, isLinked, () => false);
+  const [pressed, setPressed] = useState(false);
+  const open = pressed || linked || last?.closed_as === "sent_back";
   const [state, action, pending] = useActionState(
     requestDesignChangeAction,
     {} as DesignChangeState,
   );
   const [file, upload] = useCreativeUpload();
+  const [noFile, setNoFile] = useState(false);
 
+  if (!open)
+    return (
+      <Button
+        variant="ghost"
+        className={last ? "mt-3" : undefined}
+        onClick={() => setPressed(true)}
+      >
+        {last ? "Ask for another change" : "Change the design"}
+      </Button>
+    );
   return (
     <form
       action={action}
-      className="mt-3 grid max-w-md gap-4 text-sm"
+      className={cx("grid max-w-md gap-4 text-sm", last && "mt-3")}
       onSubmit={(event) => {
         // Submitting by hand stops React emptying the form when the request is refused.
         event.preventDefault();
+        setNoFile(!file.stored);
+        if (!file.stored) return;
         const data = new FormData(event.currentTarget);
         startTransition(() => action(data));
       }}
     >
+      {last ? null : <h3 className="text-base font-semibold">Change the design</h3>}
       <p className="text-muted">
-        Send your new design here. Terrax Media checks it, then sends you a price for printing and
-        fitting it on the cars.
+        Terrax Media checks your new design, then sends you a price for printing and fitting.
       </p>
       <input type="hidden" name="campaign_id" value={campaignId} />
       <input type="hidden" name="stored_file_id" value={file.stored?.storedFileId ?? ""} />
@@ -272,13 +327,23 @@ function DesignRequest({ campaignId, replaceable }: { campaignId: string; replac
       )}
       <FilePicker
         label="Your new design (PNG, JPEG, WebP or PDF)"
+        hint="Put your current QR code on the new design."
         accept={ARTWORK_TYPES}
         state={file.state}
-        error={file.error}
-        onFile={(chosen) => void upload(chosen)}
+        error={
+          file.error ??
+          (noFile && file.state === "idle" ? "Choose your new design first." : undefined)
+        }
+        onFile={(chosen) => {
+          setNoFile(false);
+          void upload(chosen);
+        }}
       />
-      <p className="text-muted">Use the QR code you already have.</p>
-      <Button type="submit" disabled={pending || !file.stored} className="justify-self-start">
+      <Button
+        type="submit"
+        disabled={pending || file.state === "uploading" || file.state === "checking"}
+        className="justify-self-start"
+      >
         {pending ? "Sending…" : "Send new design"}
       </Button>
       <Problem message={state.error} />

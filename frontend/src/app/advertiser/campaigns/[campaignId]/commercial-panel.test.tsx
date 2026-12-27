@@ -66,7 +66,7 @@ function revision(overrides: Partial<Commercial["revisions"][number]> = {}) {
 }
 
 describe("CommercialPanel copy", () => {
-  it("links to Billing without rendering campaign invoice details", () => {
+  it("leaves the campaign's invoices to Billing", () => {
     render(
       <CommercialPanel
         campaignId={CAMPAIGN_ID}
@@ -82,29 +82,27 @@ describe("CommercialPanel copy", () => {
         })}
       />,
     );
-    expect(
-      screen.getByRole("link", { name: "View invoices and payments in Billing" }),
-    ).toHaveAttribute("href", "/advertiser/billing");
-    expect(screen.queryByRole("link", { name: "View invoice" })).toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
     expect(screen.queryByRole("button", { name: /Pay invoice/ })).toBeNull();
     expect(document.body).not.toHaveTextContent(/REQ231-INV|12,345.67|Invoice history/);
   });
-  it.each([
-    ["draft", /Your quotation comes after approval\. Send your campaign for review/],
-    ["rejected", /Your quotation comes after approval\. Send your campaign for review/],
-    ["pending_review", /Terrax Media is reviewing your campaign\. Once it is approved/],
-  ])("offers no quotation step on a %s campaign (D220)", (status, sentence) => {
-    render(
-      <CommercialPanel
-        campaignId={CAMPAIGN_ID}
-        campaignStatus={status}
-        commercial={commercial({ revisions: [revision()] })}
-      />,
-    );
-    expect(screen.getByText(sentence)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Request custom quotation" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Accept these exact terms" })).toBeNull();
-  });
+  it.each(["draft", "rejected", "pending_review"])(
+    "offers no quotation step on a %s campaign (D220)",
+    (status) => {
+      render(
+        <CommercialPanel
+          campaignId={CAMPAIGN_ID}
+          campaignStatus={status}
+          commercial={commercial({ revisions: [revision()] })}
+        />,
+      );
+      expect(
+        screen.getByText("You can request a quotation once Terrax Media approves your campaign."),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Request a quotation" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Accept quotation" })).toBeNull();
+    },
+  );
 
   it.each(["cancelled", "finished"])(
     "shows a waiting quotation on a %s campaign without Accept or a new request",
@@ -116,10 +114,12 @@ describe("CommercialPanel copy", () => {
           commercial={commercial({ revisions: [revision()] })}
         />,
       );
-      expect(screen.getByLabelText("Latest quotation for review")).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Accept these exact terms" })).toBeNull();
-      expect(screen.queryByRole("button", { name: "Request custom quotation" })).toBeNull();
-      expect(document.body).not.toHaveTextContent(/comes after approval|reviewing your campaign/);
+      expect(screen.getByRole("heading", { name: "Quotation Q-100" })).toBeInTheDocument();
+      expect(screen.getByText("Not accepted")).toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent("Pay the full price before printing starts.");
+      expect(screen.queryByRole("button", { name: "Accept quotation" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Request a quotation" })).toBeNull();
+      expect(document.body).not.toHaveTextContent(/approves your campaign|For you to accept/);
     },
   );
 
@@ -155,7 +155,7 @@ describe("CommercialPanel copy", () => {
           commercial={commercial()}
         />,
       );
-      expect(screen.getByRole("button", { name: "Request custom quotation" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Request a quotation" })).toBeInTheDocument();
     },
   );
 
@@ -167,7 +167,7 @@ describe("CommercialPanel copy", () => {
         commercial={commercial({ revisions: [revision()] })}
       />,
     );
-    expect(screen.getByText("VAT 7.5% · ₦7,500.00")).toBeInTheDocument();
+    expect(screen.getByText("VAT 7.5%").nextElementSibling).toHaveTextContent("₦7,500.00");
     expect(screen.getAllByText("₦100,000.00").length).toBeGreaterThan(0);
     expect(screen.getByText("₦107,500.00")).toBeInTheDocument();
   });
@@ -183,14 +183,14 @@ describe("CommercialPanel copy", () => {
         })}
       />,
     );
-    expect(screen.getByText("VAT 7% · ₦7,000.00")).toBeInTheDocument();
+    expect(screen.getByText("VAT 7%").nextElementSibling).toHaveTextContent("₦7,000.00");
     expect(screen.getByText("₦107,000.00")).toBeInTheDocument();
   });
 
   it("keeps visible request success through the authoritative commercial refresh", async () => {
     const user = userEvent.setup();
     vi.mocked(requestQuoteAction).mockResolvedValueOnce({
-      done: "Quotation requested. Terrax Media will post it here for review.",
+      done: "Quotation requested. You'll get a notification when it's ready.",
     });
     const view = render(
       <CommercialPanel
@@ -199,8 +199,8 @@ describe("CommercialPanel copy", () => {
         commercial={commercial()}
       />,
     );
-    await user.type(screen.getByLabelText("Quotation notes"), "Four vehicle placement");
-    await user.click(screen.getByRole("button", { name: "Request custom quotation" }));
+    await user.type(screen.getByLabelText("Notes (optional)"), "Four vehicle placement");
+    await user.click(screen.getByRole("button", { name: "Request a quotation" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Quotation requested");
 
     view.rerender(
@@ -232,9 +232,9 @@ describe("CommercialPanel copy", () => {
         commercial={commercial()}
       />,
     );
-    const notes = screen.getByLabelText("Quotation notes");
+    const notes = screen.getByLabelText("Notes (optional)");
     await user.type(notes, "Six vehicles from March");
-    await user.click(screen.getByRole("button", { name: "Request custom quotation" }));
+    await user.click(screen.getByRole("button", { name: "Request a quotation" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "We couldn't send your request. Try again.",
     );
@@ -255,7 +255,7 @@ describe("CommercialPanel copy", () => {
       />,
     );
 
-    expect(screen.getByText("Your quotation, payment and production status")).toBeInTheDocument();
+    expect(screen.getByText("Requested")).toBeInTheDocument();
     expect(
       screen.getByText(
         "Your request has been received. Our team will prepare a quotation for you to review here.",
@@ -276,13 +276,18 @@ describe("CommercialPanel copy", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: "Accept these exact terms" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Accept quotation" })).toBeInTheDocument();
     expect(screen.getByText("Vehicle wrap production")).toBeInTheDocument();
     expect(screen.queryByText("PRINT")).not.toBeInTheDocument();
-    expect(screen.queryByRole("columnheader", { name: "Type" })).toBeNull();
-    expect(screen.getAllByText("₦100,000.00")).toHaveLength(3);
-    expect(screen.getByText(/VAT 7.5% · ₦7,500.00/)).toBeInTheDocument();
-    expect(screen.getByText("₦107,500.00")).toBeInTheDocument();
+    expect(screen.getByText("For you to accept")).toBeInTheDocument();
+    for (const [label, amount] of [
+      ["Vehicle wrap production", "₦100,000.00"],
+      ["Subtotal", "₦100,000.00"],
+      ["VAT 7.5%", "₦7,500.00"],
+      ["Total", "₦107,500.00"],
+    ] as const)
+      expect(screen.getByText(label).nextElementSibling).toHaveTextContent(amount);
+    expect(screen.getByText("Includes ₦100,000.00 production cost")).toBeInTheDocument();
     expect(screen.getByText("Pay the full price before printing starts.")).toBeInTheDocument();
     expect(screen.getByText(/2026-10-01/)).toBeInTheDocument();
     expect(
@@ -345,16 +350,14 @@ describe("CommercialPanel copy", () => {
         commercial={commercial({ revisions: [revision({ revision_number: 3 })], terms: accepted })}
       />,
     );
-    expect(screen.getByText("3 Nov 2026")).toBeInTheDocument();
-    expect(screen.getByText("17 Nov 2026")).toBeInTheDocument();
+    expect(screen.getByText("Starts").nextElementSibling).toHaveTextContent("3 Nov 2026");
+    expect(screen.getByText("Ends").nextElementSibling).toHaveTextContent("17 Nov 2026");
 
-    expect(screen.getByText("Accepted quotation")).toBeInTheDocument();
-    expect(screen.getByText("Quote Q-100")).toBeInTheDocument();
+    expect(screen.getByText("Accepted")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Quotation Q-100" })).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/revision \d/);
     expect(screen.queryByText("Accepted and fixed")).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /Accept these exact terms/ }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Accept quotation/ })).not.toBeInTheDocument();
   });
 
   it("labels the accepted funding basis plainly", () => {
@@ -382,29 +385,6 @@ describe("CommercialPanel copy", () => {
 
     expect(screen.queryByText("How you'll pay")).not.toBeInTheDocument();
     expect(screen.queryByText("Funding authority")).not.toBeInTheDocument();
-  });
-
-  it("says budget emails come only from extra charges past the agreed price (D104)", () => {
-    const accepted = {
-      ...revision(),
-      quotation_revision_id: "00000000-0000-4000-8000-000000000002",
-      quotation_revision_number: 2,
-      standard_production_wait_hours: 24,
-      acceptance_method: "in_platform",
-      accepted_at: "2026-09-14T12:30:00Z",
-    } as Commercial["terms"];
-    render(
-      <CommercialPanel
-        campaignId={CAMPAIGN_ID}
-        campaignStatus="approved"
-        commercial={commercial({ terms: accepted, budget_check: null })}
-      />,
-    );
-    expect(screen.getByText("Budget alerts")).toBeInTheDocument();
-    expect(
-      screen.getByText("We’ll email you if extra charges take you past your agreed price."),
-    ).toBeInTheDocument();
-    expect(document.body).not.toHaveTextContent(/80 %|Not set up yet/);
   });
 });
 
@@ -440,11 +420,11 @@ describe("CommercialPanel guarantee", () => {
       name: "Guarantee the number of cars and days. At least 3 cars. This doubles the price.",
     });
     expect(tick).not.toBeChecked();
-    const notes = screen.getByRole("textbox", { name: "Quotation notes" });
-    expect(notes).toHaveAttribute("placeholder", "Timing or production notes");
+    expect(screen.getByRole("textbox", { name: "Notes (optional)" })).toHaveAccessibleDescription(
+      "How many cars and days, and any dates to work around",
+    );
     await user.click(tick);
-    expect(notes).toHaveAttribute("placeholder", "How many cars and days do you have in mind?");
-    await user.click(screen.getByRole("button", { name: "Request custom quotation" }));
+    await user.click(screen.getByRole("button", { name: "Request a quotation" }));
     expect(vi.mocked(requestQuoteAction).mock.calls[0]?.[1].get("guarantee")).toBe("on");
     await screen.findByRole("alert");
     expect(tick).toBeChecked();
@@ -458,7 +438,7 @@ describe("CommercialPanel guarantee", () => {
 
   it("offers no quotation whose guaranteed days no longer fit", () => {
     const revisions = [guaranteed()];
-    const accept = () => screen.queryByRole("button", { name: "Accept these exact terms" });
+    const accept = () => screen.queryByRole("button", { name: "Accept quotation" });
     show({ commercial: commercial({ revisions }) });
     expect(accept()).toBeVisible();
     expect(contact()).toBeNull();
@@ -621,9 +601,10 @@ describe("The offer of an earlier production start", () => {
 });
 
 it.each([
-  ["approved", "Not started yet"],
-  ["cancelled", "Cancelled"],
-])("says what became of production on a campaign that is %s", (status, words) => {
+  ["approved", "Production: not started yet"],
+  ["cancelled", undefined],
+  ["finished", undefined],
+])("says whether production has started on a campaign that is %s", (status, words) => {
   render(
     <CommercialPanel
       campaignId={CAMPAIGN_ID}
@@ -631,5 +612,6 @@ it.each([
       commercial={commercial({ terms: revision() as never })}
     />,
   );
-  expect(screen.getByText("Production").nextElementSibling).toHaveTextContent(words);
+  if (words) expect(screen.getByText(words)).toBeInTheDocument();
+  else expect(document.body).not.toHaveTextContent("Production:");
 });

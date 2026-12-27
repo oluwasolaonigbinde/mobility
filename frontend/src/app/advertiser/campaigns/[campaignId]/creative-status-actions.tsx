@@ -11,6 +11,7 @@ import {
   type CampaignReviewActionState,
 } from "./actions";
 
+/** Sends one artwork for review, as it is or with a new file. */
 export function CreativeStatusActions({
   campaignId,
   creativeId,
@@ -27,58 +28,59 @@ export function CreativeStatusActions({
     initialState,
   );
   const [replacement, uploadReplacement] = useCreativeUpload();
+  const sent = replaceState.done ?? state.done;
 
-  if (status === "pending_review") {
-    return <p className="micro text-amber text-right">Terrax Media is checking it</p>;
-  }
-  if (status !== "draft" && status !== "rejected") {
-    return null;
-  }
+  // Once it is sent the artwork is in review, and only the confirmation is left to show.
+  if (status !== "draft" && status !== "rejected")
+    return sent ? <Done className="mt-3">{sent}</Done> : null;
 
   return (
-    <div className="flex max-w-72 flex-col items-end gap-2">
-      <form action={formAction} className="flex flex-col items-end gap-1.5">
+    <div className="mt-4 grid max-w-md gap-4">
+      <form action={formAction} className="grid justify-items-start gap-2">
         <input type="hidden" name="campaign_id" value={campaignId} />
         <input type="hidden" name="creative_id" value={creativeId} />
-        <Button type="submit" disabled={pending} className="h-8 px-3 text-xs">
+        <Button
+          type="submit"
+          variant={replacement.stored ? "ghost" : "primary"}
+          disabled={pending || replacing}
+        >
           {pending
-            ? "Submitting…"
+            ? "Sending…"
             : status === "rejected"
-              ? "Resubmit current artwork"
-              : "Send artwork"}
+              ? "Send artwork again"
+              : "Send artwork for review"}
         </Button>
-        {state.error ? (
-          <p role="alert" className="text-coral max-w-56 text-right text-xs">
-            {state.error}
-          </p>
-        ) : null}
-        {state.done && !state.error ? <Done className="max-w-56">{state.done}</Done> : null}
+        <Result state={state} />
       </form>
       <FilePicker
-        label={status === "rejected" ? "Upload this artwork again" : "Replace artwork"}
+        label="Replace this artwork"
         accept={ARTWORK_TYPES}
         state={replacement.state}
         error={replacement.error}
         onFile={(file) => void uploadReplacement(file)}
       />
-      <p className="text-muted text-right text-xs">Add a PNG or JPG to see it on the car.</p>
       {replacement.stored ? (
-        <form action={replaceAction} className="flex flex-col items-end gap-1.5">
+        <form action={replaceAction} className="grid justify-items-start gap-2">
           <input type="hidden" name="campaign_id" value={campaignId} />
           <input type="hidden" name="creative_id" value={creativeId} />
           <input type="hidden" name="stored_file_id" value={replacement.stored.storedFileId} />
           <input type="hidden" name="creative_type" value={replacement.stored.creativeType} />
-          <Button type="submit" disabled={replacing} className="h-8 px-3 text-xs">
-            {replacing ? "Replacing…" : "Replace and submit"}
+          <Button type="submit" disabled={replacing || pending}>
+            {replacing ? "Sending…" : "Send new artwork"}
           </Button>
-          {replaceState.error ? (
-            <p role="alert" className="text-coral max-w-56 text-right text-xs">
-              {replaceState.error}
-            </p>
-          ) : null}
-          {replaceState.done ? <Done className="max-w-56">{replaceState.done}</Done> : null}
+          <Result state={replaceState} />
         </form>
       ) : null}
     </div>
   );
+}
+
+function Result({ state }: { state: CampaignReviewActionState }) {
+  if (state.error)
+    return (
+      <p role="alert" className="text-coral text-sm">
+        {state.error}
+      </p>
+    );
+  return state.done ? <Done>{state.done}</Done> : null;
 }

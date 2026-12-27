@@ -10,14 +10,13 @@ import {
 
 export function CampaignCancellationPanel({
   campaignId,
-  campaignName,
   pendingThreadId,
 }: {
   campaignId: string;
-  campaignName: string;
   /** An open or answered cancellation request already sent for this campaign (REQ-194). */
   pendingThreadId?: string;
 }) {
+  const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [touched, setTouched] = useState(false);
   const [state, setState] = useState<CancellationRequestState>(
@@ -28,7 +27,7 @@ export function CampaignCancellationPanel({
   const [pending, start] = useTransition();
   const request = useRef<string | null>(null);
   const sending = useRef(false);
-  const reasonError = touched && !reason.trim() ? "Please add a short reason." : undefined;
+  const reasonError = touched && !reason.trim() ? "Add a short reason." : undefined;
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setTouched(true);
@@ -55,31 +54,35 @@ export function CampaignCancellationPanel({
   }
   if (state.threadId)
     return (
-      <section aria-label="Cancellation request" className="mt-6" role="status">
+      <section aria-label="Cancellation request" className="basis-full" role="status">
         <p className="text-ink text-base">
           {sent ? "Request sent." : "Cancellation requested."} Your campaign continues until Terrax
           Media confirms.
         </p>
         <Link
-          className="text-green mt-3 inline-block underline"
+          className="text-green mt-1 inline-flex min-h-11 items-center underline"
           href={`/advertiser/help/${state.threadId}`}
         >
           View cancellation request
         </Link>
       </section>
     );
+  if (!open)
+    return (
+      <Button variant="ghost" onClick={() => setOpen(true)}>
+        Ask to cancel this campaign
+      </Button>
+    );
   return (
-    <section aria-label="Ask Terrax Media to cancel" className="border-edge mt-6 border-t pt-6">
-      <h2 className="font-display text-xl font-semibold">
-        Ask Terrax Media to cancel this campaign
-      </h2>
-      <p className="text-muted mt-3 text-sm">
-        Tell Terrax Media why you’d like to stop {campaignName}.
-      </p>
+    <section
+      aria-label="Ask to cancel this campaign"
+      className="border-edge mt-3 basis-full border-t pt-5"
+    >
+      <h2 className="font-display text-lg font-semibold">Ask to cancel this campaign</h2>
       <form onSubmit={submit}>
         <div className="mt-4">
           <TextareaField
-            label="Why would you like to cancel?"
+            label="Reason"
             error={reasonError}
             value={reason}
             onChange={(event) => {
@@ -101,7 +104,8 @@ export function CampaignCancellationPanel({
             {state.error}
           </p>
         ) : null}
-        <Button type="submit" disabled={pending} className="mt-4">
+        <p className="mt-4 text-sm">Your campaign continues until Terrax Media confirms.</p>
+        <Button type="submit" variant="danger" disabled={pending} className="mt-3">
           {pending ? "Sending…" : "Ask Terrax Media to cancel"}
         </Button>
       </form>

@@ -37,7 +37,7 @@ function wrap(name = "wrap.png", content = "artwork") {
 }
 
 function chooseReplacement(file: File | undefined) {
-  fireEvent.change(screen.getByLabelText(/^(Replace artwork|Upload this artwork again)$/), {
+  fireEvent.change(screen.getByLabelText("Replace this artwork"), {
     target: { files: file ? [file] : [] },
   });
 }
@@ -52,30 +52,45 @@ describe("CreativeStatusActions", () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it("shows artwork in review as read-only", () => {
-    renderActions("pending_review");
-    expect(screen.getByText("Terrax Media is checking it")).toBeInTheDocument();
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Replace artwork")).not.toBeInTheDocument();
-  });
-
-  it.each(["approved", "archived"])("offers no mutation for %s artwork", (status) => {
-    const { container } = renderActions(status);
-    expect(container).toBeEmptyDOMElement();
-  });
+  it.each(["pending_review", "approved", "archived"])(
+    "offers no mutation for %s artwork",
+    (status) => {
+      const { container } = renderActions(status);
+      expect(container).toBeEmptyDOMElement();
+    },
+  );
 
   it("submits the exact draft creative and shows the confirmed result", async () => {
     const user = userEvent.setup();
     mocks.submit.mockResolvedValue({ done: "Artwork sent to Terrax Media for review." });
     renderActions("draft");
 
-    await user.click(screen.getByRole("button", { name: "Send artwork" }));
+    await user.click(screen.getByRole("button", { name: "Send artwork for review" }));
 
     expect(await screen.findByText("Artwork sent to Terrax Media for review.")).toBeInTheDocument();
     const form = mocks.submit.mock.calls[0]?.[1] as FormData;
     expect(form.get("campaign_id")).toBe(CAMPAIGN_ID);
     expect(form.get("creative_id")).toBe(CREATIVE_ID);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("still confirms the sending once the artwork is in review", async () => {
+    const user = userEvent.setup();
+    mocks.submit.mockResolvedValue({ done: "Artwork sent to Terrax Media for review." });
+    const { rerender } = renderActions("draft");
+    await user.click(screen.getByRole("button", { name: "Send artwork for review" }));
+    await screen.findByRole("status");
+    rerender(
+      <CreativeStatusActions
+        campaignId={CAMPAIGN_ID}
+        creativeId={CREATIVE_ID}
+        status="pending_review"
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Artwork sent to Terrax Media for review.",
+    );
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("disables resubmission while pending and keeps a failed resubmission visible", async () => {
@@ -89,14 +104,14 @@ describe("CreativeStatusActions", () => {
     );
     renderActions("rejected");
 
-    await user.click(screen.getByRole("button", { name: "Resubmit current artwork" }));
-    expect(await screen.findByRole("button", { name: "Submitting…" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Send artwork again" }));
+    expect(await screen.findByRole("button", { name: "Sending…" })).toBeDisabled();
 
-    finish({ error: "This artwork has changed. Refresh the page. Refresh and try again." });
+    finish({ error: "This artwork has changed. Refresh the page and try again." });
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "This artwork has changed. Refresh the page. Refresh and try again.",
+      "This artwork has changed. Refresh the page and try again.",
     );
-    expect(screen.getByRole("button", { name: "Resubmit current artwork" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Send artwork again" })).toBeEnabled();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
@@ -104,18 +119,18 @@ describe("CreativeStatusActions", () => {
     renderActions("rejected");
     chooseReplacement(undefined);
     expect(mocks.upload).not.toHaveBeenCalled();
-    expect(screen.queryByRole("button", { name: "Replace and submit" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Send new artwork" })).not.toBeInTheDocument();
   });
 
   it("clears the earlier upload and its button when the next choice is empty", async () => {
     mocks.upload.mockResolvedValue({ storedFileId: STORED_FILE_ID, creativeType: "image" });
     renderActions("rejected");
     chooseReplacement(wrap());
-    expect(await screen.findByRole("button", { name: "Replace and submit" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Send new artwork" })).toBeInTheDocument();
 
     chooseReplacement(undefined);
     await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "Replace and submit" })).not.toBeInTheDocument(),
+      expect(screen.queryByRole("button", { name: "Send new artwork" })).not.toBeInTheDocument(),
     );
     expect(screen.queryByText("Uploaded")).not.toBeInTheDocument();
     expect(mocks.upload).toHaveBeenCalledTimes(1);
@@ -140,14 +155,14 @@ describe("CreativeStatusActions", () => {
     chooseReplacement(file);
 
     expect(await screen.findByText("Checking file…")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Replace and submit" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Send new artwork" })).not.toBeInTheDocument();
     expect(mocks.upload).toHaveBeenCalledWith(file, expect.any(Function), {
       clientRequestId: FIRST_UPLOAD_ID,
     });
 
     release({ storedFileId: STORED_FILE_ID, creativeType: "image" });
     expect(await screen.findByText("Uploaded")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Replace and submit" }));
+    await user.click(screen.getByRole("button", { name: "Send new artwork" }));
 
     expect(
       await screen.findByText("Replacement artwork sent to Terrax Media for review."),
@@ -174,14 +189,14 @@ describe("CreativeStatusActions", () => {
     renderActions("draft");
 
     chooseReplacement(new File(["%PDF"], "wrap.pdf", { type: "application/pdf" }));
-    await user.click(await screen.findByRole("button", { name: "Replace and submit" }));
-    expect(await screen.findByRole("button", { name: "Replacing…" })).toBeDisabled();
+    await user.click(await screen.findByRole("button", { name: "Send new artwork" }));
+    expect(await screen.findByRole("button", { name: "Sending…" })).toBeDisabled();
 
     finish({ error: "The artwork result is not yet confirmed." });
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "The artwork result is not yet confirmed.",
     );
-    expect(screen.getByRole("button", { name: "Replace and submit" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Send new artwork" })).toBeEnabled();
     expect((mocks.replace.mock.calls[0]?.[1] as FormData).get("creative_type")).toBe("pdf");
   });
 
@@ -197,7 +212,7 @@ describe("CreativeStatusActions", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "We couldn't check this file. Select it again to retry.",
     );
-    expect(screen.queryByRole("button", { name: "Replace and submit" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Send new artwork" })).not.toBeInTheDocument();
 
     chooseReplacement(wrap());
     expect(await screen.findByText("Uploaded")).toBeInTheDocument();

@@ -201,17 +201,3 @@ export function PortalIcon({
     </svg>
   );
 }
-
-export function IconTile({
-  name,
-  tone = "green",
-}: {
-  name: PortalIconName;
-  tone?: "green" | "gold" | "coral";
-}) {
-  return (
-    <span className={`portal-icon-tile portal-icon-${tone}`}>
-      <PortalIcon name={name} className="size-6" />
-    </span>
-  );
-}
