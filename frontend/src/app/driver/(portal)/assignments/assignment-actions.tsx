@@ -30,15 +30,17 @@ export function AssignmentActions({
   const [pending, startTransition] = useTransition();
   const [running, setRunning] = useState<AssignmentAction>();
   const [error, setError] = useState<string | undefined>();
-  const [confirming, setConfirming] = useState(false);
+  /** What is being asked, and about which job: a job that changes meanwhile closes the question. */
+  const [asked, setAsked] = useState<string>();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const step = assignmentNextStep(status, canAccept);
   if (!step && status !== "offered") return null;
   /** The one step here that is asked about first. */
   const question = status === "offered" ? "decline" : "deactivate";
+  const questionKey = `${assignmentId} ${question}`;
 
   function run(action: AssignmentAction) {
-    setConfirming(false);
+    setAsked(undefined);
     setError(undefined);
     setRunning(action);
     startTransition(async () => {
@@ -59,7 +61,7 @@ export function AssignmentActions({
           ref={triggerRef}
           type="button"
           disabled={pending}
-          onClick={() => setConfirming(true)}
+          onClick={() => setAsked(questionKey)}
           className="text-coral min-h-11 self-start text-sm font-medium underline-offset-4 hover:underline disabled:opacity-50"
         >
           {label(step)}
@@ -80,7 +82,7 @@ export function AssignmentActions({
           type="button"
           variant="ghost"
           disabled={pending}
-          onClick={() => setConfirming(true)}
+          onClick={() => setAsked(questionKey)}
           className="h-11 w-full"
         >
           {label(DECLINE_OFFER)}
@@ -88,8 +90,8 @@ export function AssignmentActions({
       ) : null}
       <FormMessage>{error}</FormMessage>
       <ConfirmationDialog
-        open={confirming}
-        onOpenChange={setConfirming}
+        open={asked === questionKey}
+        onOpenChange={() => setAsked(undefined)}
         {...assignmentQuestion(question, campaignName)}
         onConfirm={() => run(question)}
         returnFocusRef={triggerRef}

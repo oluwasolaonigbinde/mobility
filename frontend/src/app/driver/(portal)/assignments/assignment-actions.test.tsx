@@ -115,6 +115,18 @@ describe("AssignmentActions", () => {
     expect(mocks.assignmentAction).not.toHaveBeenCalled();
   });
 
+  it("closes the decline question when the offer has become a running job", async () => {
+    const user = userEvent.setup();
+    const job = { assignmentId: ASSIGNMENT_ID, campaignName: "Abuja Airport launch" };
+    const { rerender } = render(<AssignmentActions {...job} status="offered" />);
+    await user.click(screen.getByRole("button", { name: "Decline offer" }));
+    expect(screen.getByRole("alertdialog")).toBeVisible();
+    rerender(<AssignmentActions {...job} status="active" />);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stop this job" })).toBeEnabled();
+    expect(mocks.assignmentAction).not.toHaveBeenCalled();
+  });
+
   it("has nothing to press on an accepted job", () => {
     const { container } = render(
       <AssignmentActions

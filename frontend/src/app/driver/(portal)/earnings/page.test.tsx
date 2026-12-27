@@ -147,6 +147,23 @@ it("says where a held day is explained, and puts returned money right on its pay
   const check = screen.getByRole("link", { name: "Check your bank details" });
   expect(check).toHaveAttribute("href", "/driver/profile#documents");
   expect(check.closest("li")).toHaveTextContent("₦4,000.00");
+  // Every payment that came back stays listed while its money is unpaid, the fleet's too.
+  for (const amount of ["₦5,000.00", "₦3,000.00"]) expect(screen.getByText(amount)).toBeVisible();
+  expect(screen.queryByRole("link", { name: "Show all payments" })).not.toBeInTheDocument();
+});
+it("folds an old returned payment away once its money is paid", async () => {
+  mocks.earnings.mockResolvedValue({
+    state: "ready",
+    data: {
+      ...HOURS,
+      totals: [],
+      payments: [...[9, 8, 7, 6].map(payment), { ...payment(5), status: "returned" }],
+      days: [day(5)],
+    },
+  });
+  await open();
+  expect(screen.queryByText("₦5,000.00")).toBeNull();
+  expect(screen.getByRole("link", { name: "Show all payments" })).toBeVisible();
 });
 it("asks for missing bank details above the pay day, once", async () => {
   mocks.earnings.mockResolvedValue({

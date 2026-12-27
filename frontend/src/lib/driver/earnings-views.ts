@@ -44,9 +44,9 @@ export const recentDays = <T extends { lines: EarningsLine[] }>(days: T[]) =>
       index < DAYS_SHOWN || day.lines.some(({ tone }) => tone === "held" || tone === "returned"),
   );
 
-/** The newest payments, and an older one the driver must act on. */
-export const recentPayments = <T extends { link: DriverAction | null }>(payments: T[]) =>
-  payments.filter((payment, index) => index < PAYMENTS_SHOWN || payment.link);
+/** The newest payments, and every older one that came back while its money is still unpaid. */
+export const recentPayments = <T extends { cameBack: boolean }>(payments: T[]) =>
+  payments.filter((payment, index) => index < PAYMENTS_SHOWN || payment.cameBack);
 
 /**
  * Where a held day is explained: its one trip's page, or Help without a trip. A day of several
@@ -85,11 +85,13 @@ export function presentEarningsPage(
       toCome: 0,
     }));
   const bank = bankNeeded(data.own_pay_waits);
+  const returnedLines = data.days.flatMap(({ lines }) =>
+    lines.filter((line) => line.tone === "returned"),
+  );
   // Money sent back stays on its days until it is paid again; the newest returned payment is
   // where the driver puts it right, unless Earnings already asks for the bank details.
   const returned =
-    !bank &&
-    data.days.some(({ lines }) => lines.some((line) => line.tone === "returned" && line.help))
+    !bank && returnedLines.some((line) => line.help)
       ? data.payments.find((payment) => payment.status === "returned" && !payment.paid_to)
       : undefined;
   const days = [...data.days, ...unpaidDays].sort((a, b) => b.day.localeCompare(a.day));
@@ -116,6 +118,7 @@ export function presentEarningsPage(
       amount: formatMoneyExact(payment.amount, payment.currency),
       status: paymentStatus(payment),
       paid: payment.status === "paid",
+      cameBack: payment.status === "returned" && returnedLines.length > 0,
       link:
         payment === returned
           ? ({ label: "Check your bank details", href: RENEWALS } satisfies DriverAction)

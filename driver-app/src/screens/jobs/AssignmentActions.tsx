@@ -41,14 +41,16 @@ export function AssignmentActions({
   /** The action under way: only its button says so, the other waits. */
   const [running, setRunning] = useState<AssignmentAction>();
   const [error, setError] = useState<string | undefined>();
-  const [confirming, setConfirming] = useState(false);
+  /** What is being asked, and about which job: a job that changes meanwhile closes the question. */
+  const [asked, setAsked] = useState<string>();
   const step = assignmentNextStep(status, canAccept);
   if (!step && status !== "offered") return null;
   /** The one step here that is asked about first. */
   const question = status === "offered" ? "decline" : "deactivate";
+  const questionKey = `${assignmentId} ${question}`;
 
   async function run(action: AssignmentAction) {
-    setConfirming(false);
+    setAsked(undefined);
     setError(undefined);
     setRunning(action);
     const result = await runAssignmentAction(api, assignmentId, action);
@@ -68,7 +70,7 @@ export function AssignmentActions({
           title={label(step)}
           role="button"
           disabled={pending}
-          onPress={() => setConfirming(true)}
+          onPress={() => setAsked(questionKey)}
           style={styles.stop}
           textStyle={styles.stopText}
         />
@@ -80,14 +82,14 @@ export function AssignmentActions({
           title={label(DECLINE_OFFER)}
           variant="ghost"
           disabled={pending}
-          onPress={() => setConfirming(true)}
+          onPress={() => setAsked(questionKey)}
           style={styles.decline}
         />
       ) : null}
       <FormMessage text={error} />
       <ConfirmationDialog
-        open={confirming}
-        onOpenChange={setConfirming}
+        open={asked === questionKey}
+        onOpenChange={() => setAsked(undefined)}
         {...assignmentQuestion(question, campaignName)}
         onConfirm={() => void run(question)}
         pending={pending}

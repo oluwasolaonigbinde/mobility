@@ -621,6 +621,21 @@ describe("job actions (web assignment-actions.test.tsx)", () => {
     );
   });
 
+  it("closes the decline question when the offer has become a running job", async () => {
+    mockJobs([offer()]);
+    await renderJobs();
+    await fireEvent.press(await screen.findByRole("button", { name: "Decline offer" }));
+    expect(screen.getByText("You can't accept this offer afterwards.")).toBeTruthy();
+
+    mockJobs([job({ status: "active" })]);
+    const [page] = screen.container.queryAll((node) => Boolean(node.props.refreshControl));
+    await act(async () => page!.props.refreshControl.props.onRefresh());
+    expect(await screen.findByRole("button", { name: "Stop this job" })).toBeTruthy();
+    expect(screen.queryByText("You can't accept this offer afterwards.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Stop job" })).toBeNull();
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
   it("offers only Decline when the offer lacks complete pay terms", async () => {
     mockJobs([offer({ offer_terms_sha256: undefined })]);
     api.POST.mockResolvedValue({ data: {} });
