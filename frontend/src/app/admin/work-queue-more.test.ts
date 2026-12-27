@@ -139,11 +139,11 @@ it("dates a change waiting for funding from its approval, or its request without
   expect(href).toBe("/admin/campaigns/x1?tab=money");
   expect(lines).toEqual([
     "Change waiting for funding",
-    "Needs a driver pay limit of ₦576,000.00 in total, approve before Mon 11 Jan, 00:00",
+    "Needs a driver pay limit of ₦576,000.00 in total, raise the driver pay limit before the campaign ends, Mon 11 Jan, 00:00",
   ]);
   expect((await read!.items[1]!.describe()).lines[1]).toBe("Can no longer be applied");
   expect((await read!.items[2]!.describe()).lines[1]).toBe(
-    "Covered now, Operations applies it before Mon 11 Jan, 00:00",
+    "Covered now, Operations applies it before the campaign ends, Mon 11 Jan, 00:00",
   );
   // No amounts: they would read as if they add up.
   expect(read!.items.every((row) => row.amount === undefined)).toBe(true);

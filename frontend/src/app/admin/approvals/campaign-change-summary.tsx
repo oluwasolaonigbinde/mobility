@@ -1,7 +1,7 @@
 import { Facts } from "@/components/staff/review-layout";
 import type { components } from "@/lib/api/schema";
 import { carDays, daysLeft, guaranteeWords, withToday } from "@/lib/campaigns/guarantee";
-import { formatDate, formatMoney } from "@/lib/format";
+import { formatDay, formatMoney } from "@/lib/format";
 import { driverPayNeeded, shorterDates } from "@/lib/staff/campaign-changes";
 import { plural } from "@/lib/staff/format";
 
@@ -47,7 +47,7 @@ export function CampaignChangeSummary({
       value == null
         ? "Not set"
         : key.endsWith("_at")
-          ? formatDate(String(value))
+          ? formatDay(String(value))
           : formatMoney(String(value), currency);
     const [from, to] = [display(before[key]), display(after[key])];
     return from === to ? [] : [{ label, value: `${from} → ${to}` }];

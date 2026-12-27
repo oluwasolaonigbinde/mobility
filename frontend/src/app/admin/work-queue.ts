@@ -5,7 +5,13 @@ import { getSessionToken } from "@/lib/auth/session";
 import { STAFF_TOPIC } from "@/lib/complaints/labels";
 import { fittingLines, jobBlocker } from "@/lib/assignments/start-message";
 import { alertDetail, alertLabel } from "@/lib/payouts/automatic";
-import { changeDeadline, driverPayTotal, isCovered, priceWait } from "@/lib/staff/campaign-changes";
+import {
+  changeDeadline,
+  driverPayTotal,
+  isCovered,
+  priceWait,
+  raiseLimit,
+} from "@/lib/staff/campaign-changes";
 import { plural } from "@/lib/staff/format";
 import { financeAlertWords, paidTo, payReason } from "@/lib/staff/payouts";
 
@@ -420,7 +426,7 @@ export const sources: Source[] = [
                 ? `covered now, Operations applies it ${changeDeadline(r)}`
                 : r.driver_pay!.owing
                   ? `${priceWait(r.driver_pay!.owing, "NGN")} ${changeDeadline(r)}`
-                  : `${driverPayTotal(r.driver_pay!, "NGN")}, approve ${changeDeadline(r)}`,
+                  : `${driverPayTotal(r.driver_pay!, "NGN")}, ${raiseLimit(r.driver_pay!)} ${changeDeadline(r)}`,
           ),
         ],
         `/admin/campaigns/${r.campaign_id}?tab=money`,

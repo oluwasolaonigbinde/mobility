@@ -404,7 +404,7 @@ describe("work sources", () => {
     });
   });
 
-  it("asks Finance to approve a waiting change only once the price is paid in full", async () => {
+  it("asks Finance to raise the limit for a waiting change only once the price is paid in full", async () => {
     const change = (owing: unknown) => ({
       id: "change-1",
       campaign_id: "campaign-1",
@@ -425,8 +425,10 @@ describe("work sources", () => {
     };
     const waits = await said({ paid_amount: "60000.00", price_amount: "100000.00" });
     expect(waits).toMatch(/₦60,000.* of ₦100,000.* paid: the advertiser must pay the rest before /);
-    expect(waits).not.toMatch(/approve/);
-    expect(await said(null)).toMatch(/Needs a driver pay limit of ₦15.* in total, approve before /);
+    expect(waits).not.toMatch(/approve|raise/);
+    expect(await said(null)).toMatch(
+      /Needs a driver pay limit of ₦15.* in total, raise the driver pay limit before /,
+    );
   });
 
   it("keeps a failed or malformed read as unavailable, never an empty list", async () => {

@@ -70,9 +70,6 @@ export function GuaranteePanel({
     </Link>
   );
   const notes = [
-    count.counted_to
-      ? `Counted to ${shortDay(countedTo(count.counted_to, campaign.end_at))}.`
-      : "No car has driven on an earlier day yet.",
     count.days_being_checked
       ? `${plural(count.days_being_checked, "day is", "days are")} still being checked and not counted yet.`
       : "",
@@ -81,16 +78,18 @@ export function GuaranteePanel({
       : "",
     waiting && !ownDateChange
       ? isCovered(waiting)
-        ? `The driver pay limit covers the free extra time now. Operations must apply it on the Changes tab ${changeDeadline(waiting)}, when the campaign ends.`
+        ? `The driver pay limit covers the free extra time now. Operations must apply it on the Changes tab ${changeDeadline(waiting)}.`
         : waiting.driver_pay?.owing
-          ? `Free extra time applies by itself after this. ${whoActsNext(waiting)} ${changeDeadline(waiting)}, when the campaign ends.`
-          : `Free extra time applies by itself once Finance raises the driver pay limit. Finance must do that ${changeDeadline(waiting)}, when the campaign ends.`
+          ? `Free extra time applies by itself after this. ${whoActsNext(waiting)} ${changeDeadline(waiting)}.`
+          : `Free extra time applies by itself once Finance raises the driver pay limit. Finance must do that ${changeDeadline(waiting)}.`
       : "",
     !waiting && given.length
       ? "The free extra time given couldn't be applied, because the campaign's dates changed. Operations rejects it on the Changes tab and gives new time here."
       : "",
     open && short && !waiting && !ownDateChange
-      ? "If the cars won't make this up in time, Operations gives free extra time before the campaign ends."
+      ? canGive
+        ? "Extra time can't be given after the campaign ends."
+        : "Operations can give free extra time until the campaign ends."
       : "",
     campaign.status === "finished" && short
       ? "The campaign has ended, so extra time can't be given. Agree with the company how to settle this."
@@ -126,11 +125,16 @@ export function GuaranteePanel({
             label: "Promised",
             value: `${guaranteeWords(count)} (${carDays(count.promised_car_days)})`,
           },
-          { label: "Delivered", value: carDays(count.delivered_car_days) },
-          { label: "Short by", value: short ? carDays(short) : "Nothing" },
+          {
+            label: "Delivered",
+            value: count.counted_to
+              ? `${carDays(count.delivered_car_days)}, counted to ${shortDay(countedTo(count.counted_to, campaign.end_at))}`
+              : carDays(count.delivered_car_days),
+          },
+          ...(short ? [{ label: "Short by", value: carDays(short) }] : []),
         ]}
       />
-      <div className="grid gap-1 px-4 pb-4 sm:px-6">
+      <div className="grid gap-1 px-4 pb-4 empty:hidden sm:px-6">
         {notes.map((note) => (
           <p key={note} className="staff-sub">
             {note}
