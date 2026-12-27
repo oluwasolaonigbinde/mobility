@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import {
   ApplicationBankDetails,
+  bankField,
   checkedBankDetails,
 } from "@/components/driver/application-bank-details";
 import { Button } from "@/components/ui/button";
@@ -50,6 +51,9 @@ export function BankAccountPanel({
   );
 }
 
+/** The part of the form a message belongs to; `send` is the answer to sending it all. */
+type Problem = { part: "bank" | "agreement" | "send"; message: string };
+
 /** The company's account; the first one goes with the agreement, together or not at all. */
 function BankAccountForm({
   withAgreement,
@@ -58,38 +62,50 @@ function BankAccountForm({
   withAgreement: boolean;
   onSent: () => void;
 }) {
-  const [error, setError] = useState<string>();
+  const [problem, setProblem] = useState<Problem>();
   const [pending, startTransition] = useTransition();
 
-  function submit(form: FormData) {
-    setError(undefined);
+  function submit(formElement: HTMLFormElement) {
+    const form = new FormData(formElement);
+    // Checked from the top down; the first thing wrong says so beside itself and takes the focus.
+    const refuse = (part: Problem["part"], message: string, field: HTMLElement | null) => {
+      setProblem({ part, message });
+      field?.focus();
+    };
+    setProblem(undefined);
     let details;
     try {
       details = checkedBankDetails(form);
-      if (withAgreement && form.get("agreement_accepted") !== "on")
-        throw new Error("Read and agree to the fleet agreement.");
-    } catch (problem) {
-      setError((problem as Error).message);
-      return;
+    } catch (caught) {
+      return refuse("bank", (caught as Error).message, bankField(formElement));
     }
+    if (withAgreement && form.get("agreement_accepted") !== "on")
+      return refuse(
+        "agreement",
+        "Read and agree to the fleet agreement.",
+        formElement.elements.namedItem("agreement_accepted") as HTMLInputElement,
+      );
     const agreement = withAgreement ? { agreement_version: FLEET_AGREEMENT_VERSION } : {};
     startTransition(async () => {
       const result = await sendBankAccountAction({ ...details, ...agreement });
-      if (result.error) setError(result.error);
+      if (result.error) setProblem({ part: "send", message: result.error });
       else onSent();
     });
   }
 
+  const said = (part: Problem["part"]) =>
+    problem?.part === part ? <FormMessage>{problem.message}</FormMessage> : null;
   return (
     <form
       className="mt-5 grid gap-5"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        submit(new FormData(event.currentTarget));
+        submit(event.currentTarget);
       }}
     >
       <ApplicationBankDetails accessToken={null} />
+      {said("bank")}
       {withAgreement ? (
         <section className="border-edge border-t pt-5 text-sm" aria-label="Fleet agreement">
           <h2 className="text-base font-semibold">Fleet agreement</h2>
@@ -104,7 +120,8 @@ function BankAccountForm({
           </label>
         </section>
       ) : null}
-      <FormMessage>{error}</FormMessage>
+      {said("agreement")}
+      {said("send")}
       <Button type="submit" disabled={pending}>
         {pending ? "Sending…" : "Send bank details"}
       </Button>

@@ -234,6 +234,20 @@ it("says so when the fleet can't be read", async () => {
   );
 });
 
+it.each([
+  [{}, true],
+  [{ payment_returned: true }, false],
+  [{ bank_account: "refused" }, false],
+])("has one main button: %o", async (over, copyIsMain) => {
+  have(over);
+  render(await FleetPage());
+  const main = [...screen.getAllByRole("button"), ...screen.queryAllByRole("link")].filter((item) =>
+    item.classList.contains("bg-amber"),
+  );
+  expect(main).toHaveLength(1);
+  expect(main[0] === screen.getByRole("button", { name: "Copy joining link" })).toBe(copyIsMain);
+});
+
 it("copies the joining link, or says how to", async () => {
   const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error());
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
@@ -243,7 +257,9 @@ it("copies the joining link, or says how to", async () => {
   expect(await screen.findByText("Link copied.")).toBeVisible();
   expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/apply?fleet=abc123`);
   fireEvent.click(screen.getByRole("button", { name: "Copy joining link" }));
-  expect(await screen.findByText(/We couldn't copy it/)).toBeVisible();
+  expect(
+    await screen.findByText("We couldn't copy it. Select the link and copy it."),
+  ).toBeVisible();
   expect(screen.getByText(/\/apply\?fleet=abc123$/)).toBeVisible();
 });
 
@@ -260,13 +276,14 @@ it("replaces the joining link only after a yes", async () => {
   expect(mocks.refresh).toHaveBeenCalledWith("/fleet", "layout");
 });
 
-async function fillAccount() {
+async function fillAccount({ confirm = true } = {}) {
   await screen.findByRole("option", { name: "GTBank" });
   fireEvent.change(screen.getByLabelText("Bank"), { target: { value: "058" } });
   fireEvent.change(screen.getByLabelText("Account number (10 digits)"), {
     target: { value: "0123456789" },
   });
-  fireEvent.click(await screen.findByRole("button", { name: "This is our account" }));
+  const mine = await screen.findByRole("button", { name: "This is our account" });
+  if (confirm) fireEvent.click(mine);
 }
 
 it("sends the first bank details and the agreement together", async () => {
@@ -280,12 +297,26 @@ it("sends the first bank details and the agreement together", async () => {
   // What is missing is said in the order of the page: the bank, then the agreement.
   const send = () => fireEvent.click(screen.getByRole("button", { name: "Send bank details" }));
   send();
-  expect(
-    screen.getByText("Choose your bank and enter your 10-digit account number."),
-  ).toBeVisible();
-  await fillAccount();
+  // Each message stands under its own part, and the cursor goes there.
+  const under = (message: string, part: Element) =>
+    expect(part.nextElementSibling).toBe(screen.getByText(message));
+  const bank = screen.getByRole("region", { name: "Bank details" });
+  under("Choose your bank and enter your 10-digit account number.", bank);
+  await screen.findByRole("option", { name: "GTBank" });
   send();
-  expect(await screen.findByText("Read and agree to the fleet agreement.")).toBeVisible();
+  expect(screen.getByLabelText("Bank")).toHaveFocus();
+  await fillAccount({ confirm: false });
+  send();
+  under("Confirm the account name.", bank);
+  const confirm = screen.getByRole("button", { name: "This is our account" });
+  expect(confirm).toHaveFocus();
+  fireEvent.click(confirm);
+  send();
+  under(
+    "Read and agree to the fleet agreement.",
+    screen.getByRole("region", { name: "Fleet agreement" }),
+  );
+  expect(agreement.getByRole("checkbox", { name: "I agree" })).toHaveFocus();
   expect(mocks.post).not.toHaveBeenCalled();
   fireEvent.click(agreement.getByRole("checkbox", { name: "I agree" }));
   send();

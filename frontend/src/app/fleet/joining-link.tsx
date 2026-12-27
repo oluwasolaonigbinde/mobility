@@ -7,8 +7,18 @@ import { newJoiningLinkAction } from "./actions";
 
 const never = () => () => {};
 
-/** The link a fleet's drivers apply with. It is shown only when it can't be copied. */
-export function JoiningLink({ code }: { code: string }) {
+/**
+ * The link a fleet's drivers apply with, beside the list's heading. What came of it goes on a
+ * line of its own, so the buttons stay where they are; the link shows only when it can't be copied.
+ */
+export function JoiningLink({
+  code,
+  quiet,
+}: {
+  code: string;
+  /** Something else on the page is the main thing to do. */
+  quiet: boolean;
+}) {
   // The address people opened this page on; the server's own render leaves it out.
   const origin = useSyncExternalStore(
     never,
@@ -30,14 +40,19 @@ export function JoiningLink({ code }: { code: string }) {
       setSaid("Link copied.");
     } catch {
       setShowLink(true);
-      setSaid("We couldn't copy it. Press and hold the link to copy it.");
+      setSaid("We couldn't copy it. Select the link and copy it.");
     }
   }
 
   return (
-    <div className="max-sm:w-full">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" onClick={copy} className="max-sm:flex-1">
+    <>
+      <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
+        <Button
+          type="button"
+          variant={quiet ? "ghost" : "primary"}
+          onClick={copy}
+          className="max-sm:flex-1"
+        >
           Copy joining link
         </Button>
         <Button
@@ -53,11 +68,13 @@ export function JoiningLink({ code }: { code: string }) {
         </Button>
       </div>
       {said ? (
-        <p role="status" className="text-muted mt-2 text-sm">
-          {said}
-        </p>
+        <div className="w-full text-sm">
+          <p role="status" className="text-muted">
+            {said}
+          </p>
+          {showLink ? <p className="mt-1 break-all select-all">{link}</p> : null}
+        </div>
       ) : null}
-      {showLink ? <p className="mt-1 text-sm break-all">{link}</p> : null}
       <ConfirmationDialog
         open={open}
         onOpenChange={setOpen}
@@ -81,6 +98,6 @@ export function JoiningLink({ code }: { code: string }) {
           })
         }
       />
-    </div>
+    </>
   );
 }

@@ -31,6 +31,8 @@ export default async function FleetPage() {
     );
   const fleet = read.data;
   const toSend = fleet.bank_account === "not_sent" || fleet.bank_account === "refused";
+  // Fixing the account comes before inviting drivers: one main button at a time.
+  const bankFirst = toSend || fleet.payment_returned;
   return (
     <div className="grid gap-6">
       <h1 className="font-display text-3xl font-semibold wrap-anywhere">{fleet.name}</h1>
@@ -62,7 +64,7 @@ export default async function FleetPage() {
         <Panel className="p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
             <h2 className={`${HEADING} sm:flex sm:min-h-11 sm:items-center`}>Drivers</h2>
-            {fleet.join_code ? <JoiningLink code={fleet.join_code} /> : null}
+            {fleet.join_code ? <JoiningLink code={fleet.join_code} quiet={bankFirst} /> : null}
           </div>
           {fleet.drivers.length ? (
             <ul className="divide-edge mt-2 divide-y">
