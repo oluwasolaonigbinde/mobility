@@ -333,13 +333,13 @@ and `Pagination` from `src/components/ui`. Advertiser screens use `src/component
 - **`FilterChips`:** secondary filters inside a view ("Needs a reply / Resolved / All"). 36 px pills that wrap; the active one is solid green.
 
 ### Tables and phone rows (`DataTable`)
-- A real `<table class="staff-table">` with a screen-reader `caption`, `scope="col"` headers, and `aria-sort` on a sortable column. Header 0.75rem 600 muted; cells 14 px by 16 px (24 px at the outer edges from 640 px); hairline between rows; wash on hover. Amounts are `align: "end"`. The row's name is a `staff-row-link` (ink, 600, underline on hover). A secondary line under a value uses `staff-sub`.
+- A real `<table class="staff-table">` with a screen-reader `caption`, `scope="col"` headers, and `aria-sort` on a sortable column. Header 0.75rem 600 muted; cells 14 px by 16 px (24 px at the outer edges from 640 px); hairline between rows; wash on hover. Amounts are `align: "end"`. The row's name is a `staff-row-link` (ink, 600, underline on hover). A secondary line under a value uses `staff-sub`. Facts about a state (why it waits, by when) go in the column's `notes`, one fact a line, never joined with dots.
 - An action column that no row uses is left out. A sort control renders only when the page can sort by that column.
 - **Under 640 px**, choose with `stack`:
   - `"labels"` (default): each row becomes label and value pairs; the header is visually hidden and each cell shows its `data-label`.
   - `"compact"`: one line of values with the first cell leading; for short reference tables.
-  - `"rows"`: a two-line row. Line one is the name (`lead`), with an optional tick box (`pick`) before it and the amount at the right; line two is the other facts in muted 0.8125rem, then the action at the end. Columns keyed `amount`, `action` or `actions` take their places automatically. Use this for money and work lists.
-- An empty table renders the `empty` node in place of the table. Paging is `Pagination` beneath it ("Previous", "Page 1 of 3", "Next"), which renders nothing for a single page and leaves out a direction that doesn't exist.
+  - `"rows"`: a two-line row. Line one is the name (`lead`), with an optional tick box (`pick`) before it and the amount at the right; line two is the other facts in muted 0.8125rem, then the action at the end. Columns keyed `amount`, `action` or `actions` take their places automatically. A status column marked `phone: "amount"` keeps its chip at the right and puts its `notes` on lines of their own under the name. Use this for money and work lists.
+- An empty table renders the `empty` node in place of the table. Paging is `ListFoot` beneath it, inside the same surface ("Previous", "Page 1 of 3", "Next"), which renders nothing for a single page and leaves out a direction that doesn't exist.
 - **A row that opens something opens from anywhere on it** (`components/ui/open-row.ts`, attached once by `StaffRail`): a click outside its own buttons, links and boxes follows its `staff-row-link`. The link stays the one thing keyboards and screen readers use.
 
 ### Toolbar (`TableToolbar`, `ToolbarMore`)
@@ -358,9 +358,9 @@ The signature component. An ordered list drawn as a road: done stops are solid g
 
 ### Facts, lists and notes
 - **Facts** (`staff-dl`): label and value pairs; label above value on a phone, a 12rem label column from 640 px (`staff-dl-narrow` 6rem, `staff-dl-stack` always stacked).
-- **Work list** (`staff-list` of `staff-row`): icon tile, title, detail line, and waiting time or amount at the right from 640 px. A row that opens something carries `data-go` and shows its title in green.
+- **Work list** (`staff-list` of `staff-row`): title and detail line, without an icon; `data-tone="red"` on the title puts a small red dot before what is urgent. A row that opens something carries `data-go` and shows its title in green.
 - **Note** (`staff-note`), **history** (`staff-history`), **activity** (`ActivityList`), **thread and composer** (Inbox): plain rows divided by hairlines. A selected inbox row carries `aria-current` and the tint.
-- **Chips** (`Chip`, `StatusChip`, `DepartmentChips`): 24 px pills, 0.75rem 600; neutral, green, gold or red.
+- **Chips** (`Chip`, `StatusChip`, `DepartmentChips`): 24 px pills, 0.75rem 600; neutral, green, gold or red. `tone="quiet"` prints a normal state ("Running") as plain text in the same place, so the rows that wait, are late or stopped stand out. Chips side by side sit in `staff-chips`. A job reads the same on every page (`jobLook` in `lib/staff/job-states.ts`).
 
 ### Dialogs (`ActionDialog`, `MoreMenu`, `InfoDialog`)
 - **`ActionDialog`:** a button that opens one native modal `<dialog>` (`showModal`, labelled by its title, Tab kept inside, Escape blocked while working). It holds a title, an optional description, fields (`DialogField`, `staff-two` for a pair), an error line and two buttons: dismiss left, confirm right; stacked with confirm on top under 480 px. `staff-dialog-wide` (56rem) is for a document such as a quotation.
@@ -388,8 +388,8 @@ The signature component. An ordered list drawn as a road: done stops are solid g
 
 ### States
 - **Empty** (`Empty`): one plain sentence in the place of the list. No icon, no illustration.
-- **Unavailable** (`Unavailable`, `role="alert"`): "Unavailable" and a "Try again" link. A failed read is never shown as zero or as empty. The rail's count says "Waiting count unavailable" to a screen reader.
-- **Refused** (`BelongsTo`): a centred surface, "This belongs to {department}", and a link to the person's own workspace. `NoWorkspace` is the same form for a login with no department.
+- **Unavailable** (`Unavailable`, `role="alert"`): one line naming what is missing (`what="campaigns"`: "Couldn't load campaigns.") and a "Try again" link, in a surface. A whole record keeps its back link and heading above it. A single figure or fact reads "Unavailable". A failed read is never shown as zero or as empty. The rail's count says "Waiting count unavailable" to a screen reader.
+- **Refused** (`BelongsTo`): a centred surface, "This belongs to {department}", and a link to the person's own workspace. `NoWorkspace` ("You aren't in a department yet") and `PageNotFound` are the same form, without an icon.
 - **Loading** (`TableSkeleton`, `FiguresSkeleton`, `ReviewSkeleton`): pulsing blocks in the final layout, `role="status"`, `aria-label="Loading"`.
 - **Everywhere else:** `DataUnavailable` is one line, "Your invoices couldn't be loaded. Try again", with "Try again" only when that can help; when nothing on the page could be read, its `page` prop puts the page's own heading above the line. `EmptyState` is one line and, only where the person can put it right, one button. A page's loading shape is `PageSkeleton`.
 - **Signed-out pages** (`AuthPage`): sign-in, registration, passwords and account set-up share one card, one logo that leads home and one heading.
@@ -406,9 +406,10 @@ Tiles show each image whole (`object-fit: contain`), with its name and state ben
 - **Do** build staff screens from the staff kit and existing `staff-` classes, and reference tokens by their real names (`var(--color-amber)`, `--staff-wash`).
 - **Do** keep one primary action per record page and per dialog, and put every other record action under "More actions".
 - **Do** give every figure an exact definition in its note when the label alone is ambiguous, and link a count to the list that equals it.
-- **Do** show "Unavailable" for anything that could not be read, with "Try again" where a retry exists.
+- **Do** show "Unavailable" for a figure that could not be read, and "Couldn't load {what}." with "Try again" for a list, panel or page.
+- **Do** say "We couldn't confirm this was saved. Refresh the page to check before trying again." when an action's answer was lost (`sendRefusal`); "Couldn't reach the server. Try again." is for reads only.
 - **Do** use the house terms on staff screens: "Companies", "To pay", "Record refund", "Needs you", "Waiting".
-- **Do** format money as ₦ with thousands separators and two decimals, dates as "Thu 3 Dec", and times as Nigeria time.
+- **Do** format money as ₦ with thousands separators and two decimals, dates as "Thu 3 Dec" and "Sun 3 Jan – Wed 10 Feb 2027" (the year only when it isn't this one), and times as Nigeria time.
 - **Do** add a new view as a tab, a filter or a contextual action on the page that already holds those records.
 - **Do** choose a `stack` mode for every table and check it at 360 px; use `"rows"` for money lists.
 - **Do** name every landmark, table, dialog, menu and icon-only button (`aria-label`, `caption`, `aria-labelledby`), mark the current item with `aria-current`, and wrap each control in its label.
