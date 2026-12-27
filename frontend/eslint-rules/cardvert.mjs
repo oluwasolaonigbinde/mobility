@@ -108,18 +108,17 @@ const sentryInitFilters = {
       return target.type === "AwaitExpression" && isSdkImport(target.argument);
     };
     // The last beforeSend wins, and a spread after it could replace it.
+    // The last beforeSend wins; a spread or a computed key after it could replace it.
     const filters = (options) => {
       if (options?.type !== "ObjectExpression") return false;
       let filtered = false;
       for (const property of options.properties) {
-        if (property.type !== "Property") {
+        const literalKey = property.type === "Property" && property.key.type === "Literal";
+        if (property.type !== "Property" || (property.computed && !literalKey)) {
           filtered = false;
           continue;
         }
-        const key = property.computed
-          ? property.key.value
-          : (property.key.name ?? property.key.value);
-        if (key !== "beforeSend") continue;
+        if ((property.key.name ?? property.key.value) !== "beforeSend") continue;
         const { value } = property;
         filtered =
           !(value.type === "Identifier" && value.name === "undefined") &&

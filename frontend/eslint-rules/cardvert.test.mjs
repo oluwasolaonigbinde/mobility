@@ -80,6 +80,10 @@ for (const [name, code] of [
   ["an undefined filter", `${sdk}Sentry.init({ dsn: "x", beforeSend: undefined });\n`],
   ["a null filter", `${sdk}Sentry.init({ dsn: "x", beforeSend: null });\n`],
   ["no options", `${sdk}Sentry.init();\n`],
+  [
+    "a computed key after the filter",
+    `${sdk}Sentry.init({ beforeSend: (event) => event, [key]: undefined });\n`,
+  ],
   ["a spread after the filter", `${sdk}Sentry.init({ beforeSend: (event) => event, ...rest });\n`],
   ["a computed key", `${sdk}Sentry.init({ [beforeSend]: (event) => event });\n`],
   [
