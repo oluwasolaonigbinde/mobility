@@ -1,3 +1,4 @@
+import { COMPANY } from "@/lib/marketing/site";
 import { env } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
@@ -7,9 +8,36 @@ const headers = {
   "x-content-type-options": "nosniff",
 };
 
+/** A page a phone camera can open: one sentence and the way to the website, with no script or style. */
+function message(method: "GET" | "HEAD", status: number, retryAfter?: string | null) {
+  const text =
+    status === 404
+      ? "This advert link doesn't work."
+      : "This advert link isn't working right now. Try again later.";
+  const page = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>${COMPANY}</title>
+</head>
+<body>
+<p>${text}</p>
+<p><a href="/">${COMPANY}</a></p>
+</body>
+</html>`;
+  return new Response(method === "HEAD" ? null : page, {
+    status,
+    headers: {
+      ...headers,
+      "content-type": "text/html; charset=utf-8",
+      ...(retryAfter ? { "retry-after": retryAfter } : {}),
+    },
+  });
+}
+
 async function scan(method: "GET" | "HEAD", code: string) {
-  if (!/^[a-f0-9]{32}$/.test(code))
-    return new Response("This advert link is unavailable.", { status: 404, headers });
+  if (!/^[a-f0-9]{32}$/.test(code)) return message(method, 404);
   try {
     // No cookies, IP, user agent, query or referrer are relayed to the scan counter.
     const response = await fetch(`${env().API_BASE_URL}/api/v1/qr/${code}`, {
@@ -21,23 +49,13 @@ async function scan(method: "GET" | "HEAD", code: string) {
     const location = response.headers.get("location");
     if (response.status === 302 && location && new URL(location).protocol === "https:")
       return new Response(null, { status: 302, headers: { ...headers, location } });
-    return new Response(
-      method === "HEAD" ? null : "This advert link is temporarily unavailable. Please try again.",
-      {
-        status: [404, 429].includes(response.status) ? response.status : 503,
-        headers: {
-          ...headers,
-          ...(response.headers.has("retry-after")
-            ? { "retry-after": response.headers.get("retry-after")! }
-            : {}),
-        },
-      },
+    return message(
+      method,
+      [404, 429].includes(response.status) ? response.status : 503,
+      response.headers.get("retry-after"),
     );
   } catch {
-    return new Response(
-      method === "HEAD" ? null : "This advert link is temporarily unavailable. Please try again.",
-      { status: 503, headers },
-    );
+    return message(method, 503);
   }
 }
 export async function GET(_request: Request, { params }: { params: Promise<{ code: string }> }) {

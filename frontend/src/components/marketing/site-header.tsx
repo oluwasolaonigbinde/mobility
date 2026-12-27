@@ -5,6 +5,9 @@ import { CTA, NAV, ROUTES } from "@/lib/marketing/site";
 import { Icon } from "./icon";
 import { Wordmark } from "./wordmark";
 
+const MENU_ACTION =
+  "border-terrax-ink/20 text-terrax-ink inline-flex min-h-11 items-center justify-center rounded-full border px-4 text-sm font-semibold";
+
 const subscribeToHydration = () => () => {};
 const clientReady = () => true;
 const serverReady = () => false;
@@ -90,7 +93,7 @@ export function SiteHeader() {
             aria-expanded={open}
             aria-controls="primary-menu"
             aria-label={open ? "Close menu" : "Open menu"}
-            className="border-terrax-ink/20 text-terrax-ink grid size-10 place-items-center rounded-full border xl:hidden"
+            className="border-terrax-ink/20 text-terrax-ink grid size-11 place-items-center rounded-full border xl:hidden"
           >
             <Icon name={open ? "close" : "menu"} className="size-5" />
           </button>
@@ -115,25 +118,21 @@ export function SiteHeader() {
                 </a>
               </li>
             ))}
-            <li className="flex flex-wrap gap-2 pt-2 pb-1 md:hidden">
-              <a
-                href={ROUTES.signIn}
-                onClick={() => setOpen(false)}
-                className="border-terrax-ink/20 text-terrax-ink mr-2 inline-flex items-center rounded-full border px-5 py-2.5 text-sm font-semibold"
-              >
+            <li className="grid grid-cols-2 gap-2 pt-2 pb-1 md:hidden">
+              <a href={ROUTES.signIn} onClick={() => setOpen(false)} className={MENU_ACTION}>
                 {CTA.signIn}
               </a>
               <a
                 href={ROUTES.driverApplication}
                 onClick={() => setOpen(false)}
-                className="border-terrax-ink/20 text-terrax-ink inline-flex items-center rounded-full border px-5 py-2.5 text-sm font-semibold"
+                className={MENU_ACTION}
               >
                 {CTA.driver}
               </a>
               <a
                 href={ROUTES.registerCompany}
                 onClick={() => setOpen(false)}
-                className="bg-terrax-gold font-terrax-display text-terrax-ink inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-extrabold"
+                className="bg-terrax-gold font-terrax-display text-terrax-ink col-span-2 inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-sm font-extrabold"
               >
                 {CTA.register}
                 <Icon name="arrowRight" className="size-4" />

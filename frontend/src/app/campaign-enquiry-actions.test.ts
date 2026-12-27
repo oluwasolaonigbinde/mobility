@@ -52,14 +52,16 @@ describe("campaign enquiry action", () => {
     expect(mocks.client).toHaveBeenCalledWith(undefined);
   });
   it.each([
-    ["company", " "],
-    ["email", "bad"],
-    ["brief", "x".repeat(2001)],
-  ])("rejects invalid %s without a request", async (field, value) => {
+    ["company", " ", "Enter your company."],
+    ["contact_name", "", "Enter your name."],
+    ["email", "bad", "Enter a valid email address."],
+    ["brief", " ", "Enter your question."],
+    ["brief", "x".repeat(2001), "Shorten your question to 2,000 characters."],
+  ])("rejects invalid %s without a request", async (field, value, message) => {
     const data = form();
     data.set(field, value);
     const state = await submitCampaignEnquiry({}, data);
-    expect(state.fieldErrors?.[field as "company"]).toBeTruthy();
+    expect(state.fieldErrors).toEqual({ [field]: message });
     expect(mocks.post).not.toHaveBeenCalled();
   });
   it("rejects File entries without serializing them", async () => {
@@ -80,17 +82,24 @@ describe("campaign enquiry action", () => {
       expect(state.values?.company).toBe(" Brand ");
     },
   );
-  it.each([429, 503])("shows a safe retry error for %s", async (status) => {
+  it.each([
+    [429, "Wait a while before sending another enquiry, or email us."],
+    [422, "Your enquiry wasn't sent. Check the form and try again."],
+    [403, "Your enquiry wasn't sent. Try again, or email us."],
+    [503, "We couldn't confirm your enquiry was sent. Try again, or email us."],
+  ])("says whether a %s means it wasn't sent", async (status, message) => {
     mocks.post.mockRejectedValue(
       new ApiError(status, { code: "failure", message: "internal secret" }),
     );
     const state = await submitCampaignEnquiry({}, form());
-    expect(state.error).not.toContain("internal secret");
+    expect(state.error).toBe(message);
     expect(state.values?.brief).toBe(" Abuja campaign ");
     expect(state.submitted).toBeUndefined();
   });
   it("handles network failures", async () => {
     mocks.post.mockRejectedValue(new Error("internal hostname"));
-    expect((await submitCampaignEnquiry({}, form())).error).not.toContain("internal hostname");
+    expect((await submitCampaignEnquiry({}, form())).error).toBe(
+      "We couldn't confirm your enquiry was sent. Try again, or email us.",
+    );
   });
 });

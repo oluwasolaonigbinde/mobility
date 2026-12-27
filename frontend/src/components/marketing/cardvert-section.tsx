@@ -14,13 +14,10 @@ import { Reveal } from "./reveal";
 export function CardvertSection() {
   return (
     <section id="cardvert" className="terrax-on-dark bg-terrax-ink text-terrax-card">
-      <div className="mx-auto max-w-7xl px-5 py-20 md:px-8 md:py-28">
+      <div className="mx-auto max-w-7xl px-5 py-14 md:px-8 md:py-20">
         <div className="grid items-end gap-10 lg:grid-cols-[1.1fr_1fr]">
           <Reveal>
-            <p className="text-terrax-gold text-xs font-semibold tracking-[0.3em] uppercase">
-              {CARDVERT.eyebrow}
-            </p>
-            <h2 className="font-terrax-display mt-4 max-w-[16ch] text-[clamp(2rem,4.6vw,3.4rem)] leading-[0.95] font-extrabold">
+            <h2 className="font-terrax-display max-w-[16ch] text-[clamp(2rem,4.6vw,3.4rem)] leading-[0.95] font-extrabold">
               {CARDVERT.title}
             </h2>
           </Reveal>
@@ -37,7 +34,7 @@ export function CardvertSection() {
             width={MEDIA.fleet.width}
             height={MEDIA.fleet.height}
             alt={MEDIA.fleet.alt}
-            className="aspect-video w-full object-cover"
+            className="aspect-video w-full object-cover lg:aspect-[5/2]"
             loading="lazy"
           />
         </Reveal>

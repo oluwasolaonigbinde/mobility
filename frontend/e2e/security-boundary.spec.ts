@@ -293,9 +293,9 @@ test("production login and sign-out set and expire the host-only hardened sessio
       ).toBe(false);
       await expect(
         page.getByRole("alert").filter({
-          hasText: "Sign-out on every device could not be confirmed. Please try again.",
+          hasText: "We couldn't confirm you're signed out on every device. Try again.",
         }),
-      ).toHaveText("Sign-out on every device could not be confirmed. Please try again.");
+      ).toHaveText("We couldn't confirm you're signed out on every device. Try again.");
       await expect(page).toHaveURL(signedInUrl);
       await expect(await signOutControl(page)).toBeEnabled();
       const retained = (await page.context().cookies()).find(

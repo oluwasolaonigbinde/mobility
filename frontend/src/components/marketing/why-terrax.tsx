@@ -6,7 +6,7 @@ import { Reveal } from "./reveal";
 export function WhyTerrax() {
   return (
     <section aria-labelledby="why-heading" className="terrax-grain bg-terrax-paper text-terrax-ink">
-      <div className="mx-auto max-w-7xl px-5 py-20 md:px-8 md:py-28">
+      <div className="mx-auto max-w-7xl px-5 py-14 md:px-8 md:py-20">
         <Reveal>
           <p className="text-terrax-crimson-ink text-xs font-semibold tracking-[0.3em] uppercase">
             {WHY.eyebrow}

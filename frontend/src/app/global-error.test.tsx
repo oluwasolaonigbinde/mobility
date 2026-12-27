@@ -18,7 +18,11 @@ describe("global error boundary", () => {
 
     await waitFor(() => expect(captureException).toHaveBeenCalledWith(error));
     expect(screen.queryByText(/digest-456/)).not.toBeInTheDocument();
-    expect(screen.getByText(/contact Terrax Media/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Something went wrong" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "email Terrax Media" })).toHaveAttribute(
+      "href",
+      "mailto:terraxmediacompany@gmail.com",
+    );
     await userEvent.click(screen.getByRole("button", { name: "Reload page" }));
     expect(retry).toHaveBeenCalledOnce();
   });

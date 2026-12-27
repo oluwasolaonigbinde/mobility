@@ -53,13 +53,7 @@ test("every call to action resolves", async ({ page }) => {
     } else if (href.startsWith("mailto:")) {
       expect(href.startsWith(`mailto:${EMAIL}`)).toBe(true);
     } else {
-      expect([
-        "/apply",
-        "/login",
-        "/register",
-        "/register/fleet",
-        "https://terraxmedia.com",
-      ]).toContain(href);
+      expect(["/apply", "/login", "/register", "/register/fleet"]).toContain(href);
     }
   }
 });
@@ -100,12 +94,12 @@ test("synthetic enquiry reaches the local Mailpit inbox", async ({ page, request
     "Requires synthetic local API and Mailpit",
   );
   const marker = `Synthetic marketing enquiry ${Date.now()}`;
-  await page.goto(`${PATH}#campaign-enquiry`);
+  await page.goto(`${PATH}#contact`);
   await page.getByLabel("Company").fill(marker);
   await page.getByLabel("Contact name").fill("Synthetic contact");
   await page.getByLabel("Email address").fill("contact@example.test");
   await page.getByLabel("Your question").fill("Synthetic Abuja vehicle campaign next month");
-  await page.getByRole("button", { name: "Send enquiry" }).click();
+  await page.getByRole("button", { name: "Send question" }).click();
   await expect(page.getByRole("status")).toContainText("Your enquiry has been sent");
   const inbox = await request.get("http://127.0.0.1:8025/api/v1/messages");
   const messages = (await inbox.json()).messages as {

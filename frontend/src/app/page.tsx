@@ -1,13 +1,11 @@
 import type { Metadata } from "next";
 import { CardvertSection } from "@/components/marketing/cardvert-section";
 import { CampaignEnquiry } from "@/components/marketing/campaign-enquiry";
-import { ContactBand } from "@/components/marketing/contact-band";
 import { Hero } from "@/components/marketing/hero";
 import { HowItWorks } from "@/components/marketing/how-it-works";
 import { Pathways } from "@/components/marketing/pathways";
 import { SiteFooter } from "@/components/marketing/site-footer";
 import { SiteHeader } from "@/components/marketing/site-header";
-import { ValueStrip } from "@/components/marketing/value-strip";
 import { WhyTerrax } from "@/components/marketing/why-terrax";
 import { COMPANY, META_DESCRIPTION, TAGLINE } from "@/lib/marketing/site";
 import "./marketing.css";
@@ -37,12 +35,10 @@ export default function HomePage() {
 
       <main id="main">
         <Hero />
-        <ValueStrip />
         <HowItWorks />
         <Pathways />
         <CardvertSection />
         <WhyTerrax />
-        <ContactBand />
         <CampaignEnquiry />
       </main>
 

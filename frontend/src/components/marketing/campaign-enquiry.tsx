@@ -29,21 +29,18 @@ export function CampaignEnquiry() {
     {},
   );
   return (
-    <section id="campaign-enquiry" aria-labelledby="campaign-enquiry-title">
-      <div className="mx-auto max-w-3xl px-5 py-16 md:px-8">
+    <section id="contact" aria-labelledby="campaign-enquiry-title">
+      <div className="mx-auto max-w-3xl px-5 py-14 md:px-8 md:py-20">
         <h2 id="campaign-enquiry-title" className="font-terrax-display text-3xl font-extrabold">
           {CTA.enquiry}
         </h2>
-        <p className="text-terrax-ink-soft mt-4">
-          Want to know something before you register? Write to Terrax Media and our team will reply.
-        </p>
         {state.submitted ? (
           <p role="status" className="border-terrax-green mt-6 rounded-xl border p-5">
             Your enquiry has been sent to Terrax Media. Our team will reply using the contact
             details you provided.
           </p>
         ) : (
-          <form action={action} aria-busy={pending} className="mt-8 space-y-5">
+          <form action={action} aria-busy={pending} className="mt-6 space-y-5">
             {fields.map((field) => {
               const id = `enquiry-${field.name}`;
               const error = state.fieldErrors?.[field.name];
@@ -93,9 +90,8 @@ export function CampaignEnquiry() {
               disabled={pending}
               className="bg-terrax-ink text-terrax-card rounded-full px-6 py-3 font-semibold disabled:opacity-60"
             >
-              {pending ? "Sending enquiry…" : "Send enquiry"}
+              {pending ? "Sending…" : "Send question"}
             </button>
-            {pending ? <p role="status">Sending your enquiry…</p> : null}
           </form>
         )}
         <p className="text-terrax-ink-soft mt-6 text-sm break-words">

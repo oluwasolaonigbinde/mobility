@@ -27,10 +27,6 @@ export const PRODUCT = "Cardvert";
 export const CONTACT = {
   /** TAG — "Official Business Email" */
   email: "terraxmediacompany@gmail.com",
-  /** TAG — "Domain name; Terraxmedia.com" */
-  siteUrl: "https://terraxmedia.com",
-  /** TAG — displayed form of the domain */
-  siteLabel: "terraxmedia.com",
   /**
    * TAG — "Social Media Handle; Terramedia_company", reproduced verbatim.
    *
@@ -73,9 +69,9 @@ export type NavItem = { readonly href: string; readonly label: string };
 
 /** Every entry is an in-page anchor; each `href` must match a section id. */
 export const NAV: readonly NavItem[] = [
-  { href: "#how-it-works", label: "How It Works" },
-  { href: "#for-brands", label: "For Brands" },
-  { href: "#for-drivers", label: "For Drivers" },
+  { href: "#how-it-works", label: "How it works" },
+  { href: "#for-brands", label: "For brands" },
+  { href: "#for-drivers", label: "For drivers" },
   { href: "#cardvert", label: "Cardvert" },
   { href: "#contact", label: "Contact" },
 ] as const;
@@ -92,48 +88,12 @@ export const HERO = {
   },
   /** PAGE — restates the two-sided model. GUIDE §1 vision states the driver revenue side. */
   lead: "Terrax Media turns everyday journeys into advertising opportunities — helping brands own the streets while drivers earn from the driving they already do.",
-  /**
-   * Labels for the hero visual. They name the FORMAT and the medium, never a
-   * campaign that is running: the visual is an illustration with an empty
-   * advertising panel, so "live campaign" would assert a Terrax campaign that
-   * does not exist. GUIDE §1 — vehicles carrying advertising across the city.
-   */
-  imageCaption: { eyebrow: "Campaign format", title: "Full vehicle wrap" },
-  imageStatus: "Routes across the city",
 } as const;
-
-export type ValueItem = { readonly icon: IconName; readonly title: string; readonly body: string };
-
-/** PAGE — properties of the medium itself. None is a performance claim. */
-export const VALUE_STRIP: readonly ValueItem[] = [
-  {
-    icon: "mapPin",
-    title: "City-wide visibility",
-    body: "Presence across the routes people live on.",
-  },
-  {
-    icon: "radar",
-    title: "Real-world exposure",
-    body: "Brands seen in physical, everyday context.",
-  },
-  {
-    icon: "car",
-    title: "Driver-powered",
-    /** PRODUCT — driver approval and vehicle checks are a real product property. */
-    body: "Campaigns carried by approved drivers.",
-  },
-  {
-    icon: "scaling",
-    title: "Flexible coverage",
-    body: "One vehicle or a coordinated fleet.",
-  },
-];
 
 export type Step = { readonly n: string; readonly title: string; readonly body: string };
 
 export const HOW_IT_WORKS = {
-  eyebrow: "How it works",
-  title: "Three steps from brief to street",
+  title: "How it works",
   steps: [
     {
       n: "01",
@@ -175,10 +135,9 @@ export const PATHWAYS: readonly [Pathway, Pathway] = [
   {
     id: "for-brands",
     icon: "building",
-    eyebrow: "For Brands",
+    eyebrow: "For brands",
     title: "Extend campaigns beyond the screen",
     points: [
-      "Extend campaigns beyond digital screens",
       "Build repeated visibility across real city routes",
       "Create location-aware brand experiences",
     ],
@@ -187,28 +146,27 @@ export const PATHWAYS: readonly [Pathway, Pathway] = [
   {
     id: "for-drivers",
     icon: "users",
-    eyebrow: "For Drivers",
+    eyebrow: "For drivers",
     title: "Earn from the driving you already do",
     points: [
       /** PRODUCT DRIVER_POINTS — the advertising travels with the driver's own driving. */
       "Earn a weekly amount for 40 hours in the campaign area",
-      "Access advertising opportunities suited to your vehicle",
       "Fewer hours pay a share; more hours pay nothing extra",
       "Paid every week, usually on Monday, for the week that ended on Sunday",
+      "Access advertising opportunities suited to your vehicle",
     ],
     cta: { label: CTA.driver, href: ROUTES.driverApplication },
   },
 ];
 
 export const CARDVERT = {
-  eyebrow: PRODUCT,
   title: "Cardvert puts brands in motion",
   /**
    * PRODUCT — Cardvert is the Terrax Media platform and driver app, not a
    * separate company or a campaign format. The design page framed it as the
    * campaign product; this states what it actually is.
    */
-  lead: "Cardvert is the Terrax Media platform. Brands plan a campaign in it, approved drivers run their jobs through it, and a single vehicle or a coordinated fleet becomes part of the streets, neighbourhoods and daily journeys that shape attention.",
+  lead: "Cardvert is the Terrax Media platform. Brands plan campaigns in it, and approved drivers run their jobs through it.",
   imageAlt:
     "Illustration of three unbranded vehicles travelling a shared city corridor, with their routes drawn as dashed lines across a simplified street grid.",
   cards: [
@@ -258,15 +216,6 @@ export const WHY = {
   ],
 } as const;
 
-export const CONTACT_BAND = {
-  title: "Ready to put your brand in motion?",
-  /** OWNER — REQ-406: both start online; the enquiry form below is for questions. */
-  lead: "Register your company or apply to drive. If you have a question first, ask us below.",
-  primary: { label: CTA.register, href: ROUTES.registerCompany },
-  secondary: { label: CTA.driver, href: ROUTES.driverApplication },
-  emailPrefix: "Or email us directly at",
-} as const;
-
 export const FOOTER = {
   /**
    * GUIDE §1 — what the company is. The design page said "measurable brand
@@ -285,7 +234,6 @@ export type IconName =
   | "layers"
   | "mapPin"
   | "menu"
-  | "radar"
   | "repeat"
   | "route"
   | "scaling"

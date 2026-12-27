@@ -18,7 +18,9 @@ async function fill() {
 describe("campaign enquiry form", () => {
   beforeEach(() => vi.clearAllMocks());
   it("provides required labelled fields, limits and an email alternative", () => {
-    render(<CampaignEnquiry />);
+    const { container } = render(<CampaignEnquiry />);
+    // The menu's Contact lands on the form.
+    expect(container.querySelector("section")).toHaveAttribute("id", "contact");
     expect(screen.getByLabelText("Company")).toBeRequired();
     expect(screen.getByLabelText("Your question")).toHaveAttribute("maxlength", "2000");
     expect(screen.getByLabelText("Phone number (optional)")).not.toBeRequired();
@@ -37,12 +39,12 @@ describe("campaign enquiry form", () => {
     );
     render(<CampaignEnquiry />);
     const user = await fill();
-    await user.click(screen.getByRole("button", { name: "Send enquiry" }));
-    expect(screen.getByRole("button", { name: "Sending enquiry…" })).toBeDisabled();
-    expect(screen.getByRole("status")).toHaveTextContent("Sending your enquiry");
+    await user.click(screen.getByRole("button", { name: "Send question" }));
+    expect(screen.getByRole("button", { name: "Sending…" })).toBeDisabled();
+    expect(screen.queryByRole("status")).toBeNull();
     await act(async () => resolve({ submitted: true }));
     expect(screen.getByRole("status")).toHaveTextContent("Your enquiry has been sent");
-    expect(screen.queryByRole("button", { name: "Send enquiry" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Send question" })).not.toBeInTheDocument();
   });
   it("retains values after a failure and allows retry", async () => {
     mocks.submit
@@ -58,21 +60,21 @@ describe("campaign enquiry form", () => {
       .mockResolvedValueOnce({ submitted: true });
     render(<CampaignEnquiry />);
     const user = await fill();
-    await user.click(screen.getByRole("button", { name: "Send enquiry" }));
+    await user.click(screen.getByRole("button", { name: "Send question" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not send");
     expect(screen.getByLabelText("Company")).toHaveValue("Test brand");
-    await user.click(screen.getByRole("button", { name: "Send enquiry" }));
+    await user.click(screen.getByRole("button", { name: "Send question" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Your enquiry has been sent");
   });
   it("associates server field errors with their inputs", async () => {
     mocks.submit.mockResolvedValue({
-      fieldErrors: { company: "Enter this detail" },
+      fieldErrors: { company: "Enter your company." },
       values: { company: "Test brand" },
     });
     render(<CampaignEnquiry />);
     const user = await fill();
-    await user.click(screen.getByRole("button", { name: "Send enquiry" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Enter this detail");
+    await user.click(screen.getByRole("button", { name: "Send question" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Enter your company.");
     expect(screen.getByLabelText("Company")).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByLabelText("Company")).toHaveAttribute(
       "aria-describedby",
