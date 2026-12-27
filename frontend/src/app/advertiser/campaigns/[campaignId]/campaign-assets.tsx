@@ -147,6 +147,7 @@ export async function CampaignAssets({
                         openFile={openFile}
                         campaignName={campaignName}
                         large={large}
+                        canReplace={canReplace}
                       />
                       <div className={large ? "mt-4 min-w-0" : "mt-3 min-w-0 flex-1 sm:mt-0"}>
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -251,11 +252,14 @@ function Pictures({
   openFile,
   campaignName,
   large,
+  canReplace,
 }: {
   item: Creative;
   openFile: string | null;
   campaignName: string;
   large: boolean;
+  /** Not printed yet, so how it fits is still to be checked. */
+  canReplace: boolean;
 }) {
   const file = previewFile([item]);
   const isPDF = item.mime_type === "application/pdf";
@@ -306,7 +310,9 @@ function Pictures({
               label="Preview of your artwork on a car"
             />
           </div>
-          <p className="text-muted mt-2 text-sm">Terrax Media checks the fit before printing.</p>
+          {canReplace ? (
+            <p className="text-muted mt-2 text-sm">Terrax Media checks the fit before printing.</p>
+          ) : null}
         </div>
       ) : null}
     </div>

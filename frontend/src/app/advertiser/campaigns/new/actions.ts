@@ -130,8 +130,8 @@ export async function createCampaignAction(
       return {
         error:
           reason === UNKNOWN
-            ? `Your draft is saved, but we couldn't confirm that "${creative.name}" was added. ${UNKNOWN}`
-            : `Your draft is saved, but "${creative.name}" wasn't added. ${reason}`,
+            ? `We couldn't confirm that "${creative.name}" was added. ${UNKNOWN}`
+            : `"${creative.name}" wasn't added. ${reason}`,
         createdCampaignId: campaignId,
       };
     }

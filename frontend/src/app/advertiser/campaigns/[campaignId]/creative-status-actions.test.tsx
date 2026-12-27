@@ -37,9 +37,12 @@ function wrap(name = "wrap.png", content = "artwork") {
 }
 
 function chooseReplacement(file: File | undefined) {
-  fireEvent.change(screen.getByLabelText("Replace this artwork"), {
-    target: { files: file ? [file] : [] },
-  });
+  fireEvent.change(
+    screen.getByLabelText("Replace this artwork (PNG, JPEG, WebP or PDF, up to 25 MB)"),
+    {
+      target: { files: file ? [file] : [] },
+    },
+  );
 }
 
 describe("CreativeStatusActions", () => {

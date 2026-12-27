@@ -19,7 +19,7 @@ import { FilePicker } from "@/components/ui/file-picker";
 import { cx } from "@/lib/cx";
 import { formatDateRange, formatMoney } from "@/lib/format";
 import { moneyMinor, wholeMoney } from "@/lib/advertiser/budget-display";
-import { ARTWORK_TYPES, useCreativeUpload } from "@/lib/files/use-creative-upload";
+import { ARTWORK_LIMITS, ARTWORK_TYPES, useCreativeUpload } from "@/lib/files/use-creative-upload";
 import { ZonesEditor } from "../[campaignId]/map/zones-editor";
 import type { components } from "@/lib/api/schema";
 
@@ -230,6 +230,14 @@ export function CampaignWizard({
   const values = form.watch();
   const started = values.creatives.filter(isStarted);
   const { basics } = values;
+  const [label, busy] =
+    step === 0
+      ? ["Save and continue", "Saving…"]
+      : step !== REVIEW
+        ? ["Continue", "Continue"]
+        : areasEditable
+          ? ["Save draft", "Saving…"]
+          : ["Add artwork", "Adding…"];
 
   return (
     <div className="pb-12">
@@ -413,6 +421,7 @@ export function CampaignWizard({
 
       {result.error ? (
         <p role="alert" className="text-coral mt-5 text-sm">
+          {areasEditable && result.createdCampaignId ? "Your draft is saved. " : null}
           {result.error}
           {result.createdCampaignId ? (
             <>
@@ -437,19 +446,19 @@ export function CampaignWizard({
             {campaignId ? "All campaigns" : "Cancel"}
           </Link>
         )}
-        <Button
-          type="button"
-          disabled={submitting}
-          onClick={() => (step === REVIEW ? submit() : void next())}
-        >
-          {submitting
-            ? "Saving…"
-            : step === 0
-              ? "Save and continue"
-              : step === REVIEW
-                ? "Save draft"
-                : "Continue"}
-        </Button>
+        {step === REVIEW && !areasEditable && !started.length ? (
+          <Link href={`/advertiser/campaigns/${campaignId}`} className={buttonClass()}>
+            Back to campaign
+          </Link>
+        ) : (
+          <Button
+            type="button"
+            disabled={submitting}
+            onClick={() => (step === REVIEW ? submit() : void next())}
+          >
+            {submitting ? busy : label}
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -507,7 +516,7 @@ function ArtworkFields({
       </SelectField>
       <div className="sm:col-span-2">
         <FilePicker
-          label="Artwork file (PNG, JPEG, WebP or PDF, up to 25 MB)"
+          label={`Artwork file (${ARTWORK_LIMITS})`}
           accept={ARTWORK_TYPES}
           state={upload.state}
           error={

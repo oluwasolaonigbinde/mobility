@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import { Done } from "@/components/ui/done";
 import { FilePicker } from "@/components/ui/file-picker";
-import { ARTWORK_TYPES, useCreativeUpload } from "@/lib/files/use-creative-upload";
+import { ARTWORK_LIMITS, ARTWORK_TYPES, useCreativeUpload } from "@/lib/files/use-creative-upload";
 import {
   replaceCreativeAndSubmitAction,
   submitCreativeForReviewAction,
@@ -53,7 +53,7 @@ export function CreativeStatusActions({
         <Result state={state} />
       </form>
       <FilePicker
-        label="Replace this artwork"
+        label={`Replace this artwork (${ARTWORK_LIMITS})`}
         accept={ARTWORK_TYPES}
         state={replacement.state}
         error={replacement.error}

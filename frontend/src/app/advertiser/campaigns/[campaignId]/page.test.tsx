@@ -558,7 +558,7 @@ it("shows until when a refund is given, with the way to an earlier start", async
       "Printing can start after 28 Dec 2026, 08:44. You can cancel for a refund until then.",
     ),
   ).toBeVisible();
-  expect(nextStep().getByRole("link", { name: "Ask for an earlier start" })).toHaveAttribute(
+  expect(nextStep().getByRole("link", { name: "Start production early" })).toHaveAttribute(
     "href",
     "/advertiser/campaigns/one?details=quotation#earlier-start",
   );
@@ -587,6 +587,37 @@ it("gives the reason a campaign was sent back", async () => {
   expect(
     nextStep().getByText("Terrax Media asked for a change: Choose a smaller area."),
   ).toBeVisible();
+  expect(nextStep().queryByText(/artwork needs a change/)).toBeNull();
+});
+
+it("says when both the campaign and its artwork were sent back", async () => {
+  readyCampaign("rejected", {});
+  const answer = mocks.get.getMockImplementation()!;
+  mocks.get.mockImplementation(async (path: string) =>
+    path === "/api/v1/advertiser/campaigns/{campaign_id}/review-history"
+      ? {
+          data: {
+            items: [
+              {
+                id: "event",
+                new_status: "rejected",
+                rejection_reason: "Choose a smaller area.",
+                created_at: "2026-12-20T00:00:00Z",
+              },
+            ],
+          },
+        }
+      : path.endsWith("/creatives")
+        ? { data: { items: [{ id: "a", status: "rejected", name: "Art", stored_file_id: null }] } }
+        : answer(path),
+  );
+  render(await Page(input));
+  expect(
+    nextStep().getByText(
+      "Terrax Media asked for a change: Choose a smaller area. Your artwork needs a change too.",
+    ),
+  ).toBeVisible();
+  expect(nextStep().getByRole("link", { name: "Replace your artwork" })).toBeVisible();
 });
 
 it.each([
@@ -642,6 +673,51 @@ it.each([
   );
   render(await Page(input));
   expect(nextStep().getByRole("link", { name: label })).toHaveAttribute("href", href);
+});
+
+it.each([
+  ["approved", "Your new design was sent back."],
+  ["active", "Your new design was sent back."],
+  ["paused", "Contact Terrax Media about the next steps. Your new design was sent back."],
+])("asks for another design on a %s campaign when the last was sent back", async (status, line) => {
+  const sentBack = (replaceable: string[], commercial: object) => {
+    readyCampaign(status, { ...accepted, amount_owed: "0.00", ...commercial });
+    const answer = mocks.get.getMockImplementation()!;
+    mocks.get.mockImplementation(async (path: string) =>
+      path.endsWith("/design-changes")
+        ? {
+            data: {
+              items: [
+                {
+                  id: "change",
+                  creative_id: "new",
+                  quotation: null,
+                  step: "closed",
+                  closed_as: "sent_back",
+                },
+              ],
+              replaceable_creative_ids: replaceable,
+            },
+          }
+        : answer(path),
+    );
+  };
+  sentBack(["old"], {});
+  const first = render(await Page(input));
+  expect(nextStep().getByText(line)).toBeVisible();
+  expect(nextStep().getByRole("link")).toHaveTextContent("Send another design");
+  expect(nextStep().getByRole("link")).toHaveAttribute("href", "#change-design");
+  first.unmount();
+  // The campaign's own invoice comes first, and nothing is asked that can't be done.
+  sentBack(["old"], { invoices: [owedInvoice], amount_owed: "600.00" });
+  const owing = render(await Page(input));
+  expect(nextStep().getByRole("link")).toHaveTextContent("Pay invoice");
+  expect(nextStep().queryByText(/sent back/)).toBeNull();
+  owing.unmount();
+  sentBack([], {});
+  render(await Page(input));
+  expect(nextStep().queryByText(/sent back/)).toBeNull();
+  expect(nextStep().queryByRole("link", { name: "Send another design" })).toBeNull();
 });
 
 it("warns about extra charges only while a paid campaign can still have them", async () => {

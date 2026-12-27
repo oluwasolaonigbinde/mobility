@@ -12,7 +12,7 @@ import { isOutstandingInvoice } from "@/lib/billing/commercial-history";
 import { invoiceBalance } from "@/lib/billing/invoice-balance";
 import { formatVatRate } from "@/lib/billing/invoice-document";
 import { isOpenDesignChange } from "@/lib/campaigns/design-change";
-import { ARTWORK_TYPES, useCreativeUpload } from "@/lib/files/use-creative-upload";
+import { ARTWORK_LIMITS, ARTWORK_TYPES, useCreativeUpload } from "@/lib/files/use-creative-upload";
 import { formatMoney } from "@/lib/format";
 import { acceptQuoteAction, type CommercialActionState } from "./commercial-actions";
 import {
@@ -326,7 +326,7 @@ function DesignRequest({
         <input type="hidden" name="replaces_creative_id" value={replaceable[0]!.id} />
       )}
       <FilePicker
-        label="Your new design (PNG, JPEG, WebP or PDF)"
+        label={`Your new design (${ARTWORK_LIMITS})`}
         hint="Put your current QR code on the new design."
         accept={ARTWORK_TYPES}
         state={file.state}

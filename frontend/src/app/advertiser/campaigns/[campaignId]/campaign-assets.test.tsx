@@ -114,6 +114,16 @@ it("uses an honest PDF file tile and neutral preview without a renderer or error
   expect(container.querySelector("canvas")).toBeNull();
   expect(document.body).not.toHaveTextContent(/unavailable|couldn't|failed/i);
 });
+it.each([
+  ["can still be changed", {}, true],
+  ["is being printed", { locked: true }, false],
+  ["belongs to a campaign that is over", { canWrite: false }, false],
+])("says the fit is still checked only while the artwork %s", async (_when, change, said) => {
+  render(await CampaignAssets(props(change)));
+  expect(screen.queryAllByText("Terrax Media checks the fit before printing.")).toHaveLength(
+    said ? 1 : 0,
+  );
+});
 it("leaves the van out while there is no file it can show", async () => {
   const waiting = { ...creative, scan_status: "pending" } as typeof creative;
   const { container } = render(await CampaignAssets(props({ items: [waiting] })));

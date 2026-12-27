@@ -30,7 +30,7 @@ import { CampaignCancellationPanel } from "./campaign-cancellation-panel";
 
 export const metadata: Metadata = { title: "Campaign" };
 const tripsWaitForTerrax =
-  "Your campaign is running, but cars can’t start new trips until Terrax Media finishes its checks. There is nothing you need to do.";
+  "Your campaign is running, but cars can’t start new trips until Terrax Media finishes its checks.";
 const pauseReasons = {
   budget: "Your campaign is paused for a budget check.",
   operational: "Terrax Media has paused your campaign while it checks an operational issue.",
@@ -220,7 +220,13 @@ export default async function CampaignDetailPage({
       : designInvoice &&
           (latestDesign?.printing_started_at || latestDesign?.step === "awaiting_payment")
         ? { label: "Pay for the new design", href: invoiceHref(designInvoice.id) }
-        : undefined;
+        : latestDesign?.closed_as === "sent_back" &&
+            designs.available &&
+            designs.data.replaceable_creative_ids.length
+          ? { label: "Send another design", href: "#change-design" }
+          : undefined;
+  const designSentBack =
+    newDesign && latestDesign?.closed_as === "sent_back" ? "Your new design was sent back." : "";
   const refundUntil =
     changeable && money?.printing_from
       ? `Printing can start after ${formatDateTime(money.printing_from)}. You can cancel for a refund until then.`
@@ -262,17 +268,20 @@ export default async function CampaignDetailPage({
       next = sendArtwork;
       waitsFor = `${sendArtwork.label} to continue.`;
     } else if (payInvoice) next = payInvoice;
-    else if (newDesign) next = newDesign;
-    else if (owed) waitsFor = "Terrax Media is preparing your invoice.";
+    else if (newDesign) {
+      next = newDesign;
+      waitsFor = designSentBack;
+    } else if (owed) waitsFor = "Terrax Media is preparing your invoice.";
     else if (refundUntil)
       next = {
-        label: "Ask for an earlier start",
+        label: "Start production early",
         href: `${base}?details=quotation#earlier-start`,
       };
     else waitsFor = "Terrax Media is arranging the next steps.";
   } else if (payInvoice) next = payInvoice;
   else if (status === "active") next = newDesign;
-  else if (status === "paused") next = { label: "Contact Terrax Media", href: "/advertiser/help" };
+  else if (status === "paused")
+    next = newDesign ?? { label: "Contact Terrax Media", href: "/advertiser/help" };
   else if (status === "finished") next = { label: "See reports", href: `${base}/report` };
   else if (invoices.length)
     next = { label: "View invoices", href: `/advertiser/billing#campaign-${campaignId}` };
@@ -288,6 +297,10 @@ export default async function CampaignDetailPage({
         (askedFor
           ? `Terrax Media asked for a change: ${askedFor}`
           : "Terrax Media has asked for a few changes."),
+      Boolean(askedFor) &&
+        next === sendArtwork &&
+        unsent.some((item) => item.status === "rejected") &&
+        "Your artwork needs a change too.",
       waitsFor,
     ];
   else if (status === "pending_review")
@@ -303,11 +316,14 @@ export default async function CampaignDetailPage({
   else if (status === "active" && money?.trips_stopped)
     news = stillToPay
       ? [stillToPay, "Cars can’t start new trips until it is paid."]
-      : [tripsWaitForTerrax];
+      : [tripsWaitForTerrax, next ? designSentBack : "There is nothing you need to do."];
   else
     news = [
       status === "paused" && pauseReasons[campaign.pause_kind ?? "unknown"],
-      status === "paused" && payInvoice && "Contact Terrax Media about the next steps.",
+      status === "paused" &&
+        (payInvoice || newDesign) &&
+        "Contact Terrax Media about the next steps.",
+      next === newDesign && designSentBack,
       stillToPay,
       money
         ? refundWords(money.refund, campaign.currency)

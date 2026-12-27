@@ -158,7 +158,10 @@ it("sends the uploaded file once, naming the only design it can replace", async 
   await user.click(screen.getByRole("button", { name: "Send new design" }));
   expect(screen.getByRole("alert")).toHaveTextContent("Choose your new design first.");
   expect(mocks.request).not.toHaveBeenCalled();
-  await user.upload(screen.getByLabelText(/Your new design/), WRAP);
+  await user.upload(
+    screen.getByLabelText("Your new design (PNG, JPEG, WebP or PDF, up to 25 MB)"),
+    WRAP,
+  );
   await user.click(await screen.findByRole("button", { name: "Send new design" }));
   await waitFor(() => expect(mocks.request).toHaveBeenCalledOnce());
   expect(Object.fromEntries(mocks.request.mock.calls[0]![1])).toMatchObject({
@@ -179,7 +182,10 @@ it("asks which design it replaces when there are several, and keeps the answer o
   const which = screen.getByRole("combobox", { name: "Which design does it replace?" });
   expect(which).toHaveValue("");
   await user.selectOptions(which, "door");
-  await user.upload(screen.getByLabelText(/Your new design/), WRAP);
+  await user.upload(
+    screen.getByLabelText("Your new design (PNG, JPEG, WebP or PDF, up to 25 MB)"),
+    WRAP,
+  );
   await user.click(await screen.findByRole("button", { name: "Send new design" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Your design wasn't sent. Try again.");
   expect(which).toHaveValue("door");

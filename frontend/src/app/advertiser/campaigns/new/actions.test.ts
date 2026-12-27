@@ -181,7 +181,7 @@ it("retries attachments against the created campaign without creating another", 
   const state = await createCampaignAction(input);
   expect(state.createdCampaignId).toBe(CAMPAIGN_ID);
   expect(state.error).toBe(
-    `Your draft is saved, but we couldn't confirm that "Wrap" was added. Check the campaign before trying again.`,
+    `We couldn't confirm that "Wrap" was added. Check the campaign before trying again.`,
   );
   mocks.post.mockResolvedValue({ data: { id: "creative" } });
   await createCampaignAction(input, state.createdCampaignId);
@@ -366,7 +366,7 @@ it.each([
     CAMPAIGN_ID,
   );
   expect(state).toEqual({
-    error: `Your draft is saved, but "Wrap" wasn't added. ${reason}`,
+    error: `"Wrap" wasn't added. ${reason}`,
     createdCampaignId: CAMPAIGN_ID,
   });
 });

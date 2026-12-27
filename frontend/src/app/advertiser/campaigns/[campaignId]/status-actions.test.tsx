@@ -7,18 +7,21 @@ import { StatusActions } from "./status-actions";
 
 const CAMPAIGN_ID = "00000000-0000-4000-8000-00000000000a";
 const EDIT_HREF = `/advertiser/campaigns/${CAMPAIGN_ID}/edit`;
+const MAP_HREF = `/advertiser/campaigns/${CAMPAIGN_ID}/map`;
 
 describe("StatusActions", () => {
-  it("lets a rejected campaign reach the edit form it tells the advertiser to use", () => {
+  it("leads from a rejected campaign to its details and its areas", () => {
     render(<StatusActions campaignId={CAMPAIGN_ID} status="rejected" />);
 
     expect(screen.getByRole("link", { name: "Edit details" })).toHaveAttribute("href", EDIT_HREF);
+    expect(screen.getByRole("link", { name: "Edit areas" })).toHaveAttribute("href", MAP_HREF);
     expect(screen.getByRole("button", { name: "Resubmit for review" })).toBeInTheDocument();
   });
 
-  it("offers editing for a draft", () => {
+  it("offers both for a draft", () => {
     render(<StatusActions campaignId={CAMPAIGN_ID} status="draft" />);
 
     expect(screen.getByRole("link", { name: "Edit details" })).toHaveAttribute("href", EDIT_HREF);
+    expect(screen.getByRole("link", { name: "Edit areas" })).toHaveAttribute("href", MAP_HREF);
   });
 });

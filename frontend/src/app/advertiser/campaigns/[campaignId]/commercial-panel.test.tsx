@@ -256,12 +256,28 @@ describe("CommercialPanel copy", () => {
     );
 
     expect(screen.getByText("Requested")).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "Your request has been received. Our team will prepare a quotation for you to review here.",
-      ),
-    ).toBeInTheDocument();
+    // The page's next step says who prepares it.
+    expect(screen.queryByText(/preparing your quotation|Our team/)).toBeNull();
     expect(screen.queryByText(/immutable|structured revision/i)).not.toBeInTheDocument();
+  });
+
+  it.each(["active", "paused"])("says who prepares a %s campaign's quotation", (status) => {
+    render(
+      <CommercialPanel
+        campaignId={CAMPAIGN_ID}
+        campaignStatus={status}
+        commercial={commercial({
+          quote_request: {
+            id: "q1",
+            request_details: { guarantee: true },
+          } as unknown as Commercial["quote_request"],
+        })}
+      />,
+    );
+    expect(screen.getByText("Terrax Media is preparing your quotation.")).toBeInTheDocument();
+    expect(
+      screen.getByText("You asked us to guarantee the number of cars and days."),
+    ).toBeInTheDocument();
   });
 
   it("keeps acceptance final and the quoted amounts unchanged", () => {

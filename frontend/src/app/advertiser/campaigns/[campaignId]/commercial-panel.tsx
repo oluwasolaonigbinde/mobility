@@ -289,9 +289,20 @@ export function CommercialPanel({
   const quotation = acceptedTerms ?? latest;
   // D220: a quotation comes only once Terrax Media has approved the campaign.
   const beforeApproval = ["draft", "rejected", "pending_review"].includes(campaignStatus);
+  // While the campaign is approved, the page's next step says the quotation is being prepared.
+  const requestNotes = commercial.quote_request
+    ? [
+        ["active", "paused"].includes(campaignStatus) &&
+          !requestState.done &&
+          "Terrax Media is preparing your quotation.",
+        closed(campaignStatus) &&
+          "This campaign is closed, so this quotation request is closed too.",
+        asked && "You asked us to guarantee the number of cars and days.",
+      ].filter((note) => note !== false)
+    : [];
   return (
     <section aria-label="Quotation">
-      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 not-last:mb-4">
         <h2 className="font-display min-w-0 text-lg font-semibold break-words">
           {quotation ? `Quotation ${quotation.quote_reference}` : "Quotation"}
         </h2>
@@ -361,16 +372,11 @@ export function CommercialPanel({
           status={campaignStatus}
           count={acceptedTerms ? guarantee : undefined}
         />
-      ) : commercial.quote_request ? (
+      ) : requestNotes.length ? (
         <div className="text-muted grid gap-2 text-sm">
-          {requestState.done ? null : (
-            <p>
-              {open || beforeApproval
-                ? "Your request has been received. Our team will prepare a quotation for you to review here."
-                : "This campaign is closed, so this quotation request is closed too."}
-            </p>
-          )}
-          {asked ? <p>You asked us to guarantee the number of cars and days.</p> : null}
+          {requestNotes.map((note) => (
+            <p key={note}>{note}</p>
+          ))}
         </div>
       ) : null}
       {acceptedTerms || !latest || !open ? null : !commercial.guarantee_fits ? (

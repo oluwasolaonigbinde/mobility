@@ -336,14 +336,49 @@ it("keeps a chosen file between steps and sends it once, with the type it really
       original_filename: "wrap.pdf",
     },
   ]);
-  await act(async () =>
-    finish({ error: `Your draft is saved, but "Full wrap" wasn't added.`, createdCampaignId: id }),
-  );
+  await act(async () => finish({ error: `"Full wrap" wasn't added.`, createdCampaignId: id }));
   expect(screen.getAllByRole("alert")).toHaveLength(1);
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    `Your draft is saved. "Full wrap" wasn't added. Open the campaign`,
+  );
   expect(screen.getByRole("link", { name: "Open the campaign" })).toHaveAttribute(
     "href",
     `/advertiser/campaigns/${id}`,
   );
+});
+
+it("adds artwork to a campaign that is no longer a draft, or leads back to it", async () => {
+  mocks.upload.mockResolvedValue({
+    storedFileId: "00000000-0000-4000-8000-0000000000f1",
+    creativeType: "image",
+  });
+  mocks.create.mockResolvedValue({
+    error: `"Full wrap" wasn't added.`,
+    createdCampaignId: id,
+  });
+  window.history.replaceState(null, "", `/advertiser/campaigns/new?campaignId=${id}&step=artwork`);
+  const user = userEvent.setup();
+  render(
+    <CampaignWizard
+      currency="NGN"
+      existingCampaign={{ id, name: "Submitted" }}
+      areasEditable={false}
+    />,
+  );
+  await go(user);
+  expect(screen.getByRole("link", { name: "Back to campaign" })).toHaveAttribute(
+    "href",
+    `/advertiser/campaigns/${id}`,
+  );
+  expect(screen.queryByRole("button", { name: /Save draft|Add artwork/ })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Back" }));
+  await user.type(screen.getByLabelText("Artwork name *"), "Full wrap");
+  await user.upload(file(), new File(["x"], "wrap.png", { type: "image/png" }));
+  expect(await screen.findByText("Uploaded")).toBeVisible();
+  await go(user);
+  await user.click(screen.getByRole("button", { name: "Add artwork" }));
+  expect(mocks.create).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("alert")).toHaveTextContent(/^"Full wrap" wasn't added\./);
 });
 
 it("never shows a browser's own words when an upload fails", async () => {

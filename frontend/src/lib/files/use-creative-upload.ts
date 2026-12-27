@@ -29,6 +29,8 @@ const PICKER_STATE: Record<CreativeUploadPhase, FilePickerState> = {
 
 /** What the artwork file picker accepts. */
 export const ARTWORK_TYPES = "image/png,image/jpeg,image/webp,application/pdf";
+/** The same in words, for the picker's label. */
+export const ARTWORK_LIMITS = "PNG, JPEG, WebP or PDF, up to 25 MB";
 
 /** One artwork file, uploaded as soon as it is chosen. */
 export function useCreativeUpload() {

@@ -6,7 +6,7 @@ import { Button, buttonClass } from "@/components/ui/button";
 import { Done } from "@/components/ui/done";
 import { submitCampaignForReviewAction, type CampaignReviewActionState } from "./actions";
 
-/** Sends a campaign that can still be edited for review, or opens its details. */
+/** Sends a campaign that can still be edited for review, or opens its details or areas. */
 export function StatusActions({
   campaignId,
   status,
@@ -20,7 +20,7 @@ export function StatusActions({
     <form action={formAction} className="grid gap-3">
       <input type="hidden" name="campaign_id" value={campaignId} />
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" disabled={pending} className="w-full sm:w-auto">
           {pending
             ? "Submitting…"
             : status === "rejected"
@@ -29,6 +29,9 @@ export function StatusActions({
         </Button>
         <Link href={`/advertiser/campaigns/${campaignId}/edit`} className={buttonClass("ghost")}>
           Edit details
+        </Link>
+        <Link href={`/advertiser/campaigns/${campaignId}/map`} className={buttonClass("ghost")}>
+          Edit areas
         </Link>
       </div>
       {state.error ? (
