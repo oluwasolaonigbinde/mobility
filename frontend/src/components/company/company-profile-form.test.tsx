@@ -45,10 +45,19 @@ it("groups every contact field under whose it is, with the saved values", () => 
   );
 });
 
-it("offers Nigeria by name, and keeps another country that was already set", () => {
+it("offers Nigeria first, then every other country, and keeps what was already set", () => {
   const { unmount } = render(<CompanyProfileForm company={company} action={vi.fn()} />);
   expect(screen.getByLabelText("Country")).toHaveValue("NG");
   expect(screen.getByLabelText("Country")).toHaveDisplayValue("Nigeria");
+  const offered = within(screen.getByLabelText("Country")).getAllByRole("option");
+  expect(offered.slice(0, 3).map((option) => option.textContent)).toEqual([
+    "Choose a country",
+    "Nigeria",
+    "Afghanistan",
+  ]);
+  expect(offered.filter((option) => option.textContent === "Nigeria")).toHaveLength(1);
+  fireEvent.change(screen.getByLabelText("Country"), { target: { value: "GH" } });
+  expect(screen.getByLabelText("Country")).toHaveDisplayValue("Ghana");
   unmount();
   render(
     <CompanyProfileForm company={{ ...company, address_country_code: "GH" }} action={vi.fn()} />,

@@ -249,13 +249,17 @@ test("quotation acceptance and invoice facts survive role changes and reloads", 
   await acceptance.check();
   await page.getByRole("button", { name: "Accept quotation" }).click();
   await expect(quotation.getByText("Accepted", { exact: true })).toBeVisible();
-  const facts = quotation.locator("dl").first();
+  // Everything the quotation says: prices, payment, guarantee, what is produced and its dates.
+  const facts = quotation.locator("dl").first().locator("..");
   const acceptedFacts = await facts.innerText();
   await page.reload();
   await expect(quotation.getByText("Accepted", { exact: true })).toBeVisible();
   await expect(
     quotation.getByRole("heading", { name: `Quotation ${quoteReference}` }),
   ).toBeVisible();
+  expect(acceptedFacts).toContain("Pay the full price before printing starts.");
+  expect(acceptedFacts).toContain("This quotation does not promise a number of cars or days.");
+  expect(acceptedFacts).toContain("What we'll produce");
   await expect(facts).toHaveText(acceptedFacts, { useInnerText: true });
 
   await page.context().clearCookies();

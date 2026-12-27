@@ -40,9 +40,12 @@ const AREAS = 1;
 const ARTWORK = 2;
 const REVIEW = 3;
 
-/** The step stays in the address, so Refresh, Back and Forward keep the person's place. */
-const stepHref = (campaignId: string, step: number) =>
-  `/advertiser/campaigns/new?campaignId=${campaignId}&step=${STEPS[step]!.toLowerCase()}`;
+/**
+ * The step stays in the address, so Refresh, Back and Forward keep the person's place.
+ * Review also says when files were chosen, as a reload loses them.
+ */
+const stepHref = (campaignId: string, step: number, withFiles = false) =>
+  `/advertiser/campaigns/new?campaignId=${campaignId}&step=${STEPS[step]!.toLowerCase()}${withFiles ? "&artwork=chosen" : ""}`;
 
 const NOT_ADDED = "Not added yet";
 const NO_ARTWORK: Artwork = {
@@ -85,13 +88,14 @@ export function CampaignWizard({
   const [campaignId, setCampaignId] = useState(existingCampaign?.id);
   const [zones, setZones] = useState(initialZones);
   const [artworkPassed, setArtworkPassed] = useState(false);
-  const asked = useSearchParams().get("step");
-  const requested = STEPS.findIndex((label) => label.toLowerCase() === asked);
+  const address = useSearchParams();
+  const requested = STEPS.findIndex((label) => label.toLowerCase() === address.get("step"));
+  // A reloaded Review has lost the chosen files: they are chosen again first.
+  const filesLost = requested === REVIEW && address.get("artwork") === "chosen" && !artworkPassed;
   const step = !campaignId
     ? 0
-    : requested === REVIEW && !artworkPassed
-      ? // A reloaded Review has lost the chosen files: show where to add them again.
-        ARTWORK
+    : filesLost
+      ? ARTWORK
       : requested >= AREAS
         ? requested
         : areasEditable
@@ -128,7 +132,23 @@ export function CampaignWizard({
 
   function goTo(target: number) {
     setResult({});
-    window.history.pushState(null, "", stepHref(campaignId!, target));
+    const withFiles = target === REVIEW && form.getValues().creatives.some(isStarted);
+    window.history.pushState(null, "", stepHref(campaignId!, target, withFiles));
+  }
+
+  /** Every started artwork has its name and its uploaded file; what is missing shows under it. */
+  async function artworkReady() {
+    form.clearErrors("creatives");
+    const fields = form
+      .getValues()
+      .creatives.flatMap((artwork, i) =>
+        isStarted(artwork)
+          ? ([`creatives.${i}.name`, `creatives.${i}.stored_file_id`] as const)
+          : [],
+      );
+    const ready = !fields.length || (await form.trigger(fields, { shouldFocus: true }));
+    setArtworkPassed(ready);
+    return ready;
   }
 
   async function next() {
@@ -136,18 +156,7 @@ export function CampaignWizard({
       if (await form.trigger(BASICS_FIELDS, { shouldFocus: true })) saveDraft();
       return;
     }
-    if (step === ARTWORK) {
-      form.clearErrors("creatives");
-      const fields = form
-        .getValues()
-        .creatives.flatMap((artwork, i) =>
-          isStarted(artwork)
-            ? ([`creatives.${i}.name`, `creatives.${i}.stored_file_id`] as const)
-            : [],
-        );
-      if (fields.length && !(await form.trigger(fields, { shouldFocus: true }))) return;
-      setArtworkPassed(true);
-    }
+    if (step === ARTWORK && !(await artworkReady())) return;
     goTo(step + 1);
   }
 
@@ -198,9 +207,15 @@ export function CampaignWizard({
     });
   }
 
-  function submit() {
+  async function submit() {
     if (sending.current) return;
     sending.current = true;
+    // Back, another file, then the browser's Forward reaches Review before the file is ready.
+    if (!(await artworkReady())) {
+      sending.current = false;
+      goTo(ARTWORK);
+      return;
+    }
     // The RAW input values: the server action parses them itself (the schema's transforms
     // are not idempotent).
     const { basics, creatives } = form.getValues();
@@ -344,6 +359,11 @@ export function CampaignWizard({
         {/* Kept on the page while another step shows, so the chosen files stay. */}
         {campaignId ? (
           <div hidden={step !== ARTWORK}>
+            {filesLost ? (
+              <p role="status" className="mb-5 text-sm">
+                Choose your artwork again. The page lost it when it reloaded.
+              </p>
+            ) : null}
             <ol className="divide-edge divide-y">
               {creatives.fields.map((field, i) => (
                 <li key={field.id} className="py-6 first:pt-0 last:pb-0">
@@ -454,7 +474,7 @@ export function CampaignWizard({
           <Button
             type="button"
             disabled={submitting}
-            onClick={() => (step === REVIEW ? submit() : void next())}
+            onClick={() => void (step === REVIEW ? submit() : next())}
           >
             {submitting ? busy : label}
           </Button>
