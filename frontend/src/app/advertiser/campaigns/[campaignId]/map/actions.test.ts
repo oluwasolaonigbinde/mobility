@@ -63,7 +63,7 @@ it("marks a lost creation response unknown without automatic redispatch", async 
 it("does not turn a definite backend refusal into a successful area", async () => {
   mocks.post.mockRejectedValue(new ApiError(403, { code: "FORBIDDEN", message: "Not permitted" }));
   const state = await createZoneAction({ campaignId, name: "Wuse", zoneType: "target", geometry });
-  expect(state.error).toBeTruthy();
+  expect(state.error).toBe("This area couldn't be saved. Try again.");
   expect(state.zone).toBeUndefined();
 });
 it("checks updated zone identity and campaign membership", async () => {
@@ -81,7 +81,7 @@ it("keeps the authorised route in a confirmed delete", async () => {
 });
 it("refuses an area with no name or a broken shape before calling the server", async () => {
   const noName = await createZoneAction({ campaignId, name: " ", zoneType: "target", geometry });
-  expect(noName.error).toBeTruthy();
+  expect(noName.error).toBe("Give the area a name.");
   const broken = await createZoneAction({
     campaignId,
     name: "Wuse",
@@ -102,7 +102,9 @@ it("reports a refused rename or delete as an error, not a success", async () => 
   mocks.patch.mockRejectedValue(refused);
   mocks.remove.mockRejectedValue(refused);
   const renamed = await updateZoneAction({ campaignId, zoneId, name: "New", zoneType: "target" });
-  expect(renamed.error).toBeTruthy();
-  expect((await deleteZoneAction({ campaignId, zoneId })).error).toBeTruthy();
+  expect(renamed.error).toBe("This area couldn't be saved. Try again.");
+  expect((await deleteZoneAction({ campaignId, zoneId })).error).toBe(
+    "This area couldn't be removed. Try again.",
+  );
   expect((await deleteZoneAction({ campaignId, zoneId: "nope" })).error).toBeTruthy();
 });

@@ -12,6 +12,9 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
 import { CampaignEditForm } from "./campaign-edit-form";
 
+/** A whole amount without its ".00", which is easier to change. */
+const withoutKobo = (amount: string | null | undefined) => amount?.replace(/\.00$/, "") ?? "";
+
 export const metadata: Metadata = { title: "Edit campaign" };
 
 export default async function EditCampaignPage({
@@ -46,19 +49,7 @@ export default async function EditCampaignPage({
 
   return (
     <div className="animate-rise mx-auto max-w-3xl">
-      <nav aria-label="Breadcrumb" className="micro text-faint mb-4">
-        <Link href="/advertiser/campaigns" className="hover:text-muted">
-          Campaigns
-        </Link>{" "}
-        /{" "}
-        <Link href={campaignHref} className="hover:text-muted">
-          {campaign.name}
-        </Link>{" "}
-        / <span className="text-muted">Edit details</span>
-      </nav>
-      <h1 className="font-display mb-6 text-3xl font-semibold tracking-tight">
-        Edit campaign details
-      </h1>
+      <PageHeader title={`Edit ${campaign.name}`} />
       <Panel className="p-6">
         {editable ? (
           <CampaignEditForm
@@ -69,21 +60,30 @@ export default async function EditCampaignPage({
               description: campaign.description ?? "",
               start_at: toLagosDatetimeLocal(campaign.start_at),
               end_at: toLagosDatetimeLocal(campaign.end_at),
-              budget_amount: campaign.budget_amount ?? "",
-              daily_budget_amount: campaign.daily_budget_amount ?? "",
+              budget_amount: withoutKobo(campaign.budget_amount),
+              daily_budget_amount: withoutKobo(campaign.daily_budget_amount),
             }}
           />
         ) : (
-          <div className="flex flex-col gap-3 text-sm">
-            <p>
-              This campaign is {statusLabel[campaign.status].toLowerCase()}, so its details can no
-              longer be edited here.
-            </p>
-            <p className="text-muted">To change a running campaign, use Request a change.</p>
-            <Link href={campaignHref} className="text-amber underline">
-              Back to the campaign
-            </Link>
-          </div>
+          <p className="text-sm">
+            This campaign is {statusLabel[campaign.status].toLowerCase()}, so its details can&apos;t
+            be edited
+            {["approved", "active", "paused"].includes(campaign.status) ? (
+              <>
+                {" "}
+                here. Open{" "}
+                <Link
+                  href={`${campaignHref}?manage=review#manage`}
+                  className="text-green font-semibold underline"
+                >
+                  Change or cancel
+                </Link>{" "}
+                on its page to ask for a budget or date change.
+              </>
+            ) : (
+              "."
+            )}
+          </p>
         )}
       </Panel>
     </div>

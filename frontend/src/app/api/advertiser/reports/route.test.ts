@@ -36,6 +36,19 @@ it("keeps the session server-side and sends the same chosen-period request", asy
   expect(result.headers.get("cache-control")).toBe("no-store");
 });
 
+it.each([
+  ["REPORT_NO_CAMPAIGNS", 409, "There are no campaigns to report on."],
+  ["REPORT_TOO_LARGE", 422, "Choose fewer campaigns or a shorter reporting period."],
+  ["REPORT_REQUEST_CONFLICT", 409, "This request was already used. Start a new report."],
+])("gives the real reason a report was refused (%s)", async (code, status, message) => {
+  mocks.post.mockRejectedValue(new ApiError(status, { code, message: "Private detail" }));
+  const result = await POST(
+    new Request("http://localhost/api/advertiser/reports", { method: "POST", body: "{}" }),
+  );
+  expect(result.status).toBe(status);
+  expect((await result.json()).error.message).toBe(message);
+});
+
 it("lists one campaign without returning a session token", async () => {
   mocks.get.mockResolvedValue({ data: { items: [], total: 0 } });
   const result = await GET(

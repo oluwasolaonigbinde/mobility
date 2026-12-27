@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { Field, TextareaField } from "@/components/ui/field";
 import { updateCampaignDetailsAction, type CampaignEditState } from "../actions";
 
@@ -81,14 +81,10 @@ export function CampaignEditForm({
         <Button type="submit" disabled={pending}>
           {pending ? "Saving…" : "Save changes"}
         </Button>
-        <Link href={`/advertiser/campaigns/${campaignId}`} className="text-muted text-sm underline">
+        <Link href={`/advertiser/campaigns/${campaignId}`} className={buttonClass("ghost")}>
           Cancel
         </Link>
       </div>
-      <p className="micro text-muted">
-        Saving keeps the campaign in its current status. Submit it for review from the campaign page
-        when it is ready.
-      </p>
     </form>
   );
 }

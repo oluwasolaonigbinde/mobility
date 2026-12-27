@@ -8,14 +8,24 @@ vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "session" })
 vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ GET: vi.fn() }) }));
 vi.mock("@/lib/advertiser/page-data", () => ({ loadAllAdvertiserPages: mocks.load }));
 vi.mock("./report-list", () => ({
-  Reports: ({ campaigns }: { campaigns: { id: string; name: string }[] }) => (
-    <select aria-label="Campaign">
-      {campaigns.map((campaign) => (
-        <option key={campaign.id} value={campaign.id}>
-          {campaign.name}
-        </option>
-      ))}
-    </select>
+  Reports: ({
+    campaigns,
+    title,
+    offset,
+  }: {
+    campaigns: { id: string; name: string }[];
+    title: string;
+    offset: number;
+  }) => (
+    <section aria-label={`${title} from ${offset}`}>
+      <select aria-label="Campaign">
+        {campaigns.map((campaign) => (
+          <option key={campaign.id} value={campaign.id}>
+            {campaign.name}
+          </option>
+        ))}
+      </select>
+    </section>
   ),
 }));
 
@@ -51,9 +61,9 @@ describe("ReportsPage campaign choices", () => {
       ],
     });
 
-    render(await ReportsPage());
+    render(await ReportsPage({ searchParams: Promise.resolve({ offset: "25" }) }));
 
-    expect(screen.getByRole("heading", { name: "Reports" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Reports from 25" })).toBeInTheDocument();
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
       "Running",
       "Paused",
@@ -65,7 +75,7 @@ describe("ReportsPage campaign choices", () => {
   it("shows a retry when the campaign list can't be loaded", async () => {
     mocks.load.mockResolvedValue({ available: false, reason: "unavailable" });
 
-    render(await ReportsPage());
+    render(await ReportsPage({ searchParams: Promise.resolve({}) }));
 
     expect(screen.getByText(/^Your reports couldn't be loaded\./)).toBeInTheDocument();
     expect(screen.queryByRole("option")).not.toBeInTheDocument();

@@ -164,7 +164,9 @@ describe("ZonesEditor MapLibre compatibility", () => {
     expect(screen.getByTestId("zones-map")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Delete Central Abuja" }));
-    expect(screen.getByRole("alertdialog")).toHaveTextContent("Delete Central Abuja?");
+    expect(screen.getByRole("alertdialog")).toHaveTextContent(
+      "Delete Central Abuja?You can't undo this.",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Keep area" }));
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
@@ -200,7 +202,7 @@ describe("ZonesEditor MapLibre compatibility", () => {
     act(() => mapHandlers.get("load")?.());
 
     fireEvent.click(screen.getByRole("button", { name: "Delete Central Abuja" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm deletion" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete area" }));
 
     await waitFor(() =>
       expect(deleteZoneAction).toHaveBeenCalledWith({
@@ -246,6 +248,7 @@ describe("ZonesEditor MapLibre compatibility", () => {
     );
     expect(await screen.findByRole("button", { name: /^Wuse II/ })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Area saved.");
   });
   it("keeps the edit open and says why when a rename is refused", async () => {
     updateZoneAction.mockResolvedValue({ error: "Name already used" });
@@ -269,9 +272,10 @@ describe("ZonesEditor MapLibre compatibility", () => {
     });
     render(<ZonesEditor editable campaignId={zone.campaign_id} zones={[zone]} />);
     fireEvent.click(screen.getByRole("button", { name: "Delete Central Abuja" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm deletion" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete area" }));
     await screen.findByText("No areas yet. Draw your first main area on the map.");
     expect(screen.queryByRole("button", { name: "Delete Central Abuja" })).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Area deleted.");
   });
   it("blocks repeated non-idempotent area creation after an unknown result until inspection", async () => {
     createZoneAction.mockResolvedValue({ unknownOutcome: true, error: "Area save not confirmed" });
