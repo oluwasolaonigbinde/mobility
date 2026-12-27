@@ -191,7 +191,7 @@ function Earnings({
           </View>
         ))
       ) : (
-        <AppText style={styles.muted}>No earnings yet.</AppText>
+        <AppText style={styles.empty}>No earnings yet.</AppText>
       )}
       {money.notes.map((note) => (
         <AppText key={note} variant="small" style={styles.note}>
@@ -219,6 +219,7 @@ const styles = StyleSheet.create({
   offer: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16, paddingVertical: 8 },
   action: { marginTop: 20 },
   muted: { color: colors.muted },
+  empty: { color: colors.muted, marginTop: 8 },
   // The 44-point "See all" doesn't push the heading down.
   earningsHead: {
     marginVertical: -8,
