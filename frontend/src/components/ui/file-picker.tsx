@@ -92,6 +92,9 @@ export function FilePicker({
         className="sr-only"
         onChange={(event) => {
           const next = event.currentTarget.files?.[0];
+          // No form reads an input without a name, and an empty one lets the same file be
+          // chosen again after a failed upload.
+          if (!name) event.currentTarget.value = "";
           setFile(next);
           setPreview(
             next?.type.startsWith("image/") && typeof URL.createObjectURL === "function"
@@ -112,7 +115,7 @@ export function FilePicker({
           <img src={preview} alt="" className="size-10 shrink-0 rounded object-cover" />
         ) : null}
         {/* On a narrow card the buttons drop below, so the name gets the full width. */}
-        <div className="min-w-0 flex-1 basis-40">
+        <div className={cx("min-w-0 flex-1", (file || state !== "idle") && "basis-40")}>
           {file ? (
             <p className="line-clamp-2 text-sm [overflow-wrap:anywhere]" title={file.name}>
               {file.name}

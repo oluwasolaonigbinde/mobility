@@ -16,6 +16,9 @@ import {
 const WRITE_ACCESS_MESSAGE =
   "Your advertiser access is unavailable. Ask Terrax Media to check your account.";
 
+/** The artwork may have been added: sending it again could be refused as already used. */
+const UNKNOWN = "Check the campaign before trying again.";
+
 export interface CreateCampaignState {
   error?: string;
   /** Set when the campaign was created but a creative failed — the UI links to it. */
@@ -97,7 +100,7 @@ export async function createCampaignAction(
     revalidatePath("/advertiser/campaigns");
     return { createdCampaignId: campaignId };
   }
-  for (const [index, creative] of creatives.entries()) {
+  for (const creative of creatives) {
     try {
       await api.POST("/api/v1/advertiser/campaigns/{campaign_id}/creatives", {
         params: { path: { campaign_id: campaignId } },
@@ -115,16 +118,20 @@ export async function createCampaignAction(
       const reason = publicActionError(
         error,
         {
-          CREATIVE_FILE_ALREADY_BOUND: "that file is already attached elsewhere",
-          CREATIVE_FILE_NOT_CLEARED: "that file has not passed its security scan",
-          CREATIVE_TYPE_MISMATCH: "that file does not match the selected creative type",
+          CREATIVE_FILE_ALREADY_BOUND:
+            "This file is already used on a campaign. Upload a different one.",
+          CREATIVE_FILE_NOT_CLEARED: "Your file isn't ready yet. Choose it again.",
+          CREATIVE_TYPE_MISMATCH: "The file type changed. Choose the file again.",
           CAMPAIGN_ARTWORK_LOCKED:
-            "this campaign's artwork is locked. Use Change the design on its page.",
+            "This campaign's artwork is locked. Use Change the design on its page.",
         },
-        "the attachment result is not yet confirmed",
+        UNKNOWN,
       );
       return {
-        error: `Your draft is saved, but artwork ${index + 1} ("${creative.name}") couldn't be attached: ${reason}`,
+        error:
+          reason === UNKNOWN
+            ? `Your draft is saved, but we couldn't confirm that "${creative.name}" was added. ${UNKNOWN}`
+            : `Your draft is saved, but "${creative.name}" wasn't added. ${reason}`,
         createdCampaignId: campaignId,
       };
     }

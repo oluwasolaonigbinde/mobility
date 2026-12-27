@@ -74,6 +74,11 @@ it.each(["absent", "cross-tenant"])(
     render(await Page({ searchParams: Promise.resolve({ campaignId: id }) }));
     expect(screen.getByText(/^Your saved draft couldn't be loaded\./)).toBeInTheDocument();
     expect(screen.queryByTestId("wizard")).toBeNull();
+    expect(screen.getByRole("heading", { name: "New campaign" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "All campaigns" })).toHaveAttribute(
+      "href",
+      "/advertiser/campaigns",
+    );
   },
 );
 it.each(["campaign", "areas"])(
@@ -109,7 +114,7 @@ it.each(["approved", "paused"])(
     }));
     render(await Page({ searchParams: Promise.resolve({ campaignId: id }) }));
     expect(screen.queryByTestId("wizard")).toBeNull();
-    expect(screen.getByRole("link", { name: /Send a new design/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Change the design" })).toHaveAttribute(
       "href",
       `/advertiser/campaigns/${id}#change-design`,
     );
@@ -119,7 +124,7 @@ it("never opens the artwork wizard for a running campaign, even if commercial da
   mocks.get.mockResolvedValue({ data: { id, name: "Running campaign", status: "active" } });
   render(await Page({ searchParams: Promise.resolve({ campaignId: id }) }));
   expect(screen.queryByTestId("wizard")).toBeNull();
-  expect(screen.getByRole("link", { name: /Send a new design/ })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Change the design" })).toBeInTheDocument();
   expect(mocks.get).toHaveBeenCalledTimes(1);
 });
 

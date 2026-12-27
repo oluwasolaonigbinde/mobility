@@ -112,8 +112,8 @@ export function formatDateRange(
   start: string | null | undefined,
   end: string | null | undefined,
 ): string {
-  if (!start && !end) return "No window set";
-  return `${formatDate(start)} → ${formatDate(end)}`;
+  if (!start && !end) return "No dates yet";
+  return `${formatDate(start)} to ${formatDate(end)}`;
 }
 
 export function formatKm(meters: string | number | null | undefined): string {

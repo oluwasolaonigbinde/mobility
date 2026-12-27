@@ -127,8 +127,6 @@ describe("ZonesEditor MapLibre compatibility", () => {
     });
     render(<ZonesEditor campaignId={zone.campaign_id} zones={[zone]} editable={false} />);
     expect(screen.getByText(zone.name)).toBeVisible();
-    expect(screen.getByText("Your saved campaign areas.")).toBeVisible();
-    expect(screen.queryByText("Draw your areas on this simple preview map.")).toBeNull();
     expect(screen.queryByRole("button", { name: "Draw area" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
     expect(screen.queryByRole("button", { name: `Delete ${zone.name}` })).toBeNull();
@@ -287,7 +285,7 @@ describe("ZonesEditor MapLibre compatibility", () => {
     act(() => mapHandlers.get("load")?.());
     fireEvent.click(screen.getByRole("button", { name: "Draw area" }));
     act(() => drawHandlers.get("finish")?.("drawing"));
-    fireEvent.change(screen.getByPlaceholderText("Area name, e.g. Wuse II"), {
+    fireEvent.change(screen.getByLabelText("Area name"), {
       target: { value: "Wuse" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save area" }));
@@ -320,7 +318,7 @@ describe("ZonesEditor MapLibre compatibility", () => {
     act(() => mapHandlers.get("load")?.());
     fireEvent.click(screen.getByRole("button", { name: "Draw area" }));
     act(() => drawHandlers.get("finish")?.("drawing"));
-    fireEvent.change(screen.getByPlaceholderText("Area name, e.g. Wuse II"), {
+    fireEvent.change(screen.getByLabelText("Area name"), {
       target: { value: zone.name },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save area" }));
@@ -335,7 +333,6 @@ it("keeps an empty read-only map honest without drawing instructions", () => {
     return fakeMap();
   });
   render(<ZonesEditor campaignId={zone.campaign_id} zones={[]} editable={false} />);
-  expect(screen.getByText("Your saved campaign areas.")).toBeVisible();
   expect(screen.getByText("No areas recorded.")).toBeVisible();
   expect(screen.queryByText(/Draw your/)).not.toBeInTheDocument();
 });

@@ -1,20 +1,63 @@
+import { useSyncExternalStore } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ create: vi.fn(), areas: vi.fn() }));
+const mocks = vi.hoisted(() => ({ create: vi.fn(), areas: vi.fn(), upload: vi.fn() }));
 vi.mock("./actions", () => ({ createCampaignAction: mocks.create }));
 vi.mock("../[campaignId]/map/zones-editor", () => ({
-  ZonesEditor: (props: { campaignId: string }) => {
+  ZonesEditor: (props: {
+    campaignId: string;
+    zones: unknown[];
+    onZonesChange: (zones: unknown[]) => void;
+  }) => {
     mocks.areas(props);
-    return <p>Choose areas for {props.campaignId}</p>;
+    return (
+      <>
+        <p>Choose areas for {props.campaignId}</p>
+        <button
+          type="button"
+          onClick={() =>
+            props.onZonesChange([
+              { id: "a", name: "Wuse II", zone_type: "target" },
+              { id: "b", name: "Garki", zone_type: "exclusion" },
+            ])
+          }
+        >
+          Draw two
+        </button>
+      </>
+    );
   },
 }));
-vi.mock("@/lib/files/creative-upload", () => ({
-  CREATIVE_UPLOAD_PHASE_LABELS: { clean: "File ready", scanning: "Checking file…" },
-  uploadCreativeFile: vi.fn(async (_file: File, onPhase: (phase: string) => void) => {
-    onPhase("clean");
-    return { storedFileId: "00000000-0000-4000-8000-0000000000f1", creativeType: "image" };
-  }),
+vi.mock("@/lib/files/creative-upload", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/files/creative-upload")>()),
+  uploadCreativeFile: mocks.upload,
+}));
+// Next follows the address after pushState and replaceState, as after Back.
+const listeners = new Set<() => void>();
+for (const name of ["pushState", "replaceState"] as const) {
+  const original = window.history[name].bind(window.history);
+  window.history[name] = (...args) => {
+    original(...args);
+    for (const listener of [...listeners]) listener();
+  };
+}
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  useSearchParams: () =>
+    new URLSearchParams(
+      useSyncExternalStore(
+        (listener) => {
+          listeners.add(listener);
+          window.addEventListener("popstate", listener);
+          return () => {
+            listeners.delete(listener);
+            window.removeEventListener("popstate", listener);
+          };
+        },
+        () => window.location.search,
+      ),
+    ),
 }));
 import { CampaignWizard } from "./wizard";
 const id = "00000000-0000-4000-8000-00000000000a";
@@ -22,7 +65,15 @@ beforeEach(() => {
   vi.resetAllMocks();
   window.history.replaceState(null, "", "/advertiser/campaigns/new");
   mocks.create.mockResolvedValue({ createdCampaignId: id });
+  mocks.upload.mockResolvedValue({
+    storedFileId: "00000000-0000-4000-8000-0000000000f1",
+    creativeType: "image",
+  });
 });
+const go = async (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(screen.getByRole("button", { name: "Continue" }));
+const file = () => screen.getByLabelText(/^Artwork file/);
+const step = () => document.querySelector('[aria-current="step"]')!.textContent!.trim();
 it("saves a draft before areas, then offers design and review without auto-submitting", async () => {
   const user = userEvent.setup();
   const { container } = render(<CampaignWizard currency="NGN" />);
@@ -33,7 +84,7 @@ it("saves a draft before areas, then offers design and review without auto-submi
   fireEvent.change(screen.getByLabelText("Ends, Nigeria time (WAT)"), {
     target: { value: "2026-11-10T00:00" },
   });
-  await user.click(screen.getByRole("button", { name: "Continue →" }));
+  await user.click(screen.getByRole("button", { name: /[Cc]ontinue$/ }));
   expect(await screen.findByText(`Choose areas for ${id}`)).toBeInTheDocument();
   expect(mocks.create).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -44,21 +95,28 @@ it("saves a draft before areas, then offers design and review without auto-submi
     expect.any(String),
     true,
   );
-  expect(window.location.search).toBe(`?campaignId=${id}`);
+  expect(window.location.search).toBe(`?campaignId=${id}&step=areas`);
   expect(screen.queryByLabelText("Campaign name *")).toBeNull();
-  await user.click(screen.getByRole("button", { name: "Continue →" }));
-  expect(await screen.findByRole("button", { name: "+ Add artwork" })).toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Continue →" }));
-  expect(screen.getByRole("heading", { name: "Review your draft" })).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: /[Cc]ontinue$/ }));
+  // The first artwork's form is open, and may be left as it is.
+  expect(screen.getByLabelText("Artwork name *")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Add another artwork" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: /[Cc]ontinue$/ }));
+  expect(step()).toBe("4 Review");
   expect(screen.getByText("Dates")).toBeVisible();
+  // What is missing is said; what was optional is left out.
+  expect(screen.getAllByText("Not added yet")).toHaveLength(3);
+  expect(screen.queryByText("Description", { selector: "dt" })).toBeNull();
   expect(screen.queryByText("Draft")).toBeNull();
-  expect(screen.getByText("3 Nov 2026 → 10 Nov 2026")).toBeVisible();
+  expect(screen.getByText("3 Nov 2026 to 10 Nov 2026")).toBeVisible();
   expect(screen.queryByText(/Existing campaign/)).not.toBeInTheDocument();
   expect(mocks.create).toHaveBeenCalledTimes(1);
   expect(container.querySelector("form form")).toBeNull();
-  await user.click(screen.getByRole("button", { name: "Finish draft" }));
+  await user.click(screen.getByRole("button", { name: "Save draft" }));
   await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(2));
   expect(mocks.create.mock.calls[1]![1]).toBe(id);
+  // The untouched artwork form is not sent.
+  expect(mocks.create.mock.calls[1]![0].creatives).toEqual([]);
 });
 it("writes the recovery UUID before dispatch, freezes the payload and reuses both on an unknown retry", async () => {
   const requestId = "00000000-0000-4000-8000-00000000000b";
@@ -70,12 +128,12 @@ it("writes the recovery UUID before dispatch, freezes the payload and reuses bot
   render(<CampaignWizard currency="NGN" campaignRequestId={requestId} />);
   const name = screen.getByLabelText("Campaign name *");
   await user.type(name, "Original details");
-  await user.click(screen.getByRole("button", { name: "Continue →" }));
+  await user.click(screen.getByRole("button", { name: /[Cc]ontinue$/ }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Draft result unknown");
   expect(name).toBeDisabled();
   expect(mocks.areas).not.toHaveBeenCalled();
-  await waitFor(() => expect(screen.getByRole("button", { name: "Continue →" })).toBeEnabled());
-  await user.click(screen.getByRole("button", { name: "Continue →" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: /[Cc]ontinue$/ })).toBeEnabled());
+  await user.click(screen.getByRole("button", { name: /[Cc]ontinue$/ }));
   expect(mocks.create).toHaveBeenCalledTimes(2);
   expect(mocks.create.mock.calls[1]).toEqual(mocks.create.mock.calls[0]);
 });
@@ -90,7 +148,7 @@ it("does not create twice on a pending draft save", async () => {
   const user = userEvent.setup();
   render(<CampaignWizard currency="NGN" />);
   await user.type(screen.getByLabelText("Campaign name *"), "Draft");
-  await user.dblClick(screen.getByRole("button", { name: "Continue →" }));
+  await user.dblClick(screen.getByRole("button", { name: /[Cc]ontinue$/ }));
   expect(mocks.create).toHaveBeenCalledTimes(1);
   expect(mocks.areas).not.toHaveBeenCalled();
   await act(async () => finish({ createdCampaignId: id }));
@@ -106,11 +164,11 @@ it("keeps exact budget strings through draft save and final review", async () =>
   render(<CampaignWizard currency="NGN" />);
   await user.type(screen.getByLabelText("Campaign name *"), "Precise budget");
   await user.type(screen.getByLabelText("Total budget (NGN)"), "1234567.89");
-  await user.type(screen.getByLabelText("Daily budget (NGN)"), "10000.00");
-  await user.click(screen.getByRole("button", { name: "Continue →" }));
+  await user.type(screen.getByLabelText("Daily budget (NGN), optional"), "10000.00");
+  await user.click(screen.getByRole("button", { name: /[Cc]ontinue$/ }));
   await screen.findByText(`Choose areas for ${id}`);
-  await user.click(screen.getByRole("button", { name: "Continue →" }));
-  await user.click(screen.getByRole("button", { name: "Continue →" }));
+  await user.click(screen.getByRole("button", { name: /[Cc]ontinue$/ }));
+  await user.click(screen.getByRole("button", { name: /[Cc]ontinue$/ }));
   expect(screen.getByText("₦1,234,567.89")).toBeInTheDocument();
   // A whole amount reads like every other budget in the portal, without ".00".
   expect(screen.getByText("₦10,000")).toBeInTheDocument();
@@ -129,13 +187,13 @@ it("starts submitted artwork recovery at design and keeps saved areas read-only 
       areasEditable={false}
     />,
   );
-  expect(screen.getByRole("button", { name: "+ Add artwork" })).toBeInTheDocument();
+  expect(screen.getByLabelText("Artwork name *")).toBeVisible();
   expect(mocks.areas).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole("button", { name: /Back/ }));
   expect(mocks.areas).toHaveBeenLastCalledWith(
     expect.objectContaining({ campaignId: id, editable: false }),
   );
-  expect(screen.queryByText(/Your draft is saved. Draw/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Draw the areas/)).not.toBeInTheDocument();
   expect(screen.getByText(/Contact Terrax Media if you need to change them/)).toBeInTheDocument();
 });
 
@@ -147,7 +205,7 @@ it("unlocks the details after a definite refusal so the next save carries the ed
   render(<CampaignWizard currency="NGN" />);
   const name = screen.getByLabelText("Campaign name *");
   await user.type(name, "First try");
-  await user.click(screen.getByRole("button", { name: "Continue →" }));
+  await user.click(screen.getByRole("button", { name: /[Cc]ontinue$/ }));
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "The daily budget cannot exceed the total budget.",
   );
@@ -155,7 +213,7 @@ it("unlocks the details after a definite refusal so the next save carries the ed
   expect(window.location.search).toBe("");
   await user.clear(name);
   await user.type(name, "Second try");
-  await user.click(screen.getByRole("button", { name: "Continue →" }));
+  await user.click(screen.getByRole("button", { name: /[Cc]ontinue$/ }));
   expect(await screen.findByText(`Choose areas for ${id}`)).toBeInTheDocument();
   expect(mocks.create).toHaveBeenCalledTimes(2);
   expect(mocks.create.mock.calls[1]![0].basics.name).toBe("Second try");
@@ -166,13 +224,13 @@ it("says a daily budget above the total is wrong before saving anything", async 
   render(<CampaignWizard currency="NGN" />);
   await user.type(screen.getByLabelText("Campaign name *"), "Too much per day");
   await user.type(screen.getByLabelText("Total budget (NGN)"), "100000");
-  await user.type(screen.getByLabelText("Daily budget (NGN)"), "200000");
-  await user.click(screen.getByRole("button", { name: "Continue →" }));
+  await user.type(screen.getByLabelText("Daily budget (NGN), optional"), "200000");
+  await user.click(screen.getByRole("button", { name: /[Cc]ontinue$/ }));
   expect(
     await screen.findByText("The daily budget cannot exceed the total budget."),
   ).toBeInTheDocument();
   expect(mocks.create).not.toHaveBeenCalled();
-  expect(screen.getByLabelText("Daily budget (NGN)")).toBeEnabled();
+  expect(screen.getByLabelText("Daily budget (NGN), optional")).toBeEnabled();
 });
 
 it.each([
@@ -197,16 +255,103 @@ it.each([
   render(<CampaignWizard currency="NGN" />);
   const name = screen.getByLabelText("Campaign name *");
   await user.type(name, "Maybe saved");
-  await user.click(screen.getByRole("button", { name: "Continue →" }));
+  await user.click(screen.getByRole("button", { name: /[Cc]ontinue$/ }));
   await screen.findByRole("alert");
   const recovery = window.location.search;
   expect(recovery).toMatch(/^\?requestId=/);
-  await waitFor(() => expect(screen.getByRole("button", { name: "Continue →" })).toBeEnabled());
-  await user.click(screen.getByRole("button", { name: "Continue →" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: /[Cc]ontinue$/ })).toBeEnabled());
+  await user.click(screen.getByRole("button", { name: /[Cc]ontinue$/ }));
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Your advertiser access is unavailable.",
   );
   expect(mocks.create).toHaveBeenCalledTimes(2);
   expect(name).toBeDisabled();
   expect(window.location.search).toBe(recovery);
+});
+
+it("keeps the step in the address, so Back and Refresh keep the person's place", async () => {
+  const user = userEvent.setup();
+  const saved = { id, name: "Saved" };
+  const { unmount } = render(<CampaignWizard currency="NGN" existingCampaign={saved} />);
+  expect(step()).toBe("2 Areas");
+  await user.click(screen.getByRole("button", { name: "Draw two" }));
+  await go(user);
+  expect(window.location.search).toBe(`?campaignId=${id}&step=artwork`);
+  await go(user);
+  expect(step()).toBe("4 Review");
+  expect(screen.getByText("Wuse II, Garki (avoid)")).toBeVisible();
+  act(() => window.history.back());
+  await waitFor(() => expect(step()).toBe("3 Artwork"));
+  await user.click(screen.getByRole("button", { name: "Back" }));
+  // The areas drawn before are still on the map.
+  expect(mocks.areas).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      zones: [expect.objectContaining({ name: "Wuse II" }), expect.anything()],
+    }),
+  );
+  unmount();
+  window.history.replaceState(null, "", `/advertiser/campaigns/new?campaignId=${id}&step=review`);
+  render(<CampaignWizard currency="NGN" existingCampaign={saved} />);
+  expect(step()).toBe("3 Artwork");
+});
+
+it("keeps a chosen file between steps and sends it once, with the type it really has", async () => {
+  mocks.upload.mockResolvedValue({
+    storedFileId: "00000000-0000-4000-8000-0000000000f1",
+    creativeType: "pdf",
+  });
+  let finish!: (state: object) => void;
+  mocks.create.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+  window.history.replaceState(null, "", `/advertiser/campaigns/new?campaignId=${id}&step=artwork`);
+  const user = userEvent.setup();
+  render(<CampaignWizard currency="NGN" existingCampaign={{ id, name: "Saved" }} />);
+  expect(screen.getByRole("link", { name: "Basics" })).toHaveAttribute(
+    "href",
+    `/advertiser/campaigns/${id}/edit`,
+  );
+  await user.type(screen.getByLabelText("Artwork name *"), "Full wrap");
+  await go(user);
+  expect(await screen.findByText("Add your artwork file first")).toBeVisible();
+  await user.upload(file(), new File(["%PDF"], "wrap.pdf", { type: "application/pdf" }));
+  expect(await screen.findByText("Uploaded")).toBeVisible();
+  expect(screen.queryByText("Add your artwork file first")).toBeNull();
+  expect(screen.getByText("PDFs can't be shown on the car preview.")).toBeVisible();
+  expect(screen.queryByText(/You can also add your artwork later/)).toBeNull();
+  expect(screen.getByRole("button", { name: "Add another artwork" })).toBeVisible();
+  // Leaving for the edit page would lose the file.
+  expect(screen.queryByRole("link", { name: "Basics" })).toBeNull();
+  await go(user);
+  expect(screen.getByText("Full wrap", { selector: "dd" })).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Back" }));
+  expect(screen.getByText("wrap.pdf")).toBeVisible();
+  await go(user);
+  await user.dblClick(screen.getByRole("button", { name: "Save draft" }));
+  expect(mocks.create).toHaveBeenCalledTimes(1);
+  expect(mocks.create.mock.calls[0]![0].creatives).toEqual([
+    {
+      name: "Full wrap",
+      creative_type: "pdf",
+      placement: "vehicle_exterior",
+      stored_file_id: "00000000-0000-4000-8000-0000000000f1",
+      original_filename: "wrap.pdf",
+    },
+  ]);
+  await act(async () =>
+    finish({ error: `Your draft is saved, but "Full wrap" wasn't added.`, createdCampaignId: id }),
+  );
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+  expect(screen.getByRole("link", { name: "Open the campaign" })).toHaveAttribute(
+    "href",
+    `/advertiser/campaigns/${id}`,
+  );
+});
+
+it("never shows a browser's own words when an upload fails", async () => {
+  mocks.upload.mockRejectedValue(new TypeError("Failed to fetch"));
+  window.history.replaceState(null, "", `/advertiser/campaigns/new?campaignId=${id}&step=artwork`);
+  render(<CampaignWizard currency="NGN" existingCampaign={{ id, name: "Saved" }} />);
+  await userEvent.upload(file(), new File(["x"], "wrap.png", { type: "image/png" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    /^The upload couldn't be finished\. Select the file again to retry\.$/,
+  );
 });

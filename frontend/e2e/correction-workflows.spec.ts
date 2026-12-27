@@ -138,7 +138,7 @@ test("campaign attachment recovery survives reload without another campaign", as
   await uploads(page, "/api/advertiser/files");
   await page.goto("/advertiser/campaigns/new");
   await page.getByLabel("Campaign name *").fill("Recovery campaign");
-  await page.getByRole("button", { name: "Continue →" }).click();
+  await page.getByRole("button", { name: "Save and continue" }).click();
   async function attach() {
     await page.getByRole("button", { name: "+ Add creative" }).click();
     await page.getByLabel("Creative name *").fill("Missing wrap");
@@ -148,7 +148,7 @@ test("campaign attachment recovery survives reload without another campaign", as
       buffer: Buffer.from("synthetic creative"),
     });
     await expect(page.getByText("wrap.png passed security scan", { exact: false })).toBeVisible();
-    await page.getByRole("button", { name: "Continue →" }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
   }
   await attach();
   expect((await (await request.get("http://127.0.0.1:38100/__test__/p08")).json()).creates).toBe(0);

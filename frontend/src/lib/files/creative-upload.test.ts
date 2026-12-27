@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CREATIVE_UPLOAD_PHASE_LABELS, uploadCreativeFile } from "./creative-upload";
+import { creativeUploadMessage, uploadCreativeFile } from "./creative-upload";
 
-it("labels the scan wait as checking the file", () => {
-  expect(CREATIVE_UPLOAD_PHASE_LABELS.scanning).toBe("Checking file…");
+it("replaces a browser's own words with what to do", () => {
+  expect(creativeUploadMessage(new TypeError("Failed to fetch"))).toBe(
+    "The upload couldn't be finished. Select the file again to retry.",
+  );
 });
 
 function json(body: unknown, status = 200) {
@@ -74,7 +76,7 @@ describe("uploadCreativeFile", () => {
         new File([new Uint8Array([1])], "wrap.png", { type: "image/png" }),
         () => undefined,
       ),
-    ).rejects.toThrow("The upload failed. Try again.");
+    ).rejects.toThrow("The upload couldn't be finished.");
   });
 
   it("resumes confirmation after its committed response is lost", async () => {
@@ -146,7 +148,7 @@ describe("uploadCreativeFile", () => {
 it.each([
   ["infected", "This file failed our safety check. Try another file."],
   ["rejected", "Use a PNG, JPEG, WebP or PDF file."],
-  ["error", "We couldn't check this file. Retry the upload."],
+  ["error", "We couldn't check this file. Select it again to retry."],
 ])("does not accept artwork after the safety check reports %s", async (scan_status, message) => {
   vi.stubGlobal("crypto", {
     randomUUID: () => "11111111-1111-4111-8111-111111111111",

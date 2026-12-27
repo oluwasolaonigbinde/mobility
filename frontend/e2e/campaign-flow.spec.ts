@@ -417,7 +417,7 @@ test("a campaign goes from submission through approval to Operations' production
 
     // List → wizard
     await page.goto("/advertiser/campaigns");
-    await page.getByRole("link", { name: "+ New campaign" }).click();
+    await page.getByRole("link", { name: "New campaign", exact: true }).click();
     await page.waitForURL("**/advertiser/campaigns/new");
 
     // Step 1 — basics. D38(d): review needs dates, a total budget and a target area.
@@ -425,24 +425,24 @@ test("a campaign goes from submission through approval to Operations' production
     await page.getByLabel("Starts, Nigeria time (WAT)").fill("2027-01-10T09:00");
     await page.getByLabel("Ends, Nigeria time (WAT)").fill("2027-02-10T18:00");
     await page.getByLabel(/Total budget/).fill("1500000");
-    await page.getByRole("button", { name: "Continue →" }).click();
+    await page.getByRole("button", { name: "Save and continue" }).click();
 
     // Saving Basics creates one recoverable draft before Areas (REQ-209).
-    await expect(page).toHaveURL(/\/new\?campaignId=[0-9a-f-]{36}$/);
+    await expect(page).toHaveURL(/\/new\?campaignId=[0-9a-f-]{36}&step=areas$/);
     const savedDraftId = new URL(page.url()).searchParams.get("campaignId");
     campaignId = savedDraftId ?? undefined;
     await expect(page.locator('[aria-current="step"]')).toHaveText("2 Areas");
     // Area drawing has its own journey; the API target-area setup below remains explicit.
-    await page.getByRole("button", { name: "Continue →" }).click();
-    await expect(page.getByRole("button", { name: "+ Add artwork" })).toBeVisible();
-    await page.getByRole("button", { name: "Continue →" }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await expect(page.getByLabel("Artwork name *")).toBeVisible();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
 
     // Step 4 — review shows the saved draft without creating another campaign.
     await expect(page.getByText(name, { exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Review your draft" })).toBeVisible();
-    await expect(page.getByText("Add later", { exact: true })).toBeVisible();
-    // Finish the saved draft; retain the bounded click and require its redirect.
-    await page.getByRole("button", { name: "Finish draft" }).click({ timeout: 5_000 });
+    await expect(page.locator('[aria-current="step"]')).toHaveText("4 Review");
+    await expect(page.getByText("Not added yet", { exact: true })).toHaveCount(2);
+    // Keep the saved draft; retain the bounded click and require its redirect.
+    await page.getByRole("button", { name: "Save draft" }).click({ timeout: 5_000 });
 
     // Detail page for the new campaign
     await page.waitForURL(/\/advertiser\/campaigns\/[0-9a-f-]{36}$/);
@@ -585,13 +585,13 @@ test("wizard blocks invalid input at the basics step", async ({ page }) => {
   await page.goto("/advertiser/campaigns/new");
 
   // Empty name
-  await page.getByRole("button", { name: "Continue →" }).click();
+  await page.getByRole("button", { name: "Save and continue" }).click();
   await expect(page.getByText("Campaign name is required")).toBeVisible();
 
   // End before start
   await page.getByLabel("Campaign name *").fill("Validation check");
   await page.getByLabel("Starts").fill("2026-09-30T20:00");
   await page.getByLabel("Ends").fill("2026-08-01T08:00");
-  await page.getByRole("button", { name: "Continue →" }).click();
+  await page.getByRole("button", { name: "Save and continue" }).click();
   await expect(page.getByText("End must be after start")).toBeVisible();
 });
