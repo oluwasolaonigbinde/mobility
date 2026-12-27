@@ -22,27 +22,19 @@ const FITTING_BLOCKS: Record<NonNullable<Fitting["block"]>, string> = {
 };
 
 /**
- * "Fit by Mon 28 Dec, 14:05 · Production not started": the time, and what holds the fitting
- * up; a pause and money come first. A new design is named; replacing one on the car has
- * no time.
+ * "Fit by Mon 28 Dec, 14:05" and "Production not started", a line each: the time, and what
+ * holds the fitting up; a pause and money come first. A new design is named; replacing one
+ * on the car has no time.
  */
-export function fittingLine(
+export function fittingLines(
   { fit_by, block, new_design }: Fitting,
   heldUpBy: Job["held_up_by"],
-): string {
+): string[] {
   const design = new_design ? "Fit the new design" : "Fit";
   const fit = fit_by ? `${design} by ${formatDayTime(fit_by)}` : design;
-  if (heldUpBy) return `${HOLD_UPS[heldUpBy]} · ${fit}`;
-  return block ? `${fit} · ${FITTING_BLOCKS[block]}` : fit;
+  if (heldUpBy) return [HOLD_UPS[heldUpBy], fit];
+  return block ? [fit, FITTING_BLOCKS[block]] : [fit];
 }
-
-/** The same, led by "Late" where no chip beside it says so. */
-export function fittingStatus(fitting: Fitting, heldUpBy: Job["held_up_by"]): string {
-  return `${fitting.late ? "Late · " : ""}${fittingLine(fitting, heldUpBy)}`;
-}
-
-/** The chip of a running job whose car can't start new trips. */
-export const TRIPS_STOPPED = "New trips stopped";
 
 /** Why a running job's car can't start new trips; a pause has its own chip (D187). */
 export const tripsStoppedBy = (job: Pick<Job, "status" | "held_up_by">) =>

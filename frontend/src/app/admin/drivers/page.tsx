@@ -3,15 +3,15 @@ import Link from "next/link";
 import { ActionDialog } from "@/components/staff/action-dialog";
 import { Chip } from "@/components/staff/chips";
 import { DataTable, TableToolbar, type Column } from "@/components/staff/data-table";
+import { ListFoot } from "@/components/staff/list-foot";
 import { Empty, Unavailable } from "@/components/staff/states";
-import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { getSessionToken } from "@/lib/auth/session";
 import { requireStaff } from "@/lib/staff/access";
 import { shortDay } from "@/lib/staff/format";
-import { DRIVER_STAGE_TONES, DRIVER_STAGE_WORDS, workBlockNote } from "@/lib/staff/driver-stages";
+import { DRIVER_STAGE_TONES, DRIVER_STAGE_WORDS, workBlockLines } from "@/lib/staff/driver-stages";
 import { NONE } from "@/lib/staff/none";
 import { hrefWith, offsetOf, searchOf } from "@/lib/staff/query";
 import { resendSetupLinkAction } from "./actions";
@@ -72,7 +72,7 @@ function appliedNote(driver: Driver, waiting: Waiting | undefined) {
 function otherNote(driver: Driver) {
   if (driver.login_status === "suspended" || driver.login_status === "disabled")
     return "Login turned off";
-  return workBlockNote(driver.work_blocks);
+  return workBlockLines(driver.work_blocks);
 }
 
 /** What the status chip alone does not say. */
@@ -81,7 +81,7 @@ function statusNote(driver: Driver, waiting: Waiting | undefined) {
     return "Application still open";
   if (driver.stage === "applied") return appliedNote(driver, waiting);
   if (driver.stage === "approved") return login(driver);
-  if (driver.stage === "needs_renewal") return workBlockNote(driver.work_blocks);
+  if (driver.stage === "needs_renewal") return workBlockLines(driver.work_blocks);
   if (driver.stage === "other") return otherNote(driver);
   return null;
 }
@@ -182,17 +182,12 @@ export default async function DriversPage({
       key: "status",
       header: "Status",
       phone: "amount",
-      cell: (row) => {
-        const note = statusNote(row, waiting);
-        return (
-          <span className="grid justify-items-start gap-1 max-sm:justify-items-end">
-            <Chip tone={DRIVER_STAGE_TONES[shownStage(row)]}>
-              {DRIVER_STAGE_WORDS[shownStage(row)]}
-            </Chip>
-            {note ? <span className="staff-sub">{note}</span> : null}
-          </span>
-        );
-      },
+      cell: (row) => (
+        <Chip tone={DRIVER_STAGE_TONES[shownStage(row)]}>
+          {DRIVER_STAGE_WORDS[shownStage(row)]}
+        </Chip>
+      ),
+      notes: (row) => [statusNote(row, waiting)].flat(),
     },
     {
       key: "campaign",
@@ -204,7 +199,7 @@ export default async function DriversPage({
               {job.campaign_name}
             </Link>
             <span className="staff-sub">
-              {job.plate} · {job.started_at ? `Since ${shortDay(job.started_at)}` : "Not started"}
+              {job.plate}, {job.started_at ? `since ${shortDay(job.started_at)}` : "not started"}
             </span>
           </span>
         ) : (
@@ -273,7 +268,7 @@ export default async function DriversPage({
       />
       <section className="staff-surface" aria-label="Drivers">
         {!page ? (
-          <Unavailable retryHref={href({ offset })} />
+          <Unavailable what="drivers" retryHref={href({ offset })} />
         ) : (
           <>
             <DataTable
@@ -284,14 +279,12 @@ export default async function DriversPage({
               stack="rows"
               empty={<Empty>{q || status ? "No drivers match." : "No drivers yet."}</Empty>}
             />
-            <div className="px-4 pb-4 sm:px-6">
-              <Pagination
-                total={page.total}
-                limit={PAGE}
-                offset={offset}
-                hrefFor={(next) => href({ offset: next })}
-              />
-            </div>
+            <ListFoot
+              total={page.total}
+              limit={PAGE}
+              offset={offset}
+              hrefFor={(next) => href({ offset: next })}
+            />
           </>
         )}
       </section>

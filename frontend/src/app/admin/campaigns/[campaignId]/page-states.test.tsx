@@ -288,7 +288,7 @@ it("asks for the job's readiness, and says when it could not be checked", async 
   routes["/api/v1/admin/installation-evidence/pending"] = new Error("offline");
   await page({ tab: "cars" });
   expect(screen.getByText("Couldn't check if it can start")).toBeVisible();
-  expect(screen.getByText("Couldn't load photos to review")).toBeVisible();
+  expect(screen.getByText("Couldn't load photos to review.")).toBeVisible();
   const rows = within(screen.getByRole("table", { name: "Cars on this campaign" }))
     .getAllByRole("row")
     .slice(1);
@@ -307,9 +307,10 @@ it("says when a car must be fitted, and that it is late, before asking if the jo
     total: 1,
   };
   await page({ tab: "cars" });
-  expect(
-    screen.getByText("Late · Fit by Mon 28 Dec, 14:05 · Production not started"),
-  ).toBeVisible();
+  // The overdue row stands out: "Late" is a red chip, and each fact has its own line.
+  expect(screen.getByText("Late")).toHaveAttribute("data-tone", "red");
+  expect(screen.getByText("Fit by Mon 28 Dec, 14:05")).toHaveClass("staff-sub");
+  expect(screen.getByText("Production not started")).toHaveClass("staff-sub");
   expect(screen.queryByText("Couldn't check if it can start")).toBeNull();
 });
 
@@ -328,9 +329,8 @@ it("says that money holds a car up before its fitting time and the campaign's st
     blocker_code: "CAMPAIGN_NOT_STARTED",
   };
   await page({ tab: "cars" });
-  expect(
-    screen.getByText("Waiting for the advertiser's payment · Fit by Mon 28 Dec, 14:05"),
-  ).toBeVisible();
+  expect(screen.getByText("Waiting for the advertiser's payment")).toBeVisible();
+  expect(screen.getByText("Fit by Mon 28 Dec, 14:05")).toBeVisible();
   expect(screen.getByText("Waiting for funding approval")).toBeVisible();
   expect(screen.queryByText("Campaign not started")).toBeNull();
   // Neither has trips to stop yet.
@@ -367,9 +367,7 @@ it("marks a car getting a new design beside its own state, never instead of it",
   expect(within(running!).getByText("Not driving 7+ days")).toBeVisible();
   expect(within(running!).getByText(/Stopped by driver/)).toBeVisible();
   expect(within(accepted!).getByText("Needs the new design")).toBeVisible();
-  expect(
-    within(accepted!).getByText("Its photos were not approved, waiting for new ones"),
-  ).toBeVisible();
+  expect(within(accepted!).getByText("Photos not approved, waiting for new ones")).toBeVisible();
   expect(within(accepted!).getByRole("button", { name: "Start job" })).toBeVisible();
   expect(screen.queryByText(/To fit/)).toBeNull();
 });
@@ -407,7 +405,7 @@ it("shows the newest new design and its steps above the artwork", async () => {
   cleanup();
   routes["/api/v1/admin/campaigns/{campaign_id}/design-changes"] = new Error("offline");
   await page({ tab: "artwork" });
-  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load the artwork.");
 });
 
 it("counts changes to decide and changes waiting for funding apart (REQ-359 K8)", async () => {
@@ -469,7 +467,7 @@ it("says there are no cars yet, and that a failed jobs read is unavailable", asy
   routes["/api/v1/admin/campaign-assignments"] = new Error("offline");
   await page({ tab: "cars" });
   expect(within(screen.getByRole("region", { name: "Cars" })).getByRole("alert")).toHaveTextContent(
-    "Unavailable",
+    "Couldn't load cars.",
   );
 });
 
@@ -477,7 +475,7 @@ it("says the artwork is unavailable or empty, and shows its size and state", asy
   setup();
   routes["/api/v1/admin/campaigns/{campaign_id}/creatives"] = new Error("offline");
   await page({ tab: "artwork" });
-  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load the artwork.");
   cleanup();
   routes["/api/v1/admin/campaigns/{campaign_id}/creatives"] = { items: [], total: 0 };
   await page({ tab: "artwork" });
@@ -513,7 +511,7 @@ it("says changes are unavailable or none, and retries a change waiting for fundi
   setup(["campaigns.operate"]);
   routes["/api/v1/admin/campaign-change-requests/pending"] = new Error("offline");
   await page({ tab: "changes" });
-  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load changes.");
   cleanup();
   routes["/api/v1/admin/campaign-change-requests/pending"] = { items: [], total: 0 };
   await page({ tab: "changes" });
@@ -704,7 +702,7 @@ it("says results are unavailable, and offers no re-run or download without the r
   setup();
   routes["/api/v1/admin/reports"] = new Error("offline");
   await page({ tab: "results" });
-  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load reports.");
   expect(screen.queryByText("Re-run")).toBeNull();
   cleanup();
   routes["/api/v1/admin/reports"] = {
@@ -812,5 +810,5 @@ it("sets the guarantee beside a change that leaves fewer days for it, or says it
 
   routes[path] = new Error("offline");
   await page({ tab: "changes" });
-  expect(screen.getByText("Couldn't load the guarantee")).toBeVisible();
+  expect(screen.getByText("Couldn't load the guarantee.")).toBeVisible();
 });

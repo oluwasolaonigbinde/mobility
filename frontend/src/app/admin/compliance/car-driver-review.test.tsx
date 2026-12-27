@@ -179,12 +179,12 @@ it("says a car review is unavailable when the car or its documents cannot be rea
   setup(["vehicle_documents.decide"]);
   mocks.routes[DOCUMENTS] = new Error("offline");
   await carPage();
-  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load the car's documents.");
 
   document.body.innerHTML = "";
   mocks.routes[VEHICLE] = new Error("offline");
   await carPage();
-  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load this car.");
 });
 
 it("is not found for a malformed car id or a car the server does not know", async () => {
@@ -247,12 +247,12 @@ it("says a driver review is unavailable when the driver or documents cannot be r
   setup(["identity.decide"]);
   mocks.routes[DOCUMENTS] = new Error("offline");
   await driverPage();
-  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load the driver's documents.");
 
   document.body.innerHTML = "";
   mocks.routes[PROFILE] = new Error("offline");
   await driverPage();
-  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load this driver.");
 });
 
 it("is not found for a malformed driver id or a driver the server does not know", async () => {

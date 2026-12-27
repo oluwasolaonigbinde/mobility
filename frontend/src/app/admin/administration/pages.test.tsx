@@ -200,7 +200,7 @@ describe("Staff list", () => {
     mocks.get.mockRejectedValue(new Error("offline"));
     render(await StaffPage(props({ department: "boss" })));
     expect(queryOf("/api/v1/admin/users")).toMatchObject({ department: undefined, offset: 0 });
-    expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load staff.");
     expect(screen.queryByRole("table")).toBeNull();
   });
 
@@ -300,7 +300,7 @@ describe("Staff member", () => {
   it("shows an unavailable read with a way to try again", async () => {
     mocks.get.mockRejectedValue(new Error("offline"));
     render(await memberPage());
-    expect(screen.getAllByRole("alert")[0]).toHaveTextContent("Unavailable");
+    expect(screen.getAllByRole("alert")[0]).toHaveTextContent("Couldn't load this person.");
   });
 });
 

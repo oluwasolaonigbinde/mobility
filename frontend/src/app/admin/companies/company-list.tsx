@@ -103,7 +103,10 @@ export async function CompanyList({
       />
       <section className="staff-surface" aria-label="Companies">
         {!page ? (
-          <Unavailable retryHref={companiesHref({ ...values, offset: String(offset) })} />
+          <Unavailable
+            what="companies"
+            retryHref={companiesHref({ ...values, offset: String(offset) })}
+          />
         ) : (
           <DataTable<Company>
             caption="Companies"

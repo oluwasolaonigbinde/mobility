@@ -43,7 +43,7 @@ export default async function CarReviewPage({
       }),
     queuePlace("cars", vehicleId),
   ]);
-  if (!vehicle) return <Unavailable retryHref={retry} />;
+  if (!vehicle) return <Unavailable what="this car" retryHref={retry} />;
   const [documents, driver] = await Promise.all([
     api
       .GET("/api/v1/admin/drivers/{driver_profile_id}/documents", {
@@ -96,7 +96,7 @@ export default async function CarReviewPage({
         }
       />
       {!documents ? (
-        <Unavailable retryHref={retry} />
+        <Unavailable what="the car's documents" retryHref={retry} />
       ) : !documents.review_open ? (
         <ReviewClosed
           turnedDown={driver?.stage === "not_approved"}

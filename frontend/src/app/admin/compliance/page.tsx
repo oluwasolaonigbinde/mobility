@@ -144,7 +144,7 @@ export default async function ReviewsPage({
       />
       <section className="staff-surface" aria-label={selected?.label ?? "All reviews"}>
         {!rows ? (
-          <Unavailable retryHref={href({ kind, offset, late })} />
+          <Unavailable what="reviews" retryHref={href({ kind, offset, late })} />
         ) : (
           <DataTable<ReviewRow>
             caption={selected ? `${selected.label} waiting for review` : "Everything waiting"}

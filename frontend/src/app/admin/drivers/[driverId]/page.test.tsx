@@ -220,7 +220,7 @@ it("says a failed driver read is unavailable", async () => {
   setup();
   mocks.driver.mockRejectedValue(new Error("offline"));
   await page();
-  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load this driver.");
 });
 
 it.each([

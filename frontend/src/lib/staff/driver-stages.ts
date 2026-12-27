@@ -35,10 +35,9 @@ export const WORK_BLOCK_WORDS: Record<WorkBlock, string> = {
   no_approved_car: "No approved car",
 };
 
-/** A driver's work blocks as one note, or null when there are none. */
-export function workBlockNote(blocks: readonly WorkBlock[] | undefined): string | null {
-  return blocks?.length ? blocks.map((block) => WORK_BLOCK_WORDS[block]).join(" · ") : null;
-}
+/** A driver's work blocks in words, one line each. */
+export const workBlockLines = (blocks: readonly WorkBlock[] | undefined): string[] =>
+  (blocks ?? []).map((block) => WORK_BLOCK_WORDS[block]);
 
 /** The tone of a driver's stage chip, the same on the drivers list and the driver page. */
 export const DRIVER_STAGE_TONES: Partial<Record<Stage, ChipTone>> = {

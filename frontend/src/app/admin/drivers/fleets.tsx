@@ -1,8 +1,8 @@
 import { Chip } from "@/components/staff/chips";
 import { DataTable } from "@/components/staff/data-table";
+import { ListFoot } from "@/components/staff/list-foot";
 import { Panel } from "@/components/staff/review-layout";
 import { Empty, Unavailable } from "@/components/staff/states";
-import { Pagination } from "@/components/ui/pagination";
 import type { components } from "@/lib/api/schema";
 import { FLEET_STATUS } from "@/lib/staff/fleets";
 import { NONE } from "@/lib/staff/none";
@@ -28,7 +28,7 @@ export function Fleets({
   if (!page)
     return (
       <Panel title="Fleets">
-        <Unavailable retryHref={hrefFor(offset)} />
+        <Unavailable what="fleets" retryHref={hrefFor(offset)} />
       </Panel>
     );
   if (!page.total) return null;
@@ -82,9 +82,7 @@ export function Fleets({
         stack="rows"
         empty={<Empty>No fleets on this page.</Empty>}
       />
-      <div className="px-4 pb-4 sm:px-6">
-        <Pagination total={page.total} limit={limit} offset={offset} hrefFor={hrefFor} />
-      </div>
+      <ListFoot total={page.total} limit={limit} offset={offset} hrefFor={hrefFor} />
     </Panel>
   );
 }

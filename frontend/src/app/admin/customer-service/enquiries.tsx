@@ -67,7 +67,7 @@ export async function OpenEnquiry({
         {read.state === "missing" ? (
           <Empty>This enquiry no longer exists.</Empty>
         ) : (
-          <Unavailable retryHref={viewHref(view, { enquiry: id })} />
+          <Unavailable what="enquiries" retryHref={viewHref(view, { enquiry: id })} />
         )}
       </section>
     );

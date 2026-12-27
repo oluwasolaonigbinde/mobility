@@ -43,7 +43,7 @@ export default async function StaffMemberPage({ params }: { params: Promise<{ us
       : undefined,
   ]);
   const retry = `/admin/administration/staff/${userId}`;
-  if (!member) return <Unavailable retryHref={retry} />;
+  if (!member) return <Unavailable what="this person" retryHref={retry} />;
   if (member.role !== "admin") notFound();
   const self = member.id === access.me.user.id;
   return (
@@ -83,7 +83,7 @@ export default async function StaffMemberPage({ params }: { params: Promise<{ us
                 <h2 id="activity-title">Recent activity</h2>
               </div>
               {!activity ? (
-                <Unavailable retryHref={retry} />
+                <Unavailable what="the activity" retryHref={retry} />
               ) : (
                 <DataTable
                   caption="Recent activity"

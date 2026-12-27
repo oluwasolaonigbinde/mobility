@@ -110,7 +110,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
       />
       <div className="staff-surface">
         {!events ? (
-          <Unavailable retryHref={href(offset)} />
+          <Unavailable what="the activity" retryHref={href(offset)} />
         ) : (
           <DataTable
             caption="Activity"

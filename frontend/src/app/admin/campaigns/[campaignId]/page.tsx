@@ -12,7 +12,8 @@ import { ActivityList } from "@/components/staff/activity-list";
 import { Chip, type ChipTone } from "@/components/staff/chips";
 import { CAMPAIGN_STATUS } from "@/lib/staff/campaign-status";
 import { DataTable, type Column } from "@/components/staff/data-table";
-import { NewDesignMark } from "@/components/staff/new-design-mark";
+import { ListFoot } from "@/components/staff/list-foot";
+import { NewDesignMark, newDesignNote } from "@/components/staff/new-design-mark";
 import { RecordHeader } from "@/components/staff/record-header";
 import { NamedActions } from "@/lib/staff/named-actions";
 import { Facts, Panel } from "@/components/staff/review-layout";
@@ -20,14 +21,9 @@ import { RouteLine, type Stop } from "@/components/staff/route-line";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { Pagination } from "@/components/ui/pagination";
 import { FilterChips, ViewTabs } from "@/components/ui/tabs";
-import { earlyEndLine } from "@/lib/assignments/job-end";
+import { earlyEndLines } from "@/lib/assignments/job-end";
 import { HeldUpNote } from "@/components/staff/held-up-note";
-import {
-  fittingStatus,
-  jobBlocker,
-  TRIPS_STOPPED,
-  tripsStoppedBy,
-} from "@/lib/assignments/start-message";
+import { fittingLines, jobBlocker, tripsStoppedBy } from "@/lib/assignments/start-message";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
@@ -35,7 +31,7 @@ import type { components } from "@/lib/api/schema";
 import { getSessionToken } from "@/lib/auth/session";
 import { campaignDay } from "@/lib/campaigns/day-progress";
 import { campaignClosed, isCancellableCampaign } from "@/lib/campaigns/cancellation";
-import { formatCount, formatDateRange, formatDateTime } from "@/lib/format";
+import { formatCount, formatDateTime } from "@/lib/format";
 import { requireStaff, type StaffAccess } from "@/lib/staff/access";
 import { readActivity } from "@/lib/staff/activity";
 import {
@@ -46,7 +42,8 @@ import {
   shorterDates,
   whoActsNext,
 } from "@/lib/staff/campaign-changes";
-import { companyLine, moneyFigure, plural, shortDay } from "@/lib/staff/format";
+import { companyLine, dayRange, moneyFigure, plural, shortDay } from "@/lib/staff/format";
+import { isIdle, JOB_STATES, jobLook } from "@/lib/staff/job-states";
 import { campaignActions, type CampaignAction } from "@/lib/staff/record-actions";
 import { quotedGuarantee } from "@/lib/campaigns/guarantee";
 import { newestFirst, reportKind } from "@/lib/campaigns/reports";
@@ -105,15 +102,6 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
-const JOB: Record<string, { label: string; tone?: ChipTone }> = {
-  offered: { label: "Offered", tone: "gold" },
-  accepted: { label: "Accepted", tone: "gold" },
-  active: { label: "Running", tone: "green" },
-  declined: { label: "Declined" },
-  expired: { label: "Expired" },
-  cancelled: { label: "Cancelled" },
-  finished: { label: "Ended" },
-};
 const ARTWORK: Record<string, { label: string; tone?: ChipTone }> = {
   draft: { label: "Draft" },
   pending_review: { label: "In review", tone: "gold" },
@@ -190,7 +178,15 @@ export default async function CampaignPage({
       if (error instanceof ApiError && [404, 422].includes(error.status)) notFound();
       return adminValueFailure(error);
     });
-  if (!campaign) return <Unavailable retryHref={here} />;
+  if (!campaign)
+    return (
+      <>
+        <RecordHeader back={backFallback("campaign", access.departments)} title="Campaign" />
+        <div className="staff-surface">
+          <Unavailable what="this campaign" retryHref={here} />
+        </div>
+      </>
+    );
 
   const [commercial, request] = await Promise.all([
     early,
@@ -508,7 +504,7 @@ async function Overview({
       value:
         campaign.start_at && campaign.end_at ? (
           <span className="grid">
-            <span className="staff-num">{formatDateRange(campaign.start_at, campaign.end_at)}</span>
+            <span className="staff-num">{dayRange(campaign.start_at, campaign.end_at)}</span>
             {day ? <span className="staff-num text-muted text-sm">{day}</span> : null}
           </span>
         ) : undefined,
@@ -601,6 +597,10 @@ async function Overview({
   );
 }
 
+/** What an accepted job waits for before it can start. */
+const waitsFor = (job: Job, read: components["schemas"]["AssignmentReadinessRead"] | undefined) =>
+  read || job.held_up_by ? jobBlocker(read, job.held_up_by) : "Couldn't check if it can start";
+
 async function CarsTab({
   api,
   campaign,
@@ -692,35 +692,33 @@ async function CarsTab({
     {
       key: "status",
       header: "Job",
+      phone: "amount",
       cell: (job) => {
-        const quiet = job.activity_flags?.some(
-          (flag) => flag.flag_type === "inactivity" && flag.status === "open",
-        );
-        const early = earlyEndLine(job);
-        const stopped = tripsStoppedBy(job);
-        const newDesign = <NewDesignMark fitting={job.fitting} />;
-        // A running job on a paused campaign reads Campaign paused (D187), not Running.
-        if (job.status === "active" && campaign.status === "paused")
-          return (
-            <>
-              <Chip tone="gold">Campaign paused</Chip>
-              {newDesign}
-              {quiet ? <span className="staff-sub">Not driving 7+ days</span> : null}
-              {early ? <span className="staff-sub">{early}</span> : null}
-            </>
-          );
+        const look = jobLook(job, campaign.status);
         return (
-          <>
-            <span className="flex flex-wrap gap-1.5">
-              {stopped ? <Chip tone="red">{TRIPS_STOPPED}</Chip> : chip(JOB, job.status)}
-              {quiet ? <Chip tone="red">Not driving 7+ days</Chip> : null}
-              {newDesign}
-            </span>
-            {stopped ? <span className="staff-sub">{stopped}</span> : null}
-            {early ? <span className="staff-sub">{early}</span> : null}
-          </>
+          <span className="staff-chips">
+            <Chip tone={look.tone}>{look.label}</Chip>
+            {job.fitting?.late ? <Chip tone="red">Late</Chip> : null}
+            <NewDesignMark fitting={job.fitting} />
+          </span>
         );
       },
+      // Why a job waits stands here, so the Action column holds only buttons.
+      notes: (job) => [
+        tripsStoppedBy(job),
+        isIdle(job) && jobLook(job, campaign.status) !== JOB_STATES.idle
+          ? JOB_STATES.idle.label
+          : null,
+        ...(job.status === "accepted" && job.fitting?.fit_by
+          ? fittingLines(job.fitting, job.held_up_by)
+          : [
+              canJobs && job.status === "accepted" && !readiness.get(job.id)?.ready
+                ? waitsFor(job, readiness.get(job.id))
+                : null,
+            ]),
+        ...earlyEndLines(job),
+        newDesignNote(job.fitting),
+      ],
     },
     // Only when some car on this page has a trip under review (or the count failed to load).
     ...(!flags || (page?.items ?? []).some((job) => flagsByJob.has(job.id))
@@ -765,25 +763,15 @@ async function CarsTab({
                       Review photos
                     </Link>
                   ) : null}
-                  {canJobs && job.status === "accepted" ? (
-                    readiness.get(job.id)?.ready ? (
-                      <ActionDialog
-                        label="Start job"
-                        variant="link"
-                        title={`Start ${job.driver_profile?.full_name ?? "this"}'s job?`}
-                        confirmLabel="Start job"
-                        action={startJobAction}
-                        hidden={{ assignment_id: job.id }}
-                      />
-                    ) : (
-                      <span className="text-muted">
-                        {job.fitting?.fit_by
-                          ? fittingStatus(job.fitting, job.held_up_by)
-                          : readiness.get(job.id) || job.held_up_by
-                            ? jobBlocker(readiness.get(job.id), job.held_up_by)
-                            : "Couldn't check if it can start"}
-                      </span>
-                    )
+                  {canJobs && job.status === "accepted" && readiness.get(job.id)?.ready ? (
+                    <ActionDialog
+                      label="Start job"
+                      variant="link"
+                      title={`Start ${job.driver_profile?.full_name ?? "this"}'s job?`}
+                      confirmLabel="Start job"
+                      action={startJobAction}
+                      hidden={{ assignment_id: job.id }}
+                    />
                   ) : null}
                   {canJobs && ["offered", "accepted", "active"].includes(job.status) ? (
                     <JobCancelDialog
@@ -806,9 +794,7 @@ async function CarsTab({
   return (
     <div className="grid gap-6">
       {find ? <Matching api={api} campaign={campaign} area={area} offset={offset} /> : null}
-      {canPhotos && !photos ? (
-        <Unavailable retryHref={here}>Couldn&apos;t load photos to review</Unavailable>
-      ) : null}
+      {canPhotos && !photos ? <Unavailable what="photos to review" retryHref={here} /> : null}
       <FilterChips
         label="Which cars"
         items={[
@@ -818,7 +804,7 @@ async function CarsTab({
       />
       <section className="staff-surface" aria-label="Cars">
         {!page ? (
-          <Unavailable retryHref={here} />
+          <Unavailable what="cars" retryHref={here} />
         ) : (
           <>
             <DataTable
@@ -831,14 +817,12 @@ async function CarsTab({
                 <Empty>{all ? "No cars yet." : "No cars offered, accepted or running."}</Empty>
               }
             />
-            <div className="px-4 pb-4 sm:px-6">
-              <Pagination
-                total={page.total}
-                limit={PAGE}
-                offset={find ? 0 : offset}
-                hrefFor={(next) => `${root}?tab=cars${all ? "&jobs=all" : ""}&offset=${next}`}
-              />
-            </div>
+            <ListFoot
+              total={page.total}
+              limit={PAGE}
+              offset={find ? 0 : offset}
+              hrefFor={(next) => `${root}?tab=cars${all ? "&jobs=all" : ""}&offset=${next}`}
+            />
           </>
         )}
       </section>
@@ -909,7 +893,7 @@ async function Matching({
         isn&apos;t listed: it can&apos;t be offered this campaign again.
       </p>
       {!page ? (
-        <Unavailable retryHref={href(offset)} />
+        <Unavailable what="cars to offer" retryHref={href(offset)} />
       ) : (
         <>
           <DataTable
@@ -983,9 +967,7 @@ async function Matching({
               },
             ]}
           />
-          <div className="px-4 pb-4 sm:px-6">
-            <Pagination total={page.total} limit={PAGE} offset={offset} hrefFor={href} />
-          </div>
+          <ListFoot total={page.total} limit={PAGE} offset={offset} hrefFor={href} />
         </>
       )}
     </section>
@@ -1022,7 +1004,7 @@ async function ArtworkTab({
       .then(({ data }) => data?.items)
       .catch(adminValueFailure),
   ]);
-  if (!page || !designs) return <Unavailable retryHref={here} />;
+  if (!page || !designs) return <Unavailable what="the artwork" retryHref={here} />;
   if (!page.items.length)
     return (
       <section className="staff-surface">
@@ -1121,7 +1103,7 @@ async function ChangesTab({
   return (
     <div className="grid gap-6">
       {!changes ? (
-        <Unavailable retryHref={here} />
+        <Unavailable what="changes" retryHref={here} />
       ) : !changes.length ? (
         <section className="staff-surface">
           <Empty>No change requests waiting.</Empty>
@@ -1194,7 +1176,7 @@ async function ChangesTab({
                 count={shortens(change) ? count : undefined}
               />
               {shortens(change) && !count ? (
-                <Unavailable retryHref={here}>Couldn&apos;t load the guarantee</Unavailable>
+                <Unavailable what="the guarantee" retryHref={here} />
               ) : null}
               {canDecide && !change.campaign_ended_first ? (
                 <div className="flex flex-wrap justify-end gap-2 px-4 pb-4 sm:px-6">
@@ -1239,7 +1221,7 @@ async function ResultsTab({
       {staffId ? <RerunReportForm key={staffId} campaignId={campaignId} staffId={staffId} /> : null}
       <div className="staff-surface">
         {!page ? (
-          <Unavailable retryHref={here} />
+          <Unavailable what="reports" retryHref={here} />
         ) : (
           <>
             <DataTable
@@ -1253,7 +1235,7 @@ async function ResultsTab({
                   header: "Period",
                   cell: (report) => (
                     <span className="staff-num">
-                      {formatDateRange(report.start_date, report.end_date)}
+                      {dayRange(report.start_date, report.end_date)}
                     </span>
                   ),
                 },
@@ -1306,14 +1288,12 @@ async function ResultsTab({
                   : []),
               ]}
             />
-            <div className="px-4 pb-4 sm:px-6">
-              <Pagination
-                total={page.total}
-                limit={PAGE}
-                offset={offset}
-                hrefFor={(next) => `/admin/campaigns/${campaignId}?tab=results&offset=${next}`}
-              />
-            </div>
+            <ListFoot
+              total={page.total}
+              limit={PAGE}
+              offset={offset}
+              hrefFor={(next) => `/admin/campaigns/${campaignId}?tab=results&offset=${next}`}
+            />
           </>
         )}
       </div>

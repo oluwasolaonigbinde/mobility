@@ -11,6 +11,7 @@ import {
 } from "@/components/staff/action-dialog";
 import { Chip, type ChipTone } from "@/components/staff/chips";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
+import { ListFoot } from "@/components/staff/list-foot";
 import { FiguresBand } from "@/components/staff/figures-band";
 import { RecordHeader } from "@/components/staff/record-header";
 import { Facts, Panel } from "@/components/staff/review-layout";
@@ -18,20 +19,20 @@ import { RouteLine } from "@/components/staff/route-line";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { ToFleet } from "@/components/staff/to-fleet";
 import { TransferTrips } from "@/components/staff/transfer-trips";
-import { Pagination } from "@/components/ui/pagination";
 import { ViewTabs } from "@/components/ui/tabs";
-import { earlyEndLine } from "@/lib/assignments/job-end";
+import { earlyEndLines } from "@/lib/assignments/job-end";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { ApiError } from "@/lib/api/errors";
-import { HOLD_UPS, TRIPS_STOPPED, tripsStoppedBy } from "@/lib/assignments/start-message";
+import { HOLD_UPS } from "@/lib/assignments/start-message";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { getSessionToken } from "@/lib/auth/session";
 import { requireStaff } from "@/lib/staff/access";
 import { readActivity } from "@/lib/staff/activity";
 import { documentKinds, documentLabel, reasonWords } from "@/lib/staff/documents";
 import { moneyFigure, shortDay } from "@/lib/staff/format";
+import { jobLook } from "@/lib/staff/job-states";
 import { NONE } from "@/lib/staff/none";
 import { overpaidLines } from "@/lib/staff/payouts";
 import { oneOf } from "@/lib/staff/query";
@@ -39,7 +40,7 @@ import {
   DRIVER_STAGE_TONES,
   DRIVER_STAGE_WORDS,
   driverStops,
-  workBlockNote,
+  workBlockLines,
 } from "@/lib/staff/driver-stages";
 import { NamedActions } from "@/lib/staff/named-actions";
 import { driverActions, type DriverAction } from "@/lib/staff/record-actions";
@@ -92,17 +93,6 @@ const CAR: Record<string, { label: string; tone?: ChipTone }> = {
   active: { label: "Active", tone: "green" },
   suspended: { label: "Suspended", tone: "red" },
   inactive: { label: "Retired" },
-};
-const JOB: Record<string, { label: string; tone?: ChipTone }> = {
-  offered: { label: "Offered", tone: "gold" },
-  accepted: { label: "Accepted", tone: "gold" },
-  active: { label: "Running", tone: "green" },
-  declined: { label: "Declined" },
-  expired: { label: "Expired" },
-  cancelled: { label: "Cancelled" },
-  // The server works out "finished" from the job's and the campaign's end dates, as its
-  // refusals do, so an ended job offers nothing.
-  finished: { label: "Ended" },
 };
 const FLAG: Record<string, { label: string; tone?: ChipTone }> = {
   open: { label: "In review", tone: "gold" },
@@ -159,7 +149,15 @@ export default async function DriverPage({
       if (error instanceof ApiError && [404, 422].includes(error.status)) notFound();
       return adminValueFailure(error);
     });
-  if (!driver) return <Unavailable retryHref={here} />;
+  if (!driver)
+    return (
+      <>
+        <RecordHeader back={backFallback("driver", access.departments)} title="Driver" />
+        <div className="staff-surface">
+          <Unavailable what="this driver" retryHref={here} />
+        </div>
+      </>
+    );
 
   const canOffer = access.can("assignments.manage");
   const [documents, phone, activeCars, campaigns] = await Promise.all([
@@ -250,7 +248,9 @@ export default async function DriverPage({
         : undefined;
   const offerCars = (activeCars ?? []).map((car) => ({
     id: car.id,
-    label: [car.plate_number, car.make, car.model].filter(Boolean).join(" · "),
+    label: [car.plate_number, [car.make, car.model].filter(Boolean).join(" ")]
+      .filter(Boolean)
+      .join(", "),
   }));
   const offerDialog = (variant: "primary" | "secondary") => ({
     label: "Offer a job",
@@ -266,7 +266,7 @@ export default async function DriverPage({
           cars={offerCars}
         />
       ) : (
-        <Unavailable />
+        <Unavailable what="the campaigns and cars" />
       ),
   });
 
@@ -280,7 +280,11 @@ export default async function DriverPage({
       confirmLabel: "Mark as checked",
       action: checkBankAction,
       hidden: { bank_account_version_id: uncheckedBank ?? "" },
-      children: uncheckedBank ? <BankCheckFields versionId={uncheckedBank} /> : <Unavailable />,
+      children: uncheckedBank ? (
+        <BankCheckFields versionId={uncheckedBank} />
+      ) : (
+        <Unavailable what="the bank details" />
+      ),
     },
     resend_link: {
       label: "Resend setup link",
@@ -423,7 +427,7 @@ export default async function DriverPage({
   const stage = DRIVER_STAGE_WORDS[driver.stage] ? driver.stage : "other";
   const onRoute = driver.stage !== "suspended" && driver.stage !== "not_approved";
   const blocked = driver.stage === "needs_renewal" || driver.stage === "other";
-  const blockNote = blocked ? workBlockNote(driver.work_blocks) : null;
+  const blockLines = blocked ? workBlockLines(driver.work_blocks) : [];
   const unfinished = driver.stage === "applied" && documents?.review_open === false;
 
   return (
@@ -438,7 +442,15 @@ export default async function DriverPage({
           ) : onRoute && !blocked ? undefined : (
             <>
               <Chip tone={DRIVER_STAGE_TONES[stage]}>{DRIVER_STAGE_WORDS[stage]}</Chip>
-              {blockNote ? <span className="staff-sub">{blockNote}</span> : null}
+              {blockLines.length ? (
+                <span className="basis-full">
+                  {blockLines.map((line) => (
+                    <span key={line} className="staff-sub">
+                      {line}
+                    </span>
+                  ))}
+                </span>
+              ) : null}
             </>
           )
         }
@@ -685,7 +697,7 @@ function DocumentsTab({
   turnedDown: boolean;
   retry: string;
 }) {
-  if (!documents) return <Unavailable retryHref={retry} />;
+  if (!documents) return <Unavailable what="the documents" retryHref={retry} />;
   if (!documents.review_open) return <ReviewClosed turnedDown={turnedDown} />;
   const person = documents.person_payee;
   const cars = documents.vehicles ?? [];
@@ -834,7 +846,7 @@ async function CarsTab({
         </div>
       ) : null}
       {!page ? (
-        <Unavailable retryHref={here} />
+        <Unavailable what="cars" retryHref={here} />
       ) : (
         <>
           <DataTable
@@ -905,7 +917,7 @@ async function CarsTab({
                 : []),
             ]}
           />
-          <Pagination
+          <ListFoot
             total={page.total}
             limit={PAGE}
             offset={offset}
@@ -936,7 +948,7 @@ async function JobsTab({
     })
     .then(({ data }) => data)
     .catch(adminValueFailure);
-  if (!page) return <Unavailable retryHref={here} />;
+  if (!page) return <Unavailable what="jobs" retryHref={here} />;
   type Job = (typeof page.items)[number];
   return (
     <section className="staff-surface" aria-label="Jobs">
@@ -967,21 +979,13 @@ async function JobsTab({
             key: "status",
             header: "Status",
             // A running job on a paused campaign isn't running: it says why (D187).
-            cell: (job) =>
-              job.status === "active" && job.campaign?.status === "paused" ? (
-                <Chip tone="gold">Campaign paused</Chip>
-              ) : (
-                <>
-                  {tripsStoppedBy(job) ? (
-                    <Chip tone="red">{TRIPS_STOPPED}</Chip>
-                  ) : (
-                    look(JOB, job.status)
-                  )}
-                  {job.held_up_by ? (
-                    <span className="staff-sub">{HOLD_UPS[job.held_up_by]}</span>
-                  ) : null}
-                </>
-              ),
+            cell: (job) => {
+              const look = jobLook(job);
+              return <Chip tone={look.tone}>{look.label}</Chip>;
+            },
+            notes: (job) => [
+              job.held_up_by && job.held_up_by !== "paused" ? HOLD_UPS[job.held_up_by] : null,
+            ],
           },
           { key: "offered", header: "Offered", cell: (job) => shortDay(job.offered_at) ?? "—" },
           { key: "started", header: "Started", cell: (job) => shortDay(job.activated_at) ?? "—" },
@@ -989,13 +993,14 @@ async function JobsTab({
             key: "ended",
             header: "Ended",
             cell: (job) =>
-              earlyEndLine(job) ??
+              earlyEndLines(job)[0] ??
               shortDay(
                 job.deactivated_at ??
                   job.cancelled_at ??
                   (job.status === "finished" ? job.ends_at : null),
               ) ??
               "—",
+            notes: (job) => earlyEndLines(job).slice(1),
           },
           ...(canCancel
             ? [
@@ -1019,7 +1024,7 @@ async function JobsTab({
             : []),
         ]}
       />
-      <Pagination
+      <ListFoot
         total={page.total}
         limit={PAGE}
         offset={offset}
@@ -1071,7 +1076,7 @@ async function TripsTab({
       .then(({ data }) => data?.items)
       .catch(adminValueFailure),
   ]);
-  if (!trips) return <Unavailable retryHref={here} />;
+  if (!trips) return <Unavailable what="trips" retryHref={here} />;
   const currency = trips.items[0]?.currency ?? "NGN";
   const balance = await readBalance(api, driverId, currency);
   const flagFor = new Map((flags ?? []).map((flag) => [flag.trip_session_id, flag]));
@@ -1156,7 +1161,7 @@ async function TripsTab({
               : []),
           ]}
         />
-        <Pagination
+        <ListFoot
           total={trips.total}
           limit={PAGE}
           offset={offset}
@@ -1307,7 +1312,7 @@ async function PaymentsTab({
       />
       <section className="staff-surface" aria-label="Payments">
         {!page ? (
-          <Unavailable retryHref={offset ? `${root}&offset=${offset}` : root} />
+          <Unavailable what="payments" retryHref={offset ? `${root}&offset=${offset}` : root} />
         ) : (
           <DataTable<PayoutLine>
             caption="Payments"
@@ -1361,15 +1366,15 @@ async function PaymentsTab({
             ]}
           />
         )}
+        {page ? (
+          <ListFoot
+            total={page.total}
+            limit={PAGE}
+            offset={offset}
+            hrefFor={(next) => (next ? `${root}&offset=${next}` : root)}
+          />
+        ) : null}
       </section>
-      {page ? (
-        <Pagination
-          total={page.total}
-          limit={PAGE}
-          offset={offset}
-          hrefFor={(next) => (next ? `${root}&offset=${next}` : root)}
-        />
-      ) : null}
     </>
   );
 }

@@ -211,7 +211,7 @@ function Conversation({
         {read.state === "missing" ? (
           <Empty>This conversation no longer exists.</Empty>
         ) : (
-          <Unavailable retryHref={retry} />
+          <Unavailable what="this conversation" retryHref={retry} />
         )}
       </section>
     );

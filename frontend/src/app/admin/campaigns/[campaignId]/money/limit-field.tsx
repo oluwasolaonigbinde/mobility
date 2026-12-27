@@ -36,7 +36,7 @@ export function LimitField({
         />
       </DialogField>
       {needed ? (
-        <p className="staff-note" role="status">
+        <p className="staff-sub" role="status">
           {low
             ? `${needs}. With less, some can't start${forChange ? " or the change waits" : ""}.`
             : `${needs} in total.`}

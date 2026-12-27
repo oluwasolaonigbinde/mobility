@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { ActionDialog, DialogField } from "@/components/staff/action-dialog";
 import { DataTable } from "@/components/staff/data-table";
+import { ListFoot } from "@/components/staff/list-foot";
 import { Empty, Unavailable } from "@/components/staff/states";
-import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
@@ -46,7 +46,7 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
           <h2 id="health-title">System health alerts</h2>
         </div>
         {!alerts ? (
-          <Unavailable retryHref={alertsHref(alertsOffset)} />
+          <Unavailable what="alerts" retryHref={alertsHref(alertsOffset)} />
         ) : (
           <>
             <DataTable
@@ -101,14 +101,12 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
                 },
               ]}
             />
-            <div className="px-4 pb-4 sm:px-6">
-              <Pagination
-                total={alerts.total}
-                limit={ALERTS}
-                offset={alertsOffset}
-                hrefFor={alertsHref}
-              />
-            </div>
+            <ListFoot
+              total={alerts.total}
+              limit={ALERTS}
+              offset={alertsOffset}
+              hrefFor={alertsHref}
+            />
           </>
         )}
       </section>

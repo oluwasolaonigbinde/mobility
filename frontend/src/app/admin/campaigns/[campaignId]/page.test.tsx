@@ -350,11 +350,9 @@ it("says when a car's job ends before the campaign, and why it wasn't carried on
       : normal(path, options),
   );
   await page({ tab: "cars" });
-  expect(
-    within(screen.getAllByRole("row")[1]!).getByText(
-      "Ends Sun 31 Jan · Not carried on: booked elsewhere",
-    ),
-  ).toBeVisible();
+  const row = within(screen.getAllByRole("row")[1]!);
+  expect(row.getByText("Ends Sun 31 Jan")).toBeVisible();
+  expect(row.getByText("Not carried on: booked elsewhere")).toBeVisible();
 });
 
 it("leaves out the trips column when no car has a trip under review", async () => {
@@ -572,7 +570,7 @@ it("says a failed campaign read is unavailable", async () => {
   setup();
   mocks.campaign.mockRejectedValue(new Error("offline"));
   await page();
-  expect(screen.getByText("Unavailable")).toBeVisible();
+  expect(screen.getByText("Couldn't load this campaign.")).toBeVisible();
 });
 
 it("does not read a malformed campaign id", async () => {
@@ -596,7 +594,7 @@ it("shows failed reads as unavailable rather than as a state", async () => {
       : normal(path, options),
   );
   await page({ tab: "cars" });
-  expect(screen.getByText("Couldn't load photos to review")).toBeVisible();
+  expect(screen.getByText("Couldn't load photos to review.")).toBeVisible();
 });
 
 describe("opened from a cancellation request", () => {

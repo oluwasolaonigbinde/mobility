@@ -7,6 +7,7 @@ import {
   formatMoneyExact,
   formatScore,
   formatKm,
+  formatWhen,
 } from "./format";
 
 describe("formatCount", () => {
@@ -125,4 +126,10 @@ describe("formatDateTime", () => {
     expect(formatDateTime(null)).toBe("\u2014");
     expect(formatDateTime("garbage")).toBe("\u2014");
   });
+});
+
+it("gives a day and time, with the year only when it isn't this one", () => {
+  const now = new Date("2026-12-27T09:00:00Z");
+  expect(formatWhen("2026-12-27T08:33:00Z", now)).toBe("Sun 27 Dec, 09:33");
+  expect(formatWhen("2025-12-27T08:33:00Z", now)).toBe("Sat 27 Dec 2025, 09:33");
 });

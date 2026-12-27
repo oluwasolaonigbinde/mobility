@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Chip, type ChipTone } from "@/components/staff/chips";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
+import { ListFoot } from "@/components/staff/list-foot";
 import { Empty, Unavailable } from "@/components/staff/states";
-import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -117,7 +117,7 @@ export default async function CarsPage({
       />
       <section className="staff-surface" aria-label={chosen?.label ?? "All cars"}>
         {!page ? (
-          <Unavailable retryHref={query(offset)} />
+          <Unavailable what="cars" retryHref={query(offset)} />
         ) : (
           <>
             <DataTable<Car>
@@ -243,9 +243,7 @@ export default async function CarsPage({
                   : []),
               ]}
             />
-            <div className="px-4 pb-4 sm:px-6">
-              <Pagination total={page.total} limit={PAGE} offset={offset} hrefFor={query} />
-            </div>
+            <ListFoot total={page.total} limit={PAGE} offset={offset} hrefFor={query} />
           </>
         )}
       </section>

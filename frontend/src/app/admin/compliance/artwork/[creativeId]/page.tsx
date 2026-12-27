@@ -65,7 +65,8 @@ export default async function ArtworkReviewPage({
     queuePlace("artwork", creativeId),
   ]);
   const retry = `/admin/compliance/artwork/${creativeId}?campaign=${campaignId}`;
-  if (!creatives || !campaign || !designs) return <Unavailable retryHref={retry} />;
+  if (!creatives || !campaign || !designs)
+    return <Unavailable what="this artwork" retryHref={retry} />;
   const creative = creatives.items.find((item) => item.id === creativeId);
   if (!creative) notFound();
   const newDesign = designs.find((change) => change.creative_id === creativeId);

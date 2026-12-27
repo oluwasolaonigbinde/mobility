@@ -50,7 +50,7 @@ export default async function InstallationReviewPage({
     queuePlace("installations", submissionId),
   ]);
   const retry = `/admin/compliance/installations/${submissionId}?job=${jobId}`;
-  if (!job || !evidence) return <Unavailable retryHref={retry} />;
+  if (!job || !evidence) return <Unavailable what="these photos" retryHref={retry} />;
   const submission = evidence.items.find((item) => item.id === submissionId);
   if (!submission) notFound();
   const creatives = await api

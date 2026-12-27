@@ -298,7 +298,8 @@ it("says why an approved driver can't take jobs or needs renewal (D221)", async 
   expect(login!.querySelector(".staff-chip")).not.toHaveAttribute("data-tone", "red");
   expect(within(login!).getByText("Login turned off")).toHaveClass("staff-sub");
   expect(within(renewal!).getByText("Needs renewal")).toHaveClass("staff-chip");
-  expect(within(renewal!).getByText("Licence expired · Car approval expired")).toBeVisible();
+  expect(within(renewal!).getByText("Licence expired")).toHaveClass("staff-sub");
+  expect(within(renewal!).getByText("Car approval expired")).toHaveClass("staff-sub");
   expect(within(fleet!).getByText("Can't take jobs")).toHaveClass("staff-chip");
   expect(within(fleet!).getByText("Fleet not active")).toHaveClass("staff-sub");
 });
@@ -344,8 +345,8 @@ it("shows which campaign and car each driver is on, and since when", async () =>
   });
   render(await page({ status: "on_a_job" }));
   const [first, second, third] = screen.getAllByRole("row").slice(1);
-  expect(within(first!).getByText("KJA-123 · Since Fri 20 Nov")).toHaveClass("staff-sub");
-  expect(within(second!).getByText("KJA-123 · Not started")).toBeVisible();
+  expect(within(first!).getByText("KJA-123, since Fri 20 Nov")).toHaveClass("staff-sub");
+  expect(within(second!).getByText("KJA-123, not started")).toBeVisible();
   expect(third).toHaveTextContent("—");
   expect(screen.getAllByRole("link", { name: "Wuse Blitz" })[0]).toHaveAttribute(
     "href",

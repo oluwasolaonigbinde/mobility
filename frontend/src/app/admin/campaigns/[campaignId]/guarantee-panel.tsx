@@ -58,7 +58,7 @@ export function GuaranteePanel({
   if (!count)
     return (
       <Panel title="Guarantee">
-        <Unavailable retryHref={retryHref} />
+        <Unavailable what="the guarantee" retryHref={retryHref} />
       </Panel>
     );
   const short = Math.max(0, count.promised_car_days - count.delivered_car_days);

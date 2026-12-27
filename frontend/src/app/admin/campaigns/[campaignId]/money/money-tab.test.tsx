@@ -1111,7 +1111,7 @@ describe("Money tab: a new design's own money", () => {
     cleanup();
     replies["/design-changes"] = () => new Error("down");
     await open();
-    expect(screen.getByText("Couldn't load new designs")).toBeVisible();
+    expect(screen.getByText("Couldn't load new designs.")).toBeVisible();
   });
 });
 

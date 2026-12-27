@@ -53,7 +53,7 @@ export default async function TripReviewPage({ params }: { params: Promise<{ fla
       data ? (data.items.find((item) => item.id === flagId) ?? null) : undefined,
     )
     .catch(adminValueFailure);
-  if (flag === undefined) return <Unavailable retryHref={retry} />;
+  if (flag === undefined) return <Unavailable what="this review" retryHref={retry} />;
   if (flag === null) notFound();
   const canRoute = access.can("routes.view");
   // The queue (its place and arrows) is Compliance's; Customer Service opens one trip.
@@ -153,7 +153,7 @@ export default async function TripReviewPage({ params }: { params: Promise<{ fla
                 {route ? (
                   <RecordedRouteMap points={route.items} />
                 ) : (
-                  <Unavailable retryHref={retry} />
+                  <Unavailable what="the route" retryHref={retry} />
                 )}
               </Panel>
             ) : null}

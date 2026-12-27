@@ -306,7 +306,7 @@ it("says the car list is unavailable when it cannot be read", async () => {
   await page();
   expect(
     within(screen.getByRole("region", { name: "All cars" })).getByRole("alert"),
-  ).toHaveTextContent("Unavailable");
+  ).toHaveTextContent("Couldn't load cars.");
 });
 
 it("offers Restore on suspended and retired cars to staff who manage drivers (D219)", async () => {

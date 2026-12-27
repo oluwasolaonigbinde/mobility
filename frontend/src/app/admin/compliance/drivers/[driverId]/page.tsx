@@ -55,7 +55,7 @@ export default async function DriverReviewPage({
     queuePlace("drivers", driverId),
   ]);
   const retry = `/admin/compliance/drivers/${driverId}`;
-  if (!driver) return <Unavailable retryHref={retry} />;
+  if (!driver) return <Unavailable what="this driver" retryHref={retry} />;
   const person = documents?.person_payee;
   const applying = driver.stage === "applied";
   const waiting =
@@ -103,7 +103,7 @@ export default async function DriverReviewPage({
         ) : null}
       </RecordHeader>
       {!documents ? (
-        <Unavailable retryHref={retry} />
+        <Unavailable what="the driver's documents" retryHref={retry} />
       ) : !documents.review_open ? (
         <ReviewClosed
           turnedDown={driver.stage === "not_approved"}

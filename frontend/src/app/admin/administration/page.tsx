@@ -80,7 +80,7 @@ export default async function StaffPage({
       </div>
       <div className="staff-surface">
         {!data ? (
-          <Unavailable retryHref={href(offset)} />
+          <Unavailable what="staff" retryHref={href(offset)} />
         ) : (
           <DataTable
             caption="Staff logins"

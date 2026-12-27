@@ -8,7 +8,8 @@ const STATUS: Record<string, { label: string; tone?: "green" | "gold" | "red" }>
   disabled: { label: "Turned off" },
 };
 
-export type ChipTone = "green" | "gold" | "red";
+/** "quiet" is the normal state: plain words, so the rows that need someone stand out. */
+export type ChipTone = "green" | "gold" | "red" | "quiet";
 
 /** One short state in a pill; tone carries state only. */
 export function Chip({ tone, children }: { tone?: ChipTone; children: ReactNode }) {

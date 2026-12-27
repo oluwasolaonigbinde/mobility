@@ -185,7 +185,7 @@ export async function MoneyTab({
     return (
       <div className="grid gap-6">
         <Figures />
-        <Unavailable retryHref={here} />
+        <Unavailable what="the campaign's money" retryHref={here} />
       </div>
     );
 
@@ -502,7 +502,7 @@ export async function MoneyTab({
       </section>
 
       {!designs ? (
-        <Unavailable retryHref={here}>Couldn&apos;t load new designs</Unavailable>
+        <Unavailable what="new designs" retryHref={here} />
       ) : (
         designs.map((change) => (
           <DesignMoney
@@ -524,7 +524,7 @@ export async function MoneyTab({
           {action("record_payment")}
         </SectionHead>
         {receipts === undefined ? (
-          <Unavailable retryHref={here} />
+          <Unavailable what="payments" retryHref={here} />
         ) : (
           <DataTable
             caption="Payments"
@@ -972,12 +972,15 @@ function paymentColumns({
       key: "actions",
       header: "Action",
       align: "end",
-      cell: (row) => (
-        <MoreMenu
-          label={`More actions for the ${shortDay(row.observed_at) ?? ""} payment`}
-          items={items(row)}
-        />
-      ),
+      cell: (row) => {
+        const list = items(row);
+        return list.length ? (
+          <MoreMenu
+            label={`More actions for the ${shortDay(row.observed_at) ?? ""} payment`}
+            items={list}
+          />
+        ) : null;
+      },
     },
   ];
 }
@@ -1052,7 +1055,7 @@ function PayTerms({
         ) : null}
       </SectionHead>
       {history === undefined ? (
-        <Unavailable retryHref={here} />
+        <Unavailable what="the pay terms" retryHref={here} />
       ) : (
         <>
           {now ? (
@@ -1112,7 +1115,7 @@ function CloseOut({
         {refund}
       </SectionHead>
       {!position ? (
-        <Unavailable retryHref={here} />
+        <Unavailable what="the close-out" retryHref={here} />
       ) : (
         <>
           <Facts

@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ActionDialog, DialogField } from "@/components/staff/action-dialog";
 import { DataTable } from "@/components/staff/data-table";
+import { ListFoot } from "@/components/staff/list-foot";
 import { Empty, Unavailable } from "@/components/staff/states";
-import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
@@ -76,7 +76,7 @@ export default async function TrackingPage({
         <h1>Tracking</h1>
       </header>
       {!alerts && !quiet ? (
-        <Unavailable retryHref={hrefFor(offset)} />
+        <Unavailable what="tracking" retryHref={hrefFor(offset)} />
       ) : (
         <div className="grid gap-6">
           {/* Two measures on one page: open alerts, and the trips quiet right now. */}
@@ -85,7 +85,7 @@ export default async function TrackingPage({
             not reporting its location now, whether or not an alert names it.
           </p>
           {!alerts ? (
-            <Unavailable retryHref={hrefFor(offset)}>Couldn&apos;t load alerts</Unavailable>
+            <Unavailable what="alerts" retryHref={hrefFor(offset)} />
           ) : alerts.total > shown ? (
             <p className="staff-note staff-surface">
               Showing the oldest {shown} of {alerts.total} alerts.
@@ -126,7 +126,7 @@ export default async function TrackingPage({
               {quietAlert ? resolve(quietAlert.id) : null}
             </div>
             {!quiet ? (
-              <Unavailable retryHref={hrefFor(offset)} />
+              <Unavailable what="trips" retryHref={hrefFor(offset)} />
             ) : (
               <>
                 <DataTable
@@ -185,9 +185,7 @@ export default async function TrackingPage({
                     },
                   ]}
                 />
-                <div className="px-4 pb-4 sm:px-6">
-                  <Pagination total={quiet.total} limit={PAGE} offset={offset} hrefFor={hrefFor} />
-                </div>
+                <ListFoot total={quiet.total} limit={PAGE} offset={offset} hrefFor={hrefFor} />
               </>
             )}
           </section>

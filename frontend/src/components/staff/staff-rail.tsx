@@ -14,6 +14,7 @@ import {
   type ReactNode,
 } from "react";
 import { PortalIcon } from "@/components/brand/portal-icon";
+import { DialogClose } from "@/components/ui/dialog-close";
 import { openRow } from "@/components/ui/open-row";
 import { SessionLogoutButton } from "@/components/driver/logout-button";
 import { ChangePasswordForm } from "@/components/auth/change-password-form";
@@ -504,7 +505,7 @@ export function StaffFrame({
         <dialog
           ref={passwordDialog}
           aria-labelledby="staff-password-title"
-          className="text-ink fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-[var(--color-edge)] bg-white p-6 shadow-xl backdrop:bg-black/35"
+          className="staff-dialog"
           onClose={() => {
             setPasswordOpen(false);
             returnFocus.current?.focus();
@@ -513,20 +514,11 @@ export function StaffFrame({
             if (event.target === passwordDialog.current) passwordDialog.current?.close();
           }}
         >
-          <div className="mb-5 flex items-center justify-between gap-3">
-            <h2 id="staff-password-title" className="font-display text-lg font-semibold">
-              Change password
-            </h2>
-            <button
-              type="button"
-              className="staff-icon-button"
-              aria-label="Close"
-              onClick={() => passwordDialog.current?.close()}
-            >
-              <PortalIcon name="close" className="size-5" />
-            </button>
-          </div>
+          <h2 id="staff-password-title" className="staff-dialog-title mb-5">
+            Change password
+          </h2>
           <ChangePasswordForm />
+          <DialogClose onClick={() => passwordDialog.current?.close()} />
         </dialog>
       ) : null}
     </div>

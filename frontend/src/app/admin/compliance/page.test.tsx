@@ -144,7 +144,7 @@ it("says a failed queue is unavailable, never empty", async () => {
   mocks.read.mockResolvedValue(undefined);
   render(await ReviewsPage({ searchParams: Promise.resolve({}) }));
   expect(screen.queryByText("Nothing waiting.")).toBeNull();
-  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load reviews.");
 });
 
 it("refuses staff outside Compliance", async () => {

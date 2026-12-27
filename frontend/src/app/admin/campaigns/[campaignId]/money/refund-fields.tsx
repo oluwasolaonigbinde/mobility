@@ -46,7 +46,7 @@ export function RefundFields({ payments }: { payments: RefundPayment[] }) {
           </select>
         </DialogField>
       ) : (
-        <p className="staff-note">From the {payment.label} payment.</p>
+        <p className="staff-sub">From the {payment.label} payment.</p>
       )}
       <DialogField label="Amount (₦)" hint={`Up to ${formatMoney(payment.due, "NGN")}.`}>
         <input

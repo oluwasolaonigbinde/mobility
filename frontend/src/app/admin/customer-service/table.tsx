@@ -309,7 +309,7 @@ export async function InboxTable({ view, can }: { view: InboxView; can: InboxCan
       />
       <section className="staff-surface" aria-label={selected?.label ?? "Everything"}>
         {!page ? (
-          <Unavailable retryHref={viewHref(view)} />
+          <Unavailable what="the inbox" retryHref={viewHref(view)} />
         ) : (
           <DataTable<InboxRow>
             caption={selected?.label ?? "Everything for Customer Service"}

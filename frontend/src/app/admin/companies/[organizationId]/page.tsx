@@ -116,7 +116,7 @@ export default async function CompanyPage({
     return (
       <>
         <RecordHeader back={backFallback("company", access.departments)} title="Company" />
-        <Unavailable retryHref={root} />
+        <Unavailable what="this company" retryHref={root} />
       </>
     );
 
@@ -339,7 +339,7 @@ function Overview({
     },
   ];
   return (
-    <section className="staff-surface staff-section-pad pb-3" aria-label="Overview">
+    <section className="staff-surface" aria-label="Overview">
       {profile ? (
         <Facts
           items={[
@@ -386,9 +386,7 @@ function Overview({
       ) : (
         <>
           <Facts items={items} />
-          <Unavailable retryHref={retry}>
-            Couldn&apos;t load the company&apos;s details.
-          </Unavailable>
+          <Unavailable what="the company's details" retryHref={retry} />
         </>
       )}
     </section>
@@ -416,7 +414,7 @@ async function Campaigns({
     <>
       <section className="staff-surface" aria-label="Campaigns">
         {!page ? (
-          <Unavailable retryHref={offset ? `${root}&offset=${offset}` : root} />
+          <Unavailable what="campaigns" retryHref={offset ? `${root}&offset=${offset}` : root} />
         ) : (
           <DataTable<Campaign>
             caption="Campaigns"
@@ -502,7 +500,7 @@ async function Money({
       />
       <section className="staff-surface mt-6" aria-label="Invoices">
         {!page ? (
-          <Unavailable retryHref={offset ? `${root}&offset=${offset}` : root} />
+          <Unavailable what="invoices" retryHref={offset ? `${root}&offset=${offset}` : root} />
         ) : (
           <InvoiceTable rows={page.items} empty="No invoices." company={false} />
         )}
@@ -541,7 +539,7 @@ async function Messages({
     <>
       <section className="staff-surface" aria-label="Messages">
         {!page ? (
-          <Unavailable retryHref={offset ? `${root}&offset=${offset}` : root} />
+          <Unavailable what="messages" retryHref={offset ? `${root}&offset=${offset}` : root} />
         ) : (
           <DataTable<Conversation>
             caption="Messages"

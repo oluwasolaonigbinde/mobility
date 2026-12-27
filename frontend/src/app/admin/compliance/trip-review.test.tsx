@@ -119,7 +119,7 @@ it("says the review is unavailable when the flag cannot be read", async () => {
   setup(["trip_checks.decide"]);
   mocks.routes["/api/v1/admin/fraud-flags"] = new Error("offline");
   await page();
-  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load this review.");
 });
 
 it("counts the trip's other open flags, less the one being reviewed only while it is open", async () => {
@@ -191,7 +191,7 @@ it("marks a late review, says no pay is held, and that the route did not load", 
   await page();
   expect(
     within(screen.getByRole("region", { name: "Route" })).getByRole("alert"),
-  ).toHaveTextContent("Unavailable");
+  ).toHaveTextContent("Couldn't load the route.");
   expect(fact("Review by")!.querySelector("[data-late]")).not.toBeNull();
   expect(fact("Pay on hold")).toHaveTextContent("None");
   // The flag's own facts stand in when the trip's context cannot be read.

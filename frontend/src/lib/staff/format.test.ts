@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { countFigure, lagosDayBounds, moneyFigure, plural, shortDay, waitingFor } from "./format";
+import {
+  countFigure,
+  dayRange,
+  lagosDayBounds,
+  moneyFigure,
+  plural,
+  shortDay,
+  waitingFor,
+} from "./format";
 
 describe("staff formats", () => {
   it("writes a short day in Nigeria time", () => {
@@ -48,4 +56,18 @@ describe("staff formats", () => {
     expect(lagosDayBounds("02/12/2026")).toBeUndefined();
     expect(lagosDayBounds(undefined)).toBeUndefined();
   });
+});
+
+it("writes two days with the year once, and only when it isn't this one", () => {
+  const now = new Date("2026-12-27T09:00:00Z");
+  expect(dayRange("2026-12-01T09:00:00Z", "2026-12-30T09:00:00Z", now)).toBe(
+    "Tue 1 Dec – Wed 30 Dec",
+  );
+  expect(dayRange("2027-01-03T09:00:00Z", "2027-02-10T09:00:00Z", now)).toBe(
+    "Sun 3 Jan – Wed 10 Feb 2027",
+  );
+  expect(dayRange("2026-12-28T09:00:00Z", "2027-02-10T09:00:00Z", now)).toBe(
+    "Mon 28 Dec – Wed 10 Feb 2027",
+  );
+  expect(dayRange("2026-12-28T09:00:00Z", null, now)).toBeUndefined();
 });

@@ -191,7 +191,7 @@ it("leads with Offer a job for an available driver and keeps the rest under More
   fireEvent.click(screen.getByRole("button", { name: "Offer a job" }));
   const offer = within(screen.getByRole("dialog", { name: "Offer Ada Obi a job" }));
   expect(offer.getByRole("option", { name: "Wuse Blitz" })).toBeInTheDocument();
-  expect(offer.getByRole("option", { name: "KJA-123 · Toyota · Corolla" })).toBeInTheDocument();
+  expect(offer.getByRole("option", { name: "KJA-123, Toyota Corolla" })).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "More actions" }));
   expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
@@ -211,7 +211,9 @@ it("says the offer form is unavailable when the campaigns or cars cannot be read
   mocks.routes["/api/v1/admin/campaigns"] = new Error("offline");
   await page();
   fireEvent.click(screen.getByRole("button", { name: "Offer a job" }));
-  expect(within(screen.getByRole("dialog")).getByRole("alert")).toHaveTextContent("Unavailable");
+  expect(within(screen.getByRole("dialog")).getByRole("alert")).toHaveTextContent(
+    "Couldn't load the campaigns and cars.",
+  );
 });
 
 it("offers a setup link again only to an approved driver who never set up their login", async () => {
@@ -330,7 +332,7 @@ it("says the documents are unavailable when they cannot be read", async () => {
   setup();
   mocks.routes["/api/v1/admin/drivers/{driver_profile_id}/documents"] = new Error("offline");
   await page({ tab: "documents" });
-  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load the documents.");
 });
 
 it("offers Restore on a suspended or retired car and nothing on one waiting", async () => {
@@ -397,7 +399,7 @@ it("shows cars without actions to staff who cannot manage them, and a failed rea
   document.body.innerHTML = "";
   mocks.routes["/api/v1/admin/vehicles"] = new Error("offline");
   await page({ tab: "cars" });
-  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load cars.");
 });
 
 it("lists jobs with Withdraw or Remove only on open ones, for staff who manage jobs", async () => {
@@ -475,7 +477,7 @@ it("lists jobs with Withdraw or Remove only on open ones, for staff who manage j
   );
   expect(table.getByRole("link", { name: "Campaign" })).toBeVisible();
   const rows = table.getAllByRole("row").slice(1);
-  expect(within(rows[0]!).getByText("Offered")).toBeVisible();
+  expect(within(rows[0]!).getByText("Offer sent")).toBeVisible();
   expect(within(rows[0]!).getByRole("button", { name: "Withdraw offer" })).toBeVisible();
   expect(within(rows[1]!).getByText("Cancelled")).toBeVisible();
   expect(within(rows[1]!).queryByRole("button")).toBeNull();
@@ -492,7 +494,8 @@ it("lists jobs with Withdraw or Remove only on open ones, for staff who manage j
   expect(within(rows[7]!).getByText("Waiting for funding approval")).toBeVisible();
   // When a job ended: the same line as on the campaign when that was before it.
   expect(within(rows[2]!).getByText("Sun 15 Nov")).toBeVisible();
-  expect(within(rows[5]!).getByText("Ended Mon 11 Jan · Stopped by driver")).toBeVisible();
+  expect(within(rows[5]!).getByText("Ended Mon 11 Jan")).toBeVisible();
+  expect(within(rows[5]!).getByText("Stopped by driver")).toBeVisible();
 });
 
 it("says there are no jobs, and that a failed jobs read is unavailable", async () => {
@@ -504,7 +507,7 @@ it("says there are no jobs, and that a failed jobs read is unavailable", async (
   document.body.innerHTML = "";
   mocks.routes["/api/v1/admin/campaign-assignments"] = new Error("offline");
   await page({ tab: "jobs" });
-  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load jobs.");
 });
 
 it("shows trips with pay, and links a flagged trip to its review for trip checkers", async () => {
@@ -586,7 +589,7 @@ it("says there are no trips, and that a failed trips read is unavailable", async
   document.body.innerHTML = "";
   mocks.routes["/api/v1/admin/payout-calculations"] = new Error("offline");
   await page({ tab: "trips" });
-  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load trips.");
 });
 
 it("lists the driver's activity on its own tab", async () => {

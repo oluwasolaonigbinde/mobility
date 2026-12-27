@@ -15,6 +15,11 @@ export interface Column<Row> {
   sorted?: "ascending" | "descending";
   cell: (row: Row) => ReactNode;
   /**
+   * Grey lines under the cell, one fact each; empty ones are left out. On a phone the lines
+   * of the "amount" cell take a full line of their own under the name.
+   */
+  notes?: (row: Row) => ReactNode[];
+  /**
    * Its place in a two-line phone row (`stack="rows"`): the name leads the first line (the
    * first column unless another says "lead"), a tick box sits before it, the amount right
    * of it, and the action ends the second line after the other facts. Columns keyed
@@ -91,16 +96,29 @@ export function DataTable<Row>({
       <tbody>
         {rows.map((row) => (
           <tr key={rowKey(row)} data-marked={marked?.(row) ? "" : undefined}>
-            {used.map((column, index) => (
-              <td
-                key={column.key}
-                data-align={column.align}
-                data-label={index === 0 ? undefined : column.header}
-                data-part={stack === "rows" ? part(column, index, used) : undefined}
-              >
-                <div>{column.cell(row)}</div>
-              </td>
-            ))}
+            {used.map((column, index) => {
+              const notes = column.notes?.(row).filter(Boolean) ?? [];
+              return (
+                <td
+                  key={column.key}
+                  data-align={column.align}
+                  data-label={index === 0 ? undefined : column.header}
+                  data-part={stack === "rows" ? part(column, index, used) : undefined}
+                  data-notes={notes.length ? "" : undefined}
+                >
+                  <div>{column.cell(row)}</div>
+                  {notes.length ? (
+                    <div className="staff-cell-notes">
+                      {notes.map((note, at) => (
+                        <span key={at} className="staff-sub">
+                          {note}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+                </td>
+              );
+            })}
           </tr>
         ))}
       </tbody>

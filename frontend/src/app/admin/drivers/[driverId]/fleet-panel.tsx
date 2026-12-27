@@ -96,7 +96,7 @@ export async function FleetPanel({
                 {reason}
               </>
             ) : (
-              <Unavailable />
+              <Unavailable what="the fleets" />
             )}
           </ActionDialog>
         ) : null}

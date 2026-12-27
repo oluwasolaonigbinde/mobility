@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { DepartmentChips, StatusChip } from "./chips";
 import { DataTable, TableToolbar } from "./data-table";
+import { ListFoot } from "./list-foot";
 import { FiguresBand } from "./figures-band";
 import { RecordHeader } from "./record-header";
 import { RouteLine } from "./route-line";
@@ -336,20 +337,21 @@ describe("states", () => {
         <BelongsTo departments={["super_admin"]} />
         <NoWorkspace />
         <Unavailable retryHref="/admin" />
-        <Unavailable>Couldn&apos;t load quotes</Unavailable>
+        <Unavailable what="quotes" />
         <TableSkeleton rows={2} />
         <FiguresSkeleton count={2} />
       </>,
     );
     expect(screen.getByRole("heading", { name: "This belongs to Super Admin" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "No workspace yet" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "You aren't in a department yet" })).toBeVisible();
+    expect(screen.getByText("Ask a Super Admin to add you.")).toBeVisible();
     const [first, second] = screen.getAllByRole("alert");
-    expect(first).toHaveTextContent("Unavailable");
+    expect(first).toHaveTextContent("Couldn't load this.");
     expect(within(first!).getByRole("link", { name: "Try again" })).toHaveAttribute(
       "href",
       "/admin",
     );
-    expect(second).toHaveTextContent("Couldn't load quotes");
+    expect(second).toHaveTextContent("Couldn't load quotes.");
     expect(within(second!).queryByRole("link")).toBeNull();
     expect(screen.getAllByRole("status", { name: "Loading" })).toHaveLength(2);
   });
@@ -429,5 +431,44 @@ describe("toast", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("table notes and page buttons", () => {
+  it("puts each fact on a line of its own under the cell, leaving empty ones out", () => {
+    render(
+      <DataTable
+        caption="Jobs"
+        rows={[{ name: "Ada" }, { name: "Bola" }]}
+        rowKey={(row) => row.name}
+        empty={null}
+        stack="rows"
+        columns={[
+          { key: "driver", header: "Driver", cell: (row) => row.name },
+          {
+            key: "status",
+            header: "Status",
+            phone: "amount",
+            cell: () => "Accepted",
+            notes: (row) =>
+              row.name === "Ada" ? ["Fit by Mon 28 Dec, 14:05", null, "Photos not approved"] : [],
+          },
+        ]}
+      />,
+    );
+    const [first, second] = screen.getAllByRole("row").slice(1);
+    const cell = within(first!).getAllByRole("cell")[1]!;
+    expect(cell).toHaveAttribute("data-notes");
+    expect(
+      Array.from(cell.querySelectorAll(".staff-cell-notes > .staff-sub")).map(
+        (line) => line.textContent,
+      ),
+    ).toEqual(["Fit by Mon 28 Dec, 14:05", "Photos not approved"]);
+    expect(within(second!).getAllByRole("cell")[1]).not.toHaveAttribute("data-notes");
+  });
+
+  it("keeps the page buttons in line with the rows above them", () => {
+    render(<ListFoot total={60} limit={25} offset={0} hrefFor={(next) => `/x?offset=${next}`} />);
+    expect(screen.getByRole("link", { name: /Next/ }).closest(".staff-pager")).not.toBeNull();
   });
 });

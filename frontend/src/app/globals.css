@@ -573,6 +573,25 @@ button.staff-switcher[aria-expanded="true"] {
   border-color: var(--color-amber);
   box-shadow: 0 0 0 3px rgb(37 111 26 / 0.16);
 }
+.staff-search-results {
+  position: absolute;
+  top: 100%;
+  z-index: 50;
+  width: 100%;
+  max-height: 70dvh;
+  margin-top: 8px;
+  overflow-y: auto;
+}
+.staff-search-line {
+  padding: 12px 16px;
+  font-size: 0.875rem;
+  color: var(--color-muted);
+}
+@media (min-width: 640px) {
+  .staff-search-line {
+    padding-inline: 24px;
+  }
+}
 .staff-topbar-end {
   margin-left: auto;
   display: flex;
@@ -993,12 +1012,12 @@ h2.staff-record-title {
 .staff-table .staff-sort:hover {
   color: var(--color-ink);
 }
-.staff-table a.staff-row-link {
+:is(.staff-table, .staff-list, .staff-history) a.staff-row-link {
   font-weight: 600;
   color: var(--color-ink);
   border-radius: 4px;
 }
-.staff-table a.staff-row-link:hover {
+:is(.staff-table, .staff-list, .staff-history) a.staff-row-link:hover {
   color: var(--color-amber-soft);
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -1105,9 +1124,17 @@ h2.staff-record-title {
   max-width: 16.25rem;
 }
 
-/* A pager with one page leaves no gap under the last row. */
-:is(.staff-table, .staff-state) + div:empty {
+/* The page buttons under a list, in line with its rows. */
+.staff-pager {
+  padding: 0 16px 16px;
+}
+.staff-pager:empty {
   display: none;
+}
+@media (min-width: 640px) {
+  .staff-pager {
+    padding: 0 24px 16px;
+  }
 }
 
 /* Chips: departments and statuses */
@@ -1135,9 +1162,20 @@ h2.staff-record-title {
   background: rgb(176 32 48 / 0.1);
   color: var(--color-coral);
 }
+/* The normal state: its words alone, so the rows that need someone stand out. */
+.staff-chip[data-tone="quiet"] {
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  font-weight: 400;
+}
 .staff-chips {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
 }
 
@@ -1150,24 +1188,19 @@ h2.staff-record-title {
 }
 .staff-row {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr);
-  gap: 4px 12px;
-  align-items: center;
+  gap: 4px;
   padding: 14px 16px;
   color: inherit;
   transition: background 0.18s var(--staff-ease);
 }
-a.staff-row:hover {
+:is(a, li:has(.staff-row-link)).staff-row:hover {
   background: var(--staff-wash);
 }
-.staff-row-more {
-  margin-top: -6px;
-  padding: 0 16px 14px 64px;
-  font-size: 0.875rem;
-}
-.staff-row-more summary {
-  width: fit-content;
-  cursor: pointer;
+.staff-row-title {
+  font-weight: 600;
+  color: var(--color-ink);
+  line-height: 1.4;
+  min-width: 0;
 }
 a.staff-row:hover .staff-row-title {
   color: var(--color-amber-soft);
@@ -1176,58 +1209,25 @@ a.staff-row:hover .staff-row-title {
 a.staff-row[data-go] .staff-row-title {
   color: var(--color-amber);
 }
-.staff-row-icon {
-  grid-row: span 2;
-  align-self: start;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
-  background: var(--staff-tint);
-  color: var(--color-amber);
-}
-.staff-row-icon svg {
-  width: 18px;
-  height: 18px;
-}
-.staff-row-icon[data-tone="red"] {
-  background: rgb(176 32 48 / 0.1);
-  color: var(--color-coral);
-}
-.staff-row-icon[data-tone="quiet"] {
-  background: var(--staff-sunk);
-  color: var(--color-muted);
-}
-.staff-row-title,
-.staff-row-detail {
-  grid-column: 2;
-}
-.staff-row-title {
-  font-weight: 600;
-  color: var(--color-ink);
-  line-height: 1.4;
-  min-width: 0;
+/* A dot only on a row that is late or failed. */
+.staff-row-title[data-tone="red"]::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 99px;
+  background: var(--color-coral);
 }
 .staff-row-detail {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
   font-size: 0.8125rem;
   color: var(--color-muted);
   line-height: 1.45;
   min-width: 0;
-}
-.staff-row-wait {
-  grid-column: 2;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.8125rem;
-  color: var(--color-muted);
-  white-space: nowrap;
-}
-.staff-row-wait svg {
-  width: 16px;
-  height: 16px;
-  color: var(--color-faint);
 }
 .staff-list-foot {
   display: flex;
@@ -1410,7 +1410,11 @@ a.staff-stop:hover .staff-stop-name {
   font-size: 0.875rem;
   color: var(--color-muted);
 }
-.staff-state h2 {
+/* In a dialog, which has its own edges. */
+.staff-dialog .staff-state {
+  padding-inline: 0;
+}
+.staff-state :is(h1, h2) {
   font: 600 1.125rem/1.3 var(--font-display);
   color: var(--color-ink);
 }
@@ -1423,16 +1427,6 @@ a.staff-stop:hover .staff-stop-name {
   padding: 32px 24px;
   align-items: center;
   text-align: center;
-}
-.staff-state-page .staff-state-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 14px;
-  display: grid;
-  place-items: center;
-  background: var(--staff-tint);
-  color: var(--color-amber);
-  margin-bottom: 4px;
 }
 .staff-unavailable {
   display: inline-flex;
@@ -1600,17 +1594,10 @@ a.staff-stop:hover .staff-stop-name {
     font-size: 1.625rem;
   }
   .staff-row {
-    grid-template-columns: 36px minmax(0, 1fr) auto;
     padding: 14px 24px;
   }
-  .staff-row-more {
-    padding: 0 24px 14px 72px;
-  }
-  .staff-row-wait {
-    grid-row: 1 / span 2;
-    grid-column: 3;
-  }
   .staff-panel-head,
+  .staff-state,
   .staff-list-foot {
     padding-left: 24px;
     padding-right: 24px;
@@ -1750,6 +1737,21 @@ a.staff-stop:hover .staff-stop-name {
     order: 1;
     text-align: right;
     font-weight: 600;
+  }
+  /* The status keeps its chip level with the name; its notes take a line of their own. */
+  .staff-table[data-stack="rows"] td[data-part="amount"][data-notes] {
+    display: contents;
+  }
+  .staff-table[data-stack="rows"] td[data-part="amount"][data-notes] > :first-child {
+    order: 1;
+    text-align: right;
+    font-weight: 600;
+  }
+  .staff-table[data-stack="rows"] td[data-part="amount"] > .staff-cell-notes {
+    order: 2;
+    flex-basis: 100%;
+    text-align: left;
+    font-weight: 400;
   }
   .staff-table[data-stack="rows"] td[data-part="fact"] {
     order: 3;
@@ -2531,14 +2533,6 @@ a.staff-tile-body {
   font-weight: 600;
   color: var(--color-ink);
 }
-.staff-week-row {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-}
-.staff-week-row .staff-num {
-  white-space: nowrap;
-}
 @media (prefers-reduced-motion: reduce) {
   .admin-portal *,
   .admin-portal *::before,
@@ -2894,27 +2888,9 @@ a.staff-tile-body {
 .staff-section-pad {
   padding: 12px 16px 0;
 }
-.staff-row-side {
-  grid-column: 2;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-}
-.staff-row-side .staff-row-wait {
-  grid-column: auto;
-}
-.staff-row-amount {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
 @media (min-width: 640px) {
-  .staff-row-side {
-    grid-row: 1 / span 2;
-    grid-column: 3;
-    display: grid;
-    justify-items: end;
+  .staff-section-pad {
+    padding-inline: 24px;
   }
 }
 .staff-title-count {
@@ -3280,11 +3256,6 @@ a.staff-tile-body {
       right center / 1em 1em no-repeat;
   }
 
-  /* The last row scrolls clear of the round Feedback button (44px, 16px from the bottom). */
-  .staff-page {
-    padding-bottom: calc(76px + env(safe-area-inset-bottom));
-  }
-
   /* A list's filters: the search field and its Search button share the first line; the
      other filters follow, two to a line. */
   .staff-toolbar:has(> label > input[type="search"]) > * {
@@ -3350,13 +3321,16 @@ a.staff-tile-body {
 /* Room at the end of every page for the floating Feedback button, in the page's own colour. */
 @media screen {
   body:has([data-feedback-widget]) footer::after,
-  body:has([data-feedback-widget]) div > main:not(:has(~ footer))::after {
+  body:has([data-feedback-widget]) div > main:not(.staff-content):not(:has(~ footer))::after {
     content: "";
     display: block;
     height: 4rem;
   }
   body:has([data-feedback-widget]) > main {
     padding-bottom: 5.5rem;
+  }
+  body:has([data-feedback-widget]) .staff-page {
+    padding-bottom: calc(80px + env(safe-area-inset-bottom));
   }
 }
 

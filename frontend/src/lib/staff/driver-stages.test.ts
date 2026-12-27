@@ -4,7 +4,7 @@ import {
   DRIVER_STAGE_TONES,
   DRIVER_STAGE_WORDS,
   driverStops,
-  workBlockNote,
+  workBlockLines,
 } from "./driver-stages";
 
 it("calls an approved driver whose login is off Can't take jobs, in a neutral tone", () => {
@@ -20,11 +20,12 @@ it("calls a lapsed approved driver Needs renewal and counts them as approved (D2
 });
 
 it("words a driver's reasons once", () => {
-  expect(workBlockNote(["licence_expired", "car_in_review"])).toBe(
-    "Licence expired · Car waiting for review",
-  );
-  expect(workBlockNote([])).toBeNull();
-  expect(workBlockNote(["documents_not_approved"])).toBe("Checks incomplete");
+  expect(workBlockLines(["licence_expired", "car_in_review"])).toEqual([
+    "Licence expired",
+    "Car waiting for review",
+  ]);
+  expect(workBlockLines([])).toEqual([]);
+  expect(workBlockLines(["documents_not_approved"])).toEqual(["Checks incomplete"]);
 });
 
 it("names the stages the client approved", () => {

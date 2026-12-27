@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
-import { earlyEndLine } from "./job-end";
+import { earlyEndLines } from "./job-end";
 
-type Job = Parameters<typeof earlyEndLine>[0];
+type Job = Parameters<typeof earlyEndLines>[0];
 const job = (over: Partial<Job> = {}) =>
   ({
     status: "active",
@@ -12,9 +12,9 @@ const job = (over: Partial<Job> = {}) =>
   }) as Job;
 
 it("says nothing for a job that runs to its campaign's end, or an offer", () => {
-  expect(earlyEndLine(job({ ends_at: "2027-02-28T17:00:00Z" }))).toBeNull();
-  expect(earlyEndLine(job({ status: "offered" }))).toBeNull();
-  expect(earlyEndLine(job({ status: "cancelled" }))).toBeNull();
+  expect(earlyEndLines(job({ ends_at: "2027-02-28T17:00:00Z" }))).toEqual([]);
+  expect(earlyEndLines(job({ status: "offered" }))).toEqual([]);
+  expect(earlyEndLines(job({ status: "cancelled" }))).toEqual([]);
 });
 
 it.each([
@@ -23,9 +23,9 @@ it.each([
   ["different_weekly_pay", "Not carried on: different weekly pay"],
   ["not_enough_driver_pay", "Not carried on: not enough driver pay"],
 ] as const)("gives the end and why: %s", (reason, words) => {
-  expect(earlyEndLine(job({ early_end: reason }))).toBe(`Ends Sun 31 Jan · ${words}`);
+  expect(earlyEndLines(job({ early_end: reason }))).toEqual(["Ends Sun 31 Jan", words]);
 });
 
 it("gives the end alone when nothing keeps the job from going on", () => {
-  expect(earlyEndLine(job({ status: "finished" }))).toBe("Ended Sun 31 Jan");
+  expect(earlyEndLines(job({ status: "finished" }))).toEqual(["Ended Sun 31 Jan"]);
 });

@@ -1,11 +1,27 @@
 /** Staff display helpers: Nigeria time, money figures, plain waiting ages. */
-import { formatMoney, weekdayFmt } from "@/lib/format";
+import { formatDay, formatMoney, weekdayFmt } from "@/lib/format";
 
 /** "Sat 21 Nov" in Nigeria time; undefined for a missing or broken date. */
 export function shortDay(iso: string | null | undefined): string | undefined {
   if (!iso) return undefined;
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? undefined : weekdayFmt.format(date);
+}
+
+/**
+ * "Sun 3 Jan – Wed 10 Feb" in Nigeria time: a year is said once, and only when it isn't
+ * this one ("Sun 3 Jan – Wed 10 Feb 2027"). undefined unless both days are known.
+ */
+export function dayRange(
+  start: string | null | undefined,
+  end: string | null | undefined,
+  now: Date = new Date(),
+): string | undefined {
+  const from = shortDay(start);
+  if (!from || !shortDay(end)) return undefined;
+  const [first, last] = [formatDay(start!, now), formatDay(end!, now)];
+  const sameYear = first !== from && last.endsWith(first.slice(from.length));
+  return `${sameYear ? from : first} – ${last}`;
 }
 
 /** The Monday that starts a Nigeria day's pay week; undefined for a broken date. */

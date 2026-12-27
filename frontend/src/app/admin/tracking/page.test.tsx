@@ -223,7 +223,7 @@ it("names a tracking alert it has no words for by its kind, without a reason", a
 it("says which tracking read failed, and the whole page when both fail", async () => {
   mocks.routes[ALERTS] = new Error("offline");
   await page();
-  expect(screen.getByText("Couldn't load alerts")).toBeVisible();
+  expect(screen.getByText("Couldn't load alerts.")).toBeVisible();
   expect(screen.getByText("Every trip is reporting its location.")).toBeVisible();
 
   document.body.innerHTML = "";
@@ -232,7 +232,7 @@ it("says which tracking read failed, and the whole page when both fail", async (
   await page();
   expect(
     within(screen.getByRole("region", { name: "Trips not reporting" })).getByRole("alert"),
-  ).toHaveTextContent("Unavailable");
+  ).toHaveTextContent("Couldn't load trips.");
 
   document.body.innerHTML = "";
   mocks.routes[ALERTS] = new Error("offline");
