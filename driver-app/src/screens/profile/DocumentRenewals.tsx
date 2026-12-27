@@ -409,7 +409,12 @@ function RenewalForm({
     uploads.remove(kind);
     const previous = files[kind];
     if (previous && previous.uri !== document?.uri) discardDocuments([previous]);
-    setFiles(({ [kind]: _replaced, ...others }) => (document ? { ...others, [kind]: document } : others));
+    setFiles((current) => {
+      const next = { ...current };
+      if (document) next[kind] = document;
+      else delete next[kind];
+      return next;
+    });
   }
 
   async function submit() {
