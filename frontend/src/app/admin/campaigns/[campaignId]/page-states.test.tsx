@@ -283,7 +283,17 @@ it("counts several trips under review without a link, and marks a car not drivin
 it("shows a running job on a paused campaign as Campaign paused, not Running or a red not-driving chip", async () => {
   setup([], { status: "paused" });
   routes["/api/v1/admin/campaign-assignments"] = {
-    items: [job({ activity_flags: [{ flag_type: "inactivity", status: "open" }] })],
+    items: [
+      job({
+        activity_flags: [
+          {
+            flag_type: "inactivity",
+            status: "open",
+            last_verified_activity_at: "2026-10-01T09:00:00Z",
+          },
+        ],
+      }),
+    ],
     total: 1,
   };
   await page({ tab: "cars" });
@@ -291,7 +301,8 @@ it("shows a running job on a paused campaign as Campaign paused, not Running or 
     .getAllByRole("row")
     .slice(1);
   expect(within(row!).getByText("Campaign paused", { selector: ".staff-chip" })).toBeVisible();
-  expect(within(row!).getByText("Not driving 7+ days", { selector: ".staff-sub" })).toBeVisible();
+  expect(within(row!).getByText(/^Last drove \d+ days ago$/)).toHaveClass("staff-sub");
+  expect(within(row!).queryByText("Not driving 7+ days")).toBeNull();
   expect(within(row!).queryByText("Running")).toBeNull();
 });
 
@@ -333,8 +344,9 @@ it("says when a car must be fitted, and that it is late, before asking if the jo
     total: 1,
   };
   await page({ tab: "cars" });
-  // The overdue row stands out: "Late" is a red chip, and each fact has its own line.
+  // The overdue row stands out: "Late" is its one chip, in red, and each fact has its own line.
   expect(screen.getByText("Late")).toHaveAttribute("data-tone", "red");
+  expect(screen.queryByText("Accepted")).toBeNull();
   expect(screen.getByText("Fit by Mon 28 Dec, 14:05")).toHaveClass("staff-sub");
   expect(screen.getByText("Production not started")).toHaveClass("staff-sub");
   expect(screen.queryByText("Couldn't check if it can start")).toBeNull();

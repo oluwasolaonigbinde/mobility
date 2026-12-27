@@ -31,6 +31,7 @@ import type { components } from "@/lib/api/schema";
 import { getSessionToken } from "@/lib/auth/session";
 import { campaignDay } from "@/lib/campaigns/day-progress";
 import { campaignClosed, isCancellableCampaign } from "@/lib/campaigns/cancellation";
+import { refundIfCancelled } from "@/lib/staff/cancellation-refund";
 import { formatCount, formatDateTime } from "@/lib/format";
 import { requireStaff, type StaffAccess } from "@/lib/staff/access";
 import { readActivity } from "@/lib/staff/activity";
@@ -44,7 +45,7 @@ import {
   whoActsNext,
 } from "@/lib/staff/campaign-changes";
 import { dayRange, moneyFigure, plural, shortDay } from "@/lib/staff/format";
-import { isIdle, JOB_STATES, jobLook } from "@/lib/staff/job-states";
+import { isIdle, jobLook, lastDrove } from "@/lib/staff/job-states";
 import { campaignActions, type CampaignAction } from "@/lib/staff/record-actions";
 import { quotedGuarantee } from "@/lib/campaigns/guarantee";
 import { newestFirst, reportKind } from "@/lib/campaigns/reports";
@@ -211,6 +212,11 @@ export default async function CampaignPage({
   const asked = request
     ? `Asked by ${request.party_name} on ${shortDay(request.created_at)}`
     : undefined;
+  const askedWords = request ? (
+    <span className="staff-asked-words">
+      {request.words === undefined ? "Couldn't load their reason." : `“${request.words}”`}
+    </span>
+  ) : null;
 
   const findHref = `${root}?tab=cars&find=1`;
   const finding = tab === "cars" && query.find === "1" && [primary, ...more].includes("find_cars");
@@ -264,7 +270,19 @@ export default async function CampaignPage({
     cancel: {
       label: "Cancel campaign",
       title: `Cancel ${campaign.name}?`,
-      description: asked,
+      description: (
+        <div className="grid gap-3">
+          {request ? (
+            <p>
+              {asked} {askedWords}
+            </p>
+          ) : null}
+          <p>
+            This can&apos;t be undone. All its jobs end, and drivers are paid for trips already
+            driven. {refundIfCancelled(commercial)}
+          </p>
+        </div>
+      ),
       confirmLabel: "Cancel campaign",
       dismissLabel: "Back",
       tone: "danger",
@@ -272,7 +290,7 @@ export default async function CampaignPage({
       hidden: { campaign_id: campaignId, client_request_id: crypto.randomUUID() },
       next: request ? root : undefined,
       children: (
-        <DialogField label="Reason">
+        <DialogField label="Reason" hint="The advertiser doesn't see this.">
           <textarea name="reason" required maxLength={1000} />
         </DialogField>
       ),
@@ -282,7 +300,14 @@ export default async function CampaignPage({
           keep_running: {
             label: "Keep running",
             title: "Keep this campaign running?",
-            description: `${asked}. They’re told it’s still running.`,
+            description: (
+              <div className="grid gap-3">
+                <p>
+                  {asked} {askedWords}
+                </p>
+                <p>They&apos;re told it&apos;s still running.</p>
+              </div>
+            ),
             confirmLabel: "Keep running",
             dismissLabel: "Back",
             action: keepRunningAction,
@@ -348,10 +373,11 @@ export default async function CampaignPage({
         }
         note={
           request ? (
-            <p className="staff-request-note" role="note">
+            <div className="staff-request-note" role="note">
               <Chip tone="red">Cancellation request</Chip>
               <span>{asked}</span>
-            </p>
+              {askedWords}
+            </div>
           ) : undefined
         }
         primary={
@@ -632,7 +658,16 @@ async function CarsTab({
   const canJobs = access.can("assignments.manage");
   const canPhotos = access.can("installation.review");
   const canTrips = access.can("trip_checks.decide") || access.can("disputes.reply");
-  const [page, flags, photos] = await Promise.all([
+  // An approved campaign without Find cars, when what it lacks is Finance's part: any other
+  // reason (artwork, a pause) shows on its own tab.
+  const withoutTerms =
+    canJobs && !campaign.offerable && ["approved", "active"].includes(campaign.status)
+      ? readPayoutRules(campaign.id)
+          .then(({ data }) => data && !data.items.some((rule) => rule.status === "active"))
+          .catch(adminValueFailure)
+      : undefined;
+  const [noPayTerms, page, flags, photos] = await Promise.all([
+    withoutTerms,
     api
       .GET("/api/v1/admin/campaign-assignments", {
         params: {
@@ -663,6 +698,7 @@ async function CarsTab({
   for (const flag of flags ?? [])
     flagsByJob.set(flag.assignment_id, [...(flagsByJob.get(flag.assignment_id) ?? []), flag.id]);
   const photoFor = new Map((photos ?? []).map((item) => [item.assignment_id, item.id]));
+  const now = new Date();
   const root = `/admin/campaigns/${campaign.id}`;
   // Start job is offered only when the server says the job can start now; otherwise the
   // row says what it waits for, so the refusal is never met by pressing the button.
@@ -705,7 +741,6 @@ async function CarsTab({
         return (
           <span className="staff-chips">
             <Chip tone={look.tone}>{look.label}</Chip>
-            {job.fitting?.late ? <Chip tone="red">Late</Chip> : null}
             <NewDesignMark fitting={job.fitting} />
           </span>
         );
@@ -713,10 +748,8 @@ async function CarsTab({
       // Why a job waits stands here, so the Action column holds only buttons.
       notes: (job) => [
         tripsStoppedBy(job),
-        isIdle(job) && jobLook(job, campaign.status) !== JOB_STATES.idle
-          ? JOB_STATES.idle.label
-          : null,
-        ...(job.status === "accepted" && job.fitting?.fit_by
+        isIdle(job) ? lastDrove(job, now) : null,
+        ...(job.fitting?.fit_by
           ? fittingLines(job.fitting, job.held_up_by)
           : [
               canJobs && job.status === "accepted" && !readiness.get(job.id)?.ready
@@ -828,7 +861,10 @@ async function CarsTab({
               columns={columns}
               stack="rows"
               empty={
-                <Empty>{all ? "No cars yet." : "No cars offered, accepted or running."}</Empty>
+                <div className="staff-state">
+                  <p>{all ? "No cars yet." : "No cars offered, accepted or running."}</p>
+                  {noPayTerms ? <p>You can find cars once Finance sets the pay terms.</p> : null}
+                </div>
               }
             />
             <ListFoot
@@ -1339,7 +1375,13 @@ function reportDue({ status, start_at, end_at }: Campaign, now = Date.now()): bo
   return now >= Math.min(Date.parse(start_at) + 7 * 86_400_000, Date.parse(end_at));
 }
 
-type CancellationRequest = { id: string; party_name: string; created_at: string };
+type CancellationRequest = {
+  id: string;
+  party_name: string;
+  created_at: string;
+  /** The company's reason, its first message; missing when the conversation couldn't be read. */
+  words?: string;
+};
 
 /**
  * The cancellation request the page was opened from, when it is this campaign's and still
@@ -1360,7 +1402,10 @@ async function readCancellationRequest(
     request.category === "campaign_cancellation" &&
     request.campaign_id === campaignId &&
     request.with_operations
-    ? request
+    ? {
+        ...request,
+        words: request.messages.find((message) => message.author_side === "complainant")?.body,
+      }
     : undefined;
 }
 
@@ -1378,9 +1423,12 @@ async function findCancellationRequest(
     .then(({ data }) => data)
     .catch(adminValueFailure);
   const request = page?.items[0];
-  return request?.category === "campaign_cancellation" &&
-    request.campaign_id === campaignId &&
-    request.with_operations
-    ? request
-    : undefined;
+  if (
+    request?.category !== "campaign_cancellation" ||
+    request.campaign_id !== campaignId ||
+    !request.with_operations
+  )
+    return undefined;
+  // The list has no messages, so the request is read by its own id for the company's reason.
+  return (await readCancellationRequest(api, request.id, campaignId)) ?? request;
 }

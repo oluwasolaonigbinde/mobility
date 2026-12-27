@@ -375,14 +375,18 @@ export async function MoneyTab({
         </ActionDialog>
       ) : null,
   };
-  // The main step shows once, at the top; every other action sits in its own section.
-  // Record refund belongs to Close-out, beside the refund due, so it never sits in the header.
-  const headPrimary = primary === "record_refund" ? undefined : primary;
+  // The main step shows once, at the top; every other action sits in its own section. A main
+  // step whose own section comes first (the quotation, or Close-out's refund) stays in it.
+  const inPlace: (MoneyAction | undefined)[] = [
+    "write_quotation",
+    "revise_quotation",
+    "record_refund",
+  ];
+  const headPrimary = inPlace.includes(primary) ? undefined : primary;
   const action = (name: MoneyAction) =>
-    applies[name] && name !== primary ? dialogs[name]("secondary") : null;
-  const refund = applies.record_refund
-    ? dialogs.record_refund(primary === "record_refund" ? "primary" : "secondary")
-    : null;
+    applies[name] && name !== headPrimary
+      ? dialogs[name](name === primary ? "primary" : "secondary")
+      : null;
 
   /** What funding, or a change it pays for, waits for and who acts. */
   const fundingWait = (): ReactNode => {
@@ -476,7 +480,7 @@ export async function MoneyTab({
           position={position}
           settlements={commercial.settlements}
           here={here}
-          refund={refund}
+          refund={action("record_refund")}
         />
       ) : null}
 

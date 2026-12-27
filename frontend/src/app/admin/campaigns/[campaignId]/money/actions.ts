@@ -500,7 +500,7 @@ export async function approveFundingAction(form: FormData): Promise<ActionResult
   return {
     done:
       Array.isArray(applied) && applied.length
-        ? "Funding approved · change applied"
+        ? "Funding approved and the change applied"
         : "Funding approved",
   };
 }

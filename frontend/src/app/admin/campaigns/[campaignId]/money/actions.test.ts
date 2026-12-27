@@ -531,7 +531,7 @@ describe("approveFundingAction", () => {
   it("approves funding and says when a waiting change was applied", async () => {
     mocks.post.mockResolvedValue({ data: { applied_change_ids: [OTHER] } });
     expect(await approveFundingAction(funding())).toEqual({
-      done: "Funding approved · change applied",
+      done: "Funding approved and the change applied",
     });
     expect(mocks.post).toHaveBeenCalledWith(
       "/api/v1/admin/campaigns/{campaign_id}/financial-authority",

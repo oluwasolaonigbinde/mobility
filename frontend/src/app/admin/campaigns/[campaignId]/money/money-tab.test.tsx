@@ -189,10 +189,11 @@ beforeEach(() => {
 });
 
 describe("Money tab: the next step", () => {
-  it("asks Finance to write the quotation, once, at the top", async () => {
+  it("asks Finance to write the quotation, once, as the main button of its section", async () => {
     await open();
     const buttons = screen.getAllByRole("button", { name: "Write quotation" });
     expect(buttons).toHaveLength(1);
+    expect(section("Quotation").getByRole("button", { name: "Write quotation" })).toBe(buttons[0]);
     expect(buttons[0]).toHaveClass("staff-btn-primary");
     expect(section("Quotation").getByText("Requested")).toBeVisible();
     expect(section("Quotation").getByText("Ten cars on the island")).toBeVisible();

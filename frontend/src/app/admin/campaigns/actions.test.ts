@@ -206,7 +206,7 @@ describe("decideChangeAction", () => {
   it("says when an approved change waits for funding", async () => {
     mocks.post.mockResolvedValueOnce({ data: { status: "pending_funding" } });
     expect(await decideChangeAction(change("approve"))).toEqual({
-      done: "Change approved · waiting for funding",
+      done: "Change approved, now waiting for funding",
     });
     expect(mocks.post).toHaveBeenCalledWith(
       "/api/v1/admin/campaign-change-requests/{request_id}/approve",

@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   campaign: vi.fn(),
   commercial: vi.fn(),
+  rules: vi.fn(),
   notFound: vi.fn(),
   readiness: { ready: true } as Record<string, unknown>,
 }));
@@ -29,7 +30,7 @@ vi.mock("../../entity-reads", () => ({
   readCampaign: mocks.campaign,
   readCampaignCommercial: mocks.commercial,
 }));
-vi.mock("../pay-terms-read", () => ({ readPayoutRules: vi.fn() }));
+vi.mock("../pay-terms-read", () => ({ readPayoutRules: mocks.rules }));
 vi.mock("../actions", () => ({
   cancelCampaignAction: vi.fn(),
   decideCampaignAction: vi.fn(),
@@ -180,6 +181,7 @@ const page = async (query: Record<string, string> = {}, campaignId = id) =>
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.readiness = { ready: true };
+  mocks.rules.mockResolvedValue({ data: { items: [{ status: "active" }] } });
   mocks.notFound.mockImplementation(() => {
     throw new Error("not found");
   });
@@ -452,6 +454,32 @@ it("offers Find cars only when the server's offer rule allows an offer on the ca
   );
 });
 
+it("says Finance's pay terms are missing where Find cars is, and only then", async () => {
+  const words = "You can find cars once Finance sets the pay terms.";
+  const open = async (rules: object[], caps = ["assignments.manage"]) => {
+    cleanup();
+    setup({ caps });
+    mocks.campaign.mockResolvedValue({ data: { ...campaign, offerable: false } });
+    mocks.rules.mockResolvedValue({ data: { items: rules } });
+    const base = mocks.get.getMockImplementation()!;
+    mocks.get.mockImplementation(async (path: string, options: unknown) =>
+      path.endsWith("/campaign-assignments")
+        ? { data: { items: [], total: 0 } }
+        : base(path, options),
+    );
+    await page({ tab: "cars" });
+    expect(screen.getByText("No cars offered, accepted or running.")).toBeVisible();
+  };
+  await open([]);
+  expect(screen.getByText(words)).toBeVisible();
+  // Something else is missing, such as artwork.
+  await open([{ status: "active" }]);
+  expect(screen.queryByText(words)).toBeNull();
+  // Someone who can't offer jobs isn't told how to.
+  await open([], []);
+  expect(screen.queryByText(words)).toBeNull();
+});
+
 it("does not open matching for staff who cannot offer jobs", async () => {
   setup({ caps: ["campaigns.operate"] });
   await page({ tab: "cars", find: "1", area: "wuse_ii" });
@@ -612,6 +640,11 @@ describe("opened from a cancellation request", () => {
     party_name: "PalmPay",
     created_at: "2026-11-28T09:00:00Z",
     with_operations: true,
+    messages: [
+      { author_side: "complainant", body: "Our budget was cut." },
+      { author_side: "staff", body: "We are looking into it." },
+      { author_side: "complainant", body: "Any news?" },
+    ],
   };
   const withRequest = (over: Record<string, unknown> = {}) => {
     const base = mocks.get.getMockImplementation()!;
@@ -632,12 +665,20 @@ describe("opened from a cancellation request", () => {
     expect(cancelButton).not.toHaveClass("staff-btn-primary");
     fireEvent.click(cancelButton);
     const cancel = within(screen.getByRole("dialog", { name: "Cancel PalmPay Wuse?" }));
-    expect(cancel.getByText("Asked by PalmPay on Sat 28 Nov")).toBeVisible();
+    // Who asked and why, what cancelling does, and who reads the reason typed here.
+    expect(cancel.getByText(/Asked by PalmPay on Sat 28 Nov/)).toBeVisible();
+    expect(cancel.getByText("“Our budget was cut.”")).toBeVisible();
+    expect(cancel.getByText(/This can't be undone\. All its jobs end/)).toHaveTextContent(
+      "drivers are paid for trips already driven. The time for a refund has passed, so no refund is due.",
+    );
+    expect(cancel.getByText("The advertiser doesn't see this.")).toBeVisible();
     fireEvent.click(cancel.getByRole("button", { name: "Back" }));
     expect(screen.queryByRole("menuitem", { name: "Keep running" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Keep running" }));
     const keep = within(screen.getByRole("dialog", { name: "Keep this campaign running?" }));
     expect(keep.getByText(/Asked by PalmPay on Sat 28 Nov/)).toBeVisible();
+    expect(keep.getByText("“Our budget was cut.”")).toBeVisible();
+    expect(keep.getByText("They're told it's still running.")).toBeVisible();
     expect(keep.getByRole("button", { name: "Back" })).toBeVisible();
     fireEvent.click(keep.getByRole("button", { name: "Keep running" }));
     await waitFor(() => expect(mocks.keep).toHaveBeenCalledOnce());
@@ -685,6 +726,7 @@ describe("opened from a cancellation request", () => {
         ? { data: { items: [request], total: 1 } }
         : base(path, options),
     );
+    withRequest();
     await page();
     expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/complaints", {
       params: {
@@ -693,8 +735,22 @@ describe("opened from a cancellation request", () => {
     });
     const note = screen.getByRole("note");
     expect(note).toHaveTextContent("Cancellation request");
-    expect(note).toHaveTextContent("Asked by PalmPay on Sat 28 Nov");
+    expect(note).toHaveTextContent("Asked by PalmPay on Sat 28 Nov“Our budget was cut.”");
     expect(screen.getByRole("button", { name: "Cancel campaign" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Keep running" })).toBeVisible();
+  });
+
+  it("keeps the request and its answers when the company's words couldn't be read", async () => {
+    setup({ status: "active", caps: ["campaigns.operate", "campaigns.cancel"] });
+    const base = mocks.get.getMockImplementation()!;
+    mocks.get.mockImplementation(async (path: string, options: unknown) => {
+      if (path.endsWith("/complaints/{complaint_id}")) throw new Error("offline");
+      return path === "/api/v1/admin/complaints"
+        ? { data: { items: [{ ...request, messages: undefined }], total: 1 } }
+        : base(path, options);
+    });
+    await page();
+    expect(screen.getByRole("note")).toHaveTextContent("Couldn't load their reason.");
     expect(screen.getByRole("button", { name: "Keep running" })).toBeVisible();
   });
 

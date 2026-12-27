@@ -303,7 +303,7 @@ export async function decideChangeAction(form: FormData): Promise<ActionResult> 
       parsed.data.intent === "reject"
         ? "Change rejected"
         : waiting
-          ? "Change approved · waiting for funding"
+          ? "Change approved, now waiting for funding"
           : "Change approved",
   };
 }
