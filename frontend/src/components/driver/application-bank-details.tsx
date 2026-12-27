@@ -108,8 +108,8 @@ export function ApplicationBankDetails({ accessToken }: { accessToken: string | 
     };
   }, [bank, number, accessToken, attempt]);
   return (
-    <section className="grid gap-4" aria-label="Bank details" data-feedback-private>
-      <div className="grid gap-4 sm:grid-cols-2 sm:items-end">
+    <section className="grid gap-5" aria-label="Bank details" data-feedback-private>
+      <div className="grid gap-5 sm:grid-cols-2 sm:items-end">
         <BankPicker
           onBank={(code) => {
             invalidate();
@@ -142,7 +142,7 @@ export function ApplicationBankDetails({ accessToken }: { accessToken: string | 
           {confirmed ? (
             <p role="status">
               Account name: <span className="font-medium">{check.account_name}</span>{" "}
-              <span className="text-green ml-1">Confirmed</span>
+              <span className="text-green">Confirmed</span>
             </p>
           ) : (
             <>

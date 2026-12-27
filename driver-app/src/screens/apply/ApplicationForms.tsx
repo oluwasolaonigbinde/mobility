@@ -78,7 +78,7 @@ export function DriverApplicationForms({
     return (
       <>
         <ApplyHeading>{APPLICATION_COPY.sentTitle}</ApplyHeading>
-        <Panel style={styles.panel}>
+        <Panel style={styles.first}>
           <FormMessage tone="success" text={APPLICATION_COPY.sent} />
         </Panel>
         {paste}
@@ -210,4 +210,6 @@ const styles = StyleSheet.create({
   intro: { marginTop: 12 },
   links: { marginTop: 12, marginBottom: 20 },
   panel: { marginTop: 20, padding: 24, gap: 20 },
+  /** Straight under the heading, as on the website. */
+  first: { marginTop: 24, padding: 24, gap: 20 },
 });

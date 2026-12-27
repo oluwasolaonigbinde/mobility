@@ -32,9 +32,12 @@ export function DriverAgreement({
       <AppText style={styles.agreementTitle}>Driver agreement</AppText>
       <View style={styles.points}>
         {DRIVER_AGREEMENT_POINTS.map((point) => (
-          <AppText key={point} variant="small">
-            • {point}
-          </AppText>
+          <View key={point} style={styles.point}>
+            <AppText variant="small">•</AppText>
+            <AppText variant="small" style={styles.pointText}>
+              {point}
+            </AppText>
+          </View>
         ))}
       </View>
       <TextLink title="Read the full agreement" onPress={() => setReading(true)} textStyle={styles.link} />
@@ -105,6 +108,8 @@ const styles = StyleSheet.create({
   agreement: { borderTopWidth: 1, borderColor: colors.edge, paddingTop: 20 },
   agreementTitle: { ...text.base, fontFamily: fonts.sansSemibold, color: colors.ink },
   points: { marginVertical: 12, gap: 8 },
+  point: { flexDirection: "row", gap: 8 },
+  pointText: { flex: 1 },
   link: { color: colors.cyan, textDecorationLine: "underline" },
   agree: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44 },
   box: {

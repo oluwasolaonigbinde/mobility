@@ -49,14 +49,14 @@ export function ApplyScreen() {
       {code && !joining ? (
         <>
           <ApplyHeading>Apply to drive</ApplyHeading>
-          <Panel style={styles.panel}>
+          <Panel style={styles.first}>
             <AppText role="status">Opening your joining link…</AppText>
           </Panel>
         </>
       ) : joining && "problem" in joining ? (
         <>
           <ApplyHeading>Apply to drive</ApplyHeading>
-          <Panel style={styles.panel}>
+          <Panel style={styles.first}>
             <FormMessage text={joining.problem} />
             <Button title="Apply without a fleet" variant="ghost" onPress={withoutFleet} />
           </Panel>
@@ -215,10 +215,10 @@ export function ApplicationJourney({
     return (
       <>
         <ApplyHeading>Continue your application</ApplyHeading>
-        <Panel style={styles.panel}>
+        <Panel style={styles.first}>
           <FormMessage text={failed ? APPLICATION_COPY.linkUnavailable : undefined} />
-          <PasteLink onLink={onLink} />
           <NewLinkForm />
+          <PasteLink onLink={onLink} />
           <SetupLinkNote />
         </Panel>
       </>
@@ -249,7 +249,7 @@ export function ApplicationJourney({
         </Panel>
       ) : current.step === "review" ? (
         <>
-          <AppText variant="h1" style={styles.reviewTitle}>
+          <AppText variant="h2" style={styles.reviewTitle}>
             {APPLICATION_REVIEW_COPY.title}
           </AppText>
           <AppText role="status" style={styles.body}>
@@ -358,6 +358,8 @@ const styles = StyleSheet.create({
   terms: { marginTop: 12 },
   steps: { marginTop: 24 },
   panel: { marginTop: 20, padding: 24, gap: 20 },
+  /** Straight under the heading, as on the website. */
+  first: { marginTop: 24, padding: 24, gap: 20 },
   reviewTitle: { marginTop: 32 },
   body: { marginTop: 8 },
   changes: { borderLeftWidth: 4, borderLeftColor: colors.terraxGold, paddingLeft: 16 },

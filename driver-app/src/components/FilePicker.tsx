@@ -53,23 +53,25 @@ export function FilePicker({
     <View role="group" accessibilityLabel={label} style={styles.wrap}>
       <AppText variant="label">{label}</AppText>
       <View style={[styles.box, state === "failed" ? styles.failed : null]}>
-        <View style={styles.name}>
-          {file ? (
-            <AppText variant="small" numberOfLines={2}>
-              {file.name}
-            </AppText>
-          ) : null}
-          {state !== "idle" ? (
-            <AppText
-              style={[
-                styles.state,
-                state === "failed" ? styles.stateFailed : state === "uploaded" ? styles.stateDone : null,
-              ]}
-            >
-              {stateText[state]}
-            </AppText>
-          ) : null}
-        </View>
+        {file || state !== "idle" ? (
+          <View style={styles.name}>
+            {file ? (
+              <AppText variant="small" numberOfLines={2}>
+                {file.name}
+              </AppText>
+            ) : null}
+            {state !== "idle" ? (
+              <AppText
+                style={[
+                  styles.state,
+                  state === "failed" ? styles.stateFailed : state === "uploaded" ? styles.stateDone : null,
+                ]}
+              >
+                {stateText[state]}
+              </AppText>
+            ) : null}
+          </View>
+        ) : null}
         <View style={styles.buttons}>
           <Button
             title={APP_COPY.takeDocumentPhoto}

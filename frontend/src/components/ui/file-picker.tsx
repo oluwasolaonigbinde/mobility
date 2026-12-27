@@ -112,27 +112,29 @@ export function FilePicker({
           <img src={preview} alt="" className="size-10 shrink-0 rounded object-cover" />
         ) : null}
         {/* On a narrow card the buttons drop below, so the name gets the full width. */}
-        <div className="min-w-0 flex-1 basis-40">
-          {file ? (
-            <p className="line-clamp-2 text-sm [overflow-wrap:anywhere]" title={file.name}>
-              {file.name}
-            </p>
-          ) : null}
-          {state !== "idle" ? (
-            <p
-              className={cx(
-                "text-xs",
-                state === "failed"
-                  ? "text-coral"
-                  : state === "uploaded"
-                    ? "text-green"
-                    : "text-muted",
-              )}
-            >
-              {stateText[state]}
-            </p>
-          ) : null}
-        </div>
+        {file || state !== "idle" ? (
+          <div className="min-w-0 flex-1 basis-40">
+            {file ? (
+              <p className="line-clamp-2 text-sm [overflow-wrap:anywhere]" title={file.name}>
+                {file.name}
+              </p>
+            ) : null}
+            {state !== "idle" ? (
+              <p
+                className={cx(
+                  "text-xs",
+                  state === "failed"
+                    ? "text-coral"
+                    : state === "uploaded"
+                      ? "text-green"
+                      : "text-muted",
+                )}
+              >
+                {stateText[state]}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
         <button
           type="button"
           disabled={disabled}

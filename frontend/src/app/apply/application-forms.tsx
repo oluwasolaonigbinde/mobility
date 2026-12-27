@@ -45,7 +45,7 @@ export function DriverApplicationForms({
   return (
     <>
       <ApplyHeading>Apply to drive</ApplyHeading>
-      <p className="text-muted mt-3">Your car must be 2010 or newer.</p>
+      <p className="text-muted mt-3 text-sm">Your car must be 2010 or newer.</p>
       {terms}
       <div className="text-muted mt-3 mb-5 text-sm">
         <AuthLink href="/login" question="Already have a driver account?">

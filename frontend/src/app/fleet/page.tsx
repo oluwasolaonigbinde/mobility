@@ -71,16 +71,18 @@ export default async function FleetPage() {
                 return (
                   <li
                     key={driver.driver_profile_id}
-                    className="flex min-h-14 items-center gap-4 py-3"
+                    className="flex min-h-14 items-center gap-4 py-3 sm:grid sm:grid-cols-[1fr_1fr_8rem]"
                   >
-                    <div className="min-w-0 flex-1 sm:grid sm:grid-cols-2 sm:items-center sm:gap-4">
+                    <div className="min-w-0 flex-1 sm:contents">
                       <p className="font-medium wrap-anywhere">{driver.full_name}</p>
                       <p className="text-muted text-sm">
                         {[driver.plate, driver.car].filter(Boolean).join(", ") || "No car yet"}
                       </p>
                     </div>
                     {driver.status === "active" ? null : (
-                      <StatusChip tone={standing.tone}>{standing.label}</StatusChip>
+                      <span className="shrink-0 sm:justify-self-end">
+                        <StatusChip tone={standing.tone}>{standing.label}</StatusChip>
+                      </span>
                     )}
                   </li>
                 );
@@ -128,9 +130,9 @@ function Pay({ pay }: { pay: ReturnType<typeof presentFleetPay> }) {
                     key={driver.key}
                     className="sm:grid sm:grid-cols-2 sm:items-baseline sm:gap-4"
                   >
-                    <p className="flex flex-wrap justify-between gap-x-4 sm:block">
+                    <p>
                       <span className="wrap-anywhere">{driver.name}</span>
-                      <span className="text-muted text-sm sm:block">
+                      <span className="text-muted block text-sm">
                         {driver.hours} in the campaign area
                       </span>
                     </p>

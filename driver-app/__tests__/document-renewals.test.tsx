@@ -602,7 +602,7 @@ describe("the app's document rules", () => {
     });
     await open();
     expect(await screen.findByText("Driver agreement")).toBeTruthy();
-    expect(screen.getByText("• You work as an independent contractor.")).toBeTruthy();
+    expect(screen.getByText("You work as an independent contractor.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Send for review" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Read and agree to the driver agreement.");
     expect(api.POST).not.toHaveBeenCalled();
