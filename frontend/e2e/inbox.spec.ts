@@ -3,7 +3,8 @@ import { expect, test, type Page } from "@playwright/test";
 /**
  * Customer Service's Inbox against the seeded stack: one table with Type and Status filters,
  * a conversation opened alone with its way back, a reply that keeps its words on a refusal,
- * an enquiry opened alone, and Driver contact. Every row's one action is View.
+ * an enquiry opened alone, and Driver contact. A row opens what its View opens; a phone shows
+ * no View, so rows are opened by their name.
  */
 
 async function loginAsAdmin(page: Page) {
@@ -49,10 +50,7 @@ test("the Inbox is one table with Type and Status filters, no tabs", async ({ pa
 test("a conversation opens alone from its row and goes back to the same list", async ({ page }) => {
   await loginAsAdmin(page);
   await page.goto("/admin/customer-service?type=complaints");
-  const action = page
-    .locator("main table")
-    .getByRole("link", { name: /^View / })
-    .first();
+  const action = page.locator("main table a.staff-row-link").first();
   if (!(await action.isVisible())) {
     await expect(page.getByText("No open messages.")).toBeVisible();
     return;
@@ -69,8 +67,9 @@ test("a conversation opens alone from its row and goes back to the same list", a
   await pane.getByRole("button", { name: "Send", exact: true }).click();
   await expect(pane.getByRole("alert")).toHaveText("Write a reply.");
   await expectNoHorizontalOverflow(page);
-  await pane.getByRole("link", { name: "Inbox" }).click();
-  await page.waitForURL((url) => url.searchParams.get("type") === "complaints");
+  await page.getByRole("main").getByRole("link", { name: "Inbox", exact: true }).click();
+  await page.waitForURL((url) => !url.searchParams.has("open"));
+  expect(new URL(page.url()).searchParams.get("type")).toBe("complaints");
   await expect(page.getByRole("combobox", { name: "Type" })).toHaveValue("complaints");
 });
 
@@ -81,7 +80,7 @@ test("a cancellation request is marked Waiting on Operations and cannot be resol
   await page.goto("/admin/customer-service?type=complaints&status=waiting");
   const open = page
     .locator("main table tbody tr", { hasText: "on Operations" })
-    .getByRole("link", { name: /^View / })
+    .locator("a.staff-row-link")
     .first();
   if (!(await open.isVisible())) return;
   await open.click();
@@ -89,16 +88,13 @@ test("a cancellation request is marked Waiting on Operations and cannot be resol
   await expect(pane.getByText("Operations cancels this campaign.")).toBeVisible();
   await expect(pane.getByRole("button", { name: "Send and resolve" })).toHaveCount(0);
   // The one sentence is all the pane says about it: no link to act on here.
-  await expect(pane.getByRole("link", { name: "Open campaign" })).toHaveCount(0);
+  await expect(pane.getByRole("link")).toHaveCount(0);
 });
 
-test("an enquiry opens alone from View with all it says", async ({ page }) => {
+test("an enquiry opens alone from its row with all it says", async ({ page }) => {
   await loginAsAdmin(page);
   await page.goto("/admin/customer-service?type=enquiries&status=closed");
-  const view = page
-    .locator("main table")
-    .getByRole("link", { name: /^View / })
-    .first();
+  const view = page.locator("main table a.staff-row-link").first();
   if (!(await view.isVisible())) return;
   await view.click();
   await page.waitForURL(/[?&]enquiry=/);
@@ -107,23 +103,21 @@ test("an enquiry opens alone from View with all it says", async ({ page }) => {
   await expect(pane.getByText("Email", { exact: true })).toBeVisible();
   await expect(pane.locator(".staff-inbox-text")).toBeVisible();
   await expectNoHorizontalOverflow(page);
-  await pane.getByRole("link", { name: "Inbox" }).click();
-  await page.waitForURL((url) => url.searchParams.get("status") === "closed");
+  await page.getByRole("main").getByRole("link", { name: "Inbox", exact: true }).click();
+  await page.waitForURL((url) => !url.searchParams.has("enquiry"));
+  expect(new URL(page.url()).searchParams.get("status")).toBe("closed");
 });
 
-test("Driver contact records an outcome with a note from View", async ({ page }) => {
+test("Driver contact records an outcome with a note from its row", async ({ page }) => {
   await loginAsAdmin(page);
   await page.goto("/admin/customer-service?type=contact");
-  const record = page
-    .locator("main table")
-    .getByRole("button", { name: /^View / })
-    .first();
+  const record = page.locator("main table button.staff-row-link").first();
   if (!(await record.isVisible())) return;
   await record.click();
   const dialog = page.getByRole("dialog").filter({ hasText: "Contact" });
   await expect(dialog.getByText("Phone", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("radio", { name: "Reached" })).toBeVisible();
-  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByRole("button", { name: "Save outcome" }).click();
   // Nothing chosen: refused in plain words, the dialog stays open.
   await expect(dialog.getByRole("alert")).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel" }).click();

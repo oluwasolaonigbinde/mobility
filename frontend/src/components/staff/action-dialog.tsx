@@ -69,6 +69,8 @@ export interface ActionDialogProps {
   next?: string;
   children?: ReactNode;
   className?: string;
+  /** A form of many fields: two to a line on a wide screen, the buttons always in view. */
+  long?: boolean;
   /** Opened by something else (a More menu): no button of its own. */
   openOnMount?: boolean;
   onClosed?: () => void;
@@ -88,6 +90,7 @@ export function ActionDialog({
   next,
   children,
   className,
+  long = false,
   openOnMount = false,
   onClosed,
 }: ActionDialogProps) {
@@ -143,7 +146,7 @@ export function ActionDialog({
       )}
       <dialog
         ref={dialog}
-        className="staff-dialog"
+        className={long ? "staff-dialog staff-dialog-form" : "staff-dialog"}
         aria-labelledby={titleId}
         onClose={() => {
           setIsOpen(false);
@@ -217,29 +220,31 @@ export function ActionDialog({
               <div className="staff-dialog-fields">{children}</div>
             </ConfirmWaits>
           ) : null}
-          {error ? (
-            <p role="alert" className="staff-dialog-error">
-              {error}
-            </p>
-          ) : null}
-          <div className="staff-dialog-actions">
-            <button
-              type="button"
-              className="staff-btn staff-btn-secondary"
-              disabled={pending}
-              onClick={close}
-            >
-              {ended ? "Close" : dismissLabel}
-            </button>
-            {ended ? null : (
+          <div className="staff-dialog-foot">
+            {error ? (
+              <p role="alert" className="staff-dialog-error">
+                {error}
+              </p>
+            ) : null}
+            <div className="staff-dialog-actions">
               <button
-                type="submit"
-                className={`staff-btn ${tone === "danger" ? "staff-btn-danger-solid" : "staff-btn-primary"}`}
-                disabled={pending || waits}
+                type="button"
+                className="staff-btn staff-btn-secondary"
+                disabled={pending}
+                onClick={close}
               >
-                {pending ? "Working…" : confirmLabel}
+                {ended ? "Close" : dismissLabel}
               </button>
-            )}
+              {ended ? null : (
+                <button
+                  type="submit"
+                  className={`staff-btn ${tone === "danger" ? "staff-btn-danger-solid" : "staff-btn-primary"}`}
+                  disabled={pending || waits}
+                >
+                  {pending ? "Working…" : confirmLabel}
+                </button>
+              )}
+            </div>
           </div>
         </form>
         <DialogClose onClick={close} disabled={pending} />

@@ -133,7 +133,9 @@ test("advertiser cancellation request keeps running until staff confirms one cut
     // Customer Service sees the conversation closed in the Inbox.
     await page.goto(`/admin/customer-service?open=${complaintId}`);
     const pane = page.locator(".staff-inbox-pane");
-    await expect(pane.getByText("Closed", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("main").locator("header").getByText("Closed", { exact: true }),
+    ).toBeVisible();
     await expect(pane.getByText("The campaign has been cancelled.")).toBeVisible();
 
     await login(page);

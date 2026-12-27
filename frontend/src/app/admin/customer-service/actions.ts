@@ -65,7 +65,7 @@ export async function replyAction(form: FormData): Promise<ActionResult> {
     return { error: sendRefusal(error, CONVERSATION_REFUSALS, SENT_UNCONFIRMED), refresh: true };
   }
   refresh();
-  return resolve ? { done: "Reply sent · resolved", next } : { done: "Reply sent" };
+  return resolve ? { done: "Reply sent and resolved", next } : { done: "Reply sent" };
 }
 
 const statusSchema = z.object({

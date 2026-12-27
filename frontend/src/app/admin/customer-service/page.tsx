@@ -19,25 +19,20 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const view = inboxView(query);
   const open = uuid(query.open);
   const enquiry = uuid(query.enquiry);
+  if (open)
+    return (
+      <OpenConversation id={open} view={view} can={{ handle: access.can("complaints.handle") }} />
+    );
+  if (enquiry)
+    return (
+      <OpenEnquiry id={enquiry} view={view} can={{ manage: access.can("advertisers.manage") }} />
+    );
   return (
     <>
       <header className="staff-head">
         <h1>Inbox</h1>
       </header>
-      {open ? (
-        <OpenConversation id={open} view={view} can={{ handle: access.can("complaints.handle") }} />
-      ) : enquiry ? (
-        <OpenEnquiry id={enquiry} view={view} can={{ manage: access.can("advertisers.manage") }} />
-      ) : (
-        <InboxTable
-          view={view}
-          can={{
-            handle: access.can("complaints.handle"),
-            record: access.can("driver_contact.manage"),
-            manage: access.can("advertisers.manage"),
-          }}
-        />
-      )}
+      <InboxTable view={view} can={{ record: access.can("driver_contact.manage") }} />
     </>
   );
 }

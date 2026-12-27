@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { ActionDialog, DialogField } from "@/components/staff/action-dialog";
+import { PhoneLink } from "@/components/staff/contact-links";
 import { InfoDialog } from "@/components/staff/info-dialog";
 import { Facts } from "@/components/staff/review-layout";
 import { shortDay } from "@/lib/staff/format";
@@ -17,66 +19,76 @@ export const outcomeWords = (value: string | null) =>
   OUTCOMES.find((item) => item.value === value)?.label ?? "Done";
 
 /**
- * View on a driver contact: who, the masked number and why. Still to be called, it then asks
+ * A driver contact's pop-up, opened by the driver's name (which the whole row stands for) or
+ * by View: the masked number, why, and the driver's record. Still to be called, it then asks
  * (with the right to record) what happened; finished, it shows the recorded outcome and when,
  * read only. Without the right, or once finished, it is the facts and Close.
  */
 export function ContactView({
   task,
+  opener,
   canRecord,
   finished = false,
 }: {
   task: Task;
+  opener: "name" | "view";
   canRecord: boolean;
   finished?: boolean;
 }) {
   const name = task.driver_name ?? "driver";
-  const label = (
-    <>
-      View <span className="sr-only">{name}</span>
-    </>
-  );
+  const label =
+    opener === "name" ? (
+      (task.driver_name ?? "Driver")
+    ) : (
+      <>
+        View <span className="sr-only">{name}</span>
+      </>
+    );
+  const className =
+    opener === "name" ? "staff-row-link font-medium" : "staff-btn staff-btn-secondary";
   const title = `Contact ${name}`;
   const facts = (
-    <Facts
-      narrow
-      items={[
-        { label: "Driver", value: task.driver_name },
-        {
-          label: "Phone",
-          // The full number, only for staff who may record the call (the server decides).
-          private: Boolean(task.phone),
-          value: task.phone ? (
-            <a className="staff-num staff-link" href={`tel:${task.phone}`}>
-              {task.phone}
-            </a>
-          ) : (
-            <span className="staff-num">{task.masked_phone}</span>
-          ),
-        },
-        { label: "Why", value: contactPurpose(task.purpose) },
-        ...(finished
-          ? [
-              { label: "Outcome", value: outcomeWords(task.completion_outcome) },
-              { label: "Recorded", value: shortDay(task.completed_at) },
-            ]
-          : []),
-      ]}
-    />
+    <div className="grid justify-items-start gap-3">
+      <Facts
+        narrow
+        items={[
+          {
+            label: "Phone",
+            // The full number, only for staff who may record the call (the server decides).
+            private: Boolean(task.phone),
+            value: task.phone ? (
+              <PhoneLink number={task.phone} />
+            ) : (
+              <span className="staff-num">{task.masked_phone}</span>
+            ),
+          },
+          { label: "Reason", value: contactPurpose(task.purpose) },
+          ...(finished
+            ? [
+                { label: "Outcome", value: outcomeWords(task.completion_outcome) },
+                { label: "Recorded", value: shortDay(task.completed_at) },
+              ]
+            : []),
+        ]}
+      />
+      <Link href={`/admin/drivers/${task.driver_profile_id}`} className="staff-link">
+        Open driver
+      </Link>
+    </div>
   );
   if (!canRecord || finished)
     return (
-      <InfoDialog label={label} title={title} className="staff-btn staff-btn-secondary">
+      <InfoDialog label={label} title={title} className={className}>
         {facts}
       </InfoDialog>
     );
   return (
     <ActionDialog
       label={label}
-      variant="secondary"
+      className={className}
       title={title}
       description={facts}
-      confirmLabel="Save"
+      confirmLabel="Save outcome"
       action={recordContactAction}
       hidden={{ task_id: task.id }}
     >

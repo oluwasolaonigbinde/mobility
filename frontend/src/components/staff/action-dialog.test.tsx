@@ -237,3 +237,30 @@ it("names the closing button when Cancel would read as the action", () => {
   fireEvent.click(open.getByRole("button", { name: "Back" }));
   expect(action).not.toHaveBeenCalled();
 });
+
+it("a long form keeps what is wrong beside its buttons, where the person pressed Save", async () => {
+  const action = vi.fn();
+  render(
+    <ToastProvider>
+      <ActionDialog
+        label="Edit details"
+        title="Edit details"
+        confirmLabel="Save"
+        action={action}
+        long
+      >
+        <DialogField label="Company name">
+          <input name="name" required />
+        </DialogField>
+      </ActionDialog>
+    </ToastProvider>,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Edit details" }));
+  const box = screen.getByRole("dialog", { name: "Edit details" });
+  expect(box).toHaveClass("staff-dialog-form");
+  await userEvent.click(within(box).getByRole("button", { name: "Save" }));
+  const foot = within(box).getByRole("alert").parentElement!;
+  expect(foot).toHaveClass("staff-dialog-foot");
+  expect(within(foot).getByRole("button", { name: "Save" })).toBeVisible();
+  expect(action).not.toHaveBeenCalled();
+});

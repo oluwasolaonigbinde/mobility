@@ -48,7 +48,7 @@ describe("reply", () => {
     expect(
       await reply({ resolve: "true", next: `/admin/customer-service?open=${REQUEST}` }),
     ).toEqual({
-      done: "Reply sent · resolved",
+      done: "Reply sent and resolved",
       next: `/admin/customer-service?open=${REQUEST}`,
     });
     expect(mocks.post.mock.calls[0]![1].body.resolve).toBe(true);

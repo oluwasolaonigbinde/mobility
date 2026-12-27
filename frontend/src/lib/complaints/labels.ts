@@ -42,25 +42,18 @@ export const STAFF_TOPIC: Record<ComplaintCategory, string> = {
 };
 
 /**
- * Staff words for a conversation's state, the Inbox's three words: Open (Customer Service's
- * to answer), Waiting (on the customer, or on Operations for a cancellation) or Closed.
+ * Staff words for a conversation's state: one of the Inbox's three words, Open (Customer
+ * Service's to answer), Waiting or Closed, and what is shown, which says who it waits on.
  */
 export function staffConversationStatus(conversation: {
   status: ComplaintStatus;
   with_operations?: boolean | null;
-}): { word: "Open" | "Waiting" | "Closed"; note?: string } {
-  if (conversation.status === "resolved") return { word: "Closed" };
-  if (conversation.with_operations) return { word: "Waiting", note: "on Operations" };
-  if (conversation.status === "answered") return { word: "Waiting", note: "on the customer" };
-  return { word: "Open" };
-}
-
-/** The same state as one phrase: "Waiting on the customer". */
-export function staffConversationLabel(
-  conversation: Parameters<typeof staffConversationStatus>[0],
-): string {
-  const { word, note } = staffConversationStatus(conversation);
-  return note ? `${word} ${note}` : word;
+}): { word: "Open" | "Waiting" | "Closed"; label: string } {
+  if (conversation.status === "resolved") return { word: "Closed", label: "Closed" };
+  if (conversation.with_operations) return { word: "Waiting", label: "Waiting on Operations" };
+  if (conversation.status === "answered")
+    return { word: "Waiting", label: "Waiting on the customer" };
+  return { word: "Open", label: "Open" };
 }
 
 type Tone = "default" | "amber" | "cyan" | "green" | "coral";
@@ -70,24 +63,3 @@ export const SENDER_LABELS = {
   your_team: "Someone in your team",
   terrax_media: "Terrax Media",
 } as const;
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-const watParts = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Africa/Lagos",
-  day: "numeric",
-  month: "numeric",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-
-/** "3 Sep 2026, 08:15 WAT" — complaint times always read in Nigeria time. */
-export function formatWat(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
-  const part = Object.fromEntries(watParts.formatToParts(date).map((p) => [p.type, p.value]));
-  return `${Number(part.day)} ${MONTHS[Number(part.month) - 1]} ${part.year}, ${part.hour}:${part.minute} WAT`;
-}

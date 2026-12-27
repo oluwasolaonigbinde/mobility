@@ -27,7 +27,7 @@ export function RecordHeader({
   /** h2 when the page already has its h1 (inside Administration). */
   heading?: "h1" | "h2";
   /** Back's fixed page when the tab has no earlier page (`backFallback`). */
-  back?: BackTarget;
+  back?: BackTarget & { fixed?: boolean };
   /** Makes the title a link to the record it names (the driver on a review). */
   titleHref?: string;
   /** One plain line under the title (the company of a campaign). */
@@ -44,7 +44,7 @@ export function RecordHeader({
     <header className={tabs ? "mb-2" : "mb-8"}>
       {back || aside ? (
         <div className="staff-record-top">
-          {back ? <BackLink fallback={back} /> : <span />}
+          {back ? <BackLink fallback={back} fixed={back.fixed} /> : <span />}
           {aside}
         </div>
       ) : null}

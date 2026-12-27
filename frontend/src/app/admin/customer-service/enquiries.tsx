@@ -1,17 +1,17 @@
-import Link from "next/link";
-import { PortalIcon } from "@/components/brand/portal-icon";
 import { ActionDialog, DialogField } from "@/components/staff/action-dialog";
+import { MailLink, PhoneLink } from "@/components/staff/contact-links";
+import { RecordHeader } from "@/components/staff/record-header";
 import { Facts } from "@/components/staff/review-layout";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import { getSessionToken } from "@/lib/auth/session";
-import { shortDay } from "@/lib/staff/format";
+import { receivedLine, shortDay } from "@/lib/staff/format";
 import { addFromEnquiryAction, closeEnquiryAction } from "../companies/actions";
 import { viewHref, type InboxView } from "./query";
 import { closedOn, type Enquiry } from "./sources";
-import { RowStatus } from "./status";
+import { TitleStatus, rowStatus } from "./status";
 
 /** The start of what they wrote, on one line; View shows all of it. */
 export function EnquiryLine({ row }: { row: Enquiry }) {
@@ -53,64 +53,76 @@ export async function OpenEnquiry({
   can: { manage: boolean };
 }) {
   const read = await readEnquiry(id);
-  const back = viewHref(view);
-  const backLink = (
-    <Link href={back} className="staff-link staff-inbox-back">
-      <PortalIcon name="arrow" className="rotate-180" />
-      Inbox
-    </Link>
-  );
+  const list = viewHref(view);
+  const back = { label: "Inbox", href: list, fixed: true };
   if (read.state !== "ready")
     return (
-      <section className="staff-inbox-pane staff-surface" aria-label="Enquiry">
-        {backLink}
-        {read.state === "missing" ? (
-          <Empty>This enquiry no longer exists.</Empty>
-        ) : (
-          <Unavailable what="enquiries" retryHref={viewHref(view, { enquiry: id })} />
-        )}
-      </section>
+      <>
+        <RecordHeader back={back} title="Website enquiry" />
+        <section className="staff-surface" aria-label="Enquiry">
+          {read.state === "missing" ? (
+            <Empty>This enquiry no longer exists.</Empty>
+          ) : (
+            <Unavailable what="this enquiry" retryHref={viewHref(view, { enquiry: id })} />
+          )}
+        </section>
+      </>
     );
 
   const { row } = read;
+  const status = rowStatus({ kind: "enquiry", row });
   const closed = closedOn({ kind: "enquiry", row });
   return (
-    <section className="staff-inbox-pane staff-surface" aria-labelledby="enquiry-title">
-      {backLink}
-      <header className="staff-inbox-head">
-        <div className="min-w-0">
-          <h2 id="enquiry-title" className="staff-inbox-name">
-            {row.organization_id ? (
-              <Link href={`/admin/companies/${row.organization_id}`} className="staff-row-link">
-                {row.company}
-              </Link>
-            ) : (
-              row.company
-            )}
-          </h2>
-          <div className="staff-inbox-meta">
-            <RowStatus item={{ kind: "enquiry", row }} />
-            <span>Enquiry</span>
-          </div>
+    <>
+      <RecordHeader
+        back={back}
+        title={row.company}
+        titleHref={row.organization_id ? `/admin/companies/${row.organization_id}` : undefined}
+        status={<TitleStatus {...status} />}
+        sub={receivedLine("Website enquiry", row.created_at)}
+      />
+      <section className="staff-inbox-pane staff-surface" aria-label="Enquiry">
+        <p className="staff-inbox-text" data-feedback-private="">
+          {row.brief}
+        </p>
+        <div className="staff-inbox-facts">
+          <Facts
+            narrow
+            items={[
+              { label: "Contact", value: row.contact_name, private: true },
+              {
+                label: "Email",
+                value: row.email ? <MailLink address={row.email} /> : undefined,
+                private: true,
+              },
+              {
+                label: "Phone",
+                value: row.phone ? <PhoneLink number={row.phone} /> : undefined,
+                private: true,
+              },
+              ...(closed
+                ? [
+                    {
+                      label: "Closed",
+                      value: (
+                        <>
+                          {shortDay(closed)}
+                          {status.notes.map((note) => (
+                            <span key={note} className="staff-sub">
+                              {note}
+                            </span>
+                          ))}
+                        </>
+                      ),
+                    },
+                  ]
+                : []),
+            ]}
+          />
         </div>
-      </header>
-      <div className="staff-inbox-facts">
-        <Facts
-          narrow
-          items={[
-            { label: "Contact", value: row.contact_name, private: true },
-            { label: "Email", value: row.email, private: true },
-            { label: "Phone", value: row.phone, private: true },
-            { label: "Received", value: shortDay(row.created_at) },
-            ...(closed ? [{ label: "Closed", value: shortDay(closed) }] : []),
-          ]}
-        />
-      </div>
-      <p className="staff-inbox-text" data-feedback-private="">
-        {row.brief}
-      </p>
-      {can.manage && row.status === "new" ? <EnquiryActions row={row} next={back} /> : null}
-    </section>
+        {can.manage && row.status === "new" ? <EnquiryActions row={row} next={list} /> : null}
+      </section>
+    </>
   );
 }
 
@@ -119,9 +131,8 @@ function EnquiryActions({ row, next }: { row: Enquiry; next: string }) {
     <div className="staff-section-actions">
       <ActionDialog
         label="Add as company"
-        variant="secondary"
         title={`Add ${row.company} as a company`}
-        description={`This adds ${row.company} and, in the same step, sends the login invite to this email.`}
+        description="The login invite goes to this email."
         confirmLabel="Add company"
         action={addFromEnquiryAction}
         hidden={{ enquiry_id: row.id, company: row.company }}
@@ -142,13 +153,14 @@ function EnquiryActions({ row, next }: { row: Enquiry; next: string }) {
         label="Close enquiry"
         variant="secondary"
         title={`Close the enquiry from ${row.company}?`}
+        description="They aren't told, and it can't be reopened."
         confirmLabel="Close enquiry"
         tone="danger"
         action={closeEnquiryAction}
         hidden={{ enquiry_id: row.id }}
         next={next}
       >
-        <DialogField label="Reason">
+        <DialogField label="Reason" hint="Only staff see this.">
           <textarea name="reason" required minLength={3} maxLength={500} rows={3} />
         </DialogField>
       </ActionDialog>

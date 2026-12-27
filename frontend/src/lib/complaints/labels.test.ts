@@ -3,18 +3,11 @@ import {
   CATEGORY_LABELS,
   COMPLAINANT_STATUS,
   PARTY_CATEGORIES,
-  staffConversationLabel,
+  staffConversationStatus,
   STAFF_TOPIC,
-  formatWat,
 } from "./labels";
 
 describe("complaint labels", () => {
-  it("shows times in Nigeria time regardless of the server clock", () => {
-    expect(formatWat("2026-09-03T07:15:00Z")).toBe("3 Sep 2026, 08:15 WAT");
-    expect(formatWat(null)).toBe("—");
-    expect(formatWat("not a date")).toBe("—");
-  });
-
   it("offers each party only its own categories, all labelled", () => {
     expect(PARTY_CATEGORIES.driver).not.toContain("billing_or_invoice");
     expect(PARTY_CATEGORIES.advertiser).not.toContain("pay_or_payout");
@@ -29,12 +22,19 @@ describe("staff words", () => {
     for (const category of Object.keys(CATEGORY_LABELS) as (keyof typeof CATEGORY_LABELS)[])
       expect(STAFF_TOPIC[category]).toBeTruthy();
     expect(STAFF_TOPIC.pay_or_payout).toBe("Pay");
-    expect(staffConversationLabel({ status: "resolved", with_operations: true })).toBe("Closed");
-    expect(staffConversationLabel({ status: "open", with_operations: true })).toBe(
-      "Waiting on Operations",
-    );
-    expect(staffConversationLabel({ status: "answered" })).toBe("Waiting on the customer");
-    expect(staffConversationLabel({ status: "open" })).toBe("Open");
+    expect(staffConversationStatus({ status: "resolved", with_operations: true })).toEqual({
+      word: "Closed",
+      label: "Closed",
+    });
+    expect(staffConversationStatus({ status: "open", with_operations: true })).toEqual({
+      word: "Waiting",
+      label: "Waiting on Operations",
+    });
+    expect(staffConversationStatus({ status: "answered" })).toEqual({
+      word: "Waiting",
+      label: "Waiting on the customer",
+    });
+    expect(staffConversationStatus({ status: "open" })).toEqual({ word: "Open", label: "Open" });
   });
 });
 

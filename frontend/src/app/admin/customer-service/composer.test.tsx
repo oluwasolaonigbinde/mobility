@@ -40,7 +40,7 @@ describe("reply box", () => {
 
   it("sends and resolves, then opens the next conversation with a fresh request id", async () => {
     mocks.reply.mockResolvedValue({
-      done: "Reply sent · resolved",
+      done: "Reply sent and resolved",
       next: "/admin/customer-service?open=n",
     });
     render(<Composer complaintId={ID} canResolve />);

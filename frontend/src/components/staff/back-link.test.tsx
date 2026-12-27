@@ -17,10 +17,10 @@ const KEY = `${TRAIL_PREFIX}u1:abc`;
 const FALLBACK = { label: "Campaigns", href: "/admin/campaigns" };
 const INVOICES = "/admin/finance/payments?tab=invoices&status=owing&offset=25";
 
-function page(refusal = false) {
+function page(refusal = false, fixed = false) {
   return (
     <BackTrail storageKey={KEY}>
-      {refusal ? <RefusalMark /> : <BackLink fallback={FALLBACK} />}
+      {refusal ? <RefusalMark /> : <BackLink fallback={FALLBACK} fixed={fixed} />}
     </BackTrail>
   );
 }
@@ -87,6 +87,27 @@ it("shows the page this tab came from and goes back to its address", async () =>
   fireEvent.click(link);
   expect(nav.push).toHaveBeenCalledWith(INVOICES, { scroll: false });
   expect(JSON.parse(sessionStorage.getItem(KEY)!).back).toBe("e1");
+});
+
+it("always goes to the page given when it is fixed, whatever the trail holds", async () => {
+  sessionStorage.setItem(
+    KEY,
+    JSON.stringify({
+      entries: [
+        { id: "e1", address: INVOICES, title: "Advertiser payments", scroll: 0 },
+        { id: "e2", address: "/admin/campaigns/c1", title: "Lagos", scroll: 0, origin: "e1" },
+      ],
+      current: "e2",
+    }),
+  );
+  window.history.replaceState({ __staffTrail: "e2" }, "", "/admin/campaigns/c1");
+  render(page(false, true));
+  await act(async () => {});
+  expect(screen.getByRole("link", { name: "Campaigns" })).toHaveAttribute(
+    "href",
+    "/admin/campaigns",
+  );
+  expect(screen.queryByRole("link", { name: "Advertiser payments" })).toBeNull();
 });
 
 it("opens the origin in a new tab on a modified click, and names an untitled origin by the list", async () => {

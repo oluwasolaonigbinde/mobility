@@ -26,6 +26,18 @@ function List() {
           <tr>
             <td>No link here</td>
           </tr>
+          <tr>
+            <td>
+              <button type="button" className="staff-row-link" onClick={opened}>
+                Bola
+              </button>
+              <dialog>
+                <button type="button">Close</button>
+              </dialog>
+              <span>Driver</span>
+            </td>
+            <td>Kano</td>
+          </tr>
         </tbody>
       </table>
       <ul>
@@ -51,6 +63,19 @@ it("opens a row's own link from anywhere on the row, with the keys held", () => 
   expect(opened.mock.calls[0]![0]).toMatchObject({ ctrlKey: true });
   fireEvent.click(screen.getByText("Abuja"));
   expect(opened).toHaveBeenCalledTimes(2);
+});
+
+it("opens the pop-up a row's name opens, also from the name's own cell", () => {
+  render(<List />);
+  fireEvent.click(screen.getByText("Kano"));
+  fireEvent.click(screen.getByText("Driver"));
+  expect(opened).toHaveBeenCalledTimes(2);
+  // The name itself opens it once, what the pop-up holds never, the middle button not at all.
+  fireEvent.click(screen.getByRole("button", { name: "Bola" }));
+  expect(opened).toHaveBeenCalledTimes(3);
+  fireEvent.click(screen.getByText("Close"));
+  fireEvent(screen.getByText("Kano"), new MouseEvent("auxclick", { bubbles: true, button: 1 }));
+  expect(opened).toHaveBeenCalledTimes(3);
 });
 
 it("follows the link once when the link itself is clicked", () => {
