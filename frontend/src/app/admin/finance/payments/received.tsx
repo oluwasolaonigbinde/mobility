@@ -67,7 +67,7 @@ export async function Received({ query }: { query: PaymentQuery }) {
       />
       <section className="staff-surface" aria-label="Payments received">
         {!page ? (
-          <Unavailable retryHref={href(offset)} />
+          <Unavailable what="payments" retryHref={href(offset)} />
         ) : (
           <DataTable
             caption="Payments received"

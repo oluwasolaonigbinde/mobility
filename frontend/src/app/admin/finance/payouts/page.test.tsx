@@ -491,7 +491,7 @@ describe("To pay", () => {
   it("says Unavailable, never empty, when the list can't be read", async () => {
     replies["/payout-batches/eligible"] = () => new Error("down");
     await open();
-    expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load this.");
     expect(screen.queryByText("Nothing to pay.")).toBeNull();
   });
 });
@@ -577,7 +577,7 @@ describe("Paid", () => {
   it("says Unavailable when payments can't be read", async () => {
     replies["/payout-lines"] = () => new Error("down");
     await open({ tab: "paid" });
-    expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load this.");
   });
 });
 
@@ -956,7 +956,7 @@ describe("Problems", () => {
     replies["/payout-lines"] = () => ({ items: [], total: 0 });
     replies["/automatic/alerts"] = () => new Error("down");
     await open({ tab: "problems" });
-    expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load this.");
     // The unread count is not shown as a number.
     expect(screen.getByRole("heading", { name: "Other problems" })).toBeVisible();
     expect(screen.queryByText("No problems.")).toBeNull();
@@ -1120,7 +1120,7 @@ describe("Corrections", () => {
     document.body.innerHTML = "";
     replies["/correction-orders"] = () => new Error("down");
     await open({ tab: "corrections" });
-    expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load this.");
   });
 });
 
@@ -1209,7 +1209,7 @@ describe("Bank checks", () => {
     await open({ tab: "bank-checks" });
     expect(
       within(screen.getByRole("region", { name: "Fleets" })).getByRole("alert"),
-    ).toHaveTextContent("Unavailable");
+    ).toHaveTextContent("Couldn't load this.");
     expect(screen.getByText("No bank checks waiting.")).toBeVisible();
   });
 
@@ -1219,6 +1219,6 @@ describe("Bank checks", () => {
     document.body.innerHTML = "";
     replies["/admin/drivers"] = () => new Error("down");
     await open({ tab: "bank-checks" });
-    expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load this.");
   });
 });

@@ -45,7 +45,7 @@ it("names another operations check by its label and detail", async () => {
   ]);
   expect(await rows("tracking_alerts")).toEqual([
     expect.objectContaining({
-      reason: "Emails aren't connected yet.",
+      lines: ["Emails aren't connected yet."],
       href: "/admin/tracking",
     }),
   ]);
@@ -65,7 +65,7 @@ it("names a payment alert without a driver by what happened", async () => {
   const [row] = await rows("payment_alerts");
   expect(row).toEqual({
     name: "Automatic payouts",
-    reason: "Payments need checking",
+    lines: ["Payments need checking"],
     href: "/admin/finance/payouts?tab=problems#other-problems",
   });
 });
@@ -75,7 +75,7 @@ it("links pay corrections, complaints and contact tasks to their records", async
   expect(await rows("corrections")).toEqual([
     {
       name: "Bayo Ade",
-      reason: "Correction to apply",
+      lines: ["Correction to apply"],
       href: "/admin/finance/payouts?tab=corrections",
     },
   ]);
@@ -90,7 +90,7 @@ it("links pay corrections, complaints and contact tasks to their records", async
   expect(await rows("contacts")).toEqual([
     {
       name: "Bayo Ade",
-      reason: "Driver contact task",
+      lines: ["Driver contact task"],
       href: "/admin/customer-service?type=contact",
     },
   ]);
@@ -135,16 +135,15 @@ it("dates a change waiting for funding from its approval, or its request without
     [date, "Approved"],
     [date, "Approved"],
   ]);
-  const { href, reason } = await read!.items[0]!.describe();
+  const { href, lines } = await read!.items[0]!.describe();
   expect(href).toBe("/admin/campaigns/x1?tab=money");
-  expect(reason).toBe(
-    "Change waiting for funding · needs a driver pay limit of ₦576,000.00 in total, approve before Mon 11 Jan, 00:00",
-  );
-  expect((await read!.items[1]!.describe()).reason).toBe(
-    "Change waiting for funding · can no longer be applied",
-  );
-  expect((await read!.items[2]!.describe()).reason).toBe(
-    "Change waiting for funding · covered now, Operations applies it before Mon 11 Jan, 00:00",
+  expect(lines).toEqual([
+    "Change waiting for funding",
+    "Needs a driver pay limit of ₦576,000.00 in total, approve before Mon 11 Jan, 00:00",
+  ]);
+  expect((await read!.items[1]!.describe()).lines[1]).toBe("Can no longer be applied");
+  expect((await read!.items[2]!.describe()).lines[1]).toBe(
+    "Covered now, Operations applies it before Mon 11 Jan, 00:00",
   );
   // No amounts: they would read as if they add up.
   expect(read!.items.every((row) => row.amount === undefined)).toBe(true);

@@ -26,7 +26,7 @@ export async function Refunds({ query }: { query: PaymentQuery }) {
     <>
       <section className="staff-surface" aria-label="Refunds due">
         {!page ? (
-          <Unavailable retryHref={href(offset)} />
+          <Unavailable what="refunds" retryHref={href(offset)} />
         ) : (
           <DataTable
             caption="Refunds due"

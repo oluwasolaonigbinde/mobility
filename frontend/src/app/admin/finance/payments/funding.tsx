@@ -63,7 +63,7 @@ export async function Funding({
       />
       <section className="staff-surface" aria-label={label}>
         {!rows ? (
-          <Unavailable retryHref={href(view.value, offset)} />
+          <Unavailable what="this list" retryHref={href(view.value, offset)} />
         ) : (
           <DataTable
             caption={label}

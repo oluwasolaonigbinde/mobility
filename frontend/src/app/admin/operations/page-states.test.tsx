@@ -101,7 +101,7 @@ async function renderPage(searchParams: { source?: string; offset?: string } = {
 
 it("merges the lists oldest first, breaking a tie by record, with each row's day and link", async () => {
   await renderPage();
-  // One table: Type, What (the campaign or driver, never the kind again), Date.
+  // One table: Type, the name (the campaign or driver, never the kind again), Date.
   const table = within(screen.getByRole("region", { name: "To do" })).getByRole("table", {
     name: "To do",
   });
@@ -109,14 +109,14 @@ it("merges the lists oldest first, breaking a tie by record, with each row's day
     within(table)
       .getAllByRole("columnheader")
       .map((cell) => cell.textContent),
-  ).toEqual(["Type", "What", "Date"]);
+  ).toEqual(["Type", "Campaign or driver", "Date"]);
   const rows = within(table).getAllByRole("row").slice(1);
   expect(rows.map((row) => within(row).getByRole("link").getAttribute("href"))).toEqual([
     "/admin/campaigns/c1",
     "/admin/campaigns/c9?tab=changes",
     "/admin/campaigns/c2",
   ]);
-  expect(within(rows[1]!).getAllByRole("cell")[0]).toHaveTextContent(/^Change$/);
+  expect(within(rows[1]!).getAllByRole("cell")[0]).toHaveTextContent(/^Change request$/);
   expect(rows[1]).toHaveTextContent("Lekki Lights");
   // The day the row's wait began, with its event: never a running duration.
   expect(within(rows[1]!).getAllByRole("cell")[1]).toHaveTextContent(/^Lekki Lights$/);
@@ -124,7 +124,7 @@ it("merges the lists oldest first, breaking a tie by record, with each row's day
   expect(within(rows[1]!).getAllByRole("cell")[2]).toHaveTextContent(
     `Requested ${shortDay(ago(30))}`,
   );
-  expect(within(rows[0]!).getAllByRole("cell")[0]).toHaveTextContent(/^Approval$/);
+  expect(within(rows[0]!).getAllByRole("cell")[0]).toHaveTextContent(/^Campaign to approve$/);
   expect(rows[2]).not.toHaveTextContent(/\d+ (hours?|days?)\b/);
   // Every kind was read and nothing is cut off: no "oldest of" line.
   expect(screen.queryByText(/oldest of/)).toBeNull();
@@ -147,7 +147,7 @@ it("names each list that failed to load above the rows that did", async () => {
   mocks.routes["/api/v1/admin/payouts/automatic/alerts"] = offline();
   await renderPage();
   const needs = within(screen.getByRole("region", { name: "To do" }));
-  expect(needs.getByText("Couldn't load Tracking alerts")).toBeVisible();
+  expect(needs.getByText("Couldn't load tracking alerts.")).toBeVisible();
   expect(needs.getByRole("link", { name: /Wuse Blitz/ })).toBeVisible();
 });
 
@@ -157,7 +157,7 @@ it("shows the whole list as unavailable when a row's details are incomplete", as
   };
   await renderPage();
   const needs = within(screen.getByRole("region", { name: "To do" }));
-  expect(needs.getByText("Unavailable")).toBeVisible();
+  expect(needs.getByText("Couldn't load this list.")).toBeVisible();
   expect(needs.queryByRole("link", { name: /Wuse|Ikeja/ })).toBeNull();
 });
 
@@ -249,14 +249,41 @@ it("shows failed figures, a failed week and failed car counts as unavailable", a
   mocks.routes["/api/v1/admin/campaigns"] = offline();
   mocks.routes["/api/v1/admin/campaign-assignments?car_approval_expired"] = offline();
   await renderPage();
-  const band = within(screen.getByRole("region", { name: "Now" }));
-  expect(band.getAllByText("Unavailable")).toHaveLength(4);
+  // One line for the four figures, not the same word four times.
+  expect(screen.queryByRole("region", { name: "Now" })).toBeNull();
+  expect(screen.queryByText("Unavailable")).toBeNull();
+  expect(screen.getByText("Couldn't load the figures.")).toBeVisible();
   const week = within(screen.getByRole("region", { name: "Next 7 days" }));
   expect(week.getByRole("link", { name: /Try again/ })).toHaveAttribute(
     "href",
     "/admin/operations",
   );
   expect(screen.queryByRole("region", { name: "Jobs to check" })).toBeNull();
+});
+
+it("never says there is nothing to do while a list couldn't be read", async () => {
+  mocks.routes["/api/v1/admin/campaigns/pending-review"] = offline();
+  mocks.routes["/api/v1/admin/campaign-change-requests/pending"] = offline();
+  await renderPage();
+  expect(screen.getByText("Couldn't load campaigns to approve, change requests.")).toBeVisible();
+  expect(screen.queryByText("Nothing to do.")).toBeNull();
+});
+
+it("says one unreadable figure is Unavailable beside the others", async () => {
+  mocks.routes["/api/v1/admin/operations-summary"] = {
+    data: { figures: { active_campaigns: null, cars_drove_today: 3, drivers_available: 2 } },
+  };
+  await renderPage();
+  const band = within(screen.getByRole("region", { name: "Now" }));
+  expect(band.getByText("Active campaigns").parentElement).toHaveTextContent("Unavailable");
+  expect(band.getByRole("link", { name: "2" })).toBeVisible();
+});
+
+it("puts jobs to check before the week's plans", async () => {
+  await renderPage();
+  const problems = screen.getByRole("heading", { name: "Jobs to check" });
+  const plans = screen.getByRole("heading", { name: "Next 7 days" });
+  expect(problems.compareDocumentPosition(plans)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });
 
 it("groups starts and ends by day and leaves out dates outside the week", async () => {

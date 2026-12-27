@@ -3,12 +3,13 @@ import { cache } from "react";
 import { createApiClient, type ApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import { STAFF_TOPIC } from "@/lib/complaints/labels";
-import { fittingStatus, jobBlocker } from "@/lib/assignments/start-message";
+import { fittingLines, jobBlocker } from "@/lib/assignments/start-message";
 import { alertDetail, alertLabel } from "@/lib/payouts/automatic";
 import { changeDeadline, driverPayTotal, isCovered, priceWait } from "@/lib/staff/campaign-changes";
 import { plural } from "@/lib/staff/format";
 import { financeAlertWords, paidTo, payReason } from "@/lib/staff/payouts";
 
+export type QueueWords = { name: string; lines: string[]; late?: boolean; href: string };
 export type QueueTask = {
   key: string;
   at: string;
@@ -16,7 +17,8 @@ export type QueueTask = {
   event: string;
   /** The money the row is about, when it has one. */
   amount?: { value: string; currency: string };
-  describe: () => Promise<{ name: string; reason: string; href: string }>;
+  /** Its name, what else to know (a line each) and where it opens. */
+  describe: () => Promise<QueueWords>;
 };
 type Source = {
   id: string;
@@ -35,9 +37,10 @@ function task(
   at: string | null | undefined,
   event: string,
   name: string,
-  reason: string,
+  lines: string | string[],
   href: string,
   amount?: { value: string | null | undefined; currency: string | null | undefined },
+  late?: boolean,
 ): QueueTask {
   if (!at || !Number.isFinite(Date.parse(at))) throw new Error("Incomplete queue date");
   return {
@@ -47,17 +50,24 @@ function task(
     ...(amount?.value && amount.currency
       ? { amount: { value: amount.value, currency: amount.currency } }
       : {}),
-    describe: async () => ({ name: present(name), reason, href }),
+    describe: async () => ({
+      name: present(name),
+      lines: [lines].flat().filter(Boolean),
+      href,
+      ...(late ? { late } : {}),
+    }),
   };
 }
 /** "From company" when the name shown does not already say who asked; otherwise nothing. */
 const askedBy = (name: string, party: string) =>
   name.toLowerCase().includes(party.toLowerCase()) ? "" : `From ${party}`;
-/** "What · company", leaving the company out when the campaign's own name already says it. */
+/** What, then the company, leaving the company out when the campaign's own name already says it. */
 const forCompany = (what: string, name: string, company: string | null | undefined) => {
   const shown = present(company);
-  return name.toLowerCase().includes(shown.toLowerCase()) ? what : `${what} · ${shown}`;
+  return name.toLowerCase().includes(shown.toLowerCase()) ? [what] : [what, shown];
 };
+
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** List rows keyed by something other than `id` get one, so duplicates are still caught. */
 function keyed<T>(
@@ -209,7 +219,7 @@ export const sources: Source[] = [
         r.submitted_at ?? r.created_at,
         "Submitted",
         r.name,
-        // The row's type (Approval) already says what it is; the name is all it adds.
+        // The row's type already says what it is; the name is all it adds.
         "",
         `/admin/campaigns/${r.id}`,
       ),
@@ -229,7 +239,7 @@ export const sources: Source[] = [
         r.oldest_at,
         "Since",
         paidTo(r),
-        `To pay · ${payReason(r)}`,
+        ["To pay", payReason(r)],
         `${PAYOUTS}?tab=to-pay&q=${encodeURIComponent(r.driver_name)}`,
         { value: r.amount, currency: r.currency },
       ),
@@ -246,7 +256,7 @@ export const sources: Source[] = [
         r.failed_at,
         "Returned",
         paidTo(r),
-        `Payment failed · ${plural(r.trip_count, "trip", "trips")}`,
+        ["Payment failed", plural(r.trip_count, "trip", "trips")],
         `${PAYOUTS}?tab=problems`,
         { value: r.amount, currency: r.currency },
       ),
@@ -384,7 +394,7 @@ export const sources: Source[] = [
         r.created_at,
         "Requested",
         present(r.campaign_name),
-        // The row's type (Change) already says what it is.
+        // The row's type already says what it is.
         "",
         `/admin/campaigns/${r.campaign_id}?tab=changes`,
       ),
@@ -401,15 +411,18 @@ export const sources: Source[] = [
         r.reviewed_at ?? r.created_at,
         "Approved",
         present(r.campaign_name),
-        `Change waiting for funding · ${
-          r.out_of_date
-            ? "can no longer be applied"
-            : isCovered(r)
-              ? `covered now, Operations applies it ${changeDeadline(r)}`
-              : r.driver_pay!.owing
-                ? `${priceWait(r.driver_pay!.owing, "NGN")} ${changeDeadline(r)}`
-                : `${driverPayTotal(r.driver_pay!, "NGN")}, approve ${changeDeadline(r)}`
-        }`,
+        [
+          "Change waiting for funding",
+          sentence(
+            r.out_of_date
+              ? "can no longer be applied"
+              : isCovered(r)
+                ? `covered now, Operations applies it ${changeDeadline(r)}`
+                : r.driver_pay!.owing
+                  ? `${priceWait(r.driver_pay!.owing, "NGN")} ${changeDeadline(r)}`
+                  : `${driverPayTotal(r.driver_pay!, "NGN")}, approve ${changeDeadline(r)}`,
+          ),
+        ],
         `/admin/campaigns/${r.campaign_id}?tab=money`,
       ),
   ),
@@ -453,9 +466,15 @@ export const sources: Source[] = [
         `fit:${r.id}`,
         r.accepted_at,
         "Accepted",
-        `${present(r.driver_profile?.full_name)} · ${present(r.campaign?.name)}`,
-        r.fitting ? fittingStatus(r.fitting, r.held_up_by) : "",
+        // The row opens the campaign's Cars, so the campaign is its name.
+        present(r.campaign?.name),
+        [
+          present(r.driver_profile?.full_name),
+          ...(r.fitting ? fittingLines(r.fitting, r.held_up_by) : []),
+        ],
         `/admin/campaigns/${r.campaign_id}?tab=cars`,
+        undefined,
+        r.fitting?.late,
       ),
   ),
   source(
@@ -469,8 +488,8 @@ export const sources: Source[] = [
         `job:${r.id}`,
         r.photos_approved_at ?? r.accepted_at ?? r.updated_at,
         r.photos_approved_at ? "Photos approved" : "Accepted",
-        `${present(r.driver_profile?.full_name)} · ${present(r.campaign?.name)}`,
-        jobBlocker(r.readiness, r.held_up_by),
+        present(r.campaign?.name),
+        [present(r.driver_profile?.full_name), jobBlocker(r.readiness, r.held_up_by)],
         `/admin/campaigns/${r.campaign_id}?tab=cars`,
       ),
   ),

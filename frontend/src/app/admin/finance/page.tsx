@@ -124,9 +124,7 @@ function WaitingForFinance({ kinds, failed }: { kinds: Kind[]; failed: string[] 
       </h2>
       <div className="staff-surface">
         {failed.length ? (
-          <Unavailable retryHref="/admin/finance">
-            Couldn&apos;t load {failed.join(", ")}
-          </Unavailable>
+          <Unavailable what={failed.join(", ").toLowerCase()} retryHref="/admin/finance" />
         ) : null}
         <DataTable
           caption="Waiting for Finance"

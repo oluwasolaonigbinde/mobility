@@ -211,7 +211,7 @@ describe("Finance Dashboard", () => {
     mocks.counts = { failed_payments: 3 };
     await open();
     const waiting = within(screen.getByRole("region", { name: "Waiting for Finance" }));
-    expect(waiting.getByText(/Couldn.t load Failed payments/)).toBeVisible();
+    expect(waiting.getByText(/Couldn.t load failed payments\./)).toBeVisible();
     const row = waiting.getByRole("row", { name: /Failed payments/ });
     expect(
       within(row)

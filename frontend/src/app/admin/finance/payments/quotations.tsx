@@ -25,7 +25,7 @@ export async function Quotations({ query }: { query: PaymentQuery }) {
     <>
       <section className="staff-surface" aria-label="Quotations to send">
         {!page ? (
-          <Unavailable retryHref={href(offset)} />
+          <Unavailable what="quotations" retryHref={href(offset)} />
         ) : (
           <DataTable
             caption="Quotations to send"

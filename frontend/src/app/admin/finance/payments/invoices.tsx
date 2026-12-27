@@ -245,7 +245,7 @@ export async function Invoices({
       ) : null}
       <section className="staff-surface" aria-label={toIssue ? "Invoices to issue" : "Invoices"}>
         {!page ? (
-          <Unavailable retryHref={href(offset)} />
+          <Unavailable what="invoices" retryHref={href(offset)} />
         ) : due ? (
           <DataTable
             caption="Invoices to issue"
