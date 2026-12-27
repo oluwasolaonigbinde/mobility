@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import UUID
 
@@ -30,7 +30,7 @@ CAR_YEAR_MESSAGE = f"Cardvert accepts cars from {MIN_CAR_YEAR} or newer."
 def validate_vehicle_year(value: int) -> int:
     if value < MIN_CAR_YEAR:
         raise ValueError(CAR_YEAR_MESSAGE)
-    max_year = date.today().year + 1
+    max_year = datetime.now(UTC).year + 1
     if value > max_year:
         raise ValueError(f"Vehicle year must not be later than {max_year}")
     return value

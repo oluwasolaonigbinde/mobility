@@ -117,6 +117,7 @@ def test_trip_reconcile_fails_open_when_redis_unreachable(
         db_client.app.dependency_overrides.pop(get_trip_enqueuer, None)
 
     assert response.status_code == http_status.HTTP_200_OK
+    # pattern-ok: timing-assertion: an unreachable queue must not hang the request
     assert elapsed < 3.0
     assert "event=trip_enqueue_failed" in caplog.text
     assert trip_id in caplog.text

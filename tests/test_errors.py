@@ -743,6 +743,7 @@ def test_r13_assignment_scan_is_linear_at_the_candidate_budget() -> None:
     assert len(message) > 500_000
     assert redacted.endswith('"full_name":[REDACTED]}')
     assert "Ada Lovelace" not in redacted
+    # pattern-ok: timing-assertion: a generous bound proves the scan does not grow quadratically
     assert elapsed < 3.0, f"bounded assignment scan took {elapsed:.3f}s"
 
 
@@ -774,6 +775,7 @@ def test_phone_redaction_without_uuid_tokens_has_bounded_digit_scanning() -> Non
     started = time.perf_counter()
     assert redact_log_message(message) == message
     elapsed = time.perf_counter() - started
+    # pattern-ok: timing-assertion: a generous bound proves the scan does not grow quadratically
     assert elapsed < budget, (
         f"phone digit scan took {elapsed:.3f}s against a calibrated budget of {budget:.3f}s"
     )
@@ -813,10 +815,12 @@ def test_r13_nested_assignment_scan_is_linear_at_the_candidate_budget() -> None:
     sensitive_budget = _linear_scan_budget(
         lambda: f"driver_address={{'blob': '{'x' * 50_000}'}} status=active"
     )
+    # pattern-ok: timing-assertion: a generous bound proves the scan does not grow quadratically
     assert nested_elapsed < nested_budget, (
         f"nested assignment scan took {nested_elapsed:.3f}s against a calibrated "
         f"budget of {nested_budget:.3f}s"
     )
+    # pattern-ok: timing-assertion: a generous bound proves the scan does not grow quadratically
     assert sensitive_elapsed < sensitive_budget, (
         f"sensitive nested assignment scan took {sensitive_elapsed:.3f}s against a "
         f"calibrated budget of {sensitive_budget:.3f}s"
@@ -915,6 +919,7 @@ def test_r13_malformed_structure_has_bounded_work_and_memory_before_candidates()
         budget = max(0.05, baseline * 10 * 3)
         assert redacted == expected
         assert peak < 8_000_000, f"{case_name} scan peaked at {peak} bytes"
+        # pattern-ok: timing-assertion: a generous bound proves the scan does not grow quadratically
         assert elapsed < budget, (
             f"{case_name} scan took {elapsed:.3f}s against a calibrated budget of {budget:.3f}s"
         )

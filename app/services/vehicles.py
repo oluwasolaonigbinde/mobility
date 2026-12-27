@@ -67,6 +67,7 @@ async def _flush_vehicle(session: AsyncSession) -> None:
     try:
         await session.flush()
     except IntegrityError as exc:
+        # pattern-ok: rollback-on-conflict: the request ends with this 409
         await session.rollback()
         raise _duplicate_plate() from exc
 

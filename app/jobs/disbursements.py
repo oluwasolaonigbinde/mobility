@@ -225,7 +225,7 @@ async def sweep_payout_provider_events(ctx: dict[str, Any]) -> dict[str, int]:
         try:
             await process_payout_provider_event_job(ctx, str(event_id))
             processed += 1
-        except Exception:
+        except Exception:  # pattern-ok: silent-broad-except: the event job reports its own failure
             failed += 1
     return {"selected": len(event_ids), "processed": processed, "failed": failed}
 

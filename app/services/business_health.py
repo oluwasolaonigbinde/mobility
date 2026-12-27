@@ -226,7 +226,7 @@ async def health_counts(
                 gps = None if tracked else (0, 0)
             elif complete:
                 gps = await gps_window(redis, now=now)
-        except Exception:
+        except Exception:  # pattern-ok: silent-broad-except: unknown GPS health shows as unknown
             gps = None
     email_connected = email_is_available(settings)
     counts = {

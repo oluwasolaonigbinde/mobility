@@ -65,7 +65,12 @@ async def _database_check(
 
 
 async def _broker_check(redis_url: str) -> dict[str, int | str]:
-    redis = Redis.from_url(redis_url, decode_responses=True)
+    redis = Redis.from_url(
+        redis_url,
+        decode_responses=True,
+        socket_connect_timeout=COMPONENT_TIMEOUT_SECONDS,
+        socket_timeout=COMPONENT_TIMEOUT_SECONDS,
+    )
     try:
         if not await redis.ping():
             raise RuntimeError("broker ping failed")
@@ -119,7 +124,12 @@ async def _storage_check(*, write_canary: bool, settings: Settings | None = None
 
 
 async def _worker_check(redis_url: str) -> dict[str, str]:
-    redis = Redis.from_url(redis_url, decode_responses=True)
+    redis = Redis.from_url(
+        redis_url,
+        decode_responses=True,
+        socket_connect_timeout=COMPONENT_TIMEOUT_SECONDS,
+        socket_timeout=COMPONENT_TIMEOUT_SECONDS,
+    )
     try:
         value, ttl_ms = await asyncio.gather(
             redis.get(WORKER_HEALTH_KEY), redis.pttl(WORKER_HEALTH_KEY)
@@ -179,7 +189,7 @@ async def _component_state(configured: bool, check) -> str:
         return "not_configured"
     try:
         await asyncio.wait_for(check(), timeout=COMPONENT_TIMEOUT_SECONDS)
-    except Exception:
+    except Exception:  # pattern-ok: silent-broad-except: a health probe: unavailable is the answer
         return "unavailable"
     return "ok"
 

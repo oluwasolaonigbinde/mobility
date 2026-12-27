@@ -97,6 +97,8 @@ jobs:
           PAYOUT_CRYPTO_KEYRING_B64: '{"1":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="}'
         run: python scripts/update_openapi_snapshot.py --check
       - run: ruff check .
+      - name: Code patterns that caused past bugs
+        run: python scripts/check_code_patterns.py
       - name: Type check (fails only on errors missing from .basedpyright/baseline.json)
         run: basedpyright --baselinemode=discard
       - name: Pre-production static verification
