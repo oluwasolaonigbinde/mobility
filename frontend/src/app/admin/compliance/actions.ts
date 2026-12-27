@@ -357,8 +357,8 @@ export async function decideInstallationAction(form: FormData): Promise<ActionRe
         { ...path, body: {} },
       );
       done = data?.activation?.ready
-        ? "Installation approved · job started"
-        : `Installation approved · job not started. ${jobBlocker(data?.activation)}`;
+        ? "Installation approved, job started"
+        : `Installation approved, job not started. ${jobBlocker(data?.activation)}`;
     } else {
       await api.POST("/api/v1/admin/installation-evidence/{submission_id}/reject", {
         ...path,

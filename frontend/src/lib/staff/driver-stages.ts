@@ -24,6 +24,9 @@ type WorkBlock = components["schemas"]["DriverProfileRead"]["work_blocks"][numbe
 /** An applicant who hasn't sent everything, the same on Drivers, the record and Compliance. */
 export const WAITING_FOR_DOCUMENTS = "Waiting for the driver's documents";
 
+/** The "Don't approve" pop-up, on the record and in Compliance: it is final, and silent. */
+export const NOT_APPROVED_WORDS = "This closes the application for good. The driver isn't told.";
+
 /** Why a driver's approvals are not current, in staff words (D221). */
 export const WORK_BLOCK_WORDS: Record<WorkBlock, string> = {
   fleet_not_active: "Fleet not active",

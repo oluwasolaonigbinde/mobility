@@ -25,7 +25,7 @@ const rows = {
       id: "d1",
       kind: "drivers",
       name: "Ada Obi",
-      what: "Identity and bank",
+      what: "Application",
       href: "/admin/compliance/drivers/d1",
       at: ago(3),
       order: ago(3),
@@ -58,7 +58,7 @@ const options = (name: string) =>
     .getAllByRole("option")
     .map((option) => [option.getAttribute("value"), option.textContent]);
 
-it("merges every queue oldest first, without the Due column only trips have", async () => {
+it("merges every queue oldest first, without the Review by column only trips have", async () => {
   render(await ReviewsPage({ searchParams: Promise.resolve({}) }));
   expect(screen.queryByRole("navigation", { name: "Reviews" })).toBeNull();
   expect(options("Type")).toEqual([
@@ -82,29 +82,30 @@ it("merges every queue oldest first, without the Due column only trips have", as
     "/admin/compliance/trips/f1",
   );
   expect(within(body[0]!).getAllByRole("cell")[1]).toHaveTextContent(/^Trip$/);
-  expect(screen.queryByRole("columnheader", { name: "Due" })).toBeNull();
-  expect(screen.queryByText("Late", { selector: ".staff-chip" })).toBeNull();
-  expect(screen.queryByRole("combobox", { name: "Due" })).toBeNull();
+  expect(screen.queryByRole("columnheader", { name: "Review by" })).toBeNull();
+  // The late trip is marked here too, beside its day.
+  expect(within(body[0]!).getAllByRole("cell").at(-1)).toHaveTextContent(/Late$/);
+  expect(screen.getAllByText("Late", { selector: ".staff-chip" })).toHaveLength(1);
+  expect(screen.queryByRole("combobox", { name: "Review by" })).toBeNull();
   expect(within(body[1]!).getByRole("link", { name: "Ada Obi" })).toBeVisible();
 });
 
-it("shows Trips with its Due column and a Late filter read on the server (REQ-359 K1)", async () => {
+it("shows Trips with its Review by column and a Late filter read on the server (REQ-359 K1)", async () => {
   render(await ReviewsPage({ searchParams: Promise.resolve({ kind: "trips" }) }));
   expect(mocks.read).toHaveBeenCalledWith("trips", 25, 0, false);
-  expect(screen.getByRole("columnheader", { name: "Due" })).toBeInTheDocument();
+  expect(screen.getByRole("columnheader", { name: "Review by" })).toBeInTheDocument();
   expect(screen.getByText("Late", { selector: ".staff-chip" })).toBeVisible();
   expect(screen.getByRole("combobox", { name: "Type" })).toHaveValue("trips");
-  expect(options("Due")).toEqual([
-    ["", "All"],
+  expect(options("Review by")).toEqual([
+    ["", "Any day"],
     ["1", "Late"],
   ]);
-  expect(screen.getByRole("combobox", { name: "Due" })).toHaveValue("");
+  expect(screen.getByRole("combobox", { name: "Review by" })).toHaveValue("");
   expect(screen.getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
     "Name",
-    "Type",
     "Details",
     "Received",
-    "Due",
+    "Review by",
   ]);
 });
 
@@ -117,27 +118,41 @@ it("lists only late trips under Late, pages them with the filter kept, and says 
   mocks.read.mockImplementation(async () => ({ items: late, total: 30 }));
   render(await ReviewsPage({ searchParams: Promise.resolve({ kind: "trips", late: "1" }) }));
   expect(mocks.read).toHaveBeenCalledWith("trips", 25, 0, true);
-  expect(screen.getByRole("combobox", { name: "Due" })).toHaveValue("1");
+  expect(screen.getByRole("combobox", { name: "Review by" })).toHaveValue("1");
   const next = screen.getByRole("link", { name: /Next/ });
   expect(next.getAttribute("href")).toContain("late=1");
   expect(next.getAttribute("href")).toContain("offset=25");
   cleanup();
   mocks.read.mockImplementation(async () => ({ items: [], total: 0 }));
   render(await ReviewsPage({ searchParams: Promise.resolve({ kind: "trips", late: "1" }) }));
-  expect(screen.getByText("No trip is past its review.")).toBeVisible();
+  expect(screen.getByText("No late trips.")).toBeVisible();
 });
 
 it("ignores the Late filter on any other kind", async () => {
   render(await ReviewsPage({ searchParams: Promise.resolve({ kind: "drivers", late: "1" }) }));
   expect(mocks.read).toHaveBeenCalledWith("drivers", 25, 0, false);
-  expect(screen.queryByRole("combobox", { name: "Due" })).toBeNull();
+  expect(screen.queryByRole("combobox", { name: "Review by" })).toBeNull();
 });
 
-it("shows one queue without the due column when it has no deadline", async () => {
+it("lists drivers without a Type or an empty Details column, and says only a renewal", async () => {
   render(await ReviewsPage({ searchParams: Promise.resolve({ kind: "drivers" }) }));
   expect(mocks.read).toHaveBeenCalledWith("drivers", 25, 0, false);
-  expect(screen.queryByRole("columnheader", { name: "Due" })).toBeNull();
-  expect(screen.getByRole("cell", { name: "Identity and bank" })).toBeVisible();
+  expect(screen.queryByRole("columnheader", { name: "Review by" })).toBeNull();
+  expect(screen.getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
+    "Name",
+    "Received",
+  ]);
+  expect(screen.queryByText("Application")).toBeNull();
+  cleanup();
+  const driver = rows.drivers![0] as object;
+  mocks.read.mockResolvedValue({
+    items: [driver, { ...driver, id: "d2", name: "Uche Eze", what: "Renewal" }],
+    total: 2,
+  });
+  render(await ReviewsPage({ searchParams: Promise.resolve({ kind: "drivers" }) }));
+  expect(screen.getByRole("columnheader", { name: "Details" })).toBeInTheDocument();
+  expect(screen.getByRole("cell", { name: "Renewal" })).toBeVisible();
+  expect(screen.queryByText("Application")).toBeNull();
 });
 
 it("says a failed queue is unavailable, never empty", async () => {
@@ -172,9 +187,9 @@ it("says when each trip is due, marks it Late once passed, and nothing without a
     const row = screen.getByRole("link", { name }).closest("tr")!;
     return within(row).getAllByRole("cell");
   };
-  expect(cells("Due soon").at(-1)).toHaveTextContent(`Due ${shortDay(soon)}`);
+  expect(cells("Due soon").at(-1)).toHaveTextContent(`Review by ${shortDay(soon)}`);
   expect(within(cells("Due soon").at(-1)!).queryByText("Late")).toBeNull();
-  expect(cells("One day late").at(-1)).toHaveTextContent(`Due ${shortDay(passed)}Late`);
+  expect(cells("One day late").at(-1)).toHaveTextContent(`Review by ${shortDay(passed)}Late`);
   expect(cells("Bad deadline").at(-1)).toHaveTextContent(/^$/);
   expect(cells("No deadline").at(-1)).toHaveTextContent(/^$/);
   // A row whose received day cannot be read shows a dash, not a made-up day.
@@ -204,5 +219,33 @@ it("orders rows waiting since the same moment by id, and shows a type without de
   cleanup();
   render(await ReviewsPage({ searchParams: Promise.resolve({ kind: "artwork" }) }));
   expect(screen.getByRole("columnheader", { name: "Name" })).toBeVisible();
-  expect(screen.getAllByRole("row")[1]).toHaveTextContent("Artwork");
+  expect(screen.queryByRole("columnheader", { name: "Type" })).toBeNull();
+});
+
+it("names a car by its plate, with its driver beneath, and says the kind on a phone", async () => {
+  mocks.read.mockImplementation(async (kind: string) => ({
+    items:
+      kind === "cars"
+        ? [
+            {
+              id: "v1",
+              kind,
+              name: "KJA-123",
+              what: "Toyota Corolla",
+              more: "Ada Obi",
+              href: "/admin/compliance/cars/v1",
+              at: ago(1),
+              order: ago(1),
+            },
+          ]
+        : [],
+    total: kind === "cars" ? 1 : 0,
+  }));
+  render(await ReviewsPage({ searchParams: Promise.resolve({}) }));
+  expect(screen.getByRole("link", { name: "KJA-123" })).toHaveAttribute(
+    "href",
+    "/admin/compliance/cars/v1",
+  );
+  expect(screen.getByText("Ada Obi")).toHaveClass("staff-sub");
+  expect(screen.getAllByRole("cell")[2]).toHaveTextContent("Car, Toyota CorollaAda Obi");
 });

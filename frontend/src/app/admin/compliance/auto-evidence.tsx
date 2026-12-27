@@ -14,8 +14,6 @@ export interface AutoFile {
   fileId: string;
   /** Artwork files go through the review download; installation photos through their audited read. */
   kind: "artwork" | "installation";
-  /** Shown to compare against; approving does not wait for it. */
-  reference?: boolean;
 }
 
 async function signedUrl(file: AutoFile): Promise<{ url?: string; error?: string }> {
@@ -128,19 +126,22 @@ export function AutoReview({
   };
 }) {
   const { state, items, retry, unreadable } = useAutoFiles(files);
-  const needed = files.filter((file) => !file.reference).map((file) => state[file.key]);
+  const needed = files.map((file) => state[file.key]);
   const shown = needed.length > 0 && needed.every((file) => file?.url);
-  const status = needed.some((file) => file?.error)
-    ? needed.length > 1
-      ? "Some photos didn't load. Try again."
-      : "The image didn't load. Try again."
-    : undefined;
+  const status = !needed.length
+    ? "There is no file to approve. Ask for changes."
+    : (decide?.blocked ??
+      (needed.some((file) => file?.error)
+        ? needed.length > 1
+          ? "Some photos didn't load. Try again."
+          : "The image didn't load. Try again."
+        : undefined));
 
   return (
     <>
       <ReviewLayout
         evidence={
-          <Panel title={title}>
+          <Panel title={title} plain={size === "full"}>
             {files.length ? (
               <EvidenceTiles
                 label={title}
@@ -157,7 +158,7 @@ export function AutoReview({
         decision={facts}
       />
       {decide ? (
-        <ActionBar status={decide.blocked ?? status}>
+        <ActionBar status={status}>
           <ActionDialog
             label="Ask for changes"
             variant="secondary"

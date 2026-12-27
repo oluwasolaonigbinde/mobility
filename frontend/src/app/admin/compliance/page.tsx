@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Chip } from "@/components/staff/chips";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
+import { ListFoot } from "@/components/staff/list-foot";
 import { Empty, Unavailable } from "@/components/staff/states";
-import { Pagination } from "@/components/ui/pagination";
 import { readSourceCounts, sourceCount } from "@/lib/staff/counts";
 import { shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
@@ -50,22 +50,9 @@ async function readAll(offset: number): Promise<ReviewPage | undefined> {
   return { items, total };
 }
 
-/** The due date, with a Late chip once it has passed. */
-function Due({ due, now }: { due?: string; now: Date }) {
-  if (!due) return null;
-  const at = Date.parse(due);
-  if (!Number.isFinite(at)) return null;
-  const late = at < now.getTime();
-  return (
-    <span className="inline-flex flex-wrap items-center gap-2">
-      <span className="staff-num">
-        <span className="sm:hidden">Due </span>
-        {shortDay(due)}
-      </span>
-      {late ? <Chip tone="red">Late</Chip> : null}
-    </span>
-  );
-}
+const isLate = (row: ReviewRow, now: Date) =>
+  row.due !== undefined && Date.parse(row.due) < now.getTime();
+const LATE = <Chip tone="red">Late</Chip>;
 
 export default async function ReviewsPage({
   searchParams,
@@ -92,9 +79,11 @@ export default async function ReviewsPage({
     if (next.offset) query.set("offset", String(next.offset));
     return query.size ? `/admin/compliance?${query}` : "/admin/compliance";
   };
-  // Only trips have a due date (the seven-day review); no other kind shows the column.
-  const showDue = kind === "trips";
   const selected = REVIEW_KINDS.find((item) => item.id === kind);
+  // In a list of drivers alone an application is the normal case, so only a renewal is said.
+  const whatOf = (row: ReviewRow) =>
+    kind === "drivers" && row.what === "Application" ? "" : row.what;
+  const details = rows?.items.some((row) => whatOf(row) || row.more);
 
   return (
     <>
@@ -131,10 +120,10 @@ export default async function ReviewsPage({
             ? [
                 {
                   name: "late",
-                  label: "Due",
+                  label: "Review by",
                   value: late ? "1" : "",
                   options: [
-                    { value: "", label: "All" },
+                    { value: "", label: "Any day" },
                     { value: "1", label: "Late" },
                   ],
                 },
@@ -151,7 +140,7 @@ export default async function ReviewsPage({
             rows={rows.items}
             rowKey={(row) => `${row.kind}:${row.id}`}
             stack="rows"
-            empty={<Empty>{late ? "No trip is past its review." : "Nothing waiting."}</Empty>}
+            empty={<Empty>{late ? "No late trips." : "Nothing waiting."}</Empty>}
             columns={[
               {
                 key: "name",
@@ -162,45 +151,96 @@ export default async function ReviewsPage({
                   </Link>
                 ),
               },
-              { key: "type", header: "Type", cell: (row) => KIND_WORD[row.kind] },
-              { key: "details", header: "Details", cell: (row) => row.what || NONE },
+              // One kind chosen: the filter says it.
+              ...(selected
+                ? []
+                : [
+                    {
+                      key: "type",
+                      header: "Type",
+                      // On a phone it leads the details: "Car, Toyota Corolla".
+                      cell: (row: ReviewRow) => (
+                        <span className="max-sm:hidden">{KIND_WORD[row.kind]}</span>
+                      ),
+                    },
+                  ]),
+              ...(details
+                ? [
+                    {
+                      key: "details",
+                      header: "Details",
+                      cell: (row: ReviewRow) => {
+                        const what = whatOf(row);
+                        const word = selected ? undefined : KIND_WORD[row.kind];
+                        return (
+                          <>
+                            {word ? (
+                              <span className="sm:hidden">{what ? `${word}, ` : word}</span>
+                            ) : null}
+                            {what || <span className="max-sm:hidden">{NONE}</span>}
+                          </>
+                        );
+                      },
+                      notes: (row: ReviewRow) => [row.more],
+                    },
+                  ]
+                : []),
               {
                 key: "received",
                 header: "Received",
+                phone: "amount",
                 cell: (row) => {
                   const received = shortDay(row.at);
-                  return received ? (
-                    <span className="staff-num">
-                      {/* A phone row has no column names: the day says what it is. */}
-                      <span className="sm:hidden">Received </span>
-                      {received}
+                  return (
+                    <span className="max-sm:text-muted flex flex-wrap items-center gap-x-2 gap-y-1 max-sm:flex-col max-sm:items-end max-sm:text-sm max-sm:font-normal">
+                      {received ? (
+                        <span className="staff-num">
+                          {/* A phone row has no column names: the day says what it is. */}
+                          <span className="sm:hidden">Received </span>
+                          {received}
+                        </span>
+                      ) : (
+                        NONE
+                      )}
+                      {/* The Trips list says it in its own column. */}
+                      {!selected && isLate(row, now) ? LATE : null}
                     </span>
-                  ) : (
-                    NONE
                   );
                 },
               },
-              ...(showDue
+              // Only trips have a day to be reviewed by (the seven-day review).
+              ...(kind === "trips"
                 ? [
                     {
                       key: "due",
-                      header: "Due",
-                      cell: (row: ReviewRow) => <Due due={row.due} now={now} />,
+                      header: "Review by",
+                      cell: (row: ReviewRow) => {
+                        const due = shortDay(row.due);
+                        return due ? (
+                          <span className="inline-flex flex-wrap items-center gap-2">
+                            <span className="staff-num">
+                              <span className="sm:hidden">Review by </span>
+                              {due}
+                            </span>
+                            {isLate(row, now) ? LATE : null}
+                          </span>
+                        ) : null;
+                      },
                     },
                   ]
                 : []),
             ]}
           />
         )}
+        {rows ? (
+          <ListFoot
+            total={rows.total}
+            limit={PAGE}
+            offset={offset}
+            hrefFor={(next) => href({ kind, offset: next, late })}
+          />
+        ) : null}
       </section>
-      {rows ? (
-        <Pagination
-          total={rows.total}
-          limit={PAGE}
-          offset={offset}
-          hrefFor={(next) => href({ kind, offset: next, late })}
-        />
-      ) : null}
     </>
   );
 }

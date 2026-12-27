@@ -64,6 +64,7 @@ const flag = (over: Record<string, unknown> = {}) => ({
   campaign_name: "Wuse Lunch Rush",
   trip_session_id: "t1",
   assignment_id: "j1",
+  detected_at: "2026-11-20T12:00:00Z",
   trip_started_at: "2026-11-20T09:00:00Z",
   vehicle_plate: "KJA-1",
   review_due_at: "2999-01-01T09:00:00Z",
@@ -125,18 +126,24 @@ it("says the review is unavailable when the flag cannot be read", async () => {
 it("counts the trip's other open flags, less the one being reviewed only while it is open", async () => {
   setup(["trip_checks.decide"], { problem_count: 3 });
   await page();
-  expect(screen.getByText("2 more reviews on this trip")).toBeVisible();
-  expect(screen.getByText(/They show in Reviews once this one is decided/)).toBeVisible();
+  expect(
+    screen.getByText("2 more reviews on this trip will show in Reviews once this one is decided."),
+  ).toBeVisible();
   cleanup();
   setup(["trip_checks.decide"], { problem_count: 2 });
   await page();
-  expect(screen.getByText("1 more review on this trip")).toBeVisible();
-  expect(screen.getByText(/It shows in Reviews once this one is decided/)).toBeVisible();
+  expect(
+    screen.getByText("1 more review on this trip will show in Reviews once this one is decided."),
+  ).toBeVisible();
   cleanup();
   // A decided flag is not among the open ones, so nothing is taken off.
   setup(["trip_checks.decide"], { status: "dismissed", problem_count: 1 });
   await page();
-  expect(screen.getByText("1 more review on this trip")).toBeVisible();
+  expect(screen.getByText("1 more review on this trip is waiting in Reviews.")).toBeVisible();
+  cleanup();
+  setup(["trip_checks.decide"], { status: "dismissed", problem_count: 2 });
+  await page();
+  expect(screen.getByText("2 more reviews on this trip are waiting in Reviews.")).toBeVisible();
   cleanup();
   setup(["trip_checks.decide"], { problem_count: 1 });
   await page();
@@ -172,17 +179,20 @@ it("shows an open trip's facts, held pay and all three decisions to a trip check
   // REQ-359 C: the pop-up promises no payment and no time.
   const clear = screen.getByRole("dialog", { name: "Clear this trip?" });
   expect(clear).toHaveTextContent(
-    "The trip's pay is released once no other review on this trip is open or confirmed as a problem, and its figures are up to date. Pay from a reviewed trip is never sent automatically: Finance pays it by hand. A release time already set for a pay correction on this trip still applies.",
+    "Its pay is released once no other review on this trip is open or confirmed as a problem and its figures are up to date. Finance then pays it by hand, never automatically. A release time already set for a pay correction still applies.",
   );
   expect(clear).not.toHaveTextContent("next payout");
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   fireEvent.click(screen.getByRole("button", { name: "Confirm problem" }));
   expect(screen.getByRole("dialog", { name: "Confirm problem?" })).toHaveTextContent(
-    "₦4,500.00 stays on hold.",
+    "₦4,500.00 stays on hold for good. This can't be undone.",
   );
   fireEvent.click(screen.getAllByRole("button", { name: "Cancel" }).at(-1)!);
-  fireEvent.click(screen.getByRole("button", { name: "More actions" }));
-  expect(screen.getByRole("menuitem", { name: "Record in-person check" })).toBeVisible();
+  // Recording a check sits with the checks, not behind a menu.
+  expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
+  const checks = within(screen.getByRole("region", { name: "In-person checks" }));
+  fireEvent.click(checks.getByRole("button", { name: "Record in-person check" }));
+  expect(screen.getByRole("dialog", { name: "Record in-person check" })).toBeVisible();
 });
 
 it("marks a late review, says no pay is held, and that the route did not load", async () => {
@@ -210,7 +220,10 @@ it("shows a decided trip's outcome and offers no decision, and no route without 
   });
   await page();
   expect(screen.getByText("Cleared")).toBeVisible();
-  expect(fact("Decided")).toHaveTextContent(/22 Nov · Route matched/);
+  expect(fact("Decided")).toHaveTextContent(/^\w{3}.22.Nov$/);
+  expect(fact("Note")).toHaveTextContent("Route matched");
+  expect(screen.queryByText("Review by")).toBeNull();
+  expect(screen.queryByRole("region", { name: "In-person checks" })).toBeNull();
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Driver");
   expect(screen.getByRole("link", { name: "Campaign" })).toBeVisible();
   expect(screen.queryByRole("region", { name: "Route" })).toBeNull();
@@ -262,7 +275,7 @@ it("names the trips a replayed route matches, and says when one cannot load", as
   await page();
   const same = within(screen.getByRole("region", { name: "Same route as" }));
   expect(same.getByText("Chidi Okeke")).toBeVisible();
-  expect(same.getByText(/ABJ-2 · Garki Lunch/)).toBeVisible();
+  expect(same.getByText("ABJ-2, Garki Lunch")).toBeVisible();
   expect(same.getByText("Couldn't load this trip.")).toBeVisible();
 });
 
@@ -322,5 +335,39 @@ it("shows Customer Service one trip, without the Compliance queue's place, arrow
   expect(screen.queryByRole("link", { name: "Next in queue" })).toBeNull();
   // Back falls back to their own Inbox, never to Compliance's Reviews.
   expect(screen.getByRole("navigation", { name: "Back" })).toHaveTextContent(/^Inbox$/);
-  expect(screen.getByText("Trip review", { selector: ".staff-chip" })).toBeVisible();
+  expect(screen.getByText(/^Trip review, received \w{3}.20.Nov$/)).toBeVisible();
+});
+
+it("warns before confirming that the pay stays on hold for good, even when none is held yet", async () => {
+  setup(["trip_checks.decide"]);
+  await page();
+  fireEvent.click(screen.getByRole("button", { name: "Confirm problem" }));
+  expect(screen.getByRole("dialog", { name: "Confirm problem?" })).toHaveTextContent(
+    "This trip's pay stays on hold for good. This can't be undone.",
+  );
+});
+
+it("says when the dispute or the in-person checks could not be read, never that there are none", async () => {
+  setup(["trip_checks.decide"]);
+  mocks.routes["/api/v1/admin/fraud-disputes"] = new Error("offline");
+  mocks.routes["/api/v1/admin/evidence-verifications"] = new Error("offline");
+  await page();
+  const region = (name: string) => within(screen.getByRole("region", { name }));
+  expect(region("Driver's dispute").getByRole("alert")).toHaveTextContent(
+    "Couldn't load the driver's dispute.",
+  );
+  expect(region("In-person checks").getByRole("alert")).toHaveTextContent(
+    "Couldn't load the in-person checks.",
+  );
+  // A new check can still be recorded.
+  expect(
+    region("In-person checks").getByRole("button", { name: "Record in-person check" }),
+  ).toBeVisible();
+});
+
+it("leaves out empty dispute and check panels for staff who don't decide", async () => {
+  setup(["disputes.reply"]);
+  await page();
+  expect(screen.queryByRole("region", { name: "Driver's dispute" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "In-person checks" })).toBeNull();
 });

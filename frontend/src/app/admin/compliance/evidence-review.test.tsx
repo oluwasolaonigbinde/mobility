@@ -45,8 +45,7 @@ const car: EvidenceReviewProps = {
   mode: "car",
   vehicleId: "v1",
   plate: "KJA-123",
-  car: [],
-  driver: [],
+  facts: [],
   documents: [
     { kind: "registration", fileId: "f1" },
     { kind: "insurance", fileId: "f2" },
@@ -56,10 +55,12 @@ const button = (name: string) => screen.getByRole("button", { name });
 
 async function show(props: EvidenceReviewProps) {
   render(<EvidenceReview {...props} />);
-  expect(button("Ask for changes")).toBeDisabled();
-  expect(button("Approve")).toBeDisabled();
-  fireEvent.click(button("Show"));
+  // Nothing can be decided before the documents are asked for.
+  expect(screen.queryByRole("button", { name: "Ask for changes" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  fireEvent.click(button("Show documents"));
   await screen.findByRole("button", { name: "Hide" });
+  await waitFor(() => expect(button("Ask for changes")).toBeEnabled());
 }
 /** A car's expiry dates are read off its documents, so they sit under them. */
 function addDates() {
@@ -90,7 +91,6 @@ it.each([
   await show(props);
   if (props.mode === "car") addDates();
   expect(button("Approve")).toBeEnabled();
-  expect(button("Ask for changes")).toBeEnabled();
   // The decision outlasts the view: hiding again doesn't undo what was seen.
   fireEvent.click(button("Hide"));
   expect(button("Approve")).toBeEnabled();
@@ -181,7 +181,7 @@ it("needs no bank details from a driver whose fleet is paid", async () => {
     files: Object.fromEntries(input.files.map((file) => [file.kind, { url: file.kind }])),
   }));
   await show({ ...person, bankVersionId: null, bankChecked: false });
-  expect(screen.queryByRole("heading", { name: "Bank" })).toBeNull();
+  expect(screen.queryByText("Account number")).toBeNull();
   expect(screen.queryByText(/bank check/i)).toBeNull();
   expect(button("Approve")).toBeEnabled();
   fireEvent.click(button("Ask for changes"));
@@ -214,4 +214,23 @@ it("lets an unreadable NIN be sent back", async () => {
   fireEvent.click(dialog.getByRole("checkbox", { name: "NIN" }));
   fireEvent.click(dialog.getByRole("button", { name: "Send to driver" }));
   await waitFor(() => expect(mocks.person).toHaveBeenCalledOnce());
+});
+
+it("moves the keyboard to Hide once the documents are asked for", async () => {
+  render(<EvidenceReview {...person} />);
+  fireEvent.click(button("Show documents"));
+  expect(await screen.findByRole("button", { name: "Hide" })).toHaveFocus();
+  expect(screen.queryByRole("button", { name: "Show documents" })).toBeNull();
+});
+
+it("puts what is compared with the papers first, in one list", () => {
+  render(<EvidenceReview {...person} person={[{ label: "Phone", value: "0803" }]} />);
+  const details = screen.getByRole("region", { name: "Details to check" });
+  expect([...details.querySelectorAll("dt")].map((dt) => dt.textContent)).toEqual([
+    "NIN",
+    "Account name",
+    "Bank",
+    "Account number",
+    "Phone",
+  ]);
 });

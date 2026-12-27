@@ -1,20 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Chip } from "@/components/staff/chips";
 import { RecordHeader } from "@/components/staff/record-header";
 import { Facts, Panel, QueuePosition } from "@/components/staff/review-layout";
-import { Empty, Unavailable } from "@/components/staff/states";
+import { Unavailable } from "@/components/staff/states";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { byInstallationView, installationViewLabel } from "@/lib/assignments/installation-views";
 import { getSessionToken } from "@/lib/auth/session";
 import { campaignClosed } from "@/lib/campaigns/cancellation";
-import { shortDay, waitingFor } from "@/lib/staff/format";
+import { receivedLine, shortDay } from "@/lib/staff/format";
 import { complianceAccess } from "../../access";
 import { decideInstallationAction } from "../../actions";
-import { AutoReview, type AutoFile } from "../../auto-evidence";
+import { ArtworkImage, AutoReview, type AutoFile } from "../../auto-evidence";
 import { queuePlace } from "../../queue";
+import { ChangesAskedBefore, NothingToReview } from "../../review-closed";
 import { backFallback } from "@/lib/staff/back-trail";
 
 export const metadata: Metadata = { title: "Installation review" };
@@ -65,28 +65,17 @@ export default async function InstallationReviewPage({
     campaignClosed(job.campaign?.status) ??
     (["accepted", "active"].includes(job.status) ? undefined : "This job is no longer open.");
   const driverName = job.driver_profile?.full_name ?? submission.driver_name ?? "Driver";
-  const earlier = evidence.items.filter(
-    (item) => item.id !== submission.id && item.status === "rejected",
-  );
-  const files: AutoFile[] = [
-    ...byInstallationView(submission.photos).map((photo) => ({
-      key: photo.stored_file_id,
-      label: installationViewLabel(photo.view),
-      fileId: photo.stored_file_id,
-      kind: "installation" as const,
-    })),
-    ...(artwork?.stored_file_id
-      ? [
-          {
-            key: `artwork-${artwork.id}`,
-            label: "Approved artwork",
-            fileId: artwork.stored_file_id,
-            kind: "artwork" as const,
-            reference: true,
-          },
-        ]
-      : []),
-  ];
+  const design = job.new_design
+    ? submission.creative_id === job.new_design.id
+      ? "New design"
+      : "Old design"
+    : undefined;
+  const files: AutoFile[] = byInstallationView(submission.photos).map((photo) => ({
+    key: photo.stored_file_id,
+    label: installationViewLabel(photo.view),
+    fileId: photo.stored_file_id,
+    kind: "installation" as const,
+  }));
 
   return (
     <>
@@ -104,29 +93,22 @@ export default async function InstallationReviewPage({
         }
         title={driverName}
         titleHref={`/admin/drivers/${job.driver_profile_id}`}
-        status={
-          waiting && !closed ? (
-            <>
-              <Chip tone="gold">Installation</Chip>
-              <span className="text-muted text-sm">
-                {submission.revision > 1 ? `Version ${submission.revision} · ` : ""}Waiting{" "}
-                {waitingFor(submission.submitted_at)?.toLowerCase()}
-              </span>
-            </>
-          ) : undefined
+        sub={
+          waiting && !closed
+            ? receivedLine("Installation photos", submission.submitted_at)
+            : undefined
         }
       />
       {!waiting || closed ? (
-        <section className="staff-surface">
-          <Empty>
-            {closed
+        <NothingToReview
+          reason={
+            closed
               ? `${closed} These photos need no decision.`
-              : "Nothing to review for these photos."}{" "}
-            <Link href={`/admin/campaigns/${job.campaign_id}?tab=cars`} className="staff-link">
-              Open campaign
-            </Link>
-          </Empty>
-        </section>
+              : "Nothing to review for these photos."
+          }
+          href={`/admin/campaigns/${job.campaign_id}?tab=cars`}
+          label="Open campaign"
+        />
       ) : (
         <AutoReview
           title="Photos"
@@ -134,6 +116,19 @@ export default async function InstallationReviewPage({
           files={files}
           facts={
             <>
+              {/* What every photo is compared with: first on a phone, in view beside them on a
+                  laptop. */}
+              {!creatives || artwork?.stored_file_id ? (
+                <div className="max-xl:order-first">
+                  <Panel title="Approved artwork">
+                    {artwork?.stored_file_id ? (
+                      <ArtworkImage fileId={artwork.stored_file_id} name="Approved artwork" />
+                    ) : (
+                      <Unavailable what="the approved artwork" retryHref={retry} />
+                    )}
+                  </Panel>
+                </div>
+              ) : null}
               <Panel title="Job">
                 <Facts
                   stack
@@ -147,32 +142,27 @@ export default async function InstallationReviewPage({
                       ),
                     },
                     { label: "Car", value: job.vehicle?.plate_number },
-                    job.new_design
-                      ? {
-                          label: "Photos sent for",
-                          value: `${submission.creative_id === job.new_design.id ? "The new design" : "The old design"}${artwork ? `: ${artwork.name}` : ""}`,
-                        }
-                      : { label: "Design", value: artwork?.name },
+                    {
+                      label: "Design",
+                      value:
+                        [design, creatives ? artwork?.name : "Unavailable"]
+                          .filter(Boolean)
+                          .join(": ") || undefined,
+                    },
                     { label: "Campaign starts", value: shortDay(job.campaign?.start_at) },
                   ]}
                 />
               </Panel>
-              {earlier.length ? (
-                <Panel title="Earlier decisions">
-                  <ol className="staff-history">
-                    {earlier.map((item) => (
-                      <li key={item.id}>
-                        <span>
-                          Changes asked{item.rejection_reason ? `: ${item.rejection_reason}` : ""}
-                        </span>
-                        <time dateTime={item.reviewed_at ?? item.submitted_at}>
-                          {shortDay(item.reviewed_at ?? item.submitted_at)}
-                        </time>
-                      </li>
-                    ))}
-                  </ol>
-                </Panel>
-              ) : null}
+              <ChangesAskedBefore
+                retryHref={retry}
+                items={evidence.items
+                  .filter((item) => item.id !== submission.id && item.status === "rejected")
+                  .map((item) => ({
+                    id: item.id,
+                    reason: item.rejection_reason,
+                    at: item.reviewed_at ?? item.submitted_at,
+                  }))}
+              />
             </>
           }
           decide={

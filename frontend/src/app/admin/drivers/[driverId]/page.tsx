@@ -41,6 +41,7 @@ import {
   appliedNote,
   DRIVER_STAGE_TONES,
   DRIVER_STAGE_WORDS,
+  NOT_APPROVED_WORDS,
   driverStops,
   shownStage,
   stageLines,
@@ -355,6 +356,7 @@ export default async function DriverPage({
     turn_down: {
       label: "Don't approve",
       title: `Don't approve ${name}?`,
+      description: NOT_APPROVED_WORDS,
       confirmLabel: "Don't approve",
       tone: "danger",
       action: driverStatusAction,

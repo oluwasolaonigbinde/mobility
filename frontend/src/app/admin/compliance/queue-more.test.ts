@@ -71,7 +71,7 @@ it("describes a car with only what is known of it", async () => {
   respond([
     {
       id: "v1",
-      plate_number: null,
+      plate_number: "ABJ-1",
       make: "Kia",
       model: null,
       created_at: "2026-11-01T09:00:00Z",
@@ -88,9 +88,9 @@ it("describes a car with only what is known of it", async () => {
     },
   ]);
   const read = await readReviews("cars", 25, 0);
-  expect(read?.items.map((row) => [row.what, row.at, row.order])).toEqual([
-    ["Kia", undefined, "2026-11-01T09:00:00Z"],
-    ["KJA-1", undefined, "2026-11-02T09:00:00Z"],
+  expect(read?.items.map((row) => [row.name, row.what, row.more, row.at, row.order])).toEqual([
+    ["ABJ-1", "Kia", "Ada Obi", undefined, "2026-11-01T09:00:00Z"],
+    ["KJA-1", "", "Bayo Ade", undefined, "2026-11-02T09:00:00Z"],
   ]);
 });
 
@@ -104,7 +104,8 @@ it("names artwork first with its campaign beneath, links it, and names photos an
   ]);
   expect((await readReviews("artwork", 25, 0))?.items[0]).toMatchObject({
     name: "Door",
-    what: "Wuse Blitz · PalmPay",
+    what: "Wuse Blitz",
+    more: "PalmPay",
     href: "/admin/compliance/artwork/a1?campaign=c1",
   });
   respond([
@@ -114,7 +115,10 @@ it("names artwork first with its campaign beneath, links it, and names photos an
       creative: { id: "a2", name: "Door", campaign_id: "c1", created_at: "2026-11-03T09:00:00Z" },
     },
   ]);
-  expect((await readReviews("artwork", 25, 0))?.items[0]?.what).toBe("PalmPay — Wuse Blitz");
+  expect((await readReviews("artwork", 25, 0))?.items[0]).toMatchObject({
+    what: "PalmPay — Wuse Blitz",
+    more: undefined,
+  });
   respond([
     {
       campaign_name: "Wuse Blitz",
@@ -156,7 +160,8 @@ it("names artwork first with its campaign beneath, links it, and names photos an
   expect(trips?.items[0]).toMatchObject({ name: "Driver", what: "", due: undefined });
   expect(trips?.items[1]).toMatchObject({
     name: "Ada Obi",
-    what: "Wuse Blitz · Trip\u00a0Fri\u00a06\u00a0Nov",
+    what: "Wuse Blitz",
+    more: "Trip Fri 6 Nov",
     due: "2026-11-09T09:00:00Z",
   });
 });
