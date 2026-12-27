@@ -5,6 +5,7 @@ import {
   lagosDayBounds,
   moneyFigure,
   plural,
+  receivedLine,
   shortDay,
   waitingFor,
 } from "./format";
@@ -14,6 +15,14 @@ describe("staff formats", () => {
     expect(shortDay("2026-11-21T23:30:00Z")).toBe("Sun 22 Nov");
     expect(shortDay(null)).toBeUndefined();
     expect(shortDay("not a date")).toBeUndefined();
+  });
+
+  it("says what a review is and the day it came, or only what it is", () => {
+    expect(receivedLine("Car renewal", "2026-11-28T09:00:00Z")).toMatch(
+      /^Car renewal, received Sat.28.Nov$/,
+    );
+    expect(receivedLine("Car renewal", undefined)).toBe("Car renewal");
+    expect(receivedLine("Car renewal", "not a date")).toBe("Car renewal");
   });
 
   it("says how long something has waited in plain words", () => {

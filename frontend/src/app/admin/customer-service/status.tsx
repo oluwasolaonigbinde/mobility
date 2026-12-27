@@ -4,10 +4,10 @@ import { outcomeWords } from "./contact";
 import { isOpenTask, type InboxRow } from "./sources";
 
 type Word = "Open" | "Waiting" | "Closed";
-export const STATUS_TONE: Record<Word, ChipTone | undefined> = {
-  Open: undefined,
+export const STATUS_TONE: Record<Word, ChipTone> = {
+  Open: "quiet",
   Waiting: "gold",
-  Closed: "green",
+  Closed: "quiet",
 };
 const REVIEW: Record<string, string> = {
   open: "In review",
@@ -43,9 +43,13 @@ export function rowStatus(item: InboxRow): { word: Word; note?: string } {
 /** The status chip with its note underneath. */
 export function RowStatus({ item }: { item: InboxRow }) {
   const { word, note } = rowStatus(item);
+  // Open and Closed are the list's own state: a phone row leaves the word out.
+  const hidden = STATUS_TONE[word] === "quiet" ? "max-sm:hidden" : "";
   return (
-    <span className="grid justify-items-start gap-1">
-      <Chip tone={STATUS_TONE[word]}>{word}</Chip>
+    <span className={`grid justify-items-start gap-1 ${note ? "" : hidden}`}>
+      <span className={hidden}>
+        <Chip tone={STATUS_TONE[word]}>{word}</Chip>
+      </span>
       {note ? <span className="staff-sub">{note}</span> : null}
     </span>
   );

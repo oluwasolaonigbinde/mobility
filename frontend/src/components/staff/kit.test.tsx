@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { DepartmentChips, StatusChip } from "./chips";
+import { DepartmentNames, StatusChip } from "./chips";
 import { DataTable, TableToolbar } from "./data-table";
 import { ListFoot } from "./list-foot";
 import { FiguresBand } from "./figures-band";
@@ -11,6 +11,7 @@ import {
   BelongsTo,
   Empty,
   FiguresSkeleton,
+  ListSkeleton,
   NoWorkspace,
   TableSkeleton,
   Unavailable,
@@ -340,6 +341,7 @@ describe("states", () => {
         <Unavailable what="quotes" />
         <TableSkeleton rows={2} />
         <FiguresSkeleton count={2} />
+        <ListSkeleton />
       </>,
     );
     expect(screen.getByRole("heading", { name: "This belongs to Super Admin" })).toBeVisible();
@@ -353,7 +355,7 @@ describe("states", () => {
     );
     expect(second).toHaveTextContent("Couldn't load quotes.");
     expect(within(second!).queryByRole("link")).toBeNull();
-    expect(screen.getAllByRole("status", { name: "Loading" })).toHaveLength(2);
+    expect(screen.getAllByRole("status", { name: "Loading" })).toHaveLength(3);
   });
 });
 
@@ -371,7 +373,8 @@ describe("RecordHeader", () => {
     );
     expect(screen.queryByRole("navigation", { name: "Back" })).toBeNull();
     expect(screen.getByRole("heading", { level: 2, name: "Hauwa Sani" })).toBeVisible();
-    expect(screen.getByText("Active")).toHaveAttribute("data-tone", "green");
+    // The normal state is grey words, not a green chip.
+    expect(screen.getByText("Active")).toHaveAttribute("data-tone", "quiet");
     expect(screen.getByText("Route")).toBeVisible();
   });
 });
@@ -383,15 +386,15 @@ describe("chips", () => {
         <StatusChip status="suspended" />
         <StatusChip status="disabled" />
         <StatusChip status="odd" />
-        <DepartmentChips departments={["super_admin", "unknown", "finance"]} />
-        <DepartmentChips departments={null} />
+        <DepartmentNames departments={["super_admin", "unknown", "finance"]} />
+        <DepartmentNames departments={null} />
       </>,
     );
     expect(screen.getByText("Suspended")).toHaveAttribute("data-tone", "red");
     expect(screen.getByText("Turned off")).not.toHaveAttribute("data-tone");
     expect(screen.getByText("Unknown")).toBeVisible();
-    expect(screen.getByText("Super Admin")).toHaveAttribute("data-tone", "green");
-    expect(screen.getByText("Finance")).toBeVisible();
+    // Departments are plain words, in one line.
+    expect(screen.getByText("Super Admin, Finance")).not.toHaveClass("staff-chip");
     expect(screen.queryByText("unknown")).toBeNull();
     expect(screen.getByText("No department")).toBeVisible();
   });

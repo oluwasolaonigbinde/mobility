@@ -31,11 +31,14 @@ export function InfoDialog({
   // Opened by its address value, the content is ready from the first render.
   const [open, setOpen] = useState(Boolean(openParam));
   const titleId = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
   const display = () => {
     const node = dialog.current;
     if (!node || node.open) return;
     if (typeof node.showModal === "function") node.showModal();
     else node.setAttribute("open", "");
+    // The browser would focus the first button, at the foot: a long invoice opened at its end.
+    heading.current?.focus();
   };
   const show = () => {
     setOpen(true);
@@ -73,23 +76,27 @@ export function InfoDialog({
           forget();
         }}
       >
-        <h2 id={titleId} className="staff-dialog-title">
+        <h2 ref={heading} id={titleId} className="staff-dialog-title" tabIndex={-1}>
           {title}
         </h2>
         {open ? <div className="staff-dialog-body">{children}</div> : null}
         <div className="staff-dialog-actions">
+          <button
+            type="button"
+            className={`staff-btn ${print ? "staff-btn-secondary" : "staff-btn-primary"}`}
+            onClick={close}
+          >
+            Close
+          </button>
           {print ? (
             <button
               type="button"
-              className="staff-btn staff-btn-secondary"
+              className="staff-btn staff-btn-primary"
               onClick={() => window.print()}
             >
               Print or save as PDF
             </button>
           ) : null}
-          <button type="button" className="staff-btn staff-btn-primary" onClick={close}>
-            Close
-          </button>
         </div>
         <DialogClose onClick={close} />
       </dialog>

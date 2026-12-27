@@ -422,8 +422,8 @@ export function adminActor(email: string | null | undefined, name?: string | nul
     email === "report-automation@cardvert.invalid" ||
     email === "automatic-payouts@cardvert.invalid"
   )
-    return "System";
-  return name ?? email ?? "System";
+    return "Cardvert";
+  return name ?? email ?? "Cardvert";
 }
 
 /** Internal steps the full activity log keeps but a record's activity never lists. */

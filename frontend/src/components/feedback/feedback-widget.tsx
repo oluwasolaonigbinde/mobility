@@ -19,7 +19,8 @@ type Phase = "closed" | "open" | "marking" | "capturing" | "sending" | "sent";
 /** Driver portal pages carry a bottom tab bar; sit above it there. */
 function bottomOffset(pathname: string): string {
   const tabBar = pathname.startsWith("/driver") && !pathname.startsWith("/driver/change-password");
-  return `calc(${tabBar ? "5rem" : "1rem"} + env(safe-area-inset-bottom))`;
+  // --feedback-lift: globals.css raises it above a staff review's decision bar.
+  return `calc(${tabBar ? "5rem" : "1rem"} + var(--feedback-lift, 0px) + env(safe-area-inset-bottom))`;
 }
 
 function sendError(status: number): string {

@@ -155,7 +155,10 @@ export default async function CompanyPage({
       <RecordHeader
         back={backFallback("company", access.departments)}
         title={record.name}
-        status={<Chip tone={status.tone}>{status.label}</Chip>}
+        status={
+          // Active is the normal state: nothing to say beside the name.
+          status.tone === "quiet" ? undefined : <Chip tone={status.tone}>{status.label}</Chip>
+        }
         sub={ends}
         primary={
           buttons.length || moreItems.length ? (

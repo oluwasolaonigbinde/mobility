@@ -127,7 +127,8 @@ describe("Company page", () => {
       "Activity",
     ]);
     const overview = within(screen.getByRole("region", { name: "Overview" }));
-    expect(screen.getByText("Active", { selector: ".staff-chip" })).toBeVisible();
+    // Active is the normal state: nothing beside the name.
+    expect(screen.queryByText("Active", { selector: ".staff-chip" })).toBeNull();
     expect(overview.getByText("a@marula.ng")).toBeVisible();
     expect(overview.getByText("Bola Ade · billing@marula.ng")).toBeVisible();
     expect(overview.getByText("1 Marina · Lagos · NG")).toBeVisible();

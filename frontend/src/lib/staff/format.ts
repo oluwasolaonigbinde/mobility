@@ -38,6 +38,12 @@ export function payWeek(monday: string): string {
   return [start, start + 6 * 86_400_000].map((at) => weekdayFmt.format(new Date(at))).join(" to ");
 }
 
+/** "Car renewal, received Sat 28 Nov": what a review or an enquiry is, and since when. */
+export function receivedLine(what: string, at: string | null | undefined): string {
+  const day = at && shortDay(at) && formatDay(at);
+  return day ? `${what}, received ${day}` : what;
+}
+
 /** How long something has waited: "Under an hour", "5 hours", "1 day", "12 days". */
 export function waitingFor(
   iso: string | null | undefined,

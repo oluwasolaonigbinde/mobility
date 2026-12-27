@@ -47,6 +47,14 @@ it("is a small round button on a phone everywhere, still named Feedback", () => 
   expect(round.className).toContain("max-sm:size-11");
 });
 
+it("moves up while a staff page has its action bar", () => {
+  mocks.path = "/admin/compliance";
+  render(<FeedbackWidget />);
+  expect(screen.getByRole("button", { name: "Feedback" }).style.bottom).toContain(
+    "--feedback-lift",
+  );
+});
+
 it("prefills the signed-in name, sends a text note, and returns focus on close", async () => {
   const user = userEvent.setup({ delay: null });
   render(<FeedbackWidget />);

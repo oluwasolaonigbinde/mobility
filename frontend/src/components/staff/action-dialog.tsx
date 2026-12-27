@@ -299,8 +299,8 @@ function problemWords(control: Control): string {
     if (dated && shown)
       return `Choose a date${control.type === "date" ? "" : " and time"} for '${shown}'.`;
     if (asked) return chosen ? `Choose an answer to '${shown}'.` : `Fill in '${shown}'.`;
-    // "VAT" takes no article.
-    const article = /^[A-Z]{2}/.test(label ?? "")
+    // "VAT" and "your password" take no article.
+    const article = /^([A-Z]{2}|your\b)/.test(label ?? "")
       ? ""
       : /^[aeiou]/.test(label ?? "")
         ? "an "

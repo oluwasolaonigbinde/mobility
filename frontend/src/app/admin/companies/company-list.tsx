@@ -151,7 +151,9 @@ export async function CompanyList({
                   const status = companyStatus(row.login);
                   const ends = inviteEnds(row.login);
                   return (
-                    <span className="grid justify-items-start gap-1 max-sm:justify-items-end">
+                    <span
+                      className={`grid justify-items-start gap-1 max-sm:justify-items-end ${status.tone === "quiet" ? "max-sm:hidden" : ""}`}
+                    >
                       <Chip tone={status.tone}>{status.label}</Chip>
                       {ends ? <span className="staff-sub">{ends}</span> : null}
                     </span>

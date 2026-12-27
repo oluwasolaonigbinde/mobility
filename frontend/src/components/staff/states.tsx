@@ -103,6 +103,17 @@ export function FiguresSkeleton({ count = 6 }: { count?: number }) {
   );
 }
 
+/** A list page: title, its filters or tabs, then the table. */
+export function ListSkeleton({ rows = 6 }: { rows?: number }) {
+  return (
+    <>
+      <div className="staff-skeleton mb-6 h-9 w-48" />
+      <div className="staff-skeleton mb-6 h-10 w-full max-w-md" />
+      <TableSkeleton rows={rows} />
+    </>
+  );
+}
+
 /** A review screen: crumb, title, evidence beside its facts. */
 export function ReviewSkeleton() {
   return (

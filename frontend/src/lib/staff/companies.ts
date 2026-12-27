@@ -12,7 +12,7 @@ export type CompanyStatus = CompanyLogin["company_status"];
  * Each reads as a fact; the action beside it (Send invite) is the instruction.
  */
 export const COMPANY_STATUS: Record<CompanyStatus, { label: string; tone?: ChipTone }> = {
-  active: { label: "Active", tone: "green" },
+  active: { label: "Active", tone: "quiet" },
   invited: { label: "Invite sent", tone: "gold" },
   expired: { label: "Invite expired", tone: "gold" },
   none: { label: "No invite sent", tone: "gold" },

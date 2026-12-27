@@ -221,7 +221,7 @@ One Terrax palette, defined once in `@theme` and used by both portals. Token nam
 
 **The Gold Is Position Rule.** Gold says where a record or the reader is now, and a gold chip says the record is waiting. It is never a warning and never a button on staff screens.
 
-**The Tone Is State Rule.** Chip and icon tones (green, gold, red, neutral) report a stored state. A department or a category gets the neutral chip.
+**The Tone Is State Rule.** Chip and icon tones (green, gold, red, neutral) report a stored state. The normal state is quiet: plain words, and on a phone row nothing at all. A department or a category is plain text.
 
 ## Typography
 
@@ -260,7 +260,7 @@ Section head to its surface 12 px. Inside a surface, padding is 16 px on a phone
 - Workspace home: `h1` → figures band → work tables or lists.
 - List page: `h1` → tabs → toolbar → table → pagination.
 - Record page: back link → title, status chip, one primary action and "More actions" → route line → tabs → the tab's sections.
-- Review page: evidence left, decision right (3fr / 2fr from 1280 px, the decision column sticky at 88 px); a sticky action bar at the bottom on a phone.
+- Review page: title with one line under it ("Car renewal, received Sat 28 Nov"), evidence left, decision right (3fr / 2fr from 1280 px, the decision column sticky at 88 px); below that one stack, where a panel takes its place with `max-xl:order-*`; the action bar stays at the bottom, and the Feedback button moves above it. When the evidence is private the bar starts with "Show documents" and the decisions take its place.
 - Inbox: a 380 px list beside the open conversation from 1024 px; below that, the list alone or the chosen conversation alone with a back link.
 
 **Breakpoints in the staff CSS:** 480 px (figures go two-up, dialog buttons go side by side), 640 px
@@ -350,17 +350,17 @@ One surface holding a `<dl>` of figures divided by hairlines: label, value, and 
 
 ### Page, section and record heads
 - **Page head** (`staff-head`): the `h1` and the page's action at the right. A line under the title appears only when it changes what the person does.
-- **Section head** (`staff-section-head`, `staff-panel-head`): an `h2`, optionally a state chip beside it (`staff-section-name`), a count (`staff-title-count`), and that section's actions (`staff-section-actions`) at the right.
+- **Section head** (`staff-section-head`, `staff-panel-head`; `Panel plain` keeps the name for screen readers only, when the content says it): an `h2`, optionally a state chip beside it (`staff-section-name`), a count (`staff-title-count`), and that section's actions (`staff-section-actions`) at the right.
 - **`RecordHeader`:** back link to the parent list, title, status chip, an optional plain sub-line (a campaign's company), `note` (what someone waits for here, with its chip), `primary` (the one main action plus `MoreMenu`), the route line as children, and `tabs`. `brief`, for the tabs after the first, leaves the route line out on a phone; give the state as a chip beside the title there.
 
 ### Route line (`RouteLine`)
 The signature component. An ordered list drawn as a road: done stops are solid green with a tick, the current stop is gold with a pin and `aria-current="step"`, later stops are outlined. Each stop names the stage and may carry a date, a count or an owner. A stop is a link only when it opens a list. On a record under 640 px only the current stop is named; `wrap` lays pipeline stops two per row. Show only stages the record actually stores. On a driver the pin is the stage to come, noted "Not yet", so the stage reached is the chip beside the name; a stopped driver has the chip and no line. `staff-progress` is the short one-bar form for a table cell.
 
 ### Facts, lists and notes
-- **Facts** (`staff-dl`): label and value pairs; label above value on a phone, a 12rem label column from 640 px (`staff-dl-narrow` 6rem, `staff-dl-stack` always stacked).
+- **Facts** (`staff-dl`): label and value pairs; label above value on a phone, a 12rem label column from 640 px (`staff-dl-narrow` for short labels: 7rem beside the value at every width; `staff-dl-stack` always stacked).
 - **Work list** (`staff-list` of `staff-row`): title and detail line, without an icon; `data-tone="red"` on the title puts a small red dot before what is urgent. A row that opens something carries `data-go` and shows its title in green.
 - **Note** (`staff-note`), **history** (`staff-history`), **activity** (`ActivityList`), **thread and composer** (Inbox): plain rows divided by hairlines. A selected inbox row carries `aria-current` and the tint.
-- **Chips** (`Chip`, `StatusChip`, `DepartmentChips`): 24 px pills, 0.75rem 600; neutral, green, gold or red. `tone="quiet"` prints a normal state ("Running") as plain text in the same place, so the rows that wait, are late or stopped stand out. Chips side by side sit in `staff-chips`. A job reads the same on every page (`jobLook` in `lib/staff/job-states.ts`).
+- **Chips** (`Chip`, `StatusChip`; `DepartmentNames` prints departments as plain words): 24 px pills, 0.75rem 600; neutral, green, gold or red. `tone="quiet"` prints a normal state ("Running") as plain text in the same place, so the rows that wait, are late or stopped stand out. Chips side by side sit in `staff-chips`. A job reads the same on every page (`jobLook` in `lib/staff/job-states.ts`).
 
 ### Dialogs (`ActionDialog`, `MoreMenu`, `InfoDialog`)
 - **`ActionDialog`:** a button that opens one native modal `<dialog>` (`showModal`, labelled by its title, Tab kept inside, Escape blocked while working). It holds a title, an optional description, fields (`DialogField`, `staff-two` for a pair), an error line and two buttons: dismiss left, confirm right; stacked with confirm on top under 480 px. `staff-dialog-wide` (56rem) is for a document such as a quotation.
@@ -369,12 +369,12 @@ The signature component. An ordered list drawn as a road: done stops are solid g
 - **Wording:** the title names the effect and the subject. A yes/no confirmation is a question ("Approve Marula Kitchens?", "Suspend Ada Obi?", "Send ₦20,336.51 to Tunde Adebayo again?"); a form is the action's name ("Record refund", "Record payment", "Ask for changes"). The confirm button repeats the verb ("Approve", "Record refund", "Issue", "Start job"). Dismiss is "Cancel", or "Back" where "Cancel" would read as the action. Hints are one short sentence about a consequence or a limit ("The advertiser sees this.", "Up to ₦1,000,000.00.").
 - **`MoreMenu`:** a secondary button named "More actions" (shown as the three-dot icon, plus "More" from 640 px) opening a `role="menuitem"` list; arrow keys move, Escape closes and returns focus, a click outside closes. Destructive items are red. In a table its name includes the row ("More actions for …").
 - **`NamedActions`:** up to two other actions as named buttons, three or more under `MoreMenu`. `links` shows them as plain links, for a table row or beside a section's heading.
-- **`InfoDialog`:** the same dialog for read-only detail.
+- **`InfoDialog`:** the same dialog for read-only detail. It opens at its title; with `print`, "Print or save as PDF" is the main button at the right of "Close".
 
 ### Inputs / Fields
 - **Style:** 40 px, 8 px radius, white, strong-edge border, 0.875rem; textarea at least 96 px. Label above (0.8125rem 600 muted), hint below (faint).
 - **Focus:** green border and the 3 px green glow. **Invalid:** red border, red glow when focused.
-- **Checks** (`staff-check`): a 44 px bordered row per option; checked rows get a green border and the wash.
+- **Checks** (`staff-check`): a 44 px row per option without a box around it; options under each other share a hairline.
 
 - **Advertiser:** `Field`, `TextareaField` and `SelectField` hold the label, the hint and the error, and `FilePicker` holds every file. A required label ends in " *"; an optional field that looks required ends in ", optional".
 
@@ -391,7 +391,7 @@ The signature component. An ordered list drawn as a road: done stops are solid g
 - **Empty** (`Empty`): one plain sentence in the place of the list. No icon, no illustration.
 - **Unavailable** (`Unavailable`, `role="alert"`): one line naming what is missing (`what="campaigns"`: "Couldn't load campaigns.") and a "Try again" link, in a surface. A whole record keeps its back link and heading above it. A single figure or fact reads "Unavailable". A failed read is never shown as zero or as empty. The rail's count says "Waiting count unavailable" to a screen reader.
 - **Refused** (`BelongsTo`): a centred surface, "This belongs to {department}", and a link to the person's own workspace. `NoWorkspace` ("You aren't in a department yet") and `PageNotFound` are the same form, without an icon.
-- **Loading** (`TableSkeleton`, `FiguresSkeleton`, `ReviewSkeleton`): pulsing blocks in the final layout, `role="status"`, `aria-label="Loading"`.
+- **Loading** (`ListSkeleton`, `TableSkeleton`, `FiguresSkeleton`, `ReviewSkeleton`): pulsing blocks in the final layout, `role="status"`, `aria-label="Loading"`.
 - **Everywhere else:** `DataUnavailable` is one line, "Your invoices couldn't be loaded. Try again", with "Try again" only when that can help; when nothing on the page could be read, its `page` prop puts the page's own heading above the line. `EmptyState` is one line and, only where the person can put it right, one button. A page's loading shape is `PageSkeleton`.
 - **Signed-out pages** (`AuthPage`): sign-in, registration, passwords and account set-up share one card, one logo that leads home and one heading.
 - **Form results** (`FormMessage`): plain words by the button, or in a long form beside the part they are about (the page goes there and the cursor lands on the field to change), green when it worked and red when it didn't. No box, no icon. A page whose form is done shows the message in its place.

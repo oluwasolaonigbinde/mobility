@@ -1512,35 +1512,29 @@ a.staff-stop:hover .staff-stop-name {
 }
 .staff-checks {
   display: grid;
-  gap: 8px;
 }
+/* A choice: the tick and its words, a finger tall; choices under each other share a line. */
 .staff-check {
   display: flex;
   align-items: center;
   gap: 10px;
   min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid var(--color-edge);
-  border-radius: 0.5rem;
   font-size: 0.875rem;
   font-weight: 500;
   cursor: pointer;
-  transition:
-    border-color 0.18s var(--staff-ease),
-    background 0.18s var(--staff-ease);
 }
-.staff-check:hover {
-  border-color: var(--color-edge-strong);
+:is(.staff-checks, .staff-fieldset) > .staff-check + .staff-check {
+  border-top: 1px solid var(--color-edge);
 }
-.staff-check:has(input:checked) {
-  border-color: rgb(37 111 26 / 0.5);
-  background: var(--staff-wash);
+.staff-fieldset:has(> .staff-check) {
+  gap: 0;
 }
 .staff-check:has(input:disabled) {
   cursor: not-allowed;
   color: var(--color-muted);
 }
 .staff-check input {
+  flex: none;
   width: 16px;
   height: 16px;
 }
@@ -1565,6 +1559,15 @@ a.staff-stop:hover .staff-stop-name {
 }
 .staff-dl.staff-dl-stack dd {
   margin-bottom: 10px;
+}
+/* Short labels stay beside their values, also on a phone. */
+.staff-dl.staff-dl-narrow {
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: 8px 16px;
+  align-items: baseline;
+}
+.staff-dl.staff-dl-narrow dd {
+  margin-bottom: 0;
 }
 /* Facts inside a dialog line up with its title and fields. */
 .staff-dialog .staff-dl {
@@ -1630,9 +1633,6 @@ a.staff-stop:hover .staff-stop-name {
   }
   .staff-dl dd {
     margin-bottom: 0;
-  }
-  .staff-dl.staff-dl-narrow {
-    grid-template-columns: 6rem minmax(0, 1fr);
   }
   .staff-toasts {
     left: auto;
@@ -1985,6 +1985,12 @@ a.staff-stop:hover .staff-stop-name {
   gap: 20px;
   min-width: 0;
 }
+@media (max-width: 1279px) {
+  .staff-review-evidence,
+  .staff-review-decision {
+    display: contents;
+  }
+}
 @media (min-width: 1280px) {
   .staff-review:not([data-single]) {
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
@@ -2040,6 +2046,32 @@ a.staff-stop:hover .staff-stop-name {
     border-radius: 0.75rem;
     bottom: 16px;
     box-shadow: var(--staff-shadow-lift);
+  }
+}
+/* The bar stands at the window's bottom also when the page is short or scrolled to its end. */
+.staff-content:has(.staff-actionbar),
+.staff-page:has(.staff-actionbar) {
+  display: flex;
+  flex-direction: column;
+}
+.staff-page:has(.staff-actionbar) {
+  flex: 1;
+  width: 100%;
+  padding-bottom: 0;
+}
+.staff-page > .staff-actionbar {
+  margin-top: auto;
+}
+/* In a column the title's margin would add to its header's. */
+.staff-page:has(.staff-actionbar) > header > .staff-head {
+  margin-bottom: 0;
+}
+.staff-page:has(.staff-actionbar) > .staff-review {
+  margin-bottom: 24px;
+}
+@media (min-width: 640px) {
+  .staff-page:has(.staff-actionbar) {
+    padding-bottom: 16px;
   }
 }
 
@@ -2305,6 +2337,10 @@ a.staff-tile-body {
   font: 600 1.1875rem/1.3 var(--font-display);
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
+}
+/* The title takes the focus of a pop-up that is only read; it is not a control. */
+.staff-dialog-title:focus {
+  outline: none;
 }
 .staff-dialog-body {
   margin-top: 8px;
@@ -3353,7 +3389,8 @@ a.staff-tile-body {
 
   /* A filter bar's only select spans the line, with its name beside it. */
   .staff-toolbar > label:only-of-type:has(> select),
-  .staff-toolbar:not(:has(> label:nth-of-type(3))) > label:nth-of-type(2):has(> select) {
+  .staff-toolbar:has(> label > input[type="search"]):not(:has(> label:nth-of-type(3)))
+    > label:nth-of-type(2):has(> select) {
     flex: 1 1 100%;
     max-width: none;
     flex-direction: row;
@@ -3376,6 +3413,7 @@ a.staff-tile-body {
 
   /* The department, above a page title that does not name it. */
   .staff-where {
+    width: 100%;
     max-width: 1120px;
     margin: 0 auto;
     padding-top: 16px;
@@ -3404,8 +3442,26 @@ a.staff-tile-body {
   body:has([data-feedback-widget]) > main {
     padding-bottom: 5.5rem;
   }
-  body:has([data-feedback-widget]) .staff-page {
+  body:has([data-feedback-widget]) .staff-page:not(:has(.staff-actionbar)) {
     padding-bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+  /* Above a decision bar the room is between the bar and the page's last card. */
+  body:has([data-feedback-widget]) .staff-page:has(.staff-actionbar) > .staff-review {
+    margin-bottom: 72px;
+  }
+}
+
+/* A review's decision bar is at the bottom of the window: the button sits 12px above it. */
+body:has(.staff-actionbar) [data-feedback-widget] {
+  --feedback-lift: 78px;
+}
+@media (max-width: 639px) {
+  body:has(.staff-actionbar) [data-feedback-widget] {
+    --feedback-lift: 60px;
+  }
+  /* The bar's status line stands above its buttons. */
+  body:has(.staff-actionbar-status:not(:empty)) [data-feedback-widget] {
+    --feedback-lift: 94px;
   }
 }
 

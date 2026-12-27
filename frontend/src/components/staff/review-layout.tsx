@@ -39,7 +39,10 @@ export function QueuePosition({
   );
 }
 
-/** Evidence on the left, the decision on the right (stacked below 1280 px). */
+/**
+ * Evidence on the left, the decision on the right. Below 1280 px both columns are one stack,
+ * where a child may take its place among all of them with an `max-xl:order-*` class.
+ */
 export function ReviewLayout({
   evidence,
   decision,
@@ -73,12 +76,21 @@ export function Panel({
   action,
   children,
   id,
+  plain = false,
 }: {
   title: string;
+  /** Names the panel to a screen reader only: what it holds says it to everyone else. */
+  plain?: boolean;
   action?: ReactNode;
   children: ReactNode;
   id?: string;
 }) {
+  if (plain)
+    return (
+      <section className="staff-surface" aria-label={title}>
+        {children}
+      </section>
+    );
   const headingId = id ?? `panel-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
   return (
     <section className="staff-surface" aria-labelledby={headingId}>
