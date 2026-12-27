@@ -79,7 +79,7 @@ it.each(["0803 123 4567", "+234 (0)803-123-4567"])("accepts the phone %s", async
 it.each([
   ["EMAIL_NOT_CONFIGURED", 503, "Registration isn't available right now. Contact Terrax Media."],
   ["RATE_LIMITED", 429, "Too many attempts. Try again in an hour."],
-  ["RATE_LIMIT_UNAVAILABLE", 503, "We couldn't register your company right now. Try again later."],
+  ["RATE_LIMIT_UNAVAILABLE", 503, "We couldn't send your registration. Try again later."],
 ])("explains %s in plain words and keeps the form", async (code, status, words) => {
   mocks.post.mockRejectedValue(new ApiError(status, { code, message: "internal" }));
   const state = await registerCompanyAction("advertiser", {}, form());

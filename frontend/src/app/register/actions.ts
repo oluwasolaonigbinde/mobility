@@ -78,7 +78,7 @@ export async function registerCompanyAction(
           RATE_LIMITED: "Too many attempts. Try again in an hour.",
           VALIDATION_ERROR: "Check your details and try again.",
         },
-        "We couldn't register your company right now. Try again later.",
+        "We couldn't send your registration. Try again later.",
       ),
     };
   }

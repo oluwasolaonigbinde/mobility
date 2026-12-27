@@ -41,7 +41,6 @@ export function LoginForm({
         name="email"
         type="email"
         autoComplete="email"
-        placeholder="you@company.com"
         defaultValue={state.email}
         required
         error={state.fieldErrors?.email}
@@ -50,11 +49,13 @@ export function LoginForm({
         label="Password"
         name="password"
         autoComplete="current-password"
-        placeholder="••••••••••••"
         required
         error={state.fieldErrors?.password}
       />
-      <Link href="/forgot-password" className="text-amber -mt-3 self-end text-xs hover:underline">
+      <Link
+        href="/forgot-password"
+        className="text-amber -my-3 inline-flex min-h-11 items-center self-end text-sm font-medium hover:underline"
+      >
         Forgot password?
       </Link>
       <FormMessage>{state.error}</FormMessage>

@@ -16,11 +16,15 @@ export interface LoginState {
   fieldErrors?: Partial<Record<"email" | "password", string>>;
 }
 
+/** The page someone was signed out of, with its filters, if it is in their own area. */
 function safeReturn(from: FormDataEntryValue | null, home: string) {
   if (typeof from !== "string") return home;
-  if (!from.startsWith("/") || from.startsWith("//") || /[%\\\s]/.test(from) || from.includes(".."))
+  const [path = ""] = from.split("?");
+  if (!path.startsWith("/") || path.startsWith("//") || /[%\\\s]/.test(path) || path.includes(".."))
     return home;
-  return from === home || from.startsWith(`${home}/`) ? from : home;
+  if (path !== home && !path.startsWith(`${home}/`)) return home;
+  // The proxy sends the address as the browser wrote it: plain characters only.
+  return /^[!-~]*$/.test(from.slice(path.length)) ? from : path;
 }
 
 export async function demoLoginAction(

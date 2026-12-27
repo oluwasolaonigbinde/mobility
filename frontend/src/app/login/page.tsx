@@ -30,15 +30,10 @@ export default async function LoginPage({
       backdrop={<LoginBackdrop />}
       links={
         <>
-          <AuthLink href="/apply" question="Want to drive with us?">
-            Start an application →
-          </AuthLink>
-          <AuthLink href="/register" question="Want to advertise with us?">
-            Register your company →
-          </AuthLink>
-          <AuthLink href="/register/fleet" question="Do you own a fleet?">
-            Register it →
-          </AuthLink>
+          <p>New to Cardvert?</p>
+          <AuthLink href="/apply">Apply to drive</AuthLink>
+          <AuthLink href="/register">Register your company</AuthLink>
+          <AuthLink href="/register/fleet">Register your fleet</AuthLink>
         </>
       }
     >

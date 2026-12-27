@@ -6,8 +6,9 @@ export type DemoLoginRole = z.infer<typeof demoLoginRoleSchema>;
 export function demoLoginRoleFromPath(from: string | string[] | undefined): DemoLoginRole {
   if (typeof from !== "string") return "advertiser";
 
+  const [path = ""] = from.split("?");
   for (const role of demoLoginRoleSchema.options) {
-    if (from === `/${role}` || from.startsWith(`/${role}/`)) return role;
+    if (path === `/${role}` || path.startsWith(`/${role}/`)) return role;
   }
 
   return "advertiser";

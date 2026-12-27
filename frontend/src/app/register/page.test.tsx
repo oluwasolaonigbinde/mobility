@@ -13,7 +13,7 @@ it("asks for the four details, then only says to check the email", async () => {
   expect(screen.getByRole("heading", { name: "Register your company" })).toBeVisible();
   expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
   expect(screen.getByText(/Do you own a fleet\?/)).toBeVisible();
-  expect(screen.getByRole("link", { name: "Register it here" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "Register your fleet" })).toHaveAttribute(
     "href",
     "/register/fleet",
   );
@@ -34,15 +34,20 @@ it("asks for the four details, then only says to check the email", async () => {
   );
   expect(screen.getByRole("button", { name: "Use a different email" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Register" })).toBeNull();
+  // The page is about the email now, not about registering.
+  expect(screen.getByRole("heading", { level: 1, name: "Check your email" })).toBeVisible();
+  expect(screen.queryByText(/For companies that want to advertise/)).toBeNull();
+  expect(screen.queryByText(/Already registered|Do you own a fleet/)).toBeNull();
 });
 
 it.each([
-  ["advertiser", RegisterCompanyPage, "Register your company"],
-  ["fleet", RegisterFleetPage, "Register your fleet"],
-])("registers as the page says: %s", async (kind, Page, heading) => {
+  ["advertiser", RegisterCompanyPage, "Register your company", "Register your fleet"],
+  ["fleet", RegisterFleetPage, "Register your fleet", "Register your company"],
+])("registers as the page says: %s", async (kind, Page, heading, other) => {
   register.mockReset().mockResolvedValue({ sentTo: "ada@sunrise.example" });
   render(<Page />);
   expect(screen.getByRole("heading", { name: heading })).toBeVisible();
+  expect(screen.getByRole("link", { name: other })).toBeVisible();
   await userEvent.click(screen.getByRole("button", { name: "Register" }));
   expect(await screen.findByRole("status")).toBeVisible();
   expect(register.mock.calls[0]![0]).toBe(kind);

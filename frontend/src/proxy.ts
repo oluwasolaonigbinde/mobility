@@ -71,7 +71,7 @@ export default async function proxy(request: NextRequest) {
 
   if (isAppRoute && !hasSession) {
     const login = new URL("/login", request.url);
-    login.searchParams.set("from", pathname);
+    login.searchParams.set("from", pathname + request.nextUrl.search);
     return responseWithRefresh(request, NextResponse.redirect(login));
   }
 
