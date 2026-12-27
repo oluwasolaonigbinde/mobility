@@ -78,6 +78,8 @@ describe.each(cases)("$field upload retry", ({ show, files, field }) => {
     );
     const year = screen.queryByLabelText("Year (2010 or newer)");
     if (year) fireEvent.change(year, { target: { value: "2015" } });
+    const plate = screen.queryByLabelText("Plate number");
+    if (plate) fireEvent.change(plate, { target: { value: "ABJ-714-KM" } });
     const nin = screen.queryByLabelText("NIN (11 digits)");
     if (nin) fireEvent.change(nin, { target: { value: "12345678901" } });
     const agreement = screen.queryByLabelText("I agree");
@@ -291,6 +293,7 @@ describe("car year", () => {
       fireEvent.change(screen.getByLabelText(label), {
         target: { files: [new File([label], `${label}.png`, { type: "image/png" })] },
       });
+    fireEvent.change(screen.getByLabelText("Plate number"), { target: { value: "ABJ-714-KM" } });
     const year = screen.getByLabelText("Year (2010 or newer)");
     expect(year).toBeRequired();
     const form = screen.getByRole("button", { name: /^Send my/ }).closest("form")!;
@@ -316,6 +319,49 @@ describe("car year", () => {
       model: null,
       color: null,
     });
+  });
+});
+
+describe("plate number", () => {
+  const files = ["Registration papers", "Insurance certificate", "Photo of the car"];
+
+  it("is asked for first, before any file is uploaded", () => {
+    vi.mocked(uploadOnboardingFile).mockReset();
+    render(<VehicleForm accessToken="access" cars={[]} onSent={vi.fn()} />);
+    const plate = screen.getByLabelText("Plate number");
+    fireEvent.change(plate, { target: { value: "  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Send my car" }));
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(plate).toHaveAccessibleDescription("Enter your plate number as it appears on the car.");
+    expect(plate).toHaveFocus();
+    expect(uploadOnboardingFile).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["INVALID_PLATE_NUMBER", "Enter your plate number as it appears on the car."],
+    [
+      "DUPLICATE_VEHICLE_PLATE",
+      "A car with this plate number is already registered. Check the plate number.",
+    ],
+  ])("says the server's %s at the field", async (code, message) => {
+    vi.mocked(uploadOnboardingFile).mockReset();
+    vi.mocked(uploadOnboardingFile).mockResolvedValue("file-id");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ error: { code } }, { status: 409 })),
+    );
+    render(<VehicleForm accessToken="access" cars={[]} onSent={vi.fn()} />);
+    const plate = screen.getByLabelText("Plate number");
+    fireEvent.change(plate, { target: { value: "ABJ-714-KM" } });
+    fireEvent.change(screen.getByLabelText("Year (2010 or newer)"), { target: { value: "2015" } });
+    for (const label of files)
+      fireEvent.change(screen.getByLabelText(label), {
+        target: { files: [new File([label], `${label}.png`, { type: "image/png" })] },
+      });
+    fireEvent.click(screen.getByRole("button", { name: "Send my car" }));
+    await waitFor(() => expect(plate).toHaveAccessibleDescription(message));
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(plate).toHaveFocus();
   });
 });
 

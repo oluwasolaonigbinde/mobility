@@ -1,6 +1,6 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { DISTRICTS } from "@/lib/driver/usual-areas";
+import { DISTRICT_NAMES, DISTRICTS } from "@/lib/driver/usual-areas";
 import type { DriverApplicationState, DriverOnboardingAccessState } from "./actions";
 
 const actionState = vi.hoisted(() => ({
@@ -53,13 +53,44 @@ it("says what applying means before the form, and where else a person may need t
 });
 
 it("shows only what to do next once the application is sent", () => {
-  actionState.state = { submitted: true };
+  actionState.state = {
+    sentTo: "ada@example.com",
+    values: { full_name: "Ada Driver", email: "", phone: "", usual_areas: ["wuse"] },
+  };
   render(<DriverApplicationForms terms={<p>What applying means</p>} />);
   expect(screen.getByRole("heading", { level: 1, name: "Check your email" })).toBeInTheDocument();
-  expect(screen.getByRole("status")).toHaveTextContent(/We've got your application/);
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "Thanks. We've got your application. Check ada@example.com for the link to the next step.",
+  );
   expect(screen.queryByText("What applying means")).toBeNull();
   expect(screen.queryByRole("list")).toBeNull();
   expect(screen.queryByRole("textbox")).toBeNull();
+  // Someone who finds nothing, or mistyped the address, has a way on.
+  expect(screen.getByText(/Look in your spam folder/)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "get a new link" })).toHaveAttribute(
+    "href",
+    "/apply?step=details",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Use a different email" }));
+  expect(screen.getByRole("heading", { level: 1, name: "Apply to drive" })).toBeInTheDocument();
+  expect(screen.getByLabelText("Full name")).toHaveValue("Ada Driver");
+  expect(screen.getByRole("checkbox", { name: "Wuse" })).toBeChecked();
+  expect(screen.getByLabelText("Email")).toHaveValue("");
+  expect(screen.getByLabelText("Email")).toHaveFocus();
+});
+
+it.each([
+  [{ email: "Enter a valid email address.", usual_areas: "Choose an area." }, "Email"],
+  [{ full_name: "Enter your full name.", email: "Enter a valid email address." }, "Full name"],
+  [{ phone: "Enter your number." }, "Phone (optional)"],
+  [{ usual_areas: "Choose at least one area." }, DISTRICT_NAMES[DISTRICTS[0]!]],
+])("goes to the first field with something wrong: %o", (fieldErrors, label) => {
+  actionState.state = {};
+  const { rerender } = render(<DriverApplicationForms terms={null} />);
+  expect(document.body).toHaveFocus();
+  actionState.state = { fieldErrors };
+  rerender(<DriverApplicationForms terms={null} />);
+  expect(screen.getByLabelText(label)).toHaveFocus();
 });
 
 it("shows the typed contact details again after a failed send", () => {

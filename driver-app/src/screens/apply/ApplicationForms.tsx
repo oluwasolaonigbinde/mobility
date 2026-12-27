@@ -1,7 +1,13 @@
 import { useNavigation } from "@react-navigation/native";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
-import { APPLICATION_COPY, joiningFleetText, type ContactField } from "@web/lib/apply/application-rules";
+import { StyleSheet, View, type TextInputInstance, type ViewInstance } from "react-native";
+import {
+  APPLICATION_COPY,
+  applicationSentText,
+  CONTACT_FIELDS,
+  joiningFleetText,
+  type ContactField,
+} from "@web/lib/apply/application-rules";
 import { applicationSteps } from "@web/lib/apply/continuation";
 import type { District } from "@web/lib/driver/usual-areas";
 import {
@@ -20,6 +26,7 @@ import { Steps } from "../../components/Steps";
 import { AppText } from "../../components/Text";
 import { TextLink } from "../../components/TextLink";
 import { useApiClients } from "../../runtime/hooks";
+import { useShowPart } from "../Screen";
 import { ApplyHeading } from "./ApplyHeading";
 
 function useMounted() {
@@ -40,7 +47,7 @@ export type JoiningFleet = { code: string; name: string; onLeave: () => void };
 
 /**
  * The website's `app/apply/application-forms.tsx`: step 1, the only one that says what
- * applying means and where else to go. `paste` is the app's field for the emailed link,
+ * applying means and where else to go. `paste` draws the app's field for the emailed link,
  * under the form and, once the application is sent, under the message.
  */
 export function DriverApplicationForms({
@@ -50,7 +57,7 @@ export function DriverApplicationForms({
 }: {
   fleet?: JoiningFleet;
   terms: ReactNode;
-  paste: ReactNode;
+  paste: (sent: boolean) => ReactNode;
 }) {
   const navigation = useNavigation();
   const { publicApi } = useApiClients();
@@ -58,7 +65,18 @@ export function DriverApplicationForms({
   const [values, setValues] = useState(EMPTY);
   const [state, setState] = useState<DriverApplicationState>({});
   const [pending, setPending] = useState(false);
+  /** Sending again from a different email: the cursor starts there. */
+  const [again, setAgain] = useState(false);
+  const showPart = useShowPart();
+  const inputs = {
+    full_name: useRef<TextInputInstance>(null),
+    email: useRef<TextInputInstance>(null),
+    phone: useRef<TextInputInstance>(null),
+  };
+  const areas = useRef<ViewInstance>(null);
   const set = (name: ContactField) => (value: string) => setValues((current) => ({ ...current, [name]: value }));
+
+  const newLink = () => navigation.navigate("Apply", { step: "details" });
 
   async function send() {
     if (pending) return;
@@ -69,19 +87,42 @@ export function DriverApplicationForms({
       setState(next);
       // As the website's form does, a failed send shows what was typed again.
       if (next.values) setValues((current) => ({ ...current, ...next.values }));
+      // The first thing wrong may be far above the button: go to it.
+      const wrong = CONTACT_FIELDS.find((name) => next.fieldErrors?.[name]);
+      if (wrong) {
+        showPart(inputs[wrong].current);
+        inputs[wrong].current?.focus();
+      } else if (next.fieldErrors?.usual_areas) showPart(areas.current);
     } finally {
       if (mounted.current) setPending(false);
     }
   }
 
-  if (state.submitted)
+  if (state.sentTo)
     return (
       <>
         <ApplyHeading>{APPLICATION_COPY.sentTitle}</ApplyHeading>
         <Panel style={styles.first}>
-          <FormMessage tone="success" text={APPLICATION_COPY.sent} />
+          <FormMessage tone="success" text={applicationSentText(state.sentTo)} />
+          <AppText variant="muted">
+            {APPLICATION_COPY.nothingYet}{" "}
+            <AppText variant="muted" role="link" onPress={newLink} style={styles.link}>
+              {APPLICATION_COPY.newLink}
+            </AppText>
+            .
+          </AppText>
+          <Button
+            title={APPLICATION_COPY.otherEmail}
+            variant="ghost"
+            onPress={() => {
+              // Only the address was wrong: the rest stays as typed.
+              set("email")("");
+              setAgain(true);
+              setState({});
+            }}
+          />
         </Panel>
-        {paste}
+        {paste(true)}
       </>
     );
   return (
@@ -97,11 +138,7 @@ export function DriverApplicationForms({
           title="Sign in"
           onPress={() => navigation.navigate("SignIn")}
         />
-        <QuestionLink
-          question="Already applied?"
-          title="Get a new link"
-          onPress={() => navigation.navigate("Apply", { step: "details" })}
-        />
+        <QuestionLink question="Already applied?" title="Get a new link" onPress={newLink} />
       </View>
       <Steps label="Application steps" items={applicationSteps("apply", fleet?.name ?? null)} />
       <Panel style={styles.panel}>
@@ -112,6 +149,7 @@ export function DriverApplicationForms({
           </View>
         ) : null}
         <Field
+          ref={inputs.full_name}
           label="Full name"
           value={values.full_name}
           onChangeText={set("full_name")}
@@ -120,6 +158,7 @@ export function DriverApplicationForms({
           error={state.fieldErrors?.full_name}
         />
         <Field
+          ref={inputs.email}
           label="Email"
           value={values.email}
           onChangeText={set("email")}
@@ -128,9 +167,11 @@ export function DriverApplicationForms({
           autoCorrect={false}
           autoComplete="email"
           textContentType="emailAddress"
+          autoFocus={again}
           error={state.fieldErrors?.email}
         />
         <Field
+          ref={inputs.phone}
           label="Phone (optional)"
           value={values.phone}
           onChangeText={set("phone")}
@@ -139,15 +180,17 @@ export function DriverApplicationForms({
           textContentType="telephoneNumber"
           error={state.fieldErrors?.phone}
         />
-        <UsualAreasField
-          chosen={values.usual_areas}
-          onChange={(usual_areas) => setValues((current) => ({ ...current, usual_areas }))}
-          error={state.fieldErrors?.usual_areas}
-        />
+        <View ref={areas} collapsable={false}>
+          <UsualAreasField
+            chosen={values.usual_areas}
+            onChange={(usual_areas) => setValues((current) => ({ ...current, usual_areas }))}
+            error={state.fieldErrors?.usual_areas}
+          />
+        </View>
         <FormMessage contact text={state.error} />
         <Button title={pending ? "Sending…" : "Send application"} disabled={pending} onPress={() => void send()} />
       </Panel>
-      {paste}
+      {paste(false)}
     </>
   );
 }
@@ -178,7 +221,7 @@ export function NewLinkForm() {
       <>
         <FormMessage tone="success" text={state.done} />
         <Button
-          title="Use a different email"
+          title={APPLICATION_COPY.otherEmail}
           variant="ghost"
           onPress={() => {
             setEmail("");
@@ -208,6 +251,7 @@ export function NewLinkForm() {
 
 const styles = StyleSheet.create({
   intro: { marginTop: 12 },
+  link: { textDecorationLine: "underline" },
   links: { marginTop: 12, marginBottom: 20 },
   panel: { marginTop: 20, padding: 24, gap: 20 },
   /** Straight under the heading, as on the website. */

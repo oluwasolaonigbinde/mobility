@@ -40,6 +40,24 @@ it("asks for the four details, then only says to check the email", async () => {
   expect(screen.queryByText(/Already registered|Do you own a fleet/)).toBeNull();
 });
 
+it("asks only for the email again when it was the wrong one", async () => {
+  register.mockImplementation(async () => ({
+    sentTo: "ada@sunrise.example",
+    values: { company_name: "Sunrise Foods", contact_name: "Ada", email: "", phone: "0803" },
+  }));
+  render(<RegisterCompanyPage />);
+  await userEvent.click(screen.getByRole("button", { name: "Register" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Use a different email" }));
+  expect(screen.getByRole("heading", { name: "Register your company" })).toBeVisible();
+  expect(screen.getByLabelText("Company name")).toHaveValue("Sunrise Foods");
+  expect(screen.getByLabelText("Your name")).toHaveValue("Ada");
+  expect(screen.getByLabelText("Phone")).toHaveValue("0803");
+  expect(screen.getByLabelText("Email")).toHaveValue("");
+  expect(screen.getByLabelText("Email")).toHaveFocus();
+  await userEvent.click(screen.getByRole("button", { name: "Register" }));
+  expect(await screen.findByRole("heading", { name: "Check your email" })).toBeVisible();
+});
+
 it.each([
   ["advertiser", RegisterCompanyPage, "Register your company", "Register your fleet"],
   ["fleet", RegisterFleetPage, "Register your fleet", "Register your company"],
@@ -63,6 +81,7 @@ it("keeps what was typed beside each problem", async () => {
   expect(await screen.findByText("Enter a valid email address.")).toBeVisible();
   expect(screen.getByLabelText("Company name")).toHaveValue("Sunrise Foods");
   expect(screen.getByLabelText("Email")).toHaveAttribute("aria-invalid", "true");
+  expect(screen.getByLabelText("Email")).toHaveFocus();
 });
 
 it("cannot be sent twice while the first try is on its way", async () => {

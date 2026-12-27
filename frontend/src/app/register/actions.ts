@@ -28,7 +28,7 @@ export interface RegisterCompanyState {
   sentTo?: string;
   error?: string;
   fieldErrors?: Partial<Record<RegisterField, string>>;
-  /** What was typed, kept after a refusal so the form doesn't clear. */
+  /** What was typed, for a refusal and for registering again from a different email. */
   values?: Partial<Record<RegisterField, string>>;
 }
 
@@ -82,5 +82,5 @@ export async function registerCompanyAction(
       ),
     };
   }
-  return { sentTo: parsed.data.email };
+  return { sentTo: parsed.data.email, values: { ...values, email: "" } };
 }

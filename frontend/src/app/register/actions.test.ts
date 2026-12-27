@@ -34,6 +34,7 @@ it("sends the four details with the visitor's address and gives one fixed answer
   mocks.post.mockResolvedValue({ data: { message: "server words" } });
   expect(await registerCompanyAction("advertiser", {}, form())).toEqual({
     sentTo: "ada@sunrise.example",
+    values: { ...typed, email: "" },
   });
   expect(mocks.client).toHaveBeenCalledWith("203.0.113.4");
   expect(mocks.post).toHaveBeenCalledWith("/api/v1/auth/register-advertiser", {
@@ -45,6 +46,7 @@ it("sends a fleet to its own route, with the same answer", async () => {
   mocks.post.mockResolvedValue({ data: { message: "server words" } });
   expect(await registerCompanyAction("fleet", {}, form())).toEqual({
     sentTo: "ada@sunrise.example",
+    values: { ...typed, email: "" },
   });
   expect(mocks.post.mock.calls[0]![0]).toBe("/api/v1/auth/register-fleet");
 });

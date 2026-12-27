@@ -6,6 +6,7 @@ import { Field } from "@/components/ui/field";
 import { FilePicker } from "@/components/ui/file-picker";
 import { FormMessage } from "@/components/ui/form-message";
 import { acceptedCarYear, CAR_YEAR_MESSAGE, MIN_CAR_YEAR } from "@/lib/apply/car-year";
+import { isPlateProblem, PLATE_NEEDED, SOMETHING_WENT_WRONG } from "@/lib/files/document-upload";
 import { onboardingResponseJson, uploadOnboardingFile } from "@/lib/files/onboarding-upload";
 import { CarChooser } from "./car-chooser";
 import { useUploadStates } from "./upload-states";
@@ -14,7 +15,7 @@ import type { ApplicationCar } from "./application-journey";
 
 const FILES = ["registration", "insurance", "photo"] as const;
 /** The part of the form a message belongs to; `send` is the answer to sending it all. */
-type Problem = { part: "car" | "year" | "files" | "send"; message: string };
+type Problem = { part: "car" | "plate" | "year" | "files" | "send"; message: string };
 
 /** `onSent` runs once the server has the car; the journey then shows the next step. */
 export function VehicleForm({
@@ -73,6 +74,8 @@ export function VehicleForm({
         "Choose the car you are updating.",
         formElement.querySelector<HTMLInputElement>("[name=vehicle_id]"),
       );
+    if (!String(form.get("plate_number") ?? "").trim())
+      return refuse("plate", PLATE_NEEDED, input("plate_number"));
     const year = acceptedCarYear(String(form.get("year") ?? ""));
     if (year === null) return refuse("year", CAR_YEAR_MESSAGE, input("year"));
     const registration = input("registration").files?.[0];
@@ -143,10 +146,9 @@ export function VehicleForm({
       onSent();
     } catch (caught) {
       if (!isCurrent()) return;
-      setProblem({
-        part: "send",
-        message: caught instanceof Error ? caught.message : "Something went wrong. Try again.",
-      });
+      const message = caught instanceof Error ? caught.message : SOMETHING_WENT_WRONG;
+      if (isPlateProblem(message)) refuse("plate", message, input("plate_number"));
+      else setProblem({ part: "send", message });
     } finally {
       if (fileUploads.alive()) {
         if (!isCurrent()) uploads.clearUploading();
@@ -173,6 +175,7 @@ export function VehicleForm({
             name="plate_number"
             defaultValue={cars.length === 1 ? cars[0]!.plate_number : undefined}
             required
+            error={problemWith("plate")}
           />
           <input type="hidden" name="plate_country_code" value="NG" />
           <Field

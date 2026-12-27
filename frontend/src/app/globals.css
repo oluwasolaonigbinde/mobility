@@ -63,6 +63,7 @@
 @layer base {
   :root {
     color-scheme: light;
+    accent-color: var(--color-amber);
     --selection: rgb(37 111 26 / 0.18);
     --grid-line: rgb(10 28 9 / 0.04);
     --atmosphere: var(--color-bg);
@@ -130,7 +131,6 @@
 }
 .admin-portal :is(input, textarea) {
   caret-color: var(--color-amber);
-  accent-color: var(--color-amber);
 }
 .admin-portal :focus-visible {
   outline: 2px solid var(--color-amber);
@@ -2875,7 +2875,6 @@ a.staff-tile-body {
 .staff-tick {
   width: 18px;
   height: 18px;
-  accent-color: var(--color-amber);
   cursor: pointer;
 }
 .staff-pay-lines {

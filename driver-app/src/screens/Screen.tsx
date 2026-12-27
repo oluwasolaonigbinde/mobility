@@ -1,7 +1,24 @@
-import type { ReactNode, Ref } from "react";
-import { RefreshControl, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
+import { createContext, useCallback, useContext, useImperativeHandle, useRef, type ReactNode, type Ref } from "react";
+import {
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type HostInstance,
+  type ScrollViewInstance,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "../theme/tokens";
+
+type ShowPart = (part: HostInstance | null) => void;
+const ShowPartContext = createContext<ShowPart>(() => undefined);
+
+/**
+ * Moves the page so a part of it is a little above the middle, with what stands over it still in
+ * sight: a form uses it to go to the message about what is wrong, as focus does on the website.
+ */
+export const useShowPart = (): ShowPart => useContext(ShowPartContext);
 
 /**
  * The web `<main>` well. `portal`: the driver portal's 16px sides, 20px top and 16 gap.
@@ -24,10 +41,21 @@ export function Screen({
   scrollRef?: Ref<ScrollViewInstance>;
 }) {
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const scroll = useRef<ScrollViewInstance>(null);
+  useImperativeHandle(scrollRef, () => scroll.current!);
+  const showPart = useCallback<ShowPart>(
+    (part) => {
+      const page = scroll.current?.getInnerViewRef();
+      if (part && page)
+        part.measureLayout(page, (_x, y) => scroll.current?.scrollTo({ y: Math.max(0, y - height * 0.45), animated: true }));
+    },
+    [height],
+  );
   const standalone = variant === "standalone";
   return (
     <ScrollView
-      ref={scrollRef}
+      ref={scroll}
       style={styles.scroll}
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={[
@@ -38,7 +66,9 @@ export function Screen({
         onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} colors={[colors.amber]} /> : undefined
       }
     >
-      {standalone ? <View style={styles.column}>{children}</View> : children}
+      <ShowPartContext value={showPart}>
+        {standalone ? <View style={styles.column}>{children}</View> : children}
+      </ShowPartContext>
     </ScrollView>
   );
 }

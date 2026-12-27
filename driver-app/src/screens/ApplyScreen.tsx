@@ -203,11 +203,11 @@ export function ApplicationJourney({
       <DriverApplicationForms
         fleet={fleet}
         terms={terms}
-        paste={
+        paste={(sent) => (
           <Panel style={styles.panel}>
-            <PasteLink hint={APPLY_LINK_COPY.pasteHint} onLink={onLink} />
+            <PasteLink hint={sent ? undefined : APPLY_LINK_COPY.pasteHint} onLink={onLink} />
           </Panel>
-        }
+        )}
       />
     );
   // Someone past the first step who has no working link: not a step, only a way back in.

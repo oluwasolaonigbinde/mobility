@@ -60,6 +60,11 @@ export interface DocumentUploadSteps<F> {
 
 const UNSAFE_FILE =
   "One of your files couldn't be accepted. Choose a different file and try again.";
+/** The plate number's own problems, which a form says at that field. */
+export const PLATE_NEEDED = "Enter your plate number as it appears on the car.";
+const PLATE_TAKEN = "A car with this plate number is already registered. Check the plate number.";
+export const isPlateProblem = (message: string) =>
+  message === PLATE_NEEDED || message === PLATE_TAKEN;
 const CODE_NOT_WORKING = "This link doesn't work any more. Ask for a new one on the Apply page.";
 export const CHOOSE_FILES_AGAIN = "Choose your files again, then send.";
 export const CHECK_DETAILS = "Some details aren't right. Check what you typed, then send again.";
@@ -89,9 +94,8 @@ const APPLICANT_MESSAGES: Record<string, string> = {
   KYC_RETRY_CONFLICT: CHECK_DETAILS,
   VEHICLE_SUBMISSION_RETRY_CONFLICT: CHECK_DETAILS,
   VALIDATION_ERROR: CHECK_DETAILS,
-  INVALID_PLATE_NUMBER: "Enter your plate number as it appears on the car.",
-  DUPLICATE_VEHICLE_PLATE:
-    "A car with this plate number is already registered. Check the plate number.",
+  INVALID_PLATE_NUMBER: PLATE_NEEDED,
+  DUPLICATE_VEHICLE_PLATE: PLATE_TAKEN,
   VEHICLE_NOT_FOUND: "We couldn't find that car. Reload this page and choose your car again.",
   VEHICLE_REVIEW_PENDING: "We're still checking this car. You can send it again after we finish.",
   FILE_UPLOAD_RETRY_CONFLICT: CHOOSE_FILES_AGAIN,

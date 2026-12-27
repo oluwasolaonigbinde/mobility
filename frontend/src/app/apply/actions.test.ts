@@ -39,7 +39,9 @@ describe("driver application actions", () => {
     }))
       form.set(name, value);
     mocks.post.mockResolvedValueOnce({ data: { status: "pending" } });
-    await expect(submitDriverApplicationAction({}, form)).resolves.toEqual({ submitted: true });
+    await expect(submitDriverApplicationAction({}, form)).resolves.toMatchObject({
+      sentTo: "driver@example.com",
+    });
     expect(mocks.post.mock.calls[0]![1].body.fleet_code).toBe("c0de");
     mocks.post.mockRejectedValueOnce(
       new ApiError(404, { code: "FLEET_LINK_INVALID", message: "raw" }),
@@ -65,7 +67,14 @@ describe("driver application actions", () => {
     form.set("country_code", "ng");
 
     await expect(submitDriverApplicationAction({}, form)).resolves.toEqual({
-      submitted: true,
+      sentTo: "driver@example.com",
+      // For sending again when only the address was wrong.
+      values: {
+        full_name: " Driver Name ",
+        email: "",
+        phone: "+2348000000000",
+        usual_areas: ["wuse_ii", "jabi"],
+      },
     });
     // The edge's visitor address is passed on, so the sign-up limit is per visitor.
     expect(mocks.createLoginClient).toHaveBeenCalledWith("203.0.113.4");

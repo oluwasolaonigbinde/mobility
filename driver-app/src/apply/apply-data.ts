@@ -39,7 +39,8 @@ export type VehicleBody = components["schemas"]["ApplicantVehicleSubmissionCreat
 export interface DriverApplicationState {
   error?: string;
   fieldErrors?: ApplicationFieldErrors;
-  submitted?: boolean;
+  /** The address the next link goes to, once the application is sent. */
+  sentTo?: string;
   values?: TypedContact;
 }
 
@@ -53,7 +54,7 @@ export async function submitApplication(api: ApiClient, input: ContactInput): Pr
   try {
     const { data } = await api.POST("/api/v1/auth/register-driver", { body: parsed.data });
     if (!data) return { error: APPLICATION_COPY.sendFailed, values: values() };
-    return { submitted: true };
+    return { sentTo: parsed.data.email };
   } catch (error) {
     const fieldErrors = refusedPhone(error);
     if (fieldErrors) return { fieldErrors, values: values() };

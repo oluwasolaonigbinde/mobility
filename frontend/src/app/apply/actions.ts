@@ -23,8 +23,9 @@ import { env } from "@/lib/env";
 export interface DriverApplicationState {
   error?: string;
   fieldErrors?: ApplicationFieldErrors;
-  submitted?: boolean;
-  /** Typed contact details kept after a failed send so the form doesn't clear. */
+  /** The address the next link goes to, once the application is sent. */
+  sentTo?: string;
+  /** What was typed, for a failed send and for sending again from a different email. */
   values?: TypedContact;
 }
 
@@ -66,7 +67,13 @@ export async function submitDriverApplicationAction(
       body: parsed.data,
     });
     if (!data) return { error: APPLICATION_COPY.sendFailed, values: typedValues(formData) };
-    return { submitted: true };
+    return {
+      sentTo: parsed.data.email,
+      values: typedContactValues(
+        (name) => (name === "email" ? "" : formData.get(name)),
+        formData.getAll("usual_areas"),
+      ),
+    };
   } catch (error) {
     unstable_rethrow(error);
     const fieldErrors = refusedPhone(error);

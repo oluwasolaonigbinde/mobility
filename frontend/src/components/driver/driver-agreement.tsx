@@ -14,7 +14,7 @@ export function DriverAgreement() {
         href={`/apply/agreement/${DRIVER_AGREEMENT_VERSION}`}
         target="_blank"
         rel="noreferrer"
-        className="text-cyan inline-flex min-h-11 items-center text-sm underline"
+        className="text-green inline-flex min-h-11 items-center text-sm underline"
       >
         Read the full agreement
       </Link>

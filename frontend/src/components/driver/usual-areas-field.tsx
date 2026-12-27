@@ -23,7 +23,10 @@ export function UsualAreasField({
   const hintId = staff ? undefined : `${id}-hint`;
   const errorId = error ? `${id}-error` : undefined;
   return (
-    <fieldset aria-describedby={cx(hintId, errorId) || undefined}>
+    <fieldset
+      aria-describedby={cx(hintId, errorId) || undefined}
+      data-invalid={error ? true : undefined}
+    >
       <legend
         className={staff ? "staff-field-label mb-1.5" : "text-ink mb-1.5 text-sm font-medium"}
       >

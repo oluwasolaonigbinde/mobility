@@ -8,19 +8,22 @@ import { sendPersonPayee } from "../../apply/apply-data";
 import { Button } from "../../components/Button";
 import { DriverAgreement } from "../../components/driver/DriverAgreement";
 import { FilePicker } from "../../components/FilePicker";
-import { FormMessage } from "../../components/FormMessage";
 import { PasswordField } from "../../components/PasswordField";
 import { AppText } from "../../components/Text";
 import { expoRandom } from "../../platform/expo";
 import { DOCUMENT_PICKER_TYPES, PHOTO_PICKER_TYPES, photoFileBody, sha256File, storageFetch } from "../../platform/files";
 import { uploadOnboardingDocument, type PickedDocument } from "../../profile/document-upload";
 import { useApiClients } from "../../runtime/hooks";
+import { useShowPart } from "../Screen";
 import { ApplicationBankDetails, NO_BANK_DETAILS, type BankDetails } from "./ApplicationBankDetails";
 import { useFormFiles } from "./form-files";
+import { PartMessage } from "./PartMessage";
 import { useUploadStates } from "./upload-states";
 
 const FILES = ["license", "photo"] as const;
 type FileKey = (typeof FILES)[number];
+/** The part of the form a message belongs to; `send` is the answer to sending it all. */
+type Problem = { part: "nin" | "bank" | "files" | "agreement" | "send"; message: string };
 
 /**
  * The website's `app/apply/person-payee-form.tsx`: NIN, bank details, the two files and
@@ -44,9 +47,9 @@ export function PersonPayeeForm({
   const copy = detailsCopy(fleetName);
   const { publicApi } = useApiClients();
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string>();
+  const [problem, setProblem] = useState<Problem>();
+  const showPart = useShowPart();
   const [nin, setNin] = useState("");
-  const [ninError, setNinError] = useState<string>();
   const ninField = useRef<TextInputInstance>(null);
   const [agreed, setAgreed] = useState(false);
   const uploads = useUploadStates(FILES);
@@ -79,17 +82,21 @@ export function PersonPayeeForm({
     const selectedGeneration = generation.current;
     const active = fileUploads.fence();
     const isCurrent = () => active() && selectedGeneration === generation.current;
-    // Checked from the top down, as on the website; all but the NIN is said by the button.
+    // Checked from the top down, as on the website; the first thing wrong says so beside itself.
     const details = bank.current;
     const { license, photo } = chosen.files;
+    setProblem(undefined);
     const wrongNin = ninProblem(nin);
-    setNinError(wrongNin);
-    setError(undefined);
-    if (wrongNin) return ninField.current?.focus();
+    if (wrongNin) {
+      setProblem({ part: "nin", message: wrongNin });
+      showPart(ninField.current);
+      return ninField.current?.focus();
+    }
     const missing = fleetName ? undefined : bankDetailsProblem(details);
-    if (missing) return setError(missing);
-    if (!license || !photo) return setError("Add your driving licence and a photo of you.");
-    if (!agreed) return setError("Read and agree to the driver agreement.");
+    if (missing) return setProblem({ part: "bank", message: missing });
+    if (!license || !photo)
+      return setProblem({ part: "files", message: "Add your driving licence and a photo of you." });
+    if (!agreed) return setProblem({ part: "agreement", message: "Read and agree to the driver agreement." });
     setPending(true);
     const track = uploads.tracker(isCurrent);
     const { bank_code, account_number, account_name, bank_check_receipt, account_name_confirmed } = details;
@@ -134,7 +141,10 @@ export function PersonPayeeForm({
         onSent();
       } catch (caught) {
         if (!isCurrent()) return;
-        setError(caught instanceof Error ? caught.message : "Something went wrong. Try again.");
+        setProblem({
+          part: "send",
+          message: caught instanceof Error ? caught.message : "Something went wrong. Try again.",
+        });
       } finally {
         if (fileUploads.alive()) {
           if (!isCurrent()) uploads.clearUploading();
@@ -144,6 +154,7 @@ export function PersonPayeeForm({
     });
   }
 
+  const said = (part: Problem["part"]) => (problem?.part === part ? <PartMessage problem={problem} /> : null);
   return (
     <>
       <AppText variant="muted">{copy.intro}</AppText>
@@ -160,11 +171,12 @@ export function PersonPayeeForm({
         maxLength={11}
         autoComplete="off"
         importantForAutofill="no"
-        error={ninError}
+        error={problem?.part === "nin" ? problem.message : undefined}
       />
       {fleetName ? null : (
         <ApplicationBankDetails accessToken={accessToken} onDetails={onBankDetails} onEdit={changed} />
       )}
+      {said("bank")}
       <FilePicker
         label="Driving licence"
         types={DOCUMENT_PICKER_TYPES}
@@ -179,6 +191,7 @@ export function PersonPayeeForm({
         state={uploads.states.photo}
         onFile={(document) => fileChanged("photo", document)}
       />
+      {said("files")}
       <DriverAgreement
         agreed={agreed}
         onAgreed={(value) => {
@@ -186,7 +199,8 @@ export function PersonPayeeForm({
           setAgreed(value);
         }}
       />
-      <FormMessage text={error} />
+      {said("agreement")}
+      {said("send")}
       <Button title={pending ? "Sending…" : "Send my details"} disabled={pending} onPress={() => void submit()} />
     </>
   );

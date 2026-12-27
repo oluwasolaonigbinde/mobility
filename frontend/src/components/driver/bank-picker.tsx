@@ -113,6 +113,7 @@ export function BankPicker({
             type="button"
             variant="ghost"
             className="mt-2"
+            data-bank-next
             onClick={() => {
               setError(false);
               setAttempt(attempt + 1);

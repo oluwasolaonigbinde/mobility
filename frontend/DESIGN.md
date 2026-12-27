@@ -381,7 +381,7 @@ The signature component. An ordered list drawn as a road: done stops are solid g
 - **Loading** (`TableSkeleton`, `FiguresSkeleton`, `ReviewSkeleton`): pulsing blocks in the final layout, `role="status"`, `aria-label="Loading"`.
 - **Everywhere else:** `DataUnavailable` is one line, "Your invoices couldn't be loaded. Try again", with "Try again" only when that can help; when nothing on the page could be read, its `page` prop puts the page's own heading above the line. `EmptyState` is one line and, only where the person can put it right, one button. A page's loading shape is `PageSkeleton`.
 - **Signed-out pages** (`AuthPage`): sign-in, registration, passwords and account set-up share one card, one logo that leads home and one heading.
-- **Form results** (`FormMessage`): plain words by the button, or in a long form beside the part they are about, green when it worked and red when it didn't. No box, no icon. A page whose form is done shows the message in its place.
+- **Form results** (`FormMessage`): plain words by the button, or in a long form beside the part they are about (the page goes there and the cursor lands on the field to change), green when it worked and red when it didn't. No box, no icon. A page whose form is done shows the message in its place.
 - **Steps** (`Steps`): one row at every width, with a tick on each finished step.
 - **Page not found** (`NotFoundCard`): one heading, one sentence, a button to the account and a link to the website.
 

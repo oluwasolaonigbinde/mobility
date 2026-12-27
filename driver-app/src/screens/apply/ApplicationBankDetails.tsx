@@ -143,19 +143,19 @@ export function ApplicationBankDetails({
       ) : null}
       {check?.outcome === "resolved" ? (
         <View style={styles.resolved}>
+          <AppText role="status" variant="small">
+            Account name{"\n"}
+            <AppText variant="label">{check.account_name}</AppText>
+          </AppText>
           {confirmed ? (
-            <AppText role="status" variant="small">
-              Account name: <AppText variant="label">{check.account_name}</AppText>{" "}
-              <AppText style={styles.confirmed}>Confirmed</AppText>
-            </AppText>
-          ) : (
-            <>
-              <AppText role="status" variant="small">
-                Account name{"\n"}
-                <AppText variant="label">{check.account_name}</AppText>
+            // As tall as the button it replaces, so nothing below moves.
+            <View style={styles.confirmed}>
+              <AppText role="status" style={styles.confirmedText}>
+                Confirmed
               </AppText>
-              <Button title="This is me" variant="ghost" onPress={() => setConfirmed(true)} />
-            </>
+            </View>
+          ) : (
+            <Button title="This is me" variant="ghost" onPress={() => setConfirmed(true)} />
           )}
         </View>
       ) : null}
@@ -199,7 +199,8 @@ export function ApplicationBankDetails({
 const styles = StyleSheet.create({
   section: { gap: 16 },
   resolved: { gap: 8 },
-  confirmed: { ...text.sm, color: colors.green },
+  confirmed: { minHeight: 44, justifyContent: "center" },
+  confirmedText: { ...text.sm, color: colors.green },
   error: { gap: 4 },
   errorText: { ...text.sm, color: colors.coral },
 });

@@ -17,7 +17,7 @@ jest.mock("../src/profile/document-upload", () => ({
 
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { useState, type ReactElement } from "react";
-import { ScrollView, Text } from "react-native";
+import { ScrollView, Text, TextInput } from "react-native";
 import { ApiError } from "@web/lib/api/errors";
 import { FullAgreement } from "../src/components/driver/DriverAgreement";
 import { purgeTempFiles, setTempFileSystem, trackTempFile } from "../src/jobs/temp-files";
@@ -28,6 +28,7 @@ import { ApplicationBankDetails, type BankDetails } from "../src/screens/apply/A
 import { DriverApplicationForms, NewLinkForm } from "../src/screens/apply/ApplicationForms";
 import { PersonPayeeForm } from "../src/screens/apply/PersonPayeeForm";
 import { CarChooser, VehicleForm } from "../src/screens/apply/VehicleForm";
+import { Screen } from "../src/screens/Screen";
 import { publicApi, renderScreen, resetHooks, setSession } from "./helpers/screen-hooks";
 
 /**
@@ -110,7 +111,22 @@ const deferred = <T,>() => {
 };
 const show = (element: React.ReactElement) => renderScreen(() => <ScrollView>{element}</ScrollView>);
 
-const step1 = <DriverApplicationForms terms={<Text>What applying means</Text>} paste={<Text>Paste a link</Text>} />;
+const step1 = <DriverApplicationForms terms={<Text>What applying means</Text>} paste={(sent) => <Text>{sent ? "Paste it" : "Paste a link"}</Text>} />;
+
+/** The form in its real page, whose parts all start 2000 down: where the page went, and the fields given the cursor. */
+async function showPage(element: ReactElement) {
+  const page = ScrollView.prototype as unknown as Record<"getInnerViewRef" | "measureLayout" | "scrollTo", jest.Mock>;
+  const focus = (TextInput.prototype as unknown as { focus: jest.Mock }).focus;
+  page.getInnerViewRef.mockReturnValue({});
+  page.measureLayout.mockImplementation((_page: unknown, done: (x: number, y: number) => void) => done(0, 2000));
+  page.scrollTo.mockClear();
+  focus.mockClear();
+  await renderScreen(() => <Screen variant="standalone">{element}</Screen>);
+  return {
+    scrolls: () => page.scrollTo.mock.calls.length,
+    focused: () => focus.mock.contexts.map((field) => (field as { props: { accessibilityLabel: string } }).props.accessibilityLabel),
+  };
+}
 
 describe("Your contact details (website actions.ts, application-forms.tsx)", () => {
   async function fill(values: Record<string, string>) {
@@ -131,13 +147,13 @@ describe("Your contact details (website actions.ts, application-forms.tsx)", () 
     for (const area of ["Wuse II", "Jabi", "Kubwa", "Kubwa"]) await tick(area);
     await fireEvent.press(screen.getByRole("button", { name: "Send application" }));
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "Thanks. We've got your application. The link to the next step is in your email.",
+      "Thanks. We've got your application. Check driver@example.com for the link to the next step.",
     );
     // Only what to do next is left, and the emailed link can be pasted right there.
     expect(screen.getByRole("header", { name: "Check your email" })).toBeTruthy();
     expect(screen.queryByText("What applying means")).toBeNull();
     expect(screen.queryByLabelText("Full name")).toBeNull();
-    expect(screen.getByText("Paste a link")).toBeTruthy();
+    expect(screen.getByText("Paste it")).toBeTruthy();
     expect(publicApi.POST).toHaveBeenCalledWith("/api/v1/auth/register-driver", {
       body: {
         email: "driver@example.com",
@@ -148,6 +164,35 @@ describe("Your contact details (website actions.ts, application-forms.tsx)", () 
       },
     });
     expect(screen.queryByText(/reference-secret/)).toBeNull();
+  });
+
+  it("gives someone with no email, or the wrong one, a way on", async () => {
+    publicApi.POST.mockResolvedValue({ data: { status: "pending" } });
+    await show(step1);
+    await fill({ Email: "driver@exmaple.com", "Full name": "Driver Name" });
+    await tick("Jabi");
+    await fireEvent.press(screen.getByRole("button", { name: "Send application" }));
+    expect(await screen.findByText(/Look in your spam folder/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "get a new link" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Use a different email" }));
+    // Only the address is asked for again.
+    expect(screen.getByLabelText("Email")).toHaveDisplayValue("");
+    expect(screen.getByLabelText("Full name")).toHaveDisplayValue("Driver Name");
+    expect(screen.getByLabelText("Jabi")).toBeChecked();
+  });
+
+  it("goes to the first field with something wrong", async () => {
+    const page = await showPage(step1);
+    const send = () => fireEvent.press(screen.getByRole("button", { name: "Send application" }));
+    await fill({ "Full name": "Ada Driver", Email: "ada@" });
+    await send();
+    await waitFor(() => expect(page.focused()).toEqual(["Email"]));
+    expect(page.scrolls()).toBe(1);
+    // The areas have no field to type in: the page goes to them.
+    await fill({ Email: "ada@example.com" });
+    await send();
+    await waitFor(() => expect(page.scrolls()).toBe(2));
+    expect(page.focused()).toEqual(["Email"]);
   });
 
   it("keeps refused responses generic and the typed details on the form", async () => {
@@ -621,6 +666,36 @@ describe("Your ID and bank details (website person-payee-form.tsx)", () => {
     expect(publicApi.POST).not.toHaveBeenCalledWith("/api/v1/auth/driver-onboarding/person-payee", expect.anything());
   });
 
+  it("says each problem at its own part and goes there, every time it is said", async () => {
+    answer();
+    const page = await showPage(<PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} onSent={() => undefined} />);
+    const send = () => fireEvent.press(screen.getByRole("button", { name: "Send my details" }));
+    /** Whether the message stands before a later part of the form. */
+    const before = (words: string) => {
+      const drawn = JSON.stringify(screen.toJSON());
+      return drawn.indexOf('"role":"alert"') < drawn.indexOf(`"${words}"`);
+    };
+    await send();
+    expect(page.focused()).toEqual(["NIN (11 digits)"]);
+    await fillDetails();
+    await fireEvent.changeText(screen.getByLabelText("Account number (10 digits)"), "01234");
+    await send();
+    expect(before("Driving licence")).toBe(true);
+    await send();
+    expect(page.scrolls()).toBe(3);
+    await fillDetails();
+    await send();
+    expect(screen.getByRole("alert")).toHaveTextContent("Add your driving licence and a photo of you.");
+    expect(before("Driving licence")).toBe(false);
+    expect(before("Driver agreement")).toBe(true);
+    await choose("Driving licence");
+    await choose("Photo of you");
+    await send();
+    expect(before("I agree")).toBe(false);
+    expect(before("Send my details")).toBe(true);
+    expect(page.scrolls()).toBe(5);
+  });
+
   it("asks the applicant to confirm a name the bank gave", async () => {
     publicApi.POST.mockResolvedValue({
       data: { outcome: "resolved", account_name: "TEST DRIVER", bank_check_receipt: "signed" },
@@ -743,6 +818,8 @@ describe.each(cases)("$name upload retry (website upload-retry.test.tsx)", ({ sh
     for (const label of labels) await choose(label, phoneFile({ name: "same.png" }));
     const year = screen.queryByLabelText("Year (2010 or newer)");
     if (year) await fireEvent.changeText(year, "2015");
+    const plate = screen.queryByLabelText("Plate number");
+    if (plate) await fireEvent.changeText(plate, "ABJ-714-KM");
     const nin = screen.queryByLabelText("NIN (11 digits)");
     if (nin) await fireEvent.changeText(nin, "12345678901");
     const agreement = screen.queryByRole("checkbox", { name: "I agree" });
@@ -829,6 +906,8 @@ describe.each(cases)("$name upload retry (website upload-retry.test.tsx)", ({ sh
       for (const label of labels) await choose(label, phoneFile({ name: "same.png" }));
       const year = screen.queryByLabelText("Year (2010 or newer)");
       if (year) await fireEvent.changeText(year, "2015");
+      const plate = screen.queryByLabelText("Plate number");
+      if (plate) await fireEvent.changeText(plate, "ABJ-714-KM");
       const nin = screen.queryByLabelText("NIN (11 digits)");
       if (nin) await fireEvent.changeText(nin, "12345678901");
       const agreement = screen.queryByRole("checkbox", { name: "I agree" });
@@ -997,6 +1076,9 @@ describe("vehicle upload scope (website upload-retry.test.tsx)", () => {
       await choose(label, phoneFile({ name: `${label}.png` }));
     await fireEvent.press(screen.getByRole("button", { name: "Send my car" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Choose the car you are updating.");
+    // Beside the question, above the car's own fields.
+    const drawn = JSON.stringify(screen.toJSON());
+    expect(drawn.indexOf("Choose the car you are updating.")).toBeLessThan(drawn.indexOf("Plate number"));
     await fireEvent.changeText(screen.getByLabelText("Year (2010 or newer)"), "2015");
     await fireEvent.press(screen.getByRole("radio", { name: "CAR-A" }));
     const submissions = () => publicApi.POST.mock.calls.filter(([url]) => url === "/api/v1/auth/driver-onboarding/vehicle");
@@ -1029,6 +1111,7 @@ describe("vehicle upload scope (website upload-retry.test.tsx)", () => {
     publicApi.POST.mockResolvedValue({ data: { status: "pending_review" } });
     await show(<UntilSent form={(sent) => <VehicleForm accessToken="access" cars={[]} onSent={sent} />} />);
     for (const label of ["Registration papers", "Insurance certificate", "Photo of the car"]) await choose(label);
+    await fireEvent.changeText(screen.getByLabelText("Plate number"), "ABJ-714-KM");
     for (const typed of ["", "2009"]) {
       await fireEvent.changeText(screen.getByLabelText("Year (2010 or newer)"), typed);
       await fireEvent.press(screen.getByRole("button", { name: "Send my car" }));
@@ -1040,6 +1123,31 @@ describe("vehicle upload scope (website upload-retry.test.tsx)", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Send my car" }));
     expect(await screen.findByRole("status")).toBeTruthy();
     expect(publicApi.POST.mock.calls[0]![1].body.year).toBe(2010);
+  });
+
+  it("asks for a missing plate number first, before any file is uploaded", async () => {
+    const page = await showPage(<VehicleForm accessToken="access" cars={[]} onSent={() => undefined} />);
+    await fireEvent.press(screen.getByRole("button", { name: "Send my car" }));
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter your plate number as it appears on the car.");
+    expect(page.focused()).toEqual(["Plate number"]);
+    expect(page.scrolls()).toBe(1);
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["INVALID_PLATE_NUMBER", "Enter your plate number as it appears on the car."],
+    ["DUPLICATE_VEHICLE_PLATE", "A car with this plate number is already registered. Check the plate number."],
+  ])("says the server's %s at the plate number", async (code, message) => {
+    upload.mockResolvedValue("file-id");
+    publicApi.POST.mockRejectedValue(new ApiError(409, { code, message: "raw" }));
+    const page = await showPage(<VehicleForm accessToken="access" cars={[]} onSent={() => undefined} />);
+    await fireEvent.changeText(screen.getByLabelText("Plate number"), "ABJ-714-KM");
+    await fireEvent.changeText(screen.getByLabelText("Year (2010 or newer)"), "2015");
+    for (const label of ["Registration papers", "Insurance certificate", "Photo of the car"]) await choose(label);
+    await fireEvent.press(screen.getByRole("button", { name: "Send my car" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(page.focused()).toEqual(["Plate number"]);
   });
 
   it("sends the typed car details as the website does", async () => {

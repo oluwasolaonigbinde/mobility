@@ -100,8 +100,11 @@ it("shows the resolved name and binds confirmation until an account edit", async
   expect(
     container.querySelector<HTMLInputElement>("input[name=account_name_confirmed]")!.value,
   ).toBe("true");
-  // Once answered, the question and its button go.
-  expect(screen.getByRole("status")).toHaveTextContent("Account name: TEST DRIVER Confirmed");
+  // Once answered, only the button gives way to the answer.
+  expect(screen.getAllByRole("status").map((line) => line.textContent)).toEqual([
+    "Account name TEST DRIVER",
+    "Confirmed",
+  ]);
   expect(screen.queryByRole("button", { name: "This is me" })).toBeNull();
   fireEvent.change(screen.getByLabelText("Account number (10 digits)"), {
     target: { value: "012345678" },

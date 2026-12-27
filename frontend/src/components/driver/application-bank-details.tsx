@@ -35,13 +35,12 @@ export function checkedBankDetails(form: FormData) {
 /** The control a refused bank account needs next, so the form can go to it. */
 export function bankField(form: HTMLFormElement): HTMLElement | null {
   const named = (name: string) => form.elements.namedItem(name) as HTMLInputElement | null;
+  const next = form.querySelector<HTMLElement>("[data-bank-next]");
   const number = named("account_number");
-  if (!named("bank_code")?.value) return named("bank_code");
+  if (!named("bank_code")?.value) return next ?? named("bank_code");
   if (!/^\d{10}$/.test(number?.value ?? "")) return number;
   const name = named("account_name");
-  return (
-    form.querySelector<HTMLElement>("[data-bank-next]") ?? (name?.type === "text" ? name : number)
-  );
+  return next ?? (name?.type === "text" ? name : number);
 }
 
 /** The bank account and its name check: an applicant's by their access token, and with
@@ -139,25 +138,18 @@ export function ApplicationBankDetails({ accessToken }: { accessToken: string | 
       ) : null}
       {check?.outcome === "resolved" ? (
         <div className="grid gap-2 text-sm">
+          <p role="status">
+            Account name <span className="block font-medium">{check.account_name}</span>
+          </p>
           {confirmed ? (
-            <p role="status">
-              Account name: <span className="font-medium">{check.account_name}</span>{" "}
-              <span className="text-green">Confirmed</span>
+            // As tall as the button it replaces, so nothing below moves.
+            <p role="status" className="text-green flex h-11 items-center">
+              Confirmed
             </p>
           ) : (
-            <>
-              <p role="status">
-                Account name <span className="block font-medium">{check.account_name}</span>
-              </p>
-              <Button
-                type="button"
-                variant="ghost"
-                data-bank-next
-                onClick={() => setConfirmed(true)}
-              >
-                {accessToken === null ? "This is our account" : "This is me"}
-              </Button>
-            </>
+            <Button type="button" variant="ghost" data-bank-next onClick={() => setConfirmed(true)}>
+              {accessToken === null ? "This is our account" : "This is me"}
+            </Button>
           )}
           <input type="hidden" name="account_name" value={check.account_name ?? ""} />
         </div>

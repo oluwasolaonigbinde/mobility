@@ -35,7 +35,10 @@ export const onboardingAccessSchema = z.object({
 export const APPLICATION_COPY = {
   emailInvalid: "Enter a valid email address.",
   sentTitle: "Check your email",
-  sent: "Thanks. We've got your application. The link to the next step is in your email.",
+  /** Under it, when nothing arrives: `newLink` opens "Email me a link". */
+  nothingYet: "Nothing after a few minutes? Look in your spam folder, or",
+  newLink: "get a new link",
+  otherEmail: "Use a different email",
   sendFailed: "We couldn't send your application right now. Try again later.",
   noConnection: "We couldn't connect. Check your internet connection and try again.",
   linkUnavailable:
@@ -47,6 +50,10 @@ export const APPLICATION_COPY = {
   joiningLinkUnread: "We couldn't open this joining link. Try again in a few minutes.",
   linkFailed: "We couldn't send a new link right now. Try again in a few minutes.",
 } as const;
+
+/** The answer to an application: which inbox has the link to the next step. */
+export const applicationSentText = (email: string): string =>
+  `Thanks. We've got your application. Check ${email} for the link to the next step.`;
 
 /** What is wrong with a typed NIN, or nothing: said before anything is uploaded. */
 export const ninProblem = (nin: string): string | undefined =>

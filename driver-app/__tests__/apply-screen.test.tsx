@@ -9,13 +9,13 @@ jest.mock("../src/screens/apply/ApplicationForms", () => {
     }: {
       fleet?: { name: string; onLeave: () => void };
       terms: React.ReactNode;
-      paste: React.ReactNode;
+      paste: (sent: boolean) => React.ReactNode;
     }) => (
       <>
         <Text>Apply form</Text>
         {terms}
         {fleet ? <Text onPress={fleet.onLeave}>Joining {fleet.name}</Text> : null}
-        {paste}
+        {paste(false)}
       </>
     ),
     NewLinkForm: () => <Text>New link form</Text>,

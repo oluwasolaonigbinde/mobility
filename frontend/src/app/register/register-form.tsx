@@ -1,12 +1,13 @@
 "use client";
 
-import { useActionState, type ReactNode } from "react";
+import { useActionState, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { AuthLink, AuthPage } from "@/components/auth/auth-page";
 import { Button } from "@/components/ui/button";
 import { ContactText } from "@/components/ui/contact-text";
 import { Field } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/form-message";
+import { useFocusFirstError } from "@/components/ui/use-focus-first-error";
 import { registerCompanyAction, type CompanyKind, type RegisterCompanyState } from "./actions";
 
 const initialState: RegisterCompanyState = {};
@@ -28,7 +29,10 @@ export function RegisterForm({
     registerCompanyAction.bind(null, kind),
     initialState,
   );
-  if (state.sentTo)
+  const form = useFocusFirstError(state);
+  /** The answer already read, once the person chose to use a different email. */
+  const [left, setLeft] = useState<RegisterCompanyState>();
+  if (state.sentTo && state !== left)
     return (
       <AuthPage title="Check your email">
         <div className="flex flex-col gap-4 text-sm">
@@ -46,12 +50,9 @@ export function RegisterForm({
             </Link>{" "}
             instead.
           </p>
-          {/* A full page load, so the form starts again. */}
-          <form action={kind === "fleet" ? "/register/fleet" : "/register"}>
-            <Button type="submit" variant="ghost" className="w-full">
-              Use a different email
-            </Button>
-          </form>
+          <Button type="button" variant="ghost" onClick={() => setLeft(state)}>
+            Use a different email
+          </Button>
         </div>
       </AuthPage>
     );
@@ -68,7 +69,13 @@ export function RegisterForm({
         </>
       }
     >
-      <form action={action} className="flex flex-col gap-5" noValidate data-feedback-private>
+      <form
+        ref={form}
+        action={action}
+        className="flex flex-col gap-5"
+        noValidate
+        data-feedback-private
+      >
         <Field
           label="Company name"
           name="company_name"
@@ -94,6 +101,7 @@ export function RegisterForm({
           autoComplete="email"
           maxLength={254}
           defaultValue={state.values?.email}
+          autoFocus={Boolean(left)}
           required
           error={state.fieldErrors?.email}
         />

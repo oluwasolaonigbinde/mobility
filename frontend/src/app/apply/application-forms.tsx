@@ -1,5 +1,6 @@
 "use client";
-import { useActionState, type ReactNode } from "react";
+import Link from "next/link";
+import { useActionState, useState, type ReactNode } from "react";
 import { AuthLink } from "@/components/auth/auth-page";
 import { UsualAreasField } from "@/components/driver/usual-areas-field";
 import { Button } from "@/components/ui/button";
@@ -8,7 +9,12 @@ import { Field } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/form-message";
 import { Panel } from "@/components/ui/panel";
 import { Steps } from "@/components/ui/steps";
-import { APPLICATION_COPY, joiningFleetText } from "@/lib/apply/application-rules";
+import { useFocusFirstError } from "@/components/ui/use-focus-first-error";
+import {
+  APPLICATION_COPY,
+  applicationSentText,
+  joiningFleetText,
+} from "@/lib/apply/application-rules";
 import { applicationSteps } from "@/lib/apply/continuation";
 import {
   submitDriverApplicationAction,
@@ -33,12 +39,34 @@ export function DriverApplicationForms({
     submitDriverApplicationAction,
     {} as DriverApplicationState,
   );
-  if (state.submitted)
+  const form = useFocusFirstError(state);
+  /** The answer already read, once the person chose to use a different email. */
+  const [left, setLeft] = useState<DriverApplicationState>();
+  if (state.sentTo && state !== left)
     return (
       <>
         <ApplyHeading>{APPLICATION_COPY.sentTitle}</ApplyHeading>
         <Panel className="mt-6 p-6">
-          <FormMessage tone="success">{APPLICATION_COPY.sent}</FormMessage>
+          <div data-feedback-private>
+            <FormMessage tone="success" className="wrap-anywhere">
+              {applicationSentText(state.sentTo)}
+            </FormMessage>
+          </div>
+          <p className="text-muted mt-4 text-sm">
+            {APPLICATION_COPY.nothingYet}{" "}
+            <Link href="/apply?step=details" className="underline">
+              {APPLICATION_COPY.newLink}
+            </Link>
+            .
+          </p>
+          <Button
+            type="button"
+            variant="ghost"
+            className="mt-4 w-full"
+            onClick={() => setLeft(state)}
+          >
+            {APPLICATION_COPY.otherEmail}
+          </Button>
         </Panel>
       </>
     );
@@ -74,7 +102,7 @@ export function DriverApplicationForms({
             </a>
           </div>
         ) : null}
-        <form action={action} className="grid gap-5" noValidate>
+        <form ref={form} action={action} className="grid gap-5" noValidate>
           {fleet ? <input type="hidden" name="fleet_code" value={fleet.code} /> : null}
           <Field
             label="Full name"
@@ -90,6 +118,7 @@ export function DriverApplicationForms({
             type="email"
             autoComplete="email"
             defaultValue={state.values?.email}
+            autoFocus={Boolean(left)}
             required
             error={state.fieldErrors?.email}
           />
@@ -130,7 +159,7 @@ export function NewLinkForm() {
         <form action="/apply">
           <input type="hidden" name="step" value="details" />
           <Button type="submit" variant="ghost" className="w-full">
-            Use a different email
+            {APPLICATION_COPY.otherEmail}
           </Button>
         </form>
       </div>

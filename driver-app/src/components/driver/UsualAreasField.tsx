@@ -75,7 +75,7 @@ const styles = StyleSheet.create({
     height: 20,
     borderRadius: 4,
     borderWidth: 1,
-    borderColor: colors.edge,
+    borderColor: colors.edgeStrong,
     alignItems: "center",
     justifyContent: "center",
   },
