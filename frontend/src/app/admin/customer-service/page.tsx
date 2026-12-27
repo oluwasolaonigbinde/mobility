@@ -5,7 +5,15 @@ import { OpenEnquiry } from "./enquiries";
 import { inboxView, uuid, type InboxQuery } from "./query";
 import { InboxTable } from "./table";
 
-export const metadata: Metadata = { title: "Inbox" };
+/** An opened item has its own name, so Back from its driver or company says what it returns to. */
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<InboxQuery>;
+}): Promise<Metadata> {
+  const query = await searchParams;
+  return { title: uuid(query.open) ? "Message" : uuid(query.enquiry) ? "Enquiry" : "Inbox" };
+}
 
 /**
  * Customer Service's work in one table: conversations, trip disputes, drivers to call and

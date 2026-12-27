@@ -55,8 +55,6 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 const PAGE = 25;
-/** What a tab other than Overview also offers: the rest stand beside the facts they change. */
-const EVERY_TAB: CompanyAction[] = ["send_invite", "restore"];
 
 /**
  * A login that has never worked: nothing but details and the invite to show. A login
@@ -131,9 +129,8 @@ export default async function CompanyPage({
     status: record.status,
     login: record.login.status,
   });
-  const actions = [...(primary ? [primary] : []), ...more].filter(
-    (action) => tab === "overview" || EVERY_TAB.includes(action),
-  );
+  // The same buttons on every tab, so the tabs stay where they are.
+  const actions = [...(primary ? [primary] : []), ...more];
   const login =
     actions.includes("suspend_login") || actions.includes("restore_login")
       ? await readLogin(api, organizationId)

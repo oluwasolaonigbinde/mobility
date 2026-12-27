@@ -24,7 +24,7 @@ export function RecordHeader({
   /** The route line. */
   children?: ReactNode;
   /** Back's fixed page when the tab has no earlier page (`backFallback`). */
-  back?: BackTarget & { fixed?: boolean };
+  back?: BackTarget;
   /** Makes the title a link to the record it names (the driver on a review). */
   titleHref?: string;
   /** One plain line under the title (the company of a campaign). */
@@ -41,7 +41,7 @@ export function RecordHeader({
     <header className={tabs ? "mb-2" : "mb-8"}>
       {back || aside ? (
         <div className="staff-record-top">
-          {back ? <BackLink fallback={back} fixed={back.fixed} /> : <span />}
+          {back ? <BackLink fallback={back} /> : <span />}
           {aside}
         </div>
       ) : null}

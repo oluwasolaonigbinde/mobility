@@ -49,15 +49,34 @@ export function pageOf(address: string): string {
   return address.split(/[?#]/)[0] ?? "";
 }
 
+const BASE = "https://staff.invalid";
+
+/** The Inbox item an address opens in place of its list, which makes it a page of its own. */
+function inboxItem(address: string): string | undefined {
+  if (pageOf(address) !== "/admin/customer-service") return undefined;
+  const query = new URL(address, BASE).searchParams;
+  return query.get("open") ?? query.get("enquiry") ?? undefined;
+}
+
 export function samePage(a: string, b: string): boolean {
-  return pageOf(a) === pageOf(b);
+  return pageOf(a) === pageOf(b) && inboxItem(a) === inboxItem(b);
+}
+
+const REVIEW = /^\/admin\/compliance\/([^/]+)\/[^/]+$/;
+
+/**
+ * Two items of one queue: reviews of the same kind, or two Inbox items. The arrows, and the
+ * item that follows a decision, lead from one to the other.
+ */
+function sameQueue(a: string, b: string): boolean {
+  const kind = REVIEW.exec(pageOf(a))?.[1];
+  if (kind) return kind === REVIEW.exec(pageOf(b))?.[1];
+  return Boolean(inboxItem(a) && inboxItem(b));
 }
 
 export function entryById(trail: Trail, id: string | undefined): TrailEntry | undefined {
   return id === undefined ? undefined : trail.entries.find((entry) => entry.id === id);
 }
-
-const BASE = "https://staff.invalid";
 
 /**
  * The address as a staff portal path and query, or undefined when it would lead anywhere
@@ -103,6 +122,8 @@ export function arriveKnown(trail: Trail, id: string, address: string, title: st
  *   Back walks home instead of bouncing) and its scroll;
  * - the same page as the entry the person was on (a tab, filter, search or page number, or an
  *   entry the router replaced) keeps that entry's origin;
+ * - the next item of the same queue keeps it too, so Back leads to the list and not through
+ *   every item before it;
  * - a different page reached from the current entry takes it as origin, unless that page
  *   was a refusal;
  * - browser Back or Forward to an entry whose id was lost is that entry when exactly one
@@ -133,9 +154,11 @@ export function arriveNew(
   if (previous) {
     if (samePage(previous.address, next.address)) origin = previous.origin;
     else if (previous.refused) origin = undefined;
-    else if (arrival.how === "navigate") origin = previous.id;
-    else if (arrival.referrer !== undefined && arrival.referrer === previous.address)
-      origin = previous.id;
+    else if (
+      arrival.how === "navigate" ||
+      (arrival.referrer !== undefined && arrival.referrer === previous.address)
+    )
+      origin = sameQueue(previous.address, next.address) ? previous.origin : previous.id;
   }
   return {
     trail: append(base, { ...next, scroll: 0, ...(origin ? { origin } : {}) }),

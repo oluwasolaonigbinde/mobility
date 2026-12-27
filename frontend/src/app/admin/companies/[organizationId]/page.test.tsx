@@ -346,19 +346,17 @@ describe("Company page", () => {
     expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
   });
 
-  it("keeps the other tabs to what waits: the invite, or restoring the company", async () => {
-    mocks.caps = ["advertisers.manage", "staff.manage"];
-    await open({ tab: "campaigns" });
-    expect(screen.queryByRole("button")).toBeNull();
-    expect(mocks.get.mock.calls.some(([path]) => (path as string).endsWith("/members"))).toBe(
-      false,
-    );
-    cleanup();
-    login("expired", "a@marula.ng");
-    await open({ tab: "money" });
-    expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual([
-      "Send invite again",
-    ]);
+  it("offers the same buttons on every tab, so the tabs stay where they are", async () => {
+    mocks.caps = ["advertisers.manage", "advertisers.billing_details", "staff.manage"];
+    replies["/members"] = list([{ user: { id: "u1", role: "advertiser", status: "active" } }]);
+    for (const tab of ["overview", "campaigns", "money", "messages", "activity"]) {
+      await open({ tab });
+      expect(
+        screen.getAllByRole("button").map((button) => button.textContent),
+        tab,
+      ).toEqual(["Edit details", "Suspend company", "Suspend login"]);
+      cleanup();
+    }
   });
 
   it("offers nothing to a login without company rights", async () => {

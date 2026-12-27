@@ -117,7 +117,8 @@ export default async function TripReviewPage({ params }: { params: Promise<{ fla
   const now = new Date();
   const late = Date.parse(flag.review_due_at) < now.getTime();
   const decided = DECIDED[flag.status];
-  const canDecide = open && access.can("trip_checks.decide");
+  const decides = access.can("trip_checks.decide");
+  const canDecide = open && decides;
   const reasons = tripReviewLines(flag.flag_type, flag.evidence);
   // The trip's other open flags: the read counts this one too while it is open.
   const others = Math.max(0, (flag.problem_count ?? 0) - (open ? 1 : 0));
@@ -141,7 +142,8 @@ export default async function TripReviewPage({ params }: { params: Promise<{ fla
         sub={receivedLine("Trip review", flag.detected_at)}
         status={decided ? <Chip tone={decided.tone}>{decided.label}</Chip> : undefined}
       />
-      {others ? (
+      {/* Only for those who have Reviews to find them in. */}
+      {others && decides ? (
         <p className="staff-request-note" role="note">
           {others} more {others === 1 ? "review" : "reviews"} on this trip{" "}
           {open

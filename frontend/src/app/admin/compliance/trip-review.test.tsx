@@ -150,6 +150,11 @@ it("counts the trip's other open flags, less the one being reviewed only while i
   setup(["trip_checks.decide"], { problem_count: 1 });
   await page();
   expect(screen.queryByText(/more reviews? on this trip/)).toBeNull();
+  cleanup();
+  // Customer Service answers the dispute and has no Reviews page to find the others in.
+  setup(["disputes.reply"], { problem_count: 3 });
+  await page();
+  expect(screen.queryByText(/more reviews? on this trip/)).toBeNull();
 });
 
 it("shows an open trip's facts, held pay and all three decisions to a trip checker", async () => {

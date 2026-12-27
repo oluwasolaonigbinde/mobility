@@ -204,7 +204,7 @@ function Conversation({
   next: string;
   can: { handle: boolean };
 }) {
-  const back = { label: "Inbox", href: list, fixed: true };
+  const back = { label: "Inbox", href: list };
   if (read.state !== "ready")
     return (
       <>

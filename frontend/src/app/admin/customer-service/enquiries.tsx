@@ -54,7 +54,7 @@ export async function OpenEnquiry({
 }) {
   const read = await readEnquiry(id);
   const list = viewHref(view);
-  const back = { label: "Inbox", href: list, fixed: true };
+  const back = { label: "Inbox", href: list };
   if (read.state !== "ready")
     return (
       <>
