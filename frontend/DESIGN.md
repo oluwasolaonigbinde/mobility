@@ -380,6 +380,10 @@ The signature component. An ordered list drawn as a road: done stops are solid g
 ### Rows and figures in the advertiser portal
 - **Rows:** a row that opens something carries `data-row-link` on its one link; `OpenRowsMain` makes the whole row open it.
 - **Figures:** they share one panel, label above number, without icons. Home has four, two-up on a phone.
+- **Long lists:** `FirstRows` shows the first rows (5 in Billing, 10 in Help) and the rest behind one button; an address that names a hidden row opens the list at it.
+- **Campaign page:** the hero holds the name, dates, what the campaign waits for and one next step, without a picture (the van stands only on Home). Then what needs an answer now (submit, or the quotation until it is accepted and paid), the live map and results once it has started, artwork, budget, and two closed sections: "Quotation and details" and "Change or cancel".
+- **A rare form stays behind its button** ("Create a report", "Send a message", "Change the design", "Change password") and opens in place, already open when there is nothing else to show.
+- **Conversations:** two sides without boxes, theirs left on white and yours right on the green wash, with the name and time above.
 - **`Done`:** the one line that says an action worked, with a check mark and `role="status"`.
 
 ### States

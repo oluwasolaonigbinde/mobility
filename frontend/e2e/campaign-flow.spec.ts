@@ -459,13 +459,12 @@ test("a campaign goes from submission through approval to Operations' production
     await expect(page.getByRole("link", { name: "Upload artwork", exact: true })).toBeVisible();
 
     // A draft can only enter the review lifecycle through its dedicated action.
-    await openCampaignSection(page, "manage");
     await expect(page.getByRole("button", { name: "Submit for review" })).toBeVisible();
     await expect(page.getByRole("button", { name: /launch|schedule|activate/i })).not.toBeVisible();
     // D220: the quotation comes only after Terrax Media approves the campaign.
     await openCampaignSection(page, "details");
-    await expect(page.getByText(/Your quotation comes after approval/)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Request custom quotation" })).not.toBeVisible();
+    await expect(page.getByText(/request a quotation once Terrax Media approves/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Request a quotation" })).not.toBeVisible();
 
     // Zone drawing is covered by the zones editor tests; add the target area through the API.
     const session = (await page.context().cookies()).find(
@@ -498,7 +497,6 @@ test("a campaign goes from submission through approval to Operations' production
     expect(zone.ok(), "target area setup must succeed").toBe(true);
     await page.reload();
 
-    await openCampaignSection(page, "manage");
     await page.getByRole("button", { name: "Submit for review" }).click();
     await expect(
       page.getByRole("region", { name: "Next step" }).getByText("In review", { exact: true }),
@@ -547,8 +545,8 @@ test("a campaign goes from submission through approval to Operations' production
     ).toBeVisible();
     await openCampaignSection(page, "details");
     const updates = page.getByRole("heading", { name: "Campaign updates" }).locator("..");
-    await expect(updates.getByText(/^In review ·/)).toBeVisible();
-    await expect(updates.getByText(/^Approved ·/)).toBeVisible();
+    await expect(updates.getByText("In review", { exact: true })).toBeVisible();
+    await expect(updates.getByText("Approved", { exact: true })).toBeVisible();
     const approvedHistory = await readHistory();
     // Approval appends its decision and retains the exact prior submitted evidence.
     expect(approvedHistory.find((event) => event.id === submission!.id)).toEqual(submission);

@@ -82,13 +82,15 @@ test("admin company update persists and is visible to the advertiser", async ({ 
   await page.context().clearCookies();
   await login(page, "advertiser@demo.mobility.local", "DemoAdvertiser12345!", "advertiser");
   await page.goto("/advertiser/account");
-  await expect(page.getByLabel("Billing contact")).toHaveValue(billingContact);
+  await expect(page.getByRole("group", { name: "Billing contact" }).getByLabel("Name")).toHaveValue(
+    billingContact,
+  );
 });
 
 test("advertiser sees canonical company, billing and accepted terms", async ({ page }) => {
   await login(page, "advertiser@demo.mobility.local", "DemoAdvertiser12345!", "advertiser");
   await advertiserNavigation(page, "Account");
-  await expect(page.getByRole("heading", { name: "Company details" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Company details", exact: true })).toBeVisible();
   await expect(page.getByLabel("Legal or trading name")).toHaveValue("Marula Kitchens");
   await advertiserNavigation(page, "Billing");
   await expect(page.getByRole("heading", { name: "Invoice history" })).toBeVisible();
@@ -102,15 +104,12 @@ test("advertiser sees canonical company, billing and accepted terms", async ({ p
   await page.waitForURL(/\/campaigns\/[a-f0-9-]{36}/);
   await openCampaignDetails(page);
   const quotationSection = page.locator("#quotation");
-  await expect(
-    quotationSection.getByRole("heading", { name: "Quotation and payments" }),
-  ).toBeVisible();
+  await expect(quotationSection.getByRole("heading", { name: /^Quotation / })).toBeVisible();
   await expect(quotationSection.getByText("Accepted", { exact: true })).toBeVisible();
-  await expect(page.getByLabel("Accepted quotation")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Request custom quotation" })).not.toBeVisible();
+  await expect(page.getByRole("button", { name: "Request a quotation" })).not.toBeVisible();
   // Invoices stay in Billing; the campaign shows its budget.
   await expect(page.getByRole("heading", { name: "Budget", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "View invoices in Billing" })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: "Invoices", exact: true })).toHaveAttribute(
     "href",
     /\/advertiser\/billing#campaign-[0-9a-f-]{36}$/,
   );
@@ -186,10 +185,9 @@ test("quotation acceptance and invoice facts survive role changes and reloads", 
   await login(page, "advertiser@demo.mobility.local", "DemoAdvertiser12345!", "advertiser");
   await page.goto(`/advertiser/campaigns/${campaignId}`);
   await expect(page.getByRole("heading", { name: campaignName })).toBeVisible();
-  await openCampaignDetails(page);
-  await page.getByLabel("Quotation notes").fill("Two vehicles for a commercial contract test");
-  await page.getByRole("button", { name: "Request custom quotation" }).click();
-  await expect(page.getByText(/Quotation requested\. Terrax Media will post it here/)).toBeVisible({
+  await page.getByLabel("Notes (optional)").fill("Two vehicles for a commercial contract test");
+  await page.getByRole("button", { name: "Request a quotation" }).click();
+  await expect(page.getByText(/^Quotation requested\./)).toBeVisible({
     timeout: 15_000,
   });
 
@@ -220,15 +218,18 @@ test("quotation acceptance and invoice facts survive role changes and reloads", 
   await login(page, "advertiser@demo.mobility.local", "DemoAdvertiser12345!", "advertiser");
   await page.goto("/advertiser/campaigns?group=setup");
   await page.getByRole("table").getByRole("link", { name: campaignName }).click();
-  await openCampaignDetails(page);
-  const quotation = page.getByLabel("Latest quotation for review");
-  await expect(quotation.getByText(`Quote ${quoteReference}`, { exact: true })).toBeVisible();
-  await expect(quotation.getByRole("cell", { name: "₦100,000.00" })).toBeVisible();
+  // The quotation stays under the campaign's name until it is accepted and paid for.
+  const quotation = page.locator("#quotation");
   await expect(
-    quotation.getByText("Production cost").locator("..").getByText("₦0.00"),
+    quotation.getByRole("heading", { name: `Quotation ${quoteReference}` }),
   ).toBeVisible();
+  await expect(quotation.getByText("For you to accept", { exact: true })).toBeVisible();
   await expect(
-    quotation.getByText("Net", { exact: true }).locator("..").getByText("₦100,000.00"),
+    quotation.getByText("Vehicle media placement").locator("..").getByText("₦100,000.00"),
+  ).toBeVisible();
+  await expect(quotation.getByText("Includes ₦0.00 production cost")).toBeVisible();
+  await expect(
+    quotation.getByText("Subtotal", { exact: true }).locator("..").getByText("₦100,000.00"),
   ).toBeVisible();
   await expect(quotation.getByText("₦7,500.00")).toBeVisible();
   await expect(quotation.getByText("₦107,500.00")).toBeVisible();
@@ -246,16 +247,16 @@ test("quotation acceptance and invoice facts survive role changes and reloads", 
   const acceptance = page.getByRole("checkbox", { name: /I reviewed the scope.*revision 1\./ });
   await expect(acceptance).toBeVisible();
   await acceptance.check();
-  await page.getByRole("button", { name: "Accept these exact terms" }).click();
-  const acceptedReceipt = page.getByLabel("Accepted quotation");
-  await expect(acceptedReceipt).toContainText(quoteReference);
-  await expect(acceptedReceipt.getByText("Accepted quotation", { exact: true })).toBeVisible();
-  const acceptedText = await acceptedReceipt.innerText();
+  await page.getByRole("button", { name: "Accept quotation" }).click();
+  await expect(quotation.getByText("Accepted", { exact: true })).toBeVisible();
+  const facts = quotation.locator("dl").first();
+  const acceptedFacts = await facts.innerText();
   await page.reload();
-  await openCampaignDetails(page);
-  await expect(page.getByLabel("Accepted quotation")).toHaveText(acceptedText, {
-    useInnerText: true,
-  });
+  await expect(quotation.getByText("Accepted", { exact: true })).toBeVisible();
+  await expect(
+    quotation.getByRole("heading", { name: `Quotation ${quoteReference}` }),
+  ).toBeVisible();
+  await expect(facts).toHaveText(acceptedFacts, { useInnerText: true });
 
   await page.context().clearCookies();
   await login(page, "admin@demo.mobility.local", "DemoAdmin12345!", "admin");
@@ -268,10 +269,12 @@ test("quotation acceptance and invoice facts survive role changes and reloads", 
   await page.context().clearCookies();
   await login(page, "advertiser@demo.mobility.local", "DemoAdvertiser12345!", "advertiser");
   await page.goto("/advertiser/billing");
-  const history = page.getByRole("link", { name: campaignName }).locator("xpath=../..");
-  await expect(page.getByRole("heading", { name: "Invoice history", exact: true })).toBeVisible();
-  await expect(history.getByText("Draft — number assigned on issue")).toHaveCount(0);
-  await history.getByRole("link", { name: "View invoice" }).click();
+  const history = page.getByRole("region", { name: "Invoice history" });
+  const showAll = history.getByRole("button", { name: "Show all" });
+  if (await showAll.isVisible()) await showAll.click();
+  const row = history.getByRole("listitem").filter({ hasText: campaignName });
+  await expect(row.getByText(/^Invoice /)).toBeVisible();
+  await row.getByRole("link", { name: campaignName }).click();
   await expect(page.getByRole("heading", { name: "Invoice", exact: true })).toBeVisible();
   await expect(page.getByText("1 October 2026 – 31 October 2026 (31 days)")).toBeVisible();
   await expect(

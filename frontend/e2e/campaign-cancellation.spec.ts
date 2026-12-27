@@ -52,10 +52,11 @@ test("advertiser cancellation request keeps running until staff confirms one cut
     await page.getByRole("table").getByRole("link", { name: campaignName }).click();
     await page.locator("#manage > summary").click();
 
-    const panel = page.getByRole("region", { name: "Ask Terrax Media to cancel", exact: true });
+    await page.getByRole("button", { name: "Ask to cancel this campaign" }).click();
+    const panel = page.getByRole("region", { name: "Ask to cancel this campaign" });
     await expect(panel).toBeVisible();
     const request = panel.getByRole("button", { name: "Ask Terrax Media to cancel", exact: true });
-    const reason = panel.getByLabel("Why would you like to cancel?", { exact: true });
+    const reason = panel.getByLabel("Reason", { exact: true });
     await request.click();
     expect(
       await reason.evaluate(
@@ -140,9 +141,7 @@ test("advertiser cancellation request keeps running until staff confirms one cut
     await expect(
       page.getByRole("region", { name: "Next step" }).getByText("Cancelled", { exact: true }),
     ).toBeVisible();
-    await expect(
-      page.getByRole("region", { name: "Ask Terrax Media to cancel", exact: true }),
-    ).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Ask to cancel this campaign" })).toHaveCount(0);
   } finally {
     cleanupIsolatedCampaign(campaignId);
   }
