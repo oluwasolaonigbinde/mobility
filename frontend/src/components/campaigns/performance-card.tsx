@@ -123,7 +123,9 @@ export function PerformanceCard({
         <Figure label="Trips passed" value={formatCount(tripsPassed)} />
         {cars === undefined ? null : (
           <Figure label="Cars on the road" value={formatCount(cars)}>
-            <p className="text-muted text-xs">As of about 15 minutes ago</p>
+            {cars === null ? null : (
+              <p className="text-muted text-xs">As of about 15 minutes ago</p>
+            )}
           </Figure>
         )}
       </dl>

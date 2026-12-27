@@ -255,12 +255,18 @@ export function Reports({
             Loading reports…
           </p>
         ) : reports.isError ? (
-          <div role="alert" className="space-y-3">
-            <p>Reports couldn&apos;t be loaded.</p>
-            <Button variant="ghost" onClick={() => void reports.refetch()}>
-              Try again
-            </Button>
-          </div>
+          <Panel role="alert" className="p-5">
+            <p>
+              Reports couldn&apos;t be loaded.{" "}
+              <button
+                type="button"
+                onClick={() => void reports.refetch()}
+                className="text-green font-semibold hover:underline"
+              >
+                Try again
+              </button>
+            </p>
+          </Panel>
         ) : (
           <>
             {reports.data.items.length ? (

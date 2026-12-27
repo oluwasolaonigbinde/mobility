@@ -126,14 +126,14 @@ export async function CampaignAssets({
         {!available ? (
           <p className="text-muted">
             Artwork couldn&apos;t be loaded.{" "}
-            <Link href={page} className="underline">
+            <a href={page} className="text-green font-semibold">
               Try again
-            </Link>
+            </a>
           </p>
         ) : (
           <>
             {artworks.length ? (
-              <ul className="divide-edge grid gap-6 divide-y [&>li+li]:pt-6">
+              <ul className="divide-edge grid gap-6 divide-y [&>li:not(:last-child)]:pb-6">
                 {artworks.map(({ item, isNew, website, file, openFile }) => {
                   const large = item.id === current?.id;
                   const title =
@@ -186,9 +186,9 @@ export async function CampaignAssets({
                         ) : (
                           <p className="text-muted mt-4 text-sm">
                             Website link and QR code couldn&apos;t be loaded.{" "}
-                            <Link href={page} className="underline">
+                            <a href={page} className="text-green font-semibold">
                               Try again
-                            </Link>
+                            </a>
                           </p>
                         )}
                       </div>
@@ -212,9 +212,9 @@ export async function CampaignAssets({
             {canWrite && !changeAvailable ? (
               <p className="text-muted mt-4 text-sm">
                 Artwork changes couldn&apos;t be checked.{" "}
-                <Link href={page} className="underline">
+                <a href={page} className="text-green font-semibold">
                   Refresh to try again
-                </Link>
+                </a>
                 .
               </p>
             ) : null}

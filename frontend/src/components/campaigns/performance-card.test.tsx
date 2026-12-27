@@ -191,3 +191,9 @@ it("offers another try when figures are missing, and says nothing else about the
   expect(screen.getByRole("link", { name: "Try again" })).toHaveAttribute("href", "/advertiser");
   expect(screen.queryByText("Daily figures aren't ready yet.")).toBeNull();
 });
+
+it("gives no time for a car count it couldn't read", () => {
+  render(<PerformanceCard {...data} cars={null} />);
+  expect(screen.getByText("Cars on the road")).toBeVisible();
+  expect(screen.queryByText("As of about 15 minutes ago")).toBeNull();
+});

@@ -91,7 +91,10 @@ export default async function AdvertiserOverviewPage() {
           <Figure label="Running campaigns">
             <Amount>{inventory.available ? formatCount(campaigns.length) : "—"}</Amount>
           </Figure>
-          <Figure label="Cars on the road" note="As of about 15 minutes ago">
+          <Figure
+            label="Cars on the road"
+            note={carCount === null ? undefined : "As of about 15 minutes ago"}
+          >
             <Amount>{formatCount(carCount)}</Amount>
           </Figure>
           <Figure label="Campaign budget">

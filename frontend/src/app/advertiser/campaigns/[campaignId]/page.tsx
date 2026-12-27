@@ -386,8 +386,8 @@ export default async function CampaignDetailPage({
                   Refresh
                 </a>
               </div>
-              <div className="h-64">
-                {areas.available ? (
+              {areas.available ? (
+                <div className="h-64">
                   <CampaignMap
                     areas={areas.data.items.map(({ id, name, geometry, zone_type }) => ({
                       id,
@@ -397,15 +397,15 @@ export default async function CampaignDetailPage({
                     }))}
                     positions={positions ?? []}
                   />
-                ) : (
-                  <p className="text-muted p-5 text-sm">
-                    The campaign area couldn&apos;t be loaded.{" "}
-                    <Link href={base} className="underline">
-                      Try again
-                    </Link>
-                  </p>
-                )}
-              </div>
+                </div>
+              ) : (
+                <p className="text-muted px-5 pt-4 text-sm">
+                  The campaign area couldn&apos;t be loaded.{" "}
+                  <a href={base} className="text-green font-semibold">
+                    Try again
+                  </a>
+                </p>
+              )}
               <div className="text-muted grid gap-1 px-5 py-4 text-sm">
                 <p>
                   {positions === null ? (
