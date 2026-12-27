@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { CompanyProfileForm } from "./company-profile-form";
 
@@ -8,34 +8,19 @@ const company = {
   address_country_code: "NG",
 } as Parameters<typeof CompanyProfileForm>[0]["company"];
 
-const LABELS = [
-  "Legal or trading name",
-  "Industry",
-  "Billing email",
-  "Billing contact",
-  "Billing phone",
-  "Operations contact",
-  "Operations email",
-  "Operations phone",
-  "Address line 1",
-  "Address line 2",
-  "City",
-  "State / region",
-  "Postal code",
-  "Country code",
-];
-
-it("renders every contact field with the saved values and a save action", () => {
+it("groups every contact field under whose it is, with the saved values", () => {
   render(<CompanyProfileForm company={company} action={vi.fn()} />);
-  expect(screen.getAllByRole("textbox").map((input) => input.getAttribute("name"))).toEqual([
-    "name",
-    "industry",
-    "billing_email",
+  const names = (group: string) =>
+    [
+      ...screen
+        .getByRole("group", { name: group })
+        .querySelectorAll<HTMLInputElement>("input, select"),
+    ].map((field) => field.name);
+  expect(names("Company")).toEqual(["name", "industry"]);
+  expect(names("Billing contact")).toEqual([
     "billing_contact_name",
+    "billing_email",
     "billing_contact_phone",
-    "operational_contact_name",
-    "operational_contact_email",
-    "operational_contact_phone",
     "address_line_1",
     "address_line_2",
     "address_city",
@@ -43,21 +28,46 @@ it("renders every contact field with the saved values and a save action", () => 
     "address_postal_code",
     "address_country_code",
   ]);
-  for (const label of LABELS) expect(screen.getByLabelText(label)).toBeEnabled();
+  expect(names("Campaign contact")).toEqual([
+    "operational_contact_name",
+    "operational_contact_email",
+    "operational_contact_phone",
+  ]);
   expect(screen.getByLabelText("Legal or trading name")).toHaveValue("Demo Advertiser Ltd");
-  expect(screen.getByLabelText("Billing email")).toHaveValue("billing@example.com");
-  expect(screen.getByLabelText("Industry")).toHaveValue("");
-  expect(screen.getByLabelText("Country code")).toHaveAttribute("maxlength", "2");
-  expect(screen.getByLabelText("Country code")).toHaveAttribute("pattern", "[A-Za-z]{2}");
-  expect(screen.getByLabelText("Country code")).toHaveAttribute(
-    "title",
-    "Two letters, for example NG",
+  const billing = within(screen.getByRole("group", { name: "Billing contact" }));
+  const campaign = within(screen.getByRole("group", { name: "Campaign contact" }));
+  expect(billing.getByLabelText("Email")).toHaveValue("billing@example.com");
+  expect(campaign.getByLabelText("Email")).toHaveValue("");
+  // A browser must not fill both groups with the same person.
+  expect(billing.getByLabelText("Email")).not.toHaveAttribute(
+    "autocomplete",
+    campaign.getByLabelText("Email").getAttribute("autocomplete"),
   );
-  expect(screen.getByRole("button", { name: "Save company profile" })).toBeInTheDocument();
 });
 
-it("disables every field and hides the save action when read-only", () => {
-  render(<CompanyProfileForm company={company} action={vi.fn()} readOnly />);
-  for (const label of LABELS) expect(screen.getByLabelText(label)).toBeDisabled();
-  expect(screen.queryByRole("button", { name: "Save company profile" })).not.toBeInTheDocument();
+it("offers Nigeria by name, and keeps another country that was already set", () => {
+  const { unmount } = render(<CompanyProfileForm company={company} action={vi.fn()} />);
+  expect(screen.getByLabelText("Country")).toHaveValue("NG");
+  expect(screen.getByLabelText("Country")).toHaveDisplayValue("Nigeria");
+  unmount();
+  render(
+    <CompanyProfileForm company={{ ...company, address_country_code: "GH" }} action={vi.fn()} />,
+  );
+  expect(screen.getByLabelText("Country")).toHaveDisplayValue("Ghana");
+});
+
+it("keeps what was typed after an error, and says when it is saved", async () => {
+  const action = vi
+    .fn()
+    .mockResolvedValueOnce({ error: "Your changes weren't saved. Try again." })
+    .mockResolvedValueOnce({ saved: true });
+  render(<CompanyProfileForm company={company} action={action} />);
+  fireEvent.change(screen.getByLabelText("Industry"), { target: { value: "Catering" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save company details" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Your changes weren't saved.");
+  expect(screen.getByLabelText("Industry")).toHaveValue("Catering");
+  expect(action.mock.calls[0]?.[1].get("industry")).toBe("Catering");
+  fireEvent.click(screen.getByRole("button", { name: "Save company details" }));
+  expect(await screen.findByRole("status")).toHaveTextContent("Company details saved.");
+  expect(screen.queryByRole("alert")).toBeNull();
 });

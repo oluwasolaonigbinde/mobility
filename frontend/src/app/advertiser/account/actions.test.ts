@@ -4,15 +4,8 @@ import { ApiError } from "@/lib/api/errors";
 const mocks = vi.hoisted(() => ({
   patch: vi.fn(),
   revalidatePath: vi.fn(),
-  redirect: vi.fn((url: string) => {
-    throw new Error(`REDIRECT ${url}`);
-  }),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
-vi.mock("next/navigation", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("next/navigation")>()),
-  redirect: mocks.redirect,
-}));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "session" }));
 vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ PATCH: mocks.patch }) }));
 
@@ -30,46 +23,30 @@ beforeEach(() => {
   mocks.patch.mockResolvedValue({ data: {} });
 });
 
-it("saves the advertiser's own company and returns to the page", async () => {
-  await expect(updateCompanyAction(form())).rejects.toThrow("REDIRECT /advertiser/account?saved=1");
+it("saves the advertiser's own company", async () => {
+  expect(await updateCompanyAction({}, form())).toEqual({ saved: true });
   expect(mocks.patch).toHaveBeenCalledWith("/api/v1/advertiser/company", {
     body: expect.objectContaining({ name: "Demo Advertiser Ltd", billing_email: null }),
   });
   expect(mocks.revalidatePath).toHaveBeenCalledWith("/advertiser/account");
 });
 
-// REQ-316 F10: the redirect carries a fixed error code, not copy, so a crafted URL cannot
-// put arbitrary text in the alert; the page maps the code to the same copy as before.
-it("redirects with a fixed error code for a refusal, a busy backend or a transport failure", async () => {
-  mocks.patch.mockRejectedValue(
-    new ApiError(403, {
-      code: "FORBIDDEN",
-      message: "private company contact private@example.com",
-    }),
-  );
-  await expect(updateCompanyAction(form())).rejects.toThrow(
-    "REDIRECT /advertiser/account?error=failed",
-  );
-  mocks.patch.mockRejectedValue(new ApiError(503, { code: "TRY_AGAIN_SOON", message: "busy" }));
-  await expect(updateCompanyAction(form())).rejects.toThrow(
-    "REDIRECT /advertiser/account?error=busy",
-  );
-  mocks.patch.mockRejectedValue(new Error("network"));
-  await expect(updateCompanyAction(form())).rejects.toThrow(
-    "REDIRECT /advertiser/account?error=unavailable",
-  );
-  expect(mocks.revalidatePath).not.toHaveBeenCalled();
-});
-
-it("says which details to check when the company details are refused", async () => {
-  mocks.patch.mockRejectedValue(
-    new ApiError(400, {
-      code: "INVALID_COMPANY_PROFILE",
-      message: "address_country_code must be a two-letter country code",
-    }),
-  );
-  await expect(updateCompanyAction(form())).rejects.toThrow(
-    "REDIRECT /advertiser/account?error=invalid",
-  );
+it.each([
+  [
+    new ApiError(403, { code: "FORBIDDEN", message: "private contact private@example.com" }),
+    "Your changes weren't saved. Try again.",
+  ],
+  [
+    new ApiError(503, { code: "TRY_AGAIN_SOON", message: "busy" }),
+    "This page is busy. Try again in a moment.",
+  ],
+  [new Error("network"), "We couldn't confirm your changes. Refresh to check them."],
+  [
+    new ApiError(400, { code: "INVALID_COMPANY_PROFILE", message: "billing_email is invalid" }),
+    "Check the email addresses.",
+  ],
+])("says what to do when the details weren't saved (%#)", async (refusal, error) => {
+  mocks.patch.mockRejectedValue(refusal);
+  expect(await updateCompanyAction({}, form())).toEqual({ error });
   expect(mocks.revalidatePath).not.toHaveBeenCalled();
 });
