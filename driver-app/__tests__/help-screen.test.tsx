@@ -113,7 +113,7 @@ describe("driver Help page", () => {
     await fireEvent.press(await screen.findByRole("link", { name: /Trips and tracking/ }));
     expect(await screen.findByText("Corrected")).toBeTruthy();
     expect(api.GET).toHaveBeenCalledWith(DETAIL, { params: { path: { complaint_id: ID } } });
-    await fireEvent.press(screen.getByRole("link", { name: "← Help" }));
+    await fireEvent.press(screen.getByRole("link", { name: "Help" }));
     expect(await screen.findByRole("link", { name: /Trips and tracking/ })).toBeTruthy();
   });
 
@@ -207,11 +207,11 @@ describe("driver Help page", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("links Phone setup to the native Phone check", async () => {
+  it("opens the native Phone check from its row", async () => {
     answer({});
     await renderScreen(HelpTab);
-    await fireEvent.press(await screen.findByRole("button", { name: "Phone setup" }));
-    await fireEvent.press(screen.getByRole("link", { name: "Check this phone" }));
+    expect(await screen.findByRole("header", { name: "How you're paid" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("link", { name: /^Phone settings check/ }));
     expect(await screen.findByText("route:PhoneCheck")).toBeTruthy();
   });
 });
@@ -347,7 +347,7 @@ describe("driver conversation", () => {
     answer({ [DETAIL]: apiError(404, "COMPLAINT_NOT_FOUND") });
     await openConversation();
     expect(await screen.findByText("This conversation isn't on your account.")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("link", { name: "← Help" }));
+    await fireEvent.press(screen.getByRole("link", { name: "Help" }));
 
     answer({ [DETAIL]: new Error("offline") });
     await fireEvent.press(await screen.findByRole("link", { name: /Trips and tracking/ }));
@@ -364,7 +364,7 @@ describe("driver conversation", () => {
     await screen.findByText("Corrected");
     await fireEvent.changeText(screen.getByLabelText("Your reply"), "First");
     await fireEvent.press(screen.getByRole("button", { name: "Send message" }));
-    expect(await screen.findByText("✓ Sent. Customer Service will reply here.")).toBeTruthy();
+    expect(await screen.findByText("Sent. Customer Service will reply here.")).toBeTruthy();
     expect(screen.getByLabelText("Your reply").props.value).toBe("");
     await waitFor(() => expect(api.GET.mock.calls.filter(([path]) => path === DETAIL)).toHaveLength(2));
     await fireEvent.changeText(screen.getByLabelText("Your reply"), "Second");

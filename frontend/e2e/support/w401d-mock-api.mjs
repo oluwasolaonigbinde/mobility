@@ -8,7 +8,6 @@ const ids = {
   campaign: "20000000-0000-4000-8000-000000000004",
   assignment: "20000000-0000-4000-8000-000000000005",
   heldTrip: "20000000-0000-4000-8000-000000000006",
-  releasedTrip: "20000000-0000-4000-8000-000000000007",
   hold: "20000000-0000-4000-8000-000000000008",
   dispute: "20000000-0000-4000-8000-000000000009",
   notice: "20000000-0000-4000-8000-000000000010",
@@ -211,68 +210,6 @@ const server = createServer(async (request, response) => {
     return send(response, 200, { items, total: items.length, limit: 50, offset: 0 });
   }
 
-  if (request.method === "GET" && url.pathname === "/api/v1/driver/earnings/summary") {
-    return send(response, 200, {
-      driver_profile_id: ids.profile,
-      totals_by_currency: [
-        {
-          currency: "NGN",
-          pending_amount: current.resolved ? "0.00" : "1250.00",
-          available_amount: current.resolved ? "4250.00" : "3000.00",
-          paid_amount: "2000.00",
-          voided_amount: "100.00",
-          lifetime_earned_amount: "7250.00",
-          ledger_entry_count: 5,
-        },
-      ],
-    });
-  }
-  if (request.method === "GET" && url.pathname === "/api/v1/driver/earnings/ledger") {
-    const heldStatus = current.resolved ? "available" : "pending";
-    const items = [
-      ledgerEntry(
-        "21000000-0000-4000-8000-000000000001",
-        ids.heldTrip,
-        "trip_payout",
-        heldStatus,
-        "1250.00",
-        "Held trip payout",
-      ),
-      ledgerEntry(
-        "21000000-0000-4000-8000-000000000002",
-        ids.releasedTrip,
-        "trip_payout",
-        "available",
-        "3000.00",
-        "Released trip payout",
-      ),
-      ledgerEntry(
-        "21000000-0000-4000-8000-000000000003",
-        null,
-        "adjustment",
-        "paid",
-        "2000.00",
-        "Paid adjustment",
-      ),
-      ledgerEntry(
-        "21000000-0000-4000-8000-000000000004",
-        null,
-        "debt_remainder",
-        "pending",
-        "250.00",
-        "Debt remainder",
-      ),
-      ledgerEntry(
-        "21000000-0000-4000-8000-000000000005",
-        null,
-        "reversal",
-        "voided",
-        "100.00",
-        "Voided reversal",
-      ),
-    ];
-    return send(response, 200, { items, total: items.length, limit: 50, offset: 0 });
-  }
   if (request.method === "GET" && url.pathname === "/api/v1/driver/fraud-holds") {
     const items =
       !url.searchParams.get("trip_session_id") ||

@@ -1,15 +1,17 @@
 import { useRef, useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import type { components } from "@web/lib/api/schema";
 import { COMPLAINT_MESSAGE_MAX_LENGTH } from "@web/lib/complaints/complaint-rules";
 import { CATEGORY_LABELS, PARTY_CATEGORIES } from "@web/lib/complaints/labels";
 import { Button } from "../../components/Button";
 import { ChoiceField } from "../../components/ChoiceField";
+import { Done } from "../../components/Done";
+import { Field } from "../../components/Field";
+import { FormMessage } from "../../components/FormMessage";
 import { AppText } from "../../components/Text";
 import { raiseComplaint, sendFollowUp, type ComplaintResult } from "../../help/help-data";
 import { expoRandom } from "../../platform/expo";
 import { useApiClients } from "../../runtime/hooks";
-import { colors, fonts, radius, text } from "../../theme/tokens";
 
 type ReferenceOptions = components["schemas"]["ComplaintReferenceOptions"];
 
@@ -41,16 +43,7 @@ function useIdempotentSend() {
 }
 
 function Feedback({ state }: { state: ComplaintResult }) {
-  return (
-    <View accessibilityLiveRegion="polite">
-      {state.error ? (
-        <AppText role="alert" style={styles.error}>
-          {state.error}
-        </AppText>
-      ) : null}
-      {state.done && !state.error ? <AppText style={styles.done}>✓ {state.done}</AppText> : null}
-    </View>
-  );
+  return state.error ? <FormMessage text={state.error} /> : <Done>{state.done}</Done>;
 }
 
 function MessageField({
@@ -65,19 +58,16 @@ function MessageField({
   editable: boolean;
 }) {
   return (
-    <View style={styles.field}>
-      <AppText style={styles.label}>{label}</AppText>
-      <TextInput
-        accessibilityLabel={label}
-        multiline
-        maxLength={COMPLAINT_MESSAGE_MAX_LENGTH}
-        value={value}
-        onChangeText={onChange}
-        editable={editable}
-        textAlignVertical="top"
-        style={styles.input}
-      />
-    </View>
+    <Field
+      label={label}
+      multiline
+      maxLength={COMPLAINT_MESSAGE_MAX_LENGTH}
+      value={value}
+      onChangeText={onChange}
+      editable={editable}
+      textAlignVertical="top"
+      style={styles.input}
+    />
   );
 }
 
@@ -143,7 +133,6 @@ export function RaiseComplaintForm({
         title={pending ? "Sending…" : "Send message"}
         disabled={pending}
         onPress={() => void submit()}
-        style={styles.submit}
       />
       <AppText variant="muted">Terrax Media replies here and you&apos;ll get a notification.</AppText>
       <Feedback state={state} />
@@ -178,7 +167,6 @@ export function ComplaintMessageForm({ complaintId, onSent }: { complaintId: str
         title={pending ? "Sending…" : "Send message"}
         disabled={pending}
         onPress={() => void submit()}
-        style={styles.submit}
       />
       <Feedback state={state} />
     </View>
@@ -188,21 +176,5 @@ export function ComplaintMessageForm({ complaintId, onSent }: { complaintId: str
 const styles = StyleSheet.create({
   form: { gap: 16 },
   messageForm: { gap: 12 },
-  field: { gap: 6 },
-  label: { fontSize: 13, lineHeight: 18, fontFamily: fonts.sans, color: colors.muted },
-  input: {
-    minHeight: 112,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.edge,
-    backgroundColor: colors.raised,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    color: colors.ink,
-    fontFamily: fonts.sans,
-    ...text.sm,
-  },
-  submit: { alignSelf: "flex-start" },
-  error: { ...text.sm, fontFamily: fonts.sans, color: colors.coral },
-  done: { ...text.sm, fontFamily: fonts.sans, color: colors.green },
+  input: { minHeight: 112, paddingVertical: 10 },
 });

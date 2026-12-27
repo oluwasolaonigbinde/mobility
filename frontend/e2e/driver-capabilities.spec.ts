@@ -96,7 +96,7 @@ test("R14-A harness probes capabilities without requesting location on load", as
       () => (window as typeof window & { __r14LocationCalls?: number }).__r14LocationCalls ?? 0,
     ),
   ).toBe(1);
-  await expect(page.getByRole("button", { name: "Copy for support" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy result" })).toBeVisible();
   await page.goto("/driver/capabilities?view=support");
   await expect(page.getByRole("heading", { name: "Phone settings check" })).toBeVisible();
   await expect(page.getByText("Production PWA capability probe")).toHaveCount(0);

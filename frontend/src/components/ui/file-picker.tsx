@@ -24,8 +24,10 @@ export function FilePicker({
   capture,
   required,
   disabled,
+  reason,
   hint,
   state = "idle",
+  plain,
   error,
   onFile,
 }: {
@@ -35,8 +37,12 @@ export function FilePicker({
   capture?: "environment" | "user";
   required?: boolean;
   disabled?: boolean;
+  /** Why this file is asked for again, read before choosing one. */
+  reason?: string;
   hint?: string;
   state?: FilePickerState;
+  /** No box of its own, for a list of pickers with a line between them. */
+  plain?: boolean;
   error?: string;
   onFile?: (file: File | undefined) => void;
 }) {
@@ -69,7 +75,11 @@ export function FilePicker({
     onFile?.(undefined);
   }
 
-  const describedBy = [hint ? `${id}-hint` : null, error ? `${id}-error` : null]
+  const describedBy = [
+    reason ? `${id}-reason` : null,
+    hint ? `${id}-hint` : null,
+    error ? `${id}-error` : null,
+  ]
     .filter(Boolean)
     .join(" ");
 
@@ -78,6 +88,11 @@ export function FilePicker({
       <label htmlFor={id} className="text-ink text-sm font-medium">
         {label}
       </label>
+      {reason ? (
+        <p id={`${id}-reason`} className="text-coral text-sm">
+          {reason}
+        </p>
+      ) : null}
       <input
         ref={inputRef}
         id={id}
@@ -106,8 +121,9 @@ export function FilePicker({
       />
       <div
         className={cx(
-          "bg-raised flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2",
-          error || state === "failed" ? "border-coral/60" : "border-edge",
+          "flex flex-wrap items-center gap-x-3 gap-y-2",
+          !plain && "bg-raised min-h-14 rounded-lg border px-3 py-2",
+          !plain && (error || state === "failed" ? "border-coral/60" : "border-edge"),
         )}
       >
         {preview ? (

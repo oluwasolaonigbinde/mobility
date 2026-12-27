@@ -327,7 +327,7 @@ describe("loadDriverCampaignJourney", () => {
   });
 
   it("keeps the startable assignment while a trip is in progress (REQ-319)", async () => {
-    // Ending the trip on Track must offer Start straight away, not "can't start yet"
+    // Ending the trip on Track must offer Start straight away, not a reason to wait,
     // until a later page refresh replaces this read.
     const ready = mocks.get.getMockImplementation();
     mocks.get.mockImplementation(async (path: string, options?: Record<string, unknown>) => {

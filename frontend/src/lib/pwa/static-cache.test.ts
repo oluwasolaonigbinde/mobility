@@ -97,7 +97,7 @@ describe("bounded driver static cache", () => {
     await next.activate();
     expect([...next.stores.keys()].sort()).toEqual([
       "another-app",
-      "cardvert-driver-static-v4-next",
+      "cardvert-driver-static-v5-next",
     ]);
     expect(await next.stores.get("another-app")?.get(`${origin}/unrelated`)?.text()).toBe(
       "preserve unrelated data",
@@ -122,6 +122,7 @@ describe("bounded driver static cache", () => {
     const html = await offline?.text();
     expect(html).toContain("You're offline");
     expect(html).toContain("Reconnect to open Cardvert");
+    expect(html).toContain('onclick="location.reload()">Try again</button>');
     expect(sw.stores.size).toBe(0);
   });
 });

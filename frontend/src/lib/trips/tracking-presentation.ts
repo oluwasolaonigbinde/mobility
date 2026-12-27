@@ -16,6 +16,10 @@ export const MAX_BATCH_PINGS = 40;
 export const RECOVERY_INTERVAL_MS = 60_000;
 export const GPS_RETRY_INTERVAL_MS = 30_000;
 
+/**
+ * How the recording is doing. A problem has no words here: the message beside it says
+ * what is wrong once.
+ */
 export function trackingPresentation({
   authorityUncertain,
   bufferedCount,
@@ -45,14 +49,14 @@ export function trackingPresentation({
     return {
       label: "Check trip status",
       detail: "Tracking is paused while Cardvert checks whether this trip is still running.",
-      tone: "text-amber",
-      dot: "bg-amber",
+      tone: "text-terrax-gold-ink",
+      dot: "bg-terrax-gold",
     } as const;
   }
   if (session === "invalid" || hasEvidenceIssue) {
     return {
-      label: "Needs attention",
-      detail: "Some trip updates need attention. Follow the message below before continuing.",
+      label: null,
+      detail: null,
       tone: "text-coral",
       dot: "bg-coral",
     } as const;
@@ -61,14 +65,14 @@ export function trackingPresentation({
     return {
       label: "Saved on this phone",
       detail: "Trip updates are safe on this phone and will wait here until Cardvert is online.",
-      tone: "text-amber",
-      dot: "bg-amber",
+      tone: "text-terrax-gold-ink",
+      dot: "bg-terrax-gold",
     } as const;
   }
   if (error) {
     return {
-      label: "Needs attention",
-      detail: "Some trip updates need attention. Follow the message below before continuing.",
+      label: null,
+      detail: null,
       tone: "text-coral",
       dot: "bg-coral",
     } as const;
@@ -85,8 +89,8 @@ export function trackingPresentation({
     return {
       label: "Waiting to send",
       detail: "Trip updates are saved and waiting while Cardvert checks the connection.",
-      tone: "text-amber",
-      dot: "bg-amber",
+      tone: "text-terrax-gold-ink",
+      dot: "bg-terrax-gold",
     } as const;
   }
   if (waitingForGps) {
@@ -94,16 +98,16 @@ export function trackingPresentation({
       label: "Waiting for GPS",
       detail:
         "The phone has lost its location for now. Cardvert keeps trying and records again when GPS returns.",
-      tone: "text-amber",
-      dot: "bg-amber",
+      tone: "text-terrax-gold-ink",
+      dot: "bg-terrax-gold",
     } as const;
   }
   if (health !== "active") {
     return {
       label: "Paused",
       detail: "No new locations are being recorded until the phone is ready to track again.",
-      tone: "text-amber",
-      dot: "bg-amber",
+      tone: "text-terrax-gold-ink",
+      dot: "bg-terrax-gold",
     } as const;
   }
   if (isSending) {
@@ -114,7 +118,7 @@ export function trackingPresentation({
       dot: "bg-cyan",
     } as const;
   }
-  if (syncedCount > 0) {
+  if (syncedCount > 0 && bufferedCount === 0) {
     return {
       label: "Sent",
       detail: "Everything saved for this trip has reached Cardvert. Tracking continues on screen.",

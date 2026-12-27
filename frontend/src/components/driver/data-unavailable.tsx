@@ -13,7 +13,7 @@ export function DriverDataUnavailable({
 }) {
   return (
     <Panel className="p-5" role="alert">
-      <h2 className="text-lg font-semibold">{title}</h2>
+      <h2 className="font-display text-lg font-semibold">{title}</h2>
       <p className="text-muted mt-1 text-sm leading-6">{detail}</p>
       <Link href={retryHref} className={buttonClass("ghost", "mt-4")}>
         Try again

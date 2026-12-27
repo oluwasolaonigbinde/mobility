@@ -2,7 +2,9 @@ import { useNavigation } from "@react-navigation/native";
 import * as Clipboard from "expo-clipboard";
 import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { PHONE_CHECK_COPY } from "@web/lib/pwa/readiness-rows";
 import { Button } from "../components/Button";
+import { Panel } from "../components/Panel";
 import { AppText } from "../components/Text";
 import { TextLink } from "../components/TextLink";
 import { READINESS } from "../engine/copy";
@@ -60,8 +62,8 @@ const answer = (row: Row) => (row.ok === null ? APP_COPY.batteryUnknown : row.ok
 
 /**
  * The website's Phone check (`driver/(portal)/capabilities/phone-check.tsx`): the same
- * heading, yes/no rows with a fix under each "No", "Check again" and "Copy for
- * support". The rows are what this phone can check without asking for anything.
+ * heading, yes/no rows with a fix under each "No" (those first), "Check again" and
+ * "Copy result". The rows are what this phone can check without asking for anything.
  */
 export function PhoneCheckScreen() {
   const navigation = useNavigation();
@@ -86,18 +88,29 @@ export function PhoneCheckScreen() {
 
   const rows = phone ? phoneRows(phone) : null;
 
-  async function copyForSupport() {
+  async function copyResult(rows: Row[]) {
     try {
-      const summary = (rows ?? []).flatMap((row) => [
+      const summary = rows.flatMap((row) => [
         `${row.label}: ${answer(row)}`,
         ...(row.ok === false ? (row.details ?? []).map((detail) => `- ${detail}`) : []),
       ]);
       await Clipboard.setStringAsync(["Cardvert phone settings check", ...summary].join("\n"));
-      setCopyNotice("Copied. Paste it into your message to support.");
+      setCopyNotice(PHONE_CHECK_COPY.copied);
     } catch {
-      setCopyNotice("Couldn't copy on this phone. Ask support how to send the check result.");
+      setCopyNotice(PHONE_CHECK_COPY.failed);
     }
   }
+
+  const setUp = rows?.some((row) => row.setup && row.ok === false) ?? false;
+  const checkButton = (
+    <Button
+      title={busy ? "Checking…" : phone ? "Check again" : "Check this phone"}
+      // What fixes the problem is the main button; checking again comes after it.
+      variant={setUp ? "ghost" : "primary"}
+      disabled={busy}
+      onPress={() => void check()}
+    />
+  );
 
   return (
     <Screen>
@@ -108,76 +121,75 @@ export function PhoneCheckScreen() {
         </AppText>
       </View>
 
-      <Button
-        title={busy ? "Checking…" : phone ? "Check again" : "Check this phone"}
-        disabled={busy}
-        onPress={() => void check()}
-      />
+      {setUp ? (
+        <View style={styles.buttons}>
+          <Button title={APP_COPY.setUpTracking} onPress={() => navigation.navigate("TrackingSetup")} />
+          {checkButton}
+        </View>
+      ) : (
+        checkButton
+      )}
 
-      <View accessibilityLabel="Phone settings check results" style={styles.rows}>
-        {(rows ?? phoneRows(UNCHECKED)).map((row) => (
-          <View key={row.label} style={styles.row}>
-            <View style={styles.rowHead}>
-              <AppText variant="label" style={styles.flex}>
-                {row.label}
-              </AppText>
-              <AppText
-                variant="small"
-                style={{ color: !rows ? colors.muted : row.ok ? colors.green : row.ok === null ? colors.muted : colors.coral }}
-              >
-                {rows ? answer(row) : "Not checked yet"}
-              </AppText>
-            </View>
-            {rows && row.ok === false
-              ? [...(row.details ?? []), row.fix].map((line) => (
-                  <AppText key={line} style={styles.fix}>
-                    {line}
-                  </AppText>
-                ))
-              : null}
+      {rows ? (
+        <Panel style={styles.rows}>
+          <View role="list" accessibilityLabel="Phone settings check results">
+            {[...rows]
+              .sort((a, b) => Number(a.ok !== false) - Number(b.ok !== false))
+              .map((row, index) => (
+                <View key={row.label} role="listitem" style={[styles.row, index ? styles.divider : null]}>
+                  <View style={styles.rowHead}>
+                    <AppText variant="label" style={styles.flex}>
+                      {row.label}
+                    </AppText>
+                    <AppText
+                      variant="small"
+                      style={{ color: row.ok ? colors.green : row.ok === null ? colors.muted : colors.coral }}
+                    >
+                      {answer(row)}
+                    </AppText>
+                  </View>
+                  {row.ok === false
+                    ? [...(row.details ?? []), row.fix].map((line) => (
+                        <AppText key={line} variant="muted" style={styles.fix}>
+                          {line}
+                        </AppText>
+                      ))
+                    : null}
+                </View>
+              ))}
           </View>
-        ))}
-      </View>
-
-      {rows?.some((row) => row.setup && row.ok === false) ? (
-        <Button title={APP_COPY.setUpTracking} variant="ghost" onPress={() => navigation.navigate("TrackingSetup")} />
+        </Panel>
       ) : null}
+
       {phone?.batteryUnrestricted === false || phone?.batterySaverOn === true ? (
         <Button title={APP_COPY.setupBattery} variant="ghost" onPress={() => void openBatterySettings()} />
       ) : null}
 
-      <View>
-        <TextLink
-          title="Copy for support"
-          role="button"
-          onPress={() => void copyForSupport()}
-          textStyle={styles.underline}
-        />
-        <AppText role="status" accessibilityLiveRegion="polite" style={styles.notice}>
-          {copyNotice}
-        </AppText>
-      </View>
+      {rows ? (
+        <View>
+          <TextLink
+            title={PHONE_CHECK_COPY.button}
+            role="button"
+            onPress={() => void copyResult(rows)}
+            style={styles.copy}
+          />
+          <AppText role="status" accessibilityLiveRegion="polite" variant="muted">
+            {copyNotice}
+          </AppText>
+        </View>
+      ) : null}
     </Screen>
   );
 }
 
-/** Placeholder rows before the first check, so the labels show straight away. */
-const UNCHECKED: PhoneReadiness = {
-  preciseLocation: false,
-  approximateOnly: false,
-  notifications: false,
-  locationServices: false,
-  batteryUnrestricted: false,
-  evidenceCheck: false,
-};
-
 const styles = StyleSheet.create({
   intro: { marginTop: 8, lineHeight: 24 },
-  rows: { gap: 8 },
-  row: { borderWidth: 1, borderColor: colors.edge, borderRadius: 4, padding: 12 },
+  buttons: { gap: 12 },
+  rows: { padding: 0, overflow: "hidden" },
+  row: { paddingHorizontal: 20, paddingVertical: 14 },
+  divider: { borderTopWidth: 1, borderTopColor: colors.edge },
   rowHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   flex: { flex: 1 },
-  fix: { marginTop: 4, fontSize: 12, lineHeight: 20, color: colors.muted },
-  underline: { textDecorationLine: "underline" },
-  notice: { marginTop: 4, fontSize: 12, lineHeight: 16, color: colors.muted },
+  fix: { marginTop: 4 },
+  copy: { alignSelf: "flex-start" },
 });

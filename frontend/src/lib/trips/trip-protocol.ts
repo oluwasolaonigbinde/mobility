@@ -16,7 +16,7 @@ export const DRIVER_ACTION_MESSAGES: Readonly<Record<string, string>> = {
   DRIVER_PERSON_PAYEE_NOT_APPROVED:
     "Your documents aren't currently approved for work. Check Profile.",
 };
-export const SERVER_UNREACHABLE_MESSAGE = "Could not reach the server. Please try again.";
+export const SERVER_UNREACHABLE_MESSAGE = "Could not reach the server. Try again.";
 
 /** Known start refusals require driver action; they are never an uncertain start. */
 export const START_REFUSALS: Record<string, string> = {

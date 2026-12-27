@@ -18,12 +18,12 @@ const stateText: Record<Exclude<FilePickerState, "idle">, string> = {
 
 /**
  * The website's `components/ui/file-picker.tsx`: the label, the chosen file's name, its
- * upload state, and Remove. A browser's file input offers the
- * camera and the phone's files from one button; the app shows both, as Profile's
- * renewals do. `types` is the website's `accept`. The file itself is the form's.
+ * upload state, and Remove. A browser's file input offers the camera and the phone's
+ * files from one button; the app shows both. `types` is the website's `accept`. The file itself is the form's.
  */
 export function FilePicker({
   label,
+  reason,
   types,
   file,
   state = "idle",
@@ -31,6 +31,8 @@ export function FilePicker({
   onFile,
 }: {
   label: string;
+  /** Why this file is asked for again, read before choosing one. */
+  reason?: string;
   types: readonly string[];
   file: PickedDocument | undefined;
   state?: FilePickerState;
@@ -52,6 +54,7 @@ export function FilePicker({
   return (
     <View role="group" accessibilityLabel={label} style={styles.wrap}>
       <AppText variant="label">{label}</AppText>
+      {reason ? <AppText style={styles.reason}>{reason}</AppText> : null}
       <View style={[styles.box, state === "failed" ? styles.failed : null]}>
         {file || state !== "idle" ? (
           <View style={styles.name}>
@@ -125,5 +128,6 @@ const styles = StyleSheet.create({
   stateFailed: { color: colors.coral },
   stateDone: { color: colors.green },
   buttons: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  reason: { ...text.sm, color: colors.coral },
   problem: { ...text.xs, color: colors.coral },
 });

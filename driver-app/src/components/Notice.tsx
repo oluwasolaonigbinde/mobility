@@ -1,6 +1,7 @@
 import { StyleSheet, View } from "react-native";
 import { Button } from "./Button";
 import { Panel } from "./Panel";
+import { text } from "../theme/tokens";
 import { AppText } from "./Text";
 
 /** The website's `components/driver/data-unavailable.tsx`. */
@@ -17,7 +18,9 @@ export function Notice({
     <Panel>
       {/* One alert for the words; the retry button stays its own control. */}
       <View accessible role="alert">
-        <AppText variant="h3">{title}</AppText>
+        <AppText variant="h2" style={text.lg}>
+          {title}
+        </AppText>
         {detail ? (
           <AppText variant="muted" style={styles.detail}>
             {detail}

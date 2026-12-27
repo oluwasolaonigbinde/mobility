@@ -3,7 +3,7 @@
  * fail CLOSED, and the end watermark never claims completeness the durable
  * queue cannot vouch for.
  */
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TripTracker } from "./trip-tracker";
@@ -194,7 +194,6 @@ beforeEach(() => {
     acceptedCount: 1,
     receipt: RECEIPT,
   });
-  vi.spyOn(window, "confirm").mockReturnValue(true);
 });
 
 afterEach(() => {
@@ -210,6 +209,13 @@ afterEach(() => {
     value: "visible",
   });
 });
+
+/** Presses End trip, then answers the question it opens. */
+async function endTrip(answer: "End trip" | "Keep tracking" = "End trip") {
+  await userEvent.click(screen.getByRole("button", { name: "End trip" }));
+  const question = await screen.findByRole("alertdialog", { name: "End this trip?" });
+  await userEvent.click(within(question).getByRole("button", { name: answer }));
+}
 
 describe("plain evidence delivery status", () => {
   it("says captured evidence is saved on this phone when buffered offline", async () => {
@@ -232,28 +238,28 @@ describe("plain evidence delivery status", () => {
 });
 
 describe("assignment activation authority", () => {
-  it("tells the driver to wait for Terrax Media to start the job", () => {
-    pingQueue.openPingQueue.mockResolvedValue(fakeQueue());
-    render(<TripTracker assignment={null} initialTrip={null} driverId={DRIVER_ID} />);
-
-    expect(screen.queryByText("Set up this phone")).not.toBeInTheDocument();
-    expect(screen.getByText(/wait for Terrax Media to start it/i)).toBeInTheDocument();
-    expect(screen.queryByText(/accept and activate/i)).not.toBeInTheDocument();
-  });
-
-  it("names an activated campaign that cannot start yet instead of claiming none", () => {
+  it("says why no trip can start, with the one thing to do", () => {
     pingQueue.openPingQueue.mockResolvedValue(fakeQueue());
     render(
       <TripTracker
         assignment={null}
         initialTrip={null}
         driverId={DRIVER_ID}
-        startUnavailableMessage="A few steps are still in progress before you can start trips."
-        pausedCampaignName="F7 Lagos Commuter Reach"
+        wait={{
+          heading: "F7 Lagos Commuter Reach",
+          plateNumber: "ABC-123DE",
+          text: ["Terrax Media is checking your photos."],
+          action: { label: "See your job", href: "/driver/assignments" },
+        }}
       />,
     );
-    expect(screen.getByText("F7 Lagos Commuter Reach can't start yet")).toBeInTheDocument();
-    expect(screen.queryByText(/No job yet/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "F7 Lagos Commuter Reach" })).toBeInTheDocument();
+    expect(screen.getByText("Car ABC-123DE")).toBeInTheDocument();
+    expect(screen.getByText("Terrax Media is checking your photos.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "See your job" })).toHaveAttribute(
+      "href",
+      "/driver/assignments",
+    );
     expect(screen.queryByRole("button", { name: /Start trip/ })).not.toBeInTheDocument();
   });
 });
@@ -310,7 +316,7 @@ describe("storage fail-closed (finding 5)", () => {
       }
       render(<TripTracker assignment={null} initialTrip={TRIP} driverId={DRIVER_ID} />);
       await waitFor(() => expect(runtime.watchPosition).toHaveBeenCalledTimes(1));
-      await userEvent.click(screen.getByRole("button", { name: /End trip/ }));
+      await endTrip();
       const retry = await screen.findByRole("button", { name: /Check trip status/ });
       await waitFor(() => expect(retry).toBeEnabled());
       expect(queue.forgetTrip).not.toHaveBeenCalled();
@@ -696,7 +702,8 @@ describe("single-writer lock fail-closed (finding 6)", () => {
     render(<TripTracker assignment={null} initialTrip={TRIP} driverId={DRIVER_ID} />);
 
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/can't track trips/));
-    expect(screen.getByTestId("tracking-health")).toHaveTextContent("Needs attention");
+    // The message below says what is wrong; the panel adds no second alarm.
+    expect(screen.queryByText("Needs attention")).toBeNull();
     expect(screen.getByTestId("tracking-health")).toHaveAttribute("data-runtime-health", "stopped");
     expect(screen.getByRole("button", { name: /End trip/ })).toBeDisabled();
   });
@@ -1046,7 +1053,7 @@ describe("End after location permission is withdrawn (REQ-259)", () => {
 
     const endButton = screen.getByRole("button", { name: /End trip/ });
     expect(endButton).toBeEnabled();
-    await userEvent.click(endButton);
+    await endTrip();
     await waitFor(() => expect(actions.endTripAction).toHaveBeenCalledTimes(1));
   });
 
@@ -1137,7 +1144,7 @@ describe("trip continued on a device without its record (REQ-259)", () => {
     const endButton = screen.getByRole("button", { name: /End trip/ });
     await waitFor(() => expect(endButton).toBeEnabled());
 
-    await userEvent.click(endButton);
+    await endTrip();
 
     await waitFor(() => expect(actions.endTripAction).toHaveBeenCalledTimes(1));
     expect(queue.adoptServerEvidence).toHaveBeenCalledWith(TRIP_ID, [RECEIPT]);
@@ -1258,7 +1265,7 @@ describe("trip ended by the server after 2 hours with no location (REQ-264)", ()
     await waitFor(() => expect(endButton).toBeEnabled());
     actions.getTripEvidenceAuthorityAction.mockResolvedValue(autoEnded);
 
-    await userEvent.click(endButton);
+    await endTrip();
 
     expect(await screen.findByRole("status")).toHaveTextContent(NOTICE);
     expect(screen.queryByText("Trip is already ended")).not.toBeInTheDocument();
@@ -1279,7 +1286,7 @@ describe("trip ended by the server after 2 hours with no location (REQ-264)", ()
       sealReason: "client_complete",
     });
 
-    await userEvent.click(endButton);
+    await endTrip();
 
     await waitFor(() => expect(actions.reconcileTripEvidenceAction).toHaveBeenCalled());
     expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
@@ -1295,7 +1302,7 @@ describe("trip ended by the server after 2 hours with no location (REQ-264)", ()
     await waitFor(() => expect(endButton).toBeEnabled());
     actions.getTripEvidenceAuthorityAction.mockResolvedValue(autoEnded);
 
-    await userEvent.click(endButton);
+    await endTrip();
 
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: /End trip/ })).not.toBeInTheDocument(),
@@ -1342,7 +1349,7 @@ describe("end watermark honesty (finding 5)", () => {
 
     const endButton = screen.getByRole("button", { name: /End trip/ });
     await waitFor(() => expect(endButton).toBeEnabled());
-    await userEvent.click(endButton);
+    await endTrip();
 
     await waitFor(() => expect(actions.reconcileTripEvidenceAction).toHaveBeenCalledWith(TRIP_ID));
     expect(queue.forgetTrip).not.toHaveBeenCalled();
@@ -1369,7 +1376,7 @@ describe("end watermark honesty (finding 5)", () => {
 
     const endButton = screen.getByRole("button", { name: /End trip/ });
     await waitFor(() => expect(endButton).toBeEnabled());
-    await userEvent.click(endButton);
+    await endTrip();
 
     await waitFor(() => expect(screen.getByRole("button", { name: /Start trip/ })).toBeVisible());
     expect(queue.forgetTrip).not.toHaveBeenCalled();
@@ -1385,7 +1392,7 @@ describe("end watermark honesty (finding 5)", () => {
 
     const endButton = screen.getByRole("button", { name: /End trip/ });
     await waitFor(() => expect(endButton).toBeEnabled());
-    await userEvent.click(endButton);
+    await endTrip();
 
     await waitFor(() => expect(queue.forgetTrip).toHaveBeenCalledWith(TRIP_ID));
     expect(actions.reconcileTripEvidenceAction).not.toHaveBeenCalled();
@@ -1398,7 +1405,7 @@ describe("end watermark honesty (finding 5)", () => {
 
     const endButton = screen.getByRole("button", { name: /End trip/ });
     await waitFor(() => expect(endButton).toBeEnabled());
-    await userEvent.click(endButton);
+    await endTrip();
 
     await waitFor(() => expect(actions.endTripAction).toHaveBeenCalledTimes(1));
     expect(actions.endTripAction).toHaveBeenCalledWith(
@@ -1417,13 +1424,15 @@ describe("end watermark honesty (finding 5)", () => {
     const endButton = screen.getByRole("button", { name: /End trip/ });
     await waitFor(() => expect(endButton).toBeEnabled());
     await userEvent.click(endButton);
+    const question = await screen.findByRole("alertdialog", { name: "End this trip?" });
+    expect(question).toHaveTextContent(/not reached Cardvert/);
+    await userEvent.click(within(question).getByRole("button", { name: "End trip" }));
 
     await waitFor(() => expect(actions.endTripAction).toHaveBeenCalledTimes(1));
     expect(actions.endTripAction).toHaveBeenCalledWith(
       TRIP_ID,
       expect.objectContaining({ complete: false }),
     );
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringMatching(/not reached Cardvert/));
   });
 
   it("forces clientComplete false when diagnostic dead letters remain", async () => {
@@ -1437,7 +1446,7 @@ describe("end watermark honesty (finding 5)", () => {
     render(<TripTracker assignment={null} initialTrip={TRIP} driverId={DRIVER_ID} />);
     const endButton = screen.getByRole("button", { name: /End trip/ });
     await waitFor(() => expect(endButton).toBeEnabled());
-    await userEvent.click(endButton);
+    await endTrip();
 
     await waitFor(() => expect(actions.endTripAction).toHaveBeenCalledTimes(1));
     expect(actions.endTripAction).toHaveBeenCalledWith(
@@ -1479,6 +1488,8 @@ describe("end watermark honesty (finding 5)", () => {
 
       expect(actions.endTripAction).not.toHaveBeenCalled();
       resolveUpload({ acknowledged: true, acceptedCount: 1, receipt: RECEIPT });
+      const question = await vi.waitFor(() => screen.getByRole("alertdialog"));
+      fireEvent.click(within(question).getByRole("button", { name: "End trip" }));
       await vi.waitFor(() => expect(actions.endTripAction).toHaveBeenCalledTimes(1));
       expect(queue.acknowledgeBatch).toHaveBeenCalledWith(BATCH, RECEIPT);
     } finally {
@@ -1498,7 +1509,7 @@ describe("end watermark honesty (finding 5)", () => {
 
     const endButton = screen.getByRole("button", { name: /End trip/ });
     await waitFor(() => expect(endButton).toBeEnabled());
-    await userEvent.click(endButton);
+    await endTrip();
     await waitFor(() => expect(actions.endTripAction).toHaveBeenCalledTimes(1));
 
     expect(queue.acknowledgeBatch).not.toHaveBeenCalled();
@@ -1533,7 +1544,7 @@ describe("end watermark honesty (finding 5)", () => {
 
     const endButton = screen.getByRole("button", { name: /End trip/ });
     await waitFor(() => expect(endButton).toBeEnabled());
-    await userEvent.click(endButton);
+    await endTrip();
     await waitFor(() => expect(actions.endTripAction).toHaveBeenCalledTimes(1));
 
     // The evidence stays queued through End, then the ended-policy authority
@@ -1568,7 +1579,7 @@ describe("end watermark honesty (finding 5)", () => {
 
     const endButton = screen.getByRole("button", { name: /End trip/ });
     await waitFor(() => expect(endButton).toBeEnabled());
-    await userEvent.click(endButton);
+    await endTrip();
     await waitFor(() => expect(actions.endTripAction).toHaveBeenCalledTimes(1));
 
     expect(queue.dropBatch).toHaveBeenCalledWith(BATCH.key, {
@@ -1598,11 +1609,11 @@ describe("end watermark honesty (finding 5)", () => {
     await waitFor(() => expect(endButton).toBeEnabled());
     await waitFor(() => expect(runtime.watchPosition).toHaveBeenCalledTimes(1));
 
-    await userEvent.click(endButton);
+    await endTrip();
 
     await waitFor(() => expect(actions.getCurrentTripAction).toHaveBeenCalledTimes(2));
     expect(runtime.watchPosition).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(/No job yet/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "End trip" })).toBeNull();
   });
 
   it("keeps the frozen End boundary while an unknown End still appears active", async () => {
@@ -1618,7 +1629,7 @@ describe("end watermark honesty (finding 5)", () => {
     await waitFor(() => expect(endButton).toBeEnabled());
     await waitFor(() => expect(runtime.watchPosition).toHaveBeenCalledTimes(1));
 
-    await userEvent.click(endButton);
+    await endTrip();
 
     await waitFor(() => expect(actions.getCurrentTripAction).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(runtime.watchPosition).toHaveBeenCalledTimes(1));
@@ -1640,7 +1651,7 @@ describe("end watermark honesty (finding 5)", () => {
     await waitFor(() => expect(endButton).toBeEnabled());
     await waitFor(() => expect(runtime.watchPosition).toHaveBeenCalledTimes(1));
 
-    await userEvent.click(endButton);
+    await endTrip();
 
     const reconcile = await screen.findByRole("button", { name: /Check trip status/ });
     expect(reconcile).toBeEnabled();
@@ -1686,7 +1697,7 @@ describe("end watermark honesty (finding 5)", () => {
     await waitFor(() => expect(endButton).toBeEnabled());
     await waitFor(() => expect(runtime.watchPosition).toHaveBeenCalledTimes(1));
 
-    await userEvent.click(endButton);
+    await endTrip();
     const retry = await screen.findByRole("button", { name: /Check trip status/ });
     expect(retry).toBeEnabled();
     expect(queue.forgetTrip).not.toHaveBeenCalled();
@@ -1703,7 +1714,7 @@ describe("end watermark honesty (finding 5)", () => {
     expect(runtime.watchPosition).toHaveBeenCalledTimes(1);
 
     await userEvent.click(screen.getByRole("button", { name: /Check trip status/ }));
-    await screen.findByText(/No job yet/i);
+    await waitFor(() => expect(screen.queryByRole("button")).toBeNull());
     expect(actions.endTripAction.mock.calls[2]![1]).toEqual(savedManifest);
     expect(queue.freezeEnd).toHaveBeenCalledTimes(1);
     expect(queue.forgetTrip).toHaveBeenCalledWith(TRIP_ID);
@@ -1733,13 +1744,12 @@ describe("end watermark honesty (finding 5)", () => {
     const runtime = installRuntime();
     pingQueue.openPingQueue.mockResolvedValue(fakeQueue());
     actions.getCurrentTripAction.mockResolvedValue({ trip: TRIP, outcome: "started" });
-    vi.mocked(window.confirm).mockReturnValue(false);
     render(<TripTracker assignment={null} initialTrip={TRIP} driverId={DRIVER_ID} />);
     const endButton = screen.getByRole("button", { name: /End trip/ });
     await waitFor(() => expect(endButton).toBeEnabled());
     await waitFor(() => expect(runtime.watchPosition).toHaveBeenCalledTimes(1));
 
-    await userEvent.click(endButton);
+    await endTrip("Keep tracking");
 
     await waitFor(() => expect(actions.getCurrentTripAction).toHaveBeenCalledTimes(2));
     expect(actions.endTripAction).not.toHaveBeenCalled();
@@ -2101,10 +2111,10 @@ describe("correction End generation and current-trip recovery", () => {
     });
     render(<TripTracker assignment={null} initialTrip={TRIP} driverId={DRIVER_ID} />);
     await waitFor(() => expect(screen.getByRole("button", { name: /End trip/ })).toBeEnabled());
-    await userEvent.click(screen.getByRole("button", { name: /End trip/ }));
+    await endTrip();
     await waitFor(() => expect(order).toContain("reconcile"));
     expect(order).toEqual(["settled", "reconcile"]);
-    expect(screen.getByText(/No job yet/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "End trip" })).toBeNull();
   });
 
   it("fences a visibility preparation and an old GPS callback across End", async () => {
@@ -2133,7 +2143,7 @@ describe("correction End generation and current-trip recovery", () => {
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
     act(() => document.dispatchEvent(new Event("visibilitychange")));
     await waitFor(() => expect(finishResume).toBeDefined());
-    await userEvent.click(screen.getByRole("button", { name: /End trip/ }));
+    await endTrip();
     await waitFor(() => expect(actions.endTripAction).toHaveBeenCalledTimes(1));
     await act(async () => finishResume({ scope: "/driver/" }));
     act(() =>
@@ -2175,12 +2185,11 @@ describe("signed partial acknowledgement display", () => {
         coords: { latitude: 6.4, longitude: 3.4, accuracy: 5, speed: 2, heading: 90 },
       } as GeolocationPosition),
     );
-    await waitFor(() =>
-      expect(screen.getByTestId("tracking-health")).toHaveTextContent("Needs attention"),
-    );
-    expect(screen.getByText("The recorded speed was too high")).toBeInTheDocument();
+    expect(
+      await screen.findByText(/^Some trip updates weren't accepted: .*speed was too high/i),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/rejected samples/i)).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /End trip/ }));
+    await endTrip();
     await waitFor(() => expect(queue.freezeEnd).toHaveBeenCalledWith(TRIP_ID, false));
     expect(queue.forgetTrip).not.toHaveBeenCalled();
   });
@@ -2264,7 +2273,7 @@ it("fails closed when the durable End marker cannot commit", async () => {
   pingQueue.openPingQueue.mockResolvedValue(queue);
   render(<TripTracker assignment={null} initialTrip={TRIP} driverId={DRIVER_ID} />);
   await waitFor(() => expect(screen.getByRole("button", { name: /End trip/ })).toBeEnabled());
-  await userEvent.click(screen.getByRole("button", { name: /End trip/ }));
+  await endTrip();
   await waitFor(() =>
     expect(screen.getByRole("alert")).toHaveTextContent(
       /could not save your request to end the trip/,
@@ -2395,8 +2404,7 @@ describe("shared tracker wording on failed uploads, End and Start", () => {
     expect(actions.sendPingBatchAction).not.toHaveBeenCalled();
 
     queue.unsyncedCount.mockResolvedValue(0);
-    await userEvent.click(screen.getByRole("button", { name: /End trip/ }));
-    await waitFor(() => expect(window.confirm).toHaveBeenCalled());
+    await endTrip();
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Cardvert couldn't check how this trip's locations should be saved. Try again.",
     );

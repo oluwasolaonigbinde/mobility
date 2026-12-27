@@ -33,7 +33,14 @@ export function ComplaintScreen() {
   });
   useReloadOnFocus(reload);
 
-  const back = <TextLink title="← Help" onPress={() => navigation.navigate("HelpList")} style={styles.back} />;
+  const back = (
+    <TextLink
+      title="← Help"
+      accessibilityLabel="Help"
+      onPress={() => navigation.navigate("HelpList")}
+      style={styles.back}
+    />
+  );
   const unavailable = (onRetry?: () => void) => (
     <Panel>
       <HelpUnavailable what="This conversation" onRetry={onRetry} />

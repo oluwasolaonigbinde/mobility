@@ -33,7 +33,7 @@ describe("submitFraudDisputeAction", () => {
     await expect(
       submitFraudDisputeAction({}, disputeForm("  GPS paused near the bridge.  ")),
     ).resolves.toEqual({
-      done: "Your dispute was submitted for staff review.",
+      done: "Dispute sent to Terrax Media.",
     });
     expect(mocks.post).toHaveBeenCalledWith("/api/v1/driver/fraud-holds/{flag_id}/disputes", {
       params: { path: { flag_id: FLAG_ID } },
@@ -44,7 +44,7 @@ describe("submitFraudDisputeAction", () => {
 
   it("rejects a blank message without a backend call", async () => {
     await expect(submitFraudDisputeAction({}, disputeForm("   "))).resolves.toEqual({
-      error: "Tell us what you would like reviewed",
+      error: "Say what happened on this trip.",
     });
     expect(mocks.post).not.toHaveBeenCalled();
   });
@@ -60,13 +60,19 @@ describe("submitFraudDisputeAction", () => {
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
 
-  it.each([401, 403])("does not retry a revoked or unauthorized session (%s)", async (status) => {
-    mocks.post.mockRejectedValue(
-      new ApiError(status, { code: "SESSION_REJECTED", message: "private auth detail" }),
-    );
+  it.each([
+    [401, "SESSION_REJECTED", "You've been signed out. Sign in again."],
+    [403, "FORBIDDEN", "You can't dispute this trip."],
+    [
+      409,
+      "FRAUD_FLAG_NOT_DISPUTABLE",
+      "This check is closed, so it can't be disputed. Refresh to see the result.",
+    ],
+  ])("says why a refused dispute can't be sent (%s %s)", async (status, code, error) => {
+    mocks.post.mockRejectedValue(new ApiError(status, { code, message: "private detail" }));
 
     await expect(submitFraudDisputeAction({}, disputeForm("Please review."))).resolves.toEqual({
-      error: "You've been signed out. Sign in again.",
+      error,
     });
     expect(mocks.post).toHaveBeenCalledOnce();
     expect(mocks.revalidatePath).not.toHaveBeenCalled();

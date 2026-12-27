@@ -16,12 +16,12 @@ export function JobAreas({ job }: { job: FrozenJob }) {
         <AreaNames title="Where to drive" names={job.areas} look={target} />
       ) : (
         <AppText variant="muted">
-          Your job areas couldn&apos;t be loaded. Check Jobs or contact Terrax Media.
+          Your job areas couldn&apos;t be loaded. Contact Terrax Media before driving.
         </AppText>
       )}
       {job.excluded === null ? (
         <AppText variant="muted">
-          Areas to avoid couldn&apos;t be loaded. Check Jobs or contact Terrax Media before driving.
+          Areas to avoid couldn&apos;t be loaded. Contact Terrax Media before driving.
         </AppText>
       ) : job.excluded.length ? (
         <AreaNames title="Avoid" names={job.excluded} look={avoid} />

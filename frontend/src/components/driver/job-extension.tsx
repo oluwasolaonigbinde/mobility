@@ -4,10 +4,18 @@ import { useRef, useState, useTransition } from "react";
 import { stopJobAction } from "@/app/driver/(portal)/assignments/actions";
 import { Button } from "@/components/ui/button";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
+import { FormMessage } from "@/components/ui/form-message";
+import { cx } from "@/lib/cx";
 import { JOB_ENDED, type JobExtensionView } from "@/lib/driver/assignments";
 
 /** On Home and the job card: the job's later end, and the earlier date it can still stop on. */
-export function JobExtension({ view }: { view: JobExtensionView | null }) {
+export function JobExtension({
+  view,
+  className,
+}: {
+  view: JobExtensionView | null;
+  className?: string;
+}) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | undefined>();
   const [stopped, setStopped] = useState(false);
@@ -18,7 +26,7 @@ export function JobExtension({ view }: { view: JobExtensionView | null }) {
   const stop = view?.stop;
 
   return (
-    <div className="border-edge border-y py-4">
+    <div className={cx("border-edge border-y py-4", className)}>
       {view ? (
         <p className="text-sm leading-6">{view.message}</p>
       ) : stopped ? (
@@ -36,7 +44,7 @@ export function JobExtension({ view }: { view: JobExtensionView | null }) {
             onClick={() => setConfirming(true)}
             className="mt-3 h-11 w-full"
           >
-            {pending ? "Working…" : stop.label}
+            {pending ? "Stopping…" : stop.button}
           </Button>
           <p className="text-muted mt-2 text-sm">{stop.until}</p>
           <ConfirmationDialog
@@ -60,11 +68,7 @@ export function JobExtension({ view }: { view: JobExtensionView | null }) {
           />
         </>
       ) : null}
-      {error ? (
-        <p role="alert" className="text-coral mt-2 text-sm">
-          {error}
-        </p>
-      ) : null}
+      <FormMessage className="mt-2">{error}</FormMessage>
     </div>
   );
 }

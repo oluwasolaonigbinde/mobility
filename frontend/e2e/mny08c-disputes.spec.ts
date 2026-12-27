@@ -48,10 +48,10 @@ test("driver dispute and staff reply persist across the isolated cross-role flow
   try {
     await page.goto(tripUrl);
     const hold = page.getByTestId(`driver-fraud-hold-${seedHold.id}`);
-    await expect(hold.getByRole("button", { name: "Submit dispute" })).toBeVisible();
+    await expect(hold.getByRole("button", { name: "Send dispute" })).toBeVisible();
 
-    await hold.getByLabel("Dispute message").fill(message);
-    await hold.getByRole("button", { name: "Submit dispute" }).click();
+    await hold.getByLabel("What happened on this trip?").fill(message);
+    await hold.getByRole("button", { name: "Send dispute" }).click();
     await expect(hold.getByText(message)).toBeVisible();
     await expect(hold.getByText("Waiting for a reply")).toBeVisible();
     await expect(hold).not.toContainText(/Why this trip was flagged|fingerprint|matched trip/i);

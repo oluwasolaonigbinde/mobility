@@ -103,7 +103,7 @@ export function DriverLogoutButton() {
   return (
     <SessionLogoutButton
       label="Sign out"
-      className="text-muted hover:text-coral text-sm font-medium transition-colors"
+      className="text-muted hover:text-coral min-h-11 text-sm font-medium transition-colors"
     />
   );
 }

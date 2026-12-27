@@ -1,8 +1,10 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import type { components } from "@/lib/api/schema";
+import { PortalIcon } from "@/components/brand/portal-icon";
 import { BackLink } from "@/components/ui/back-link";
 import { DataUnavailable } from "@/components/ui/data-unavailable";
 import { FirstRows } from "@/components/ui/first-rows";
@@ -59,9 +61,12 @@ function ComplaintRow({ party, item }: { party: ComplaintParty; item: Summary })
 export async function ComplaintHelpPage({
   party,
   driverPayText,
+  notice,
 }: {
   party: ComplaintParty;
   driverPayText?: string;
+  /** What needs a message now, under the page's title. */
+  notice?: ReactNode;
 }) {
   const api = createApiClient(await getSessionToken());
   const [list, options] = await Promise.all([
@@ -87,23 +92,8 @@ export async function ComplaintHelpPage({
         action={party === "driver" ? raiseDriverComplaintAction : raiseAdvertiserComplaintAction}
         references={options.state === "ready" ? options.data : null}
       />
+      {notice}
 
-      {party === "driver" ? (
-        <>
-          <Panel className="p-5">
-            <p className="text-sm leading-6">{driverPayText}</p>
-          </Panel>
-          <details className="border-edge rounded-lg border p-4">
-            <summary className="cursor-pointer text-sm font-medium">Phone setup</summary>
-            <p className="text-muted mt-2 text-sm">
-              Add Cardvert to your Home Screen and keep it open while driving.
-            </p>
-            <Link href="/driver/capabilities" className="text-amber mt-2 inline-block text-sm">
-              Check this phone
-            </Link>
-          </details>
-        </>
-      ) : null}
       <Panel className="overflow-hidden">
         <div className="border-edge border-b px-5 py-3.5">
           <h2 className="font-display text-lg font-semibold">Your messages</h2>
@@ -135,6 +125,28 @@ export async function ComplaintHelpPage({
           />
         )}
       </Panel>
+      {party === "driver" ? (
+        <>
+          <Panel className="p-5">
+            <h2 className="font-display text-lg font-semibold">How you&apos;re paid</h2>
+            <p className="mt-2 text-sm leading-6">{driverPayText}</p>
+          </Panel>
+          <Panel className="overflow-hidden">
+            <Link
+              href="/driver/capabilities"
+              className="hover:bg-raised flex items-center gap-3 px-5 py-3.5 transition-colors"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium">Phone settings check</span>
+                <span className="text-muted mt-0.5 block text-sm">
+                  Add Cardvert to your Home Screen and keep it open while driving.
+                </span>
+              </span>
+              <PortalIcon name="right" className="text-muted size-5 shrink-0" />
+            </Link>
+          </Panel>
+        </>
+      ) : null}
     </div>
   );
 }

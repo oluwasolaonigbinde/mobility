@@ -25,7 +25,7 @@ export default async function DriverHomePage() {
   const api = createApiClient(await getSessionToken());
   const [work, earnings] = await Promise.all([loadDriverCampaignJourney(), loadDailyEarnings(api)]);
   if (earnings.state === "auth") redirect("/login");
-  const { job, heading, text, alert, start, action, phoneSetup } = presentHomeWork(work);
+  const { job, heading, text, alert, start, action, phoneSetup, offer } = presentHomeWork(work);
   return (
     <FreshDriverAuthority
       refreshKey={crypto.randomUUID()}
@@ -69,8 +69,23 @@ export default async function DriverHomePage() {
             />
           ) : null}
         </Panel>
+        {offer ? (
+          <Panel className="flex items-center justify-between gap-4 px-5 py-2">
+            <p>{offer.title}</p>
+            <Link
+              href={offer.action.href}
+              className="text-amber inline-flex min-h-11 shrink-0 items-center font-medium"
+            >
+              {offer.action.label}
+            </Link>
+          </Panel>
+        ) : null}
         {earnings.state === "ready" ? (
-          <Earnings money={presentHomeEarnings(earnings.data, new Date())} />
+          <Earnings
+            money={presentHomeEarnings(earnings.data, new Date())}
+            // The card above already has the way there.
+            asked={action?.href}
+          />
         ) : (
           <DataUnavailable what="Your earnings" reason="operational" retryHref="/driver" />
         )}
@@ -80,7 +95,8 @@ export default async function DriverHomePage() {
   );
 }
 
-function Earnings({ money }: { money: HomeEarnings }) {
+function Earnings({ money, asked }: { money: HomeEarnings; asked?: string }) {
+  const bank = money.bankNeeded;
   return (
     <Panel className="p-5">
       <div className="flex items-baseline justify-between gap-4">
@@ -121,6 +137,19 @@ function Earnings({ money }: { money: HomeEarnings }) {
           {note}
         </p>
       ))}
+      {bank ? (
+        <>
+          <p className="text-coral mt-3 text-sm leading-6">{bank.text}</p>
+          {bank.link.href === asked ? null : (
+            <Link
+              href={bank.link.href}
+              className="text-amber inline-flex min-h-11 items-center text-sm font-medium"
+            >
+              {bank.link.label}
+            </Link>
+          )}
+        </>
+      ) : null}
     </Panel>
   );
 }
