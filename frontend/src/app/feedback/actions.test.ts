@@ -26,7 +26,7 @@ beforeEach(() => {
 
 it("updates a status with no password or token and refreshes the list", async () => {
   mocks.fetch.mockResolvedValue(Response.json({ id: ID, status: "resolved" }));
-  await setFeedbackStatusAction(form({ id: ID, status: "resolved" }));
+  expect(await setFeedbackStatusAction({}, form({ id: ID, status: "resolved" }))).toEqual({});
   expect(sent().method).toBe("PATCH");
   expect(sent().url).toBe(`http://api.test/api/v1/feedback/${ID}/status`);
   expect(sent().headers.get("authorization")).toBeNull();
@@ -38,15 +38,17 @@ it("updates a status with no password or token and refreshes the list", async ()
 it.each([
   { id: "not-a-uuid", status: "resolved" },
   { id: ID, status: "deleted" },
-])("ignores a bad status request %j", async (values) => {
-  await setFeedbackStatusAction(form(values));
+])("refuses a bad status request %j", async (values) => {
+  expect((await setFeedbackStatusAction({}, form(values))).error).toBeTruthy();
   expect(mocks.fetch).not.toHaveBeenCalled();
   expect(mocks.revalidate).not.toHaveBeenCalled();
 });
 
-it("refreshes the list after an unknown id or an outage", async () => {
+it("says an unknown id or an outage failed, and refreshes the list", async () => {
   mocks.fetch.mockResolvedValueOnce(apiError(404)).mockResolvedValueOnce(apiError(503));
-  await setFeedbackStatusAction(form({ id: ID, status: "resolved" }));
-  await setFeedbackStatusAction(form({ id: ID, status: "opened" }));
+  for (const status of ["resolved", "opened"])
+    expect(await setFeedbackStatusAction({}, form({ id: ID, status }))).toEqual({
+      error: "That didn't work. Try again.",
+    });
   expect(mocks.revalidate).toHaveBeenCalledTimes(2);
 });

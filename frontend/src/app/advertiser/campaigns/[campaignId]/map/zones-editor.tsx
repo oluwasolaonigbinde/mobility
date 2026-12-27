@@ -380,7 +380,7 @@ export function ZonesEditor({
             </div>
           ) : null}
           {/* Legend */}
-          <div className="micro bg-bg/85 absolute bottom-3 left-3 z-10 flex gap-3 rounded-lg px-3 py-2 backdrop-blur">
+          <div className="micro bg-bg/85 absolute bottom-10 left-3 z-10 flex gap-3 rounded-lg px-3 py-2 backdrop-blur">
             {(Object.keys(ZONE_TYPE_META) as ZoneType[]).map((t) => (
               <span key={t} className="flex items-center gap-1.5">
                 <span
