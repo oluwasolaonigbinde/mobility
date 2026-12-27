@@ -199,6 +199,7 @@ export function Reports({
                 <div className="min-w-0 md:col-span-2">
                   <SelectField
                     label="Campaign"
+                    autoFocus={opened}
                     value={pending ? pending.campaign_id || "all" : selection}
                     disabled={locked || !!pending}
                     onChange={(event) => setSelection(event.target.value)}
@@ -215,6 +216,7 @@ export function Reports({
               <Field
                 label="From"
                 type="date"
+                autoFocus={opened && Boolean(campaignId)}
                 required
                 value={pending?.start_date || start}
                 max={end || yesterday}
