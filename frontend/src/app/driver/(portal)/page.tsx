@@ -25,7 +25,7 @@ export default async function DriverHomePage() {
   const api = createApiClient(await getSessionToken());
   const [work, earnings] = await Promise.all([loadDriverCampaignJourney(), loadDailyEarnings(api)]);
   if (earnings.state === "auth") redirect("/login");
-  const { job, heading, text, alert, start, action } = presentHomeWork(work);
+  const { job, heading, text, alert, start, action, phoneSetup } = presentHomeWork(work);
   return (
     <FreshDriverAuthority
       refreshKey={crypto.randomUUID()}
@@ -74,7 +74,7 @@ export default async function DriverHomePage() {
         ) : (
           <DataUnavailable what="Your earnings" reason="operational" retryHref="/driver" />
         )}
-        <PhonePrompt driverId={me.user.id} />
+        {phoneSetup ? <PhonePrompt driverId={me.user.id} /> : null}
       </div>
     </FreshDriverAuthority>
   );

@@ -17,6 +17,8 @@ export interface HomeWork {
   /** Start trip itself is the action. */
   start: boolean;
   action?: DriverAction;
+  /** Setting up the phone is no use to someone who can't make trips. */
+  phoneSetup: boolean;
 }
 
 const PAY_STARTS = "Pay starts only once a campaign is running on your car.";
@@ -33,6 +35,9 @@ export function presentHomeWork(work: LoadedDriverCampaignJourney): HomeWork {
     // Under a job's own name, the title is the first thing said.
     text: job && title ? [title, ...text] : text,
     start: false,
+    phoneSetup: !work.journey.steps.some(
+      ({ id, state }) => id === "application" && state === "blocked",
+    ),
     ...rest,
   });
 

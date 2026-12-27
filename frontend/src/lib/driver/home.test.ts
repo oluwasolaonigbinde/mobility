@@ -68,6 +68,7 @@ describe("Home's first card", () => {
       heading: "Abuja Pilot",
       text: [],
       start: true,
+      phoneSetup: true,
     });
   });
 
@@ -172,6 +173,12 @@ describe("Home's first card", () => {
       ],
       action: { label: "Add where you drive", href: "/driver/profile#details" },
     });
+  });
+
+  it("offers no phone set-up to a suspended driver, who can't make trips", () => {
+    expect(
+      presentHomeWork(work({ profile: { state: "available", value: "suspended" } })),
+    ).toMatchObject({ heading: "Abuja Pilot", phoneSetup: false });
   });
 
   it("leads to an open offer", () => {
