@@ -116,19 +116,30 @@ def silent_broad_except(path: str, tree: ast.Module) -> Iterator[tuple[int, str]
         )
 
 
+def _calls(nodes: list[ast.stmt]) -> set[str]:
+    return {_name(item) for item in _walk_same_scope(nodes) if isinstance(item, ast.Call)}
+
+
 def rollback_in_integrity_handler(path: str, tree: ast.Module) -> Iterator[tuple[int, str]]:
-    """954d9a41: rolling the whole session back on an expected conflict threw away
-    the caller's earlier writes. Wrap the flush in ``session.begin_nested()``."""
+    """954d9a41: rolling the whole session back when a flush hit an expected
+    conflict threw away the caller's earlier writes. Wrap the flush in
+    ``session.begin_nested()``. A failed commit is the owner's to roll back."""
     for node in ast.walk(tree):
-        if not isinstance(node, ast.ExceptHandler) or "IntegrityError" not in _caught(node):
+        if not isinstance(node, ast.Try):
             continue
-        for item in _walk_same_scope(node.body):
-            if isinstance(item, ast.Call) and _name(item) == "rollback":
-                yield (
-                    item.lineno,
-                    "do not roll the session back on IntegrityError in a service; "
-                    "put the flush in session.begin_nested()",
-                )
+        tried = _calls(node.body)
+        if "flush" not in tried or "commit" in tried:
+            continue
+        for handler in node.handlers:
+            if "IntegrityError" not in _caught(handler):
+                continue
+            for item in _walk_same_scope(handler.body):
+                if isinstance(item, ast.Call) and _name(item) == "rollback":
+                    yield (
+                        item.lineno,
+                        "do not roll the session back when a flush hits IntegrityError in "
+                        "a service; put the flush in session.begin_nested()",
+                    )
 
 
 def redis_without_timeouts(path: str, tree: ast.Module) -> Iterator[tuple[int, str]]:
@@ -140,9 +151,13 @@ def redis_without_timeouts(path: str, tree: ast.Module) -> Iterator[tuple[int, s
         target = _dotted(node.func)
         if target not in {"Redis", "Redis.from_url", "redis.from_url", "from_url"}:
             continue
-        if any(keyword.arg is None for keyword in node.keywords):
-            continue  # **options: cannot be judged here
-        missing = needed - {keyword.arg for keyword in node.keywords}
+        given = {keyword.arg: keyword.value for keyword in node.keywords}
+        for name in sorted(needed & given.keys()):
+            value = given[name]
+            if isinstance(value, ast.Constant) and value.value is None:
+                yield node.lineno, f"Redis client needs a real {name}, not None"
+        # With **options the missing ones may be inside it; explicit ones are still checked.
+        missing = set() if None in given else needed - given.keys()
         if missing:
             yield node.lineno, f"Redis client needs {' and '.join(sorted(missing))}"
 
@@ -180,7 +195,7 @@ def file_config_disables_loggers(path: str, tree: ast.Module) -> Iterator[tuple[
 
 
 def second_admin_check(path: str, tree: ast.Module) -> Iterator[tuple[int, str]]:
-    """a3f5b594, 6779f3ac: a private copy of the active-admin check drifted from
+    """a3f5b594: a private copy of the active-admin check drifted from
     the real one."""
     for node in ast.walk(tree):
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and ADMIN_CHECK.fullmatch(

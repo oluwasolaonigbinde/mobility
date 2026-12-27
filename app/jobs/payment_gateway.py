@@ -107,6 +107,8 @@ async def sweep_payment_gateway_events(ctx: dict[str, Any]) -> dict[str, int]:
         try:
             await process_payment_gateway_event_job(ctx, str(event_id))
             processed += 1
-        except Exception:  # pattern-ok: silent-broad-except: the event job reports its own failure
+        except Exception as exc:
+            # Whatever the event job did not report itself; an error is reported once.
+            report_unexpected(exc)
             failed += 1
     return {"selected": len(event_ids), "processed": processed, "failed": failed}

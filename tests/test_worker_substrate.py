@@ -132,9 +132,9 @@ def test_worker_settings_importable_without_broker_or_database() -> None:
         "generate_campaign_report",
     }
     # Every sweep the jobs package defines is scheduled, however many there are.
-    scheduled = {inspect.unwrap(job.coroutine).__qualname__ for job in WorkerSettings.cron_jobs}
+    scheduled = {inspect.unwrap(job.coroutine) for job in WorkerSettings.cron_jobs}
     defined = {
-        name
+        value
         for module in pkgutil.iter_modules(app.jobs.__path__)
         for name, value in vars(importlib.import_module(f"app.jobs.{module.name}")).items()
         if name.startswith("sweep_")

@@ -50,32 +50,72 @@ const noServerModulesInClient = {
   },
 };
 
-// f1126a12: error reports left the browser unfiltered.
+// f1126a12: error reports left the browser unfiltered. Every init of the Sentry
+// SDK passes beforeSend, and not as undefined or null.
+const SENTRY_SDK = "@sentry/nextjs";
+
 const sentryInitFilters = {
   meta: {
     type: "problem",
-    docs: { description: "Sentry.init must pass beforeSend." },
+    docs: { description: "Sentry init must pass beforeSend." },
     messages: {
-      unfiltered: "Sentry.init needs beforeSend, so every report passes the privacy filter.",
+      unfiltered: "Sentry init needs beforeSend, so every report passes the privacy filter.",
     },
     schema: [],
   },
   create(context) {
+    const namespaces = new Set(); // import * as Sentry, import Sentry
+    const inits = new Set(); // import { init }, import { init as start }
+    const isSdkImport = (node) =>
+      node?.type === "ImportExpression" && node.source.value === SENTRY_SDK;
+    // import("@sentry/nextjs").then((sentry) => ...): the callback's parameter is the SDK.
+    const noteThenParameter = (node) => {
+      const { callee } = node;
+      if (
+        callee.type === "MemberExpression" &&
+        callee.property.name === "then" &&
+        isSdkImport(callee.object) &&
+        node.arguments[0]?.params?.[0]?.type === "Identifier"
+      ) {
+        namespaces.add(node.arguments[0].params[0].name);
+      }
+    };
+    const isInit = ({ callee }) =>
+      callee.type === "Identifier"
+        ? inits.has(callee.name)
+        : callee.type === "MemberExpression" &&
+          (callee.property.name === "init" || callee.property.value === "init") &&
+          ((callee.object.type === "Identifier" && namespaces.has(callee.object.name)) ||
+            (callee.object.type === "AwaitExpression" && isSdkImport(callee.object.argument)));
+    const filters = (options) =>
+      options?.type === "ObjectExpression" &&
+      options.properties.some(
+        (property) =>
+          property.type === "Property" &&
+          (property.key.name === "beforeSend" || property.key.value === "beforeSend") &&
+          !(property.value.type === "Identifier" && property.value.name === "undefined") &&
+          !(property.value.type === "Literal" && property.value.value === null),
+      );
     return {
-      CallExpression(node) {
-        const { callee } = node;
-        if (
-          callee.type !== "MemberExpression" ||
-          callee.property.name !== "init" ||
-          !/^sentry$/i.test(callee.object.name ?? "")
-        ) {
-          return;
+      ImportDeclaration(node) {
+        if (node.source.value !== SENTRY_SDK) return;
+        for (const specifier of node.specifiers) {
+          if (specifier.type === "ImportSpecifier") {
+            if (specifier.imported.name === "init") inits.add(specifier.local.name);
+          } else {
+            namespaces.add(specifier.local.name);
+          }
         }
-        const [options] = node.arguments;
-        const filtered =
-          options?.type === "ObjectExpression" &&
-          options.properties.some((property) => property.key?.name === "beforeSend");
-        if (!filtered) context.report({ node, messageId: "unfiltered" });
+      },
+      VariableDeclarator(node) {
+        const value = node.init?.type === "AwaitExpression" ? node.init.argument : null;
+        if (isSdkImport(value) && node.id.type === "Identifier") namespaces.add(node.id.name);
+      },
+      CallExpression(node) {
+        noteThenParameter(node);
+        if (isInit(node) && !filters(node.arguments[0])) {
+          context.report({ node, messageId: "unfiltered" });
+        }
       },
     };
   },

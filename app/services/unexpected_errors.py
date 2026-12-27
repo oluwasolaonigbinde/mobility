@@ -37,6 +37,8 @@ _INTEGRITY_FAILURES = frozenset(
     }
 )
 
+_REPORTED = "_cardvert_reported"
+
 
 def is_expected_outcome(exc: Exception, *, expected_codes: frozenset[str] | None = None) -> bool:
     """Lock contention, a provider answer, or a business refusal whose code is kept.
@@ -63,12 +65,16 @@ def report_unexpected(exc: Exception, *, expected_codes: frozenset[str] | None =
     """Never raises: reporting must not change what the job does next.
 
     An `AppError` that wraps another error is reported as that error, so the
-    stack trace reaches the code that failed and not only the wrapper.
+    stack trace reaches the code that failed and not only the wrapper. An error
+    is reported once, however many callers on its way up report it.
     """
     try:
+        if getattr(exc, _REPORTED, False):
+            return
         if not is_expected_outcome(exc, expected_codes=expected_codes):
             cause = exc.__cause__ if isinstance(exc, AppError) else None
             capture_exception(cause if isinstance(cause, Exception) else exc)
+            setattr(exc, _REPORTED, True)
     # pattern-ok: silent-broad-except: the error tracker itself is what failed
     except Exception:
         logger.warning("event=error_report_unavailable")

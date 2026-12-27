@@ -64,6 +64,14 @@ CASES = [
                     await session.flush()
             except IntegrityError:
                 raise AppError("DUPLICATE")
+
+        async def finish(session):
+            try:
+                await session.flush()
+                await session.commit()
+            except IntegrityError:
+                await session.rollback()
+                raise
         """,
     ),
     (
@@ -75,6 +83,16 @@ CASES = [
         """
         client = Redis.from_url(url, socket_connect_timeout=2, socket_timeout=2)
         other = Redis.from_url(url, **options)
+        """,
+    ),
+    (
+        "redis-without-timeouts",
+        "app/core/example.py",
+        """
+        client = Redis.from_url(url, socket_connect_timeout=None, socket_timeout=2, **options)
+        """,
+        """
+        client = Redis.from_url(url, socket_timeout=2, **options)
         """,
     ),
     (
@@ -168,7 +186,11 @@ CASES = [
 ]
 
 
-@pytest.mark.parametrize(("rule", "path", "bad", "good"), CASES, ids=[case[0] for case in CASES])
+@pytest.mark.parametrize(
+    ("rule", "path", "bad", "good"),
+    CASES,
+    ids=[f"{index}-{case[0]}" for index, case in enumerate(CASES)],
+)
 def test_rule_flags_the_bug_and_passes_the_fix(rule: str, path: str, bad: str, good: str) -> None:
     assert rule in rules(path, bad)
     assert rules(path, good) == []
