@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import Link from "next/link";
 import { expect, it, vi } from "vitest";
 import { MenuButton } from "./menu-button";
 
@@ -9,15 +10,15 @@ function Harness() {
       <MenuButton label="Workspaces" buttonClassName="b" menuClassName="m" buttonLabel="Finance">
         {(close) => (
           <>
-            <a role="menuitem" tabIndex={-1} href="/admin/operations" onClick={close}>
+            <Link role="menuitem" tabIndex={-1} href="/admin/operations" onClick={close}>
               Operations
-            </a>
-            <a role="menuitem" tabIndex={-1} href="/admin/finance" aria-current="page">
+            </Link>
+            <Link role="menuitem" tabIndex={-1} href="/admin/finance" aria-current="page">
               Finance
-            </a>
-            <a role="menuitem" tabIndex={-1} href="/admin/compliance">
+            </Link>
+            <Link role="menuitem" tabIndex={-1} href="/admin/compliance">
               Compliance
-            </a>
+            </Link>
           </>
         )}
       </MenuButton>
