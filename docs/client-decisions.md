@@ -1751,7 +1751,7 @@ time think? A status states a fact and never repeats the button beside it. One
 idea has one word everywhere. A page holds only what its name says. A list
 shows the event's date, not a count of days. The Inbox uses Open, Waiting and
 Closed on every row, one Status dropdown for every type, the day received and
-one action, View; conversations with drivers and companies are called Messages. Cars is only the list of cars; an active car whose approval
+one action, View (on a phone the row itself opens the item, D240); conversations with drivers and companies are called Messages. Cars is only the list of cars; an active car whose approval
 has ended shows Approval expired. A job is one car on one campaign: offers,
 jobs to start, running jobs, cars not driving for seven days or more and jobs
 whose car approval expired are one Jobs page under Operations, and Tracking is
@@ -1802,6 +1802,7 @@ campaign-area gap. A data-read failure must never appear as a confirmed empty
 list, completed check or zero balance.
 
 **History:**
+- **2026-12-27** — Owner (REQ-429, D240): the staff screens say only what is needed. Phone Inbox rows open the item themselves and lose their View button, a driver's bank details must be shown before they can be marked as checked, a country is picked from a list, Fleets are a tab beside Drivers, and normal states such as Active are plain words. Previously every Inbox row had View, the bank check could be marked without showing the account, and a country was typed as a code.
 - **2026-12-11** — Owner (REQ-371 to REQ-374, D193, D194), choosing among the open recommendations: the Finance Dashboard's two mixed lists become one table by kind; the advertiser's Map and Areas tabs merge; Help joins the driver app's tab bar; Recalculate a trip moves to the driver's Trips tab; a driver contact task shows the full number to staff who may record the call (previously masked for everyone); cars on a paused campaign leave the Not driving count (previously counted). Built in `1a0868a1`.
 - **2026-12-10** — Owner (REQ-369, D192): screens must read plainly to a first-time reader. The Inbox uses Open, Waiting and Closed with one View action; Cars lists only cars; Jobs and Tracking become their own Operations pages; one word per idea across staff, advertiser and driver screens; lists show dates instead of days waiting. Previously the Inbox used different status and button words per type, and Cars held Tracking, Jobs to start and Offers as tabs. Built in `72eb43ac`, `d9dfe210` and `34d8f4f8`.
 - **2026-12-09** — Owner (REQ-368, D191): staff lists become plain tables. Status is a column and a Status dropdown; Reviews and the Inbox are each one table with a Type dropdown; the action column is last. Previously Drivers, Campaigns, Cars, Reviews and the Inbox split their lists across rows of tabs. Built in `b5fcd6f5`.
