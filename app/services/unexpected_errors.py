@@ -7,6 +7,9 @@ operation and already recorded on the payment or payout.
 """
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 from app.adapters.disbursement.provider import DisbursementUnavailableError
 from app.adapters.payments.paystack import PaystackError
@@ -37,6 +40,19 @@ _INTEGRITY_FAILURES = frozenset(
     }
 )
 
+_reported: ContextVar[list[Exception] | None] = ContextVar("reported_errors", default=None)
+
+
+@contextmanager
+def one_report_per_error() -> Iterator[None]:
+    """One attempt at a piece of work: a sweep reports what the job it calls
+    did not, without reporting the job's own errors a second time."""
+    token = _reported.set([])
+    try:
+        yield
+    finally:
+        _reported.reset(token)
+
 
 def is_expected_outcome(exc: Exception, *, expected_codes: frozenset[str] | None = None) -> bool:
     """Lock contention, a provider answer, or a business refusal whose code is kept.
@@ -63,11 +79,18 @@ def report_unexpected(exc: Exception, *, expected_codes: frozenset[str] | None =
     """Never raises: reporting must not change what the job does next.
 
     An `AppError` that wraps another error is reported as that error, so the
-    stack trace reaches the code that failed and not only the wrapper.
+    stack trace reaches the code that failed and not only the wrapper. Inside
+    `one_report_per_error()` an error already reported is not reported again.
     """
     try:
+        seen = _reported.get()
+        if seen is not None:
+            if any(exc is earlier for earlier in seen):
+                return
+            seen.append(exc)
         if not is_expected_outcome(exc, expected_codes=expected_codes):
             cause = exc.__cause__ if isinstance(exc, AppError) else None
             capture_exception(cause if isinstance(cause, Exception) else exc)
+    # pattern-ok: silent-broad-except: the error tracker itself is what failed
     except Exception:
         logger.warning("event=error_report_unavailable")

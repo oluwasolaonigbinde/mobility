@@ -23,6 +23,7 @@ from app.models.trip_analytics import FraudFlag, TripAnalytics
 from app.services.provenance import stable_source_fingerprint
 from app.services.route_replay import route_replay_config_fingerprint
 from app.services.trip_analytics import analytics_output_fingerprint
+from app.services.unexpected_errors import report_unexpected
 
 ASSESSMENT_ROW_CONSTRAINTS = frozenset({"uq_fraud_assessments_trip_session_id"})
 ASSESSMENT_ERROR_CODE = "assessment_evaluation_failed"
@@ -173,6 +174,7 @@ def evaluate_current_assessment(
     try:
         analytics_fingerprint = analytics_output_fingerprint(analytics)
     except Exception as exc:
+        report_unexpected(exc)
         logger.warning(
             "Fraud assessment treated as not current for trip %s: analytics fingerprint "
             "failed (%s)",
@@ -324,6 +326,7 @@ async def assess_trip_fraud(
             upstream_facts=upstream_facts,
         )
     except Exception as exc:
+        report_unexpected(exc)
         logger.warning(
             "Fraud assessment recorded as failed for trip %s: input fingerprint failed (%s)",
             analytics.trip_session_id,

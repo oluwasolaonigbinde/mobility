@@ -73,5 +73,5 @@ async def check_database(settings: Settings | None = None) -> bool:
         async with engine.connect() as connection:
             await connection.execute(text("SELECT 1"))
         return True
-    except Exception:
+    except Exception:  # pattern-ok: silent-broad-except: a health probe: False is the answer
         return False

@@ -589,6 +589,7 @@ async def submit_driver_application(
     try:
         await session.flush()
     except IntegrityError as exc:
+        # pattern-ok: rollback-on-conflict: clears the failed flush before the duplicate lookup
         await session.rollback()
         if _is_user_email_conflict(exc):
             existing_user = await get_user_by_email(session, payload.email)

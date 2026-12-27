@@ -571,8 +571,9 @@ async def apply_waiting_changes(
         except AppError:
             await session.refresh(campaign)
             await session.refresh(request)
+            rejected_at = await database_clock(session)
             request.status = CampaignChangeStatus.REJECTED.value
-            request.reviewed_at = await database_clock(session)
+            request.reviewed_at = rejected_at
             request.review_reason = FUNDING_STALE_REASON
             await session.flush()
             await create_audit_event(

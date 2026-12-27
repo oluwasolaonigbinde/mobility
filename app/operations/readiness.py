@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import hashlib
 import json
+import logging
 import os
 import sys
 import time
@@ -26,6 +27,8 @@ from app.adapters.scanner import MalwareScanVerdict, build_malware_scanner
 from app.adapters.storage import build_storage_provider
 from app.core.config import LOCAL_ENVIRONMENTS, Settings, get_settings
 from app.operations.recovery_authority import CAPABILITY, validate_authority
+
+logger = logging.getLogger(__name__)
 
 WORKER_HEALTH_KEY = "arq:queue:health-check"
 WORKER_HEALTH_MAX_TTL_SECONDS = 31
@@ -65,7 +68,12 @@ async def _database_check(
 
 
 async def _broker_check(redis_url: str) -> dict[str, int | str]:
-    redis = Redis.from_url(redis_url, decode_responses=True)
+    redis = Redis.from_url(
+        redis_url,
+        decode_responses=True,
+        socket_connect_timeout=COMPONENT_TIMEOUT_SECONDS,
+        socket_timeout=COMPONENT_TIMEOUT_SECONDS,
+    )
     try:
         if not await redis.ping():
             raise RuntimeError("broker ping failed")
@@ -119,7 +127,12 @@ async def _storage_check(*, write_canary: bool, settings: Settings | None = None
 
 
 async def _worker_check(redis_url: str) -> dict[str, str]:
-    redis = Redis.from_url(redis_url, decode_responses=True)
+    redis = Redis.from_url(
+        redis_url,
+        decode_responses=True,
+        socket_connect_timeout=COMPONENT_TIMEOUT_SECONDS,
+        socket_timeout=COMPONENT_TIMEOUT_SECONDS,
+    )
     try:
         value, ttl_ms = await asyncio.gather(
             redis.get(WORKER_HEALTH_KEY), redis.pttl(WORKER_HEALTH_KEY)
@@ -179,7 +192,8 @@ async def _component_state(configured: bool, check) -> str:
         return "not_configured"
     try:
         await asyncio.wait_for(check(), timeout=COMPONENT_TIMEOUT_SECONDS)
-    except Exception:
+    except Exception as exc:
+        logger.warning("event=readiness_component_unavailable error_class=%s", type(exc).__name__)
         return "unavailable"
     return "ok"
 
