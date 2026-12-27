@@ -175,6 +175,11 @@ def post_assignment(db_client, campaign, profile, vehicle):
 
 
 def create_postgres_offer(sessionmaker, settings, admin, campaign, profile, vehicle):
+    # On a Sunday, a campaign that ends with the week has less than a day left.
+    expires_at = min(
+        datetime.now(UTC) + timedelta(days=1), assignments_service.as_aware_utc(campaign.end_at)
+    )
+
     async def create():
         async with sessionmaker() as session:
             assignment = await assignments_service.create_campaign_assignment(
@@ -185,7 +190,7 @@ def create_postgres_offer(sessionmaker, settings, admin, campaign, profile, vehi
                     driver_profile_id=profile.id,
                     vehicle_id=vehicle.id,
                     creative_id=UUID(campaign.campaign_metadata["_test_creative_id"]),
-                    expires_at=datetime.now(UTC) + timedelta(days=1),
+                    expires_at=expires_at,
                 ),
                 settings=settings,
             )

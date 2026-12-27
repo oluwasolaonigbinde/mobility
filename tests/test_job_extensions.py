@@ -248,8 +248,7 @@ def test_a_stopped_job_is_finished_after_its_date(world) -> None:
     # The driver completed the campaign they agreed to, and is free for another one now.
     completed = _completed_campaigns()
     assert world.run(lambda s: s.scalar(select(completed.c.completed))) == 1
-    # Ends in two weeks: on a Sunday the offer would otherwise outlast a one-week campaign.
-    world.rival(world.job, monday(0), monday(2))
+    world.rival(world.job, monday(0), monday(1))
 
 
 def _is(job):
