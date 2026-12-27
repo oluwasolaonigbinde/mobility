@@ -21,6 +21,8 @@ export interface HomeWork {
   action?: DriverAction;
   /** Under the card: an offer that would otherwise run out unseen beside a job. */
   offer?: ReturnType<typeof offerWaiting>;
+  /** Setting up the phone is no use to someone who can't make trips. */
+  phoneSetup: boolean;
 }
 
 const PAY_STARTS = "Pay starts only once a campaign is running on your car.";
@@ -38,6 +40,9 @@ export function presentHomeWork(work: LoadedDriverCampaignJourney): HomeWork {
     text: job && title ? [title, ...text] : text,
     start: false,
     ...(work.otherOffers ? { offer: offerWaiting(work.otherOffers) } : {}),
+    phoneSetup: !work.journey.steps.some(
+      ({ id, state }) => id === "application" && state === "blocked",
+    ),
     ...rest,
   });
 

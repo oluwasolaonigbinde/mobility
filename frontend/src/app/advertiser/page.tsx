@@ -195,12 +195,15 @@ export default async function AdvertiserOverviewPage() {
                       ) : null}
                     </div>
                   </div>
-                  <Link
-                    href={`/advertiser/campaigns/${campaign.id}`}
-                    className="group border-edge block border-y p-4 md:px-5"
-                  >
+                  {/* The whole strip opens the campaign; the link is named by the campaign alone. */}
+                  <div className="group border-edge relative border-y p-4 md:px-5">
                     <h3 className="font-display group-hover:text-green text-lg font-semibold">
-                      {campaign.name}
+                      <Link
+                        href={`/advertiser/campaigns/${campaign.id}`}
+                        className="after:absolute after:inset-0"
+                      >
+                        {campaign.name}
+                      </Link>
                     </h3>
                     <span className="text-muted mt-1 flex flex-wrap gap-x-5 text-sm">
                       <span>{formatDateRange(campaign.start_at, campaign.end_at)}</span>
@@ -213,7 +216,7 @@ export default async function AdvertiserOverviewPage() {
                         {areas.data.items.map((area) => area.name).join(", ")}
                       </span>
                     ) : null}
-                  </Link>
+                  </div>
                   <PerformanceCard
                     {...performance}
                     cars={positions?.length ?? null}

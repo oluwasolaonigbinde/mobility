@@ -162,6 +162,43 @@ def test_generated_object_put_conflict_accepts_an_identical_concurrent_write():
         thread.join(timeout=5)
 
 
+def test_generated_object_put_conflict_refuses_different_concurrent_bytes():
+    from unittest.mock import Mock
+
+    from app.adapters.storage.s3 import S3StorageProvider
+
+    data = b"synthetic"
+    checksum = hashlib.sha256(data).hexdigest()
+    provider = object.__new__(S3StorageProvider)
+    provider._bucket = "synthetic"
+    conflict = Exception("conflict")
+    conflict.response = {"Error": {"Code": "PreconditionFailed"}}
+    provider._put_client = Mock()
+    provider._put_client.put_object.side_effect = conflict
+    # Nothing is there at first; then another writer has stored something else.
+    provider._stat_sync = Mock(
+        side_effect=[
+            StorageObjectNotFound("missing"),
+            ObjectMetadata(
+                object_key="managed/report.csv",
+                content_type="text/csv",
+                size_bytes=len(data),
+                checksum_sha256=hashlib.sha256(b"different").hexdigest(),
+            ),
+        ]
+    )
+
+    with pytest.raises(StorageObjectConflict):
+        provider._put_sync(
+            object_key="managed/report.csv",
+            content_type="text/csv",
+            data=data,
+            checksum_sha256=checksum,
+        )
+
+    provider._put_client.put_object.assert_called_once()
+
+
 @pytest.mark.parametrize("destination_exists", [False, True])
 def test_s3_promotion_keeps_temporary_source(destination_exists):
     from unittest.mock import Mock

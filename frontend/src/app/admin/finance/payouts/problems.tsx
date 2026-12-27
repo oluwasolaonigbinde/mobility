@@ -184,7 +184,8 @@ export async function Problems({
         (alert.kind === "submission_blocked" ? "Driver payments" : "Automatic payouts"),
       what: (
         <span className="grid">
-          <span>{financeAlertWords(alert)}</span>
+          {/* The first column already says it is the automatic payouts. */}
+          <span>{alert.kind === "run_failed" ? "Didn't finish" : financeAlertWords(alert)}</span>
           <AlertTrips trips={alert.trips} />
           {detail ? <span className="staff-sub">{detail}</span> : null}
         </span>
@@ -325,8 +326,8 @@ export async function Problems({
           alertRows,
           offsets.alerts,
           (next) => href({ alerts: next }),
-          // An alert about a whole run names no driver.
-          { who: "Driver or run", day: "Raised" },
+          // An alert can be about a whole run, not one driver.
+          { who: "About", day: "Raised" },
         )}
         {list(
           "still-sending",

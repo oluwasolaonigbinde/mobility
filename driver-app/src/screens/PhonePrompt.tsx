@@ -50,6 +50,7 @@ export function PhonePrompt() {
 
 const styles = StyleSheet.create({
   panel: { padding: 16 },
-  row: { marginTop: 4, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  // The 44-point links reach into the card's own space below.
+  row: { marginTop: 4, marginBottom: -12, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   gotIt: { color: colors.ink },
 });

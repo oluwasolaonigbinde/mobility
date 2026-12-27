@@ -175,10 +175,12 @@ def post_assignment(db_client, campaign, profile, vehicle):
 
 
 def create_postgres_offer(sessionmaker, settings, admin, campaign, profile, vehicle):
-    # On a Sunday, a campaign that ends with the week has less than a day left.
-    expires_at = min(
-        datetime.now(UTC) + timedelta(days=1), assignments_service.as_aware_utc(campaign.end_at)
-    )
+    # A day from now, but never past the campaign's end: a campaign that ends
+    # with this week would refuse a later expiry on the week's last day.
+    expires_at = datetime.now(UTC) + timedelta(days=1)
+    if campaign.end_at is not None:
+        end_at = campaign.end_at
+        expires_at = min(expires_at, end_at if end_at.tzinfo else end_at.replace(tzinfo=UTC))
 
     async def create():
         async with sessionmaker() as session:
@@ -1509,6 +1511,14 @@ def test_driver_deactivation_is_audited_atomically(db_client, db_sessionmaker) -
 
     assert response.status_code == http_status.HTTP_200_OK, response.text
     assert response.json()["status"] == "cancelled"
+
+    again = db_client.post(
+        f"/api/v1/driver/campaign-assignments/{assignment.id}/deactivate",
+        headers=driver_headers(db_client, driver.email),
+        json={"metadata": {"reason": "driver_requested"}},
+    )
+    assert again.status_code == http_status.HTTP_400_BAD_REQUEST
+    assert again.json()["error"]["code"] == "INVALID_ASSIGNMENT_TRANSITION"
     audit_events = fetch_audit_events(db_sessionmaker)
     assert [event.action for event in audit_events].count(
         "driver.campaign_assignment.deactivated"

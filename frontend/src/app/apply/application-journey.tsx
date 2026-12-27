@@ -183,31 +183,26 @@ export function ApplicationJourney({
               <p className="text-ink mt-1">{current.changes_reason}</p>
             </div>
           ) : null}
+          {current.fleet_name ? (
+            <div className="mb-3">
+              <p className="text-ink">{paidToText(current.fleet_name)}</p>
+              {leave}
+            </div>
+          ) : null}
           {current.step === "details" ? (
-            <>
-              {current.fleet_name ? (
-                <div className="mb-3">
-                  <p className="text-ink">{paidToText(current.fleet_name)}</p>
-                  {leave}
-                </div>
-              ) : null}
-              <PersonPayeeForm
-                key={current.generation}
-                accessToken={current.token}
-                fleetName={current.fleet_name}
-                onSent={() => reload.current()}
-              />
-            </>
+            <PersonPayeeForm
+              key={current.generation}
+              accessToken={current.token}
+              fleetName={current.fleet_name}
+              onSent={() => reload.current()}
+            />
           ) : (
-            <>
-              <VehicleForm
-                key={current.generation}
-                accessToken={current.token}
-                cars={current.cars}
-                onSent={() => reload.current()}
-              />
-              {leave ? <div className="mt-3">{leave}</div> : null}
-            </>
+            <VehicleForm
+              key={current.generation}
+              accessToken={current.token}
+              cars={current.cars}
+              onSent={() => reload.current()}
+            />
           )}
         </Panel>
       )}

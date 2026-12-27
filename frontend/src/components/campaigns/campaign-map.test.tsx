@@ -1,4 +1,4 @@
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { CampaignMap } from "./campaign-map";
 
@@ -24,6 +24,25 @@ vi.mock("@/lib/map/config", () => ({
   zoneColors: () => ({ target: "green", exclusion: "red" }),
 }));
 
+const area = {
+  id: "area",
+  name: "Real target",
+  geometry: {
+    type: "Polygon",
+    coordinates: [
+      [
+        [7, 9],
+        [7.1, 9],
+        [7.1, 9.1],
+        [7, 9.1],
+        [7, 9],
+      ],
+    ],
+  },
+};
+const fire = (event: string) =>
+  act(() => map.on.mock.calls.find(([name]) => name === event)?.[1]());
+
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
@@ -43,28 +62,7 @@ it("refits the complete real area with padding when the panel reaches a new size
       disconnect = disconnect;
     },
   );
-  const view = render(
-    <CampaignMap
-      areas={[
-        {
-          id: "area",
-          name: "Real target",
-          geometry: {
-            type: "Polygon",
-            coordinates: [
-              [
-                [7, 9],
-                [7.1, 9],
-                [7.1, 9.1],
-                [7, 9.1],
-                [7, 9],
-              ],
-            ],
-          },
-        },
-      ]}
-    />,
-  );
+  const view = render(<CampaignMap areas={[area]} />);
   const loaded = map.on.mock.calls.find(([event]) => event === "load")?.[1];
   act(() => loaded());
   expect(map.fitBounds).toHaveBeenLastCalledWith(
@@ -80,4 +78,26 @@ it("refits the complete real area with padding when the panel reaches a new size
   view.unmount();
   expect(disconnect).toHaveBeenCalledOnce();
   expect(map.remove).toHaveBeenCalledOnce();
+});
+
+it("shows the drawn areas until the map is ready, and says so only when it failed", () => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe = vi.fn();
+      disconnect = vi.fn();
+    },
+  );
+  const areas = [area];
+  render(<CampaignMap areas={areas} />);
+  const drawn = () => screen.queryByRole("img", { name: "Campaign areas: Real target" });
+  expect(drawn()).toBeInTheDocument();
+  expect(screen.queryByText(/Map unavailable/)).not.toBeInTheDocument();
+
+  fire("load");
+  expect(drawn()).not.toBeInTheDocument();
+
+  fire("error");
+  expect(drawn()).toBeInTheDocument();
+  expect(screen.getByText(/Map unavailable/)).toBeInTheDocument();
 });

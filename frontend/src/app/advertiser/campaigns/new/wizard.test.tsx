@@ -292,7 +292,49 @@ it("keeps the step in the address, so Back and Refresh keep the person's place",
   unmount();
   window.history.replaceState(null, "", `/advertiser/campaigns/new?campaignId=${id}&step=review`);
   render(<CampaignWizard currency="NGN" existingCampaign={saved} />);
+  expect(step()).toBe("4 Review");
+  expect(screen.queryByText(/Choose your artwork again/)).toBeNull();
+});
+
+it("asks for the artwork again when Review is reloaded, as the chosen file is lost", async () => {
+  window.history.replaceState(null, "", `/advertiser/campaigns/new?campaignId=${id}&step=artwork`);
+  const user = userEvent.setup();
+  const saved = { id, name: "Saved" };
+  const { unmount } = render(<CampaignWizard currency="NGN" existingCampaign={saved} />);
+  const add = async () => {
+    await user.type(screen.getByLabelText("Artwork name *"), "Full wrap");
+    await user.upload(file(), new File(["x"], "wrap.png", { type: "image/png" }));
+    expect(await screen.findByText("Uploaded")).toBeVisible();
+    await go(user);
+    expect(step()).toBe("4 Review");
+  };
+  await add();
+  unmount();
+  render(<CampaignWizard currency="NGN" existingCampaign={saved} />);
   expect(step()).toBe("3 Artwork");
+  expect(screen.getByRole("status")).toHaveTextContent("Choose your artwork again.");
+  await add();
+  expect(screen.queryByText(/Choose your artwork again/)).toBeNull();
+});
+
+it("goes back to Artwork, and sends nothing, when a replaced file isn't uploaded yet", async () => {
+  window.history.replaceState(null, "", `/advertiser/campaigns/new?campaignId=${id}&step=artwork`);
+  const user = userEvent.setup();
+  render(<CampaignWizard currency="NGN" existingCampaign={{ id, name: "Saved" }} />);
+  await user.type(screen.getByLabelText("Artwork name *"), "Full wrap");
+  await user.upload(file(), new File(["x"], "wrap.png", { type: "image/png" }));
+  expect(await screen.findByText("Uploaded")).toBeVisible();
+  await go(user);
+  act(() => window.history.back());
+  await waitFor(() => expect(step()).toBe("3 Artwork"));
+  mocks.upload.mockReturnValue(new Promise(() => {}));
+  await user.upload(file(), new File(["y"], "other.png", { type: "image/png" }));
+  act(() => window.history.forward());
+  await waitFor(() => expect(step()).toBe("4 Review"));
+  await user.click(screen.getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(step()).toBe("3 Artwork"));
+  expect(screen.getByText(/^Your file isn't ready yet\./)).toBeVisible();
+  expect(mocks.create).not.toHaveBeenCalled();
 });
 
 it("keeps a chosen file between steps and sends it once, with the type it really has", async () => {

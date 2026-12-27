@@ -5,16 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Done } from "@/components/ui/done";
 import { Field, SelectField } from "@/components/ui/field";
 import type { CompanyProfile } from "@/lib/advertiser/company-profile";
+import { COUNTRIES } from "@/lib/countries";
 
 export type CompanyUpdateState = { saved?: boolean; error?: string };
-
-function countryName(code: string) {
-  try {
-    return new Intl.DisplayNames("en-GB", { type: "region" }).of(code) ?? code;
-  } catch {
-    return code;
-  }
-}
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -113,10 +106,15 @@ export function CompanyProfileForm({
         >
           <option value="">Choose a country</option>
           <option value="NG">Nigeria</option>
-          {/* A country Terrax Media set for a company abroad stays as it is. */}
-          {country && country !== "NG" ? (
-            <option value={country}>{countryName(country)}</option>
-          ) : null}
+          {Object.entries(COUNTRIES).map(([code, name]) =>
+            code === "NG" ? null : (
+              <option key={code} value={code}>
+                {name}
+              </option>
+            ),
+          )}
+          {/* A saved code that is no country's stays as it is. */}
+          {country && !COUNTRIES[country] ? <option value={country}>{country}</option> : null}
         </SelectField>
       </Group>
       <Group title="Campaign contact">

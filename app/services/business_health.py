@@ -29,6 +29,7 @@ from app.models.vehicle import Vehicle
 from app.services.automatic_payouts import _key, raise_alert
 from app.services.billing.gateway import payment_event_is_stopped
 from app.services.data_lifecycle import check_partition_coverage
+from app.services.unexpected_errors import report_unexpected
 
 CHECKS = frozenset(
     {
@@ -226,7 +227,9 @@ async def health_counts(
                 gps = None if tracked else (0, 0)
             elif complete:
                 gps = await gps_window(redis, now=now)
-        except Exception:
+        except Exception as exc:
+            # Unknown GPS health shows as unknown, and the cause is reported.
+            report_unexpected(exc)
             gps = None
     email_connected = email_is_available(settings)
     counts = {

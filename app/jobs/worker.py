@@ -126,7 +126,7 @@ class WorkerSettings:
     # and stays None otherwise (unconfigured test imports never need a broker).
     # keep_result=0: a deterministic job id must never suppress catch-up via a
     # stale result key — dedup applies only while queued/running (D4).
-    functions: list = [
+    functions: ClassVar[list] = [
         func(scan_file, name="scan_file", keep_result=0),
         func(deliver_email, name="deliver_email", keep_result=0),
         func(generate_campaign_report, name="generate_campaign_report", max_tries=3, keep_result=0),
@@ -147,7 +147,7 @@ class WorkerSettings:
             keep_result=0,
         ),
     ]
-    cron_jobs: list = [
+    cron_jobs: ClassVar[list] = [
         cron(sweep_business_health, minute=sweep_cron_minutes(5), unique=True),
         cron(
             process_unprocessed_trips,

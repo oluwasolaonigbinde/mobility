@@ -69,7 +69,18 @@ line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "C90", "TID251"]
+select = [
+    "E", "F", "I", "UP", "B", "C90", "TID251",
+    # REQ-430: general hygiene, cheap because the code already passes them.
+    "ASYNC",  # blocking calls inside async code
+    "DTZ",  # dates and times with no time zone
+    "PGH003", "PGH004",  # blanket "type: ignore" and "noqa" that hide later errors
+    "PLE",  # code that always fails when run
+    "RUF006",  # a background task nobody keeps a reference to
+    "RUF012", "RUF013",  # shared mutable class defaults; a None default typed as not None
+    "S110", "S112",  # an error caught and dropped
+    "S113", "S501",  # web calls with no timeout or with certificate checks off
+]
 
 # No WebSocket or server-sent events: the product polls (REQ-360, item 7h).
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
@@ -87,6 +98,7 @@ max-complexity = 10
 # Application complexity exceptions belong to the existing function, never a file.
 # Tests, scripts and migrations are outside the application C901 gate.
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["C901"]
+# Tests build naive times and shared stand-ins on purpose, and poll for other tasks.
+"tests/**" = ["C901", "ASYNC110", "DTZ", "RUF012", "S110"]
 "scripts/**" = ["C901"]
 "alembic/**" = ["C901"]

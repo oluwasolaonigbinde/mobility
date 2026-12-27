@@ -676,7 +676,7 @@ describe("Problems", () => {
     ]);
     const other = within(screen.getByRole("table", { name: "Other problems" }));
     expect(other.getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
-      "Driver or run",
+      "About",
       "What happened",
       "Raised",
       "Amount",
@@ -721,6 +721,26 @@ describe("Problems", () => {
     expect(screen.getByText("Trip pay not worked out")).toBeVisible();
     expect(screen.getByText("Wuse Blitz, 28 Nov 2026")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Mark followed up" })).toBeNull();
+  });
+
+  it("names automatic payouts once when they didn't finish", async () => {
+    replies["/automatic/alerts"] = () => ({
+      items: [
+        {
+          id: "a1",
+          kind: "run_failed",
+          driver_name: null,
+          created_at: "2026-11-30T10:00:00Z",
+          trips: [],
+          detail: {},
+        },
+      ],
+      total: 1,
+    });
+    await open({ tab: "problems" });
+    const other = within(screen.getByRole("table", { name: "Other problems" }));
+    expect(other.getByText("Automatic payouts")).toBeVisible();
+    expect(other.getByText("Didn't finish")).toBeVisible();
   });
 
   it("makes the tab's number the two lists' totals together", async () => {

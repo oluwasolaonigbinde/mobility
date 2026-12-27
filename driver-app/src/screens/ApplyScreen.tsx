@@ -265,26 +265,21 @@ export function ApplicationJourney({
               <AppText style={styles.reason}>{current.changes_reason}</AppText>
             </View>
           ) : null}
-          {current.step === "details" ? (
-            <>
-              {current.fleet_name ? (
-                <View>
-                  <AppText>{paidToText(current.fleet_name)}</AppText>
-                  {leave}
-                </View>
-              ) : null}
-              <PersonPayeeForm
-                key={current.generation}
-                accessToken={current.token}
-                fleetName={current.fleet_name}
-                onSent={onSent}
-              />
-            </>
-          ) : (
-            <>
-              <VehicleForm key={current.generation} accessToken={current.token} cars={current.cars} onSent={onSent} />
+          {current.fleet_name ? (
+            <View>
+              <AppText>{paidToText(current.fleet_name)}</AppText>
               {leave}
-            </>
+            </View>
+          ) : null}
+          {current.step === "details" ? (
+            <PersonPayeeForm
+              key={current.generation}
+              accessToken={current.token}
+              fleetName={current.fleet_name}
+              onSent={onSent}
+            />
+          ) : (
+            <VehicleForm key={current.generation} accessToken={current.token} cars={current.cars} onSent={onSent} />
           )}
         </Panel>
       )}

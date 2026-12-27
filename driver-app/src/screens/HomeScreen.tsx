@@ -104,7 +104,7 @@ function HomeContent({
   reload,
 }: Awaited<ReturnType<typeof loadHome>> & { reload: () => void }) {
   const openLink = useDriverLink();
-  const { job, heading, text, alert, start, action, offer } = presentHomeWork(work);
+  const { job, heading, text, alert, start, action, phoneSetup, offer } = presentHomeWork(work);
   return (
     <>
       <View style={styles.intro}>
@@ -153,7 +153,7 @@ function HomeContent({
       ) : (
         <Notice title="Your earnings couldn't be loaded." onRetry={reload} />
       )}
-      <PhonePrompt />
+      {phoneSetup ? <PhonePrompt /> : null}
     </>
   );
 }
