@@ -18,6 +18,7 @@ import {
   NOTIFICATION_PAGE_SIZE as PAGE_SIZE,
   UNREAD_POLL_MS,
   nextNotificationOffset,
+  noticeWords,
   unreadBadge,
   unreadNotices,
 } from "@/lib/notifications/notification-feed";
@@ -89,9 +90,11 @@ function NotificationItemRow({
   onRead: (id: string) => void;
   onOpen: () => void;
 }) {
+  const { title, campaign } = noticeWords(notification);
   const words = (
     <>
-      <p className="text-sm font-medium">{notification.title}</p>
+      <p className="text-sm font-medium">{title}</p>
+      {campaign ? <p className="text-sm">{campaign}</p> : null}
       <p className="text-muted mt-1 text-sm">{notification.body}</p>
       <p className="text-faint mt-1 text-xs">{formatDateTime(notification.created_at)}</p>
     </>

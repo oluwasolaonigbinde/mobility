@@ -3,7 +3,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } f
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { components } from "@web/lib/api/schema";
 import { formatDateTime } from "@web/lib/format";
-import { unreadBadge } from "@web/lib/notifications/notification-feed";
+import { noticeWords, unreadBadge } from "@web/lib/notifications/notification-feed";
 import { Icon } from "../components/Icon";
 import { AppText } from "../components/Text";
 import { useDriverLink } from "../navigation/driver-links";
@@ -106,9 +106,11 @@ function NotificationRow({
   onRead: (id: string) => void;
   onOpen: (href: string) => void;
 }) {
+  const { title, campaign } = noticeWords(notification);
   const words = (
     <>
-      <AppText variant="label">{notification.title}</AppText>
+      <AppText variant="label">{title}</AppText>
+      {campaign ? <AppText>{campaign}</AppText> : null}
       <AppText variant="muted" style={styles.itemBody}>
         {notification.body}
       </AppText>

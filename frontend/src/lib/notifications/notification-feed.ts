@@ -36,3 +36,20 @@ export function unreadBadge(unread: number): string | null {
   if (unread <= 0) return null;
   return unread > 99 ? "99+" : String(unread);
 }
+
+/**
+ * The feed starts a title with its campaign's name and a dot. On screen the name gets its own
+ * line, or none when the text below already says it.
+ */
+export function noticeWords({
+  title,
+  body,
+  campaign_name: campaign,
+}: Pick<NotificationItem, "title" | "body" | "campaign_name">) {
+  const prefix = `${campaign} · `;
+  if (!campaign || !title.startsWith(prefix)) return { title };
+  return {
+    title: title.slice(prefix.length),
+    campaign: body.includes(campaign) ? undefined : campaign,
+  };
+}

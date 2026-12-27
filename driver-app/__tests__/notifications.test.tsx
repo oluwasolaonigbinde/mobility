@@ -177,6 +177,7 @@ describe("notification bell", () => {
   it("opens a notice's page from the whole notice, reads it and closes the panel", async () => {
     serve([
       notice("a", {
+        title: "PalmPay Wuse Blitz · Job offer",
         campaign_name: "PalmPay Wuse Blitz",
         action_url: "/driver/earnings",
       }),
@@ -187,7 +188,10 @@ describe("notification bell", () => {
     expect(await screen.findByText("Notice b")).toBeTruthy();
     // Only the notice with somewhere to go is a link.
     expect(screen.getAllByRole("link")).toHaveLength(1);
-    await fireEvent.press(screen.getByRole("link", { name: /^Notice a/ }));
+    // The campaign has its own line, because the sentence doesn't name it.
+    expect(screen.getByText("Job offer")).toBeTruthy();
+    expect(screen.getByText("PalmPay Wuse Blitz")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("link", { name: /^Job offer/ }));
     expect(api.POST).toHaveBeenCalledWith(READ, {
       params: { path: { notification_id: "a" } },
     });
