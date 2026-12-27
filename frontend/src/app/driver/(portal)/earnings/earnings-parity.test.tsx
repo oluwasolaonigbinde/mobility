@@ -15,17 +15,13 @@ import {
   PARITY_EARNINGS_TRIPS,
   PARITY_EARNINGS_UNAVAILABLE_TEXT,
   PARITY_HOLDS,
+  PARITY_OLDER_DAYS_TEXT,
   PARITY_PAYMENT_TEXT,
-  PARITY_PROFILE,
-  PARITY_PROFILE_COUNTS_UNAVAILABLE_TEXT,
-  PARITY_PROFILE_QUERY,
-  PARITY_PROFILE_TEXT,
   PARITY_TRIP_ABSENT,
-  PARITY_TRIP_BREAKDOWN_UNAVAILABLE_TEXT,
-  PARITY_TRIP_HOLDS_UNAVAILABLE_ABSENT,
-  PARITY_TRIP_HOLDS_UNAVAILABLE_TEXT,
   PARITY_TRIP_ID,
   PARITY_TRIP_TEXT,
+  PARITY_TRIP_UNAVAILABLE_ABSENT,
+  PARITY_TRIP_UNAVAILABLE_TEXT,
 } from "@/lib/driver/earnings-parity-fixtures";
 
 /**
@@ -52,13 +48,9 @@ vi.mock("next/navigation", () => ({
   unstable_rethrow: () => undefined,
   useRouter: () => ({ refresh: vi.fn() }),
 }));
-vi.mock("../profile/profile-form", () => ({ ProfileForm: () => null }));
-vi.mock("../profile/document-renewals", () => ({ DocumentRenewals: () => null }));
-vi.mock("../profile/phone-verification", () => ({ PhoneVerification: () => null }));
 
 import DriverEarningsPage from "./page";
 import DriverTripEarningsPage from "./trips/[tripId]/page";
-import DriverProfilePage from "../profile/page";
 
 /** Every element's own text, in document order. */
 function pageText(container: Element): string[] {
@@ -104,6 +96,10 @@ const unavailable = () => {
   throw new ApiError(503, { code: "PROVIDER_UNAVAILABLE", message: "provider unavailable" });
 };
 
+async function renderEarnings(searchParams: { payments?: string; days?: string } = {}) {
+  return render(await DriverEarningsPage({ searchParams: Promise.resolve(searchParams) }));
+}
+
 async function renderTrip() {
   return render(
     await DriverTripEarningsPage({ params: Promise.resolve({ tripId: PARITY_TRIP_ID }) }),
@@ -118,7 +114,7 @@ beforeEach(() => {
 describe("Earnings page parity", () => {
   it("shows every day, status and server total as the app does", async () => {
     answer({ [DAYS]: PARITY_EARNINGS_DAYS });
-    const { container } = render(await DriverEarningsPage());
+    const { container, unmount } = await renderEarnings();
 
     expectInOrder(pageText(container), PARITY_EARNINGS_TEXT);
     expectInOrder(pageText(container), PARITY_PAYMENT_TEXT);
@@ -128,7 +124,14 @@ describe("Earnings page parity", () => {
         `/driver/earnings/trips/${trip.tripId}`,
       );
     }
-    expect(screen.getAllByRole("link", { name: "Help" })).toHaveLength(3);
+    // A held day opens its one trip, where the check is explained; Help is for the rest.
+    expect(screen.getAllByRole("link", { name: "See why" })).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: "Help" })).toHaveLength(1);
+    unmount();
+
+    const all = await renderEarnings({ days: "all" });
+    expectInOrder(pageText(all.container), PARITY_OLDER_DAYS_TEXT);
+    expect(screen.queryByRole("link", { name: "Show all days" })).not.toBeInTheDocument();
   });
 
   it("shows the empty and unavailable states as the app does", async () => {
@@ -145,12 +148,12 @@ describe("Earnings page parity", () => {
         full_week_seconds: 144_000,
       },
     });
-    const empty = render(await DriverEarningsPage());
+    const empty = await renderEarnings();
     expectInOrder(pageText(empty.container), PARITY_EARNINGS_EMPTY_TEXT);
     empty.unmount();
 
     answer({ [DAYS]: unavailable });
-    const failed = render(await DriverEarningsPage());
+    const failed = await renderEarnings();
     expectInOrder(pageText(failed.container), PARITY_EARNINGS_UNAVAILABLE_TEXT);
   });
 });
@@ -170,21 +173,21 @@ describe("Trip earnings parity", () => {
   it("withholds pay when the breakdown or the holds are unavailable", async () => {
     answer({ [BREAKDOWN]: unavailable, [HOLDS]: PARITY_HOLDS });
     const noBreakdown = await renderTrip();
-    expectInOrder(pageText(noBreakdown.container), PARITY_TRIP_BREAKDOWN_UNAVAILABLE_TEXT);
+    expectInOrder(pageText(noBreakdown.container), PARITY_TRIP_UNAVAILABLE_TEXT);
     noBreakdown.unmount();
 
     answer({ [BREAKDOWN]: PARITY_BREAKDOWN, [HOLDS]: unavailable });
     const noHolds = await renderTrip();
-    expectInOrder(pageText(noHolds.container), PARITY_TRIP_HOLDS_UNAVAILABLE_TEXT);
-    for (const hidden of PARITY_TRIP_HOLDS_UNAVAILABLE_ABSENT) {
+    expectInOrder(pageText(noHolds.container), PARITY_TRIP_UNAVAILABLE_TEXT);
+    for (const hidden of PARITY_TRIP_UNAVAILABLE_ABSENT) {
       expect(noHolds.container).not.toHaveTextContent(hidden);
     }
   });
 
   async function submitDispute(message: string) {
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText("Dispute message"), message);
-    await user.click(screen.getByRole("button", { name: "Submit dispute" }));
+    await user.type(screen.getByLabelText("What happened on this trip?"), message);
+    await user.click(screen.getByRole("button", { name: "Send dispute" }));
   }
 
   it("submits a dispute, survives a lost reply, and shows it and the reply on reload", async () => {
@@ -203,7 +206,7 @@ describe("Trip earnings parity", () => {
     answer({ [BREAKDOWN]: PARITY_BREAKDOWN, [HOLDS]: PARITY_DISPUTE.afterLostReply });
     const reloaded = await renderTrip();
     expectInOrder(pageText(reloaded.container), PARITY_DISPUTE_TEXT.afterLostReply);
-    expect(screen.queryByRole("button", { name: "Submit dispute" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Send dispute" })).not.toBeInTheDocument();
     reloaded.unmount();
 
     answer({ [BREAKDOWN]: PARITY_BREAKDOWN, [HOLDS]: PARITY_DISPUTE.afterReply });
@@ -217,6 +220,14 @@ describe("Trip earnings parity", () => {
       "a second dispute",
       () => Promise.reject(new ApiError(409, { code: "CONFLICT", message: "internal" })),
       PARITY_DISPUTE_TEXT.conflict,
+    ],
+    [
+      "a check that closed meanwhile",
+      () =>
+        Promise.reject(
+          new ApiError(409, { code: "FRAUD_FLAG_NOT_DISPUTABLE", message: "internal" }),
+        ),
+      PARITY_DISPUTE_TEXT.closed,
     ],
     [
       "a signed-out session",
@@ -245,33 +256,5 @@ describe("Trip earnings parity", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent(PARITY_DISPUTE_TEXT.blank);
     expect(mocks.post).not.toHaveBeenCalled();
-  });
-});
-
-describe("Profile history parity", () => {
-  const profileAnswers = (overrides: Answers = {}) => ({
-    "/api/v1/driver/profile": PARITY_PROFILE.profile,
-    "/api/v1/driver/vehicles": PARITY_PROFILE.vehicles,
-    "/api/v1/driver/campaign-assignments": PARITY_PROFILE.assignments,
-    "/api/v1/driver/earnings/ledger": PARITY_PROFILE.ledger,
-    "/api/v1/driver/earnings/summary": PARITY_PROFILE.summary,
-    ...overrides,
-  });
-
-  it("shows server totals from one-row pages and lifetime earnings as the app does", async () => {
-    answer(profileAnswers());
-    const { container } = render(await DriverProfilePage());
-
-    expectInOrder(pageText(container), PARITY_PROFILE_TEXT);
-    expect(mocks.get).toHaveBeenCalledWith("/api/v1/driver/earnings/ledger", {
-      params: { query: PARITY_PROFILE_QUERY },
-    });
-  });
-
-  it("says when the counts are unavailable, as the app does", async () => {
-    answer(profileAnswers({ "/api/v1/driver/earnings/ledger": unavailable }));
-    const { container } = render(await DriverProfilePage());
-
-    expectInOrder(pageText(container), PARITY_PROFILE_COUNTS_UNAVAILABLE_TEXT);
   });
 });

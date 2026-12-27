@@ -113,7 +113,7 @@ describe("Earnings (web page.test.tsx)", () => {
     expect(api.GET).toHaveBeenCalledWith("/api/v1/me");
   });
 
-  it("opens a trip from the day's Trips list, and back to Earnings", async () => {
+  it("opens a one-trip day's trip from its row, and back to Earnings", async () => {
     answer({
       [DAYS]: { ...HOURS, totals: [], days: [rawDay({ paid_at: "2026-10-10T01:00:00Z", trip_ids: [TRIP_ID] })] },
       [BREAKDOWN]: breakdown(),
@@ -128,18 +128,55 @@ describe("Earnings (web page.test.tsx)", () => {
       ),
     );
     await loaded();
-    expect(screen.queryByRole("link", { name: "Trip 1" })).toBeNull();
-    await fireEvent.press(screen.getByRole("button", { name: "Trips" }));
-    await fireEvent.press(screen.getByRole("link", { name: "Trip 1" }));
+    await fireEvent.press(screen.getByRole("link", { name: /9 Oct 2026/ }));
     expect(await screen.findByText("₦750.00")).toBeTruthy();
     expect(api.GET).toHaveBeenCalledWith(BREAKDOWN, { params: { path: { trip_id: TRIP_ID } } });
 
-    await fireEvent.press(screen.getByRole("link", { name: "← Earnings" }));
-    await waitFor(() => expect(screen.queryByText("This trip earned")).toBeNull());
+    await fireEvent.press(screen.getByRole("link", { name: "Earnings" }));
+    await waitFor(() => expect(screen.queryByText("Trip earnings")).toBeNull());
     expect(screen.getByText("Paid 10 Oct")).toBeTruthy();
   });
 
-  it("links a held day to support", async () => {
+  it("opens a held day's one trip, where its check is explained", async () => {
+    answer({
+      [DAYS]: { ...HOURS, totals: [], days: [rawDay({ status: "on_hold", trip_ids: [TRIP_ID] })] },
+      [BREAKDOWN]: breakdown(),
+      [HOLDS]: PARITY_DISPUTE.before,
+    });
+    await render(
+      wrap(
+        <Stack.Navigator screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="EarningsList" component={EarningsScreen} />
+          <Stack.Screen name="TripEarnings" component={TripEarningsScreen} />
+        </Stack.Navigator>,
+      ),
+    );
+    await loaded();
+    await fireEvent.press(screen.getByRole("link", { name: "See why" }));
+    expect(await screen.findByText("Trip check")).toBeTruthy();
+  });
+
+  it("shows the newest four payments, and the rest when asked", async () => {
+    const payments = [6, 5, 4, 3, 2].map((n) => ({
+      id: `payment-${n}`,
+      paid_to: null,
+      status: "paid",
+      amount: `${n}000.00`,
+      currency: "NGN",
+      paid_at: `2026-10-0${n}T08:00:00Z`,
+      returned_at: null,
+      weeks: [],
+    }));
+    answer({ [DAYS]: { ...HOURS, totals: [], payments, days: [rawDay({})] } });
+    await renderScreen(EarningsScreen);
+    expect(await screen.findByText("₦3,000.00")).toBeTruthy();
+    expect(screen.queryByText("₦2,000.00")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Show all payments" }));
+    expect(screen.getByText("₦2,000.00")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Show all payments" })).toBeNull();
+  });
+
+  it("links a held day without one trip to Help", async () => {
     answer({ [DAYS]: { ...HOURS, totals: [], days: [rawDay({ status: "on_hold" })] } });
     await renderScreen(EarningsScreen);
     expect(await screen.findByText("On hold – contact support")).toBeTruthy();
@@ -149,11 +186,14 @@ describe("Earnings (web page.test.tsx)", () => {
     expect(openURL).not.toHaveBeenCalled();
   });
 
-  it("shows this week, total and on-hold money from the server", async () => {
+  it.each([
+    ["100.00", 2],
+    ["0.00", 1],
+  ])("shows this week, total and any money on hold: %s", async (on_hold, shown) => {
     answer({
       [DAYS]: {
         ...HOURS,
-        totals: [{ currency: "NGN", today: "0.00", this_week: "2500.00", total: "12500.00", on_hold: "100.00" }],
+        totals: [{ currency: "NGN", today: "0.00", this_week: "2500.00", total: "12500.00", on_hold }],
         days: [rawDay({ status: "on_hold" })],
       },
     });
@@ -161,8 +201,8 @@ describe("Earnings (web page.test.tsx)", () => {
     await loaded();
     expect(screen.getByText("₦2,500.00")).toBeTruthy();
     expect(screen.getByText("₦12,500.00")).toBeTruthy();
-    expect(screen.getAllByText("₦100.00")).toHaveLength(2);
-    expect(screen.getByText("On hold")).toBeTruthy();
+    expect(screen.getAllByText("₦100.00")).toHaveLength(shown);
+    expect(screen.queryAllByText("On hold")).toHaveLength(shown - 1);
   });
 
   it("shows successful empty history", async () => {
@@ -178,7 +218,7 @@ describe("Earnings (web page.test.tsx)", () => {
     api.GET.mockImplementation(async (path: string) => (path === DAYS ? fail() : { data: ME }));
     await renderScreen(EarningsScreen);
     await loaded();
-    expect(screen.getByRole("alert")).toHaveTextContent(/complete daily history/);
+    expect(screen.getByRole("alert")).toHaveTextContent(/Your earnings couldn't be loaded/);
     expect(screen.queryByText(/₦/)).toBeNull();
 
     answer({ [DAYS]: { ...HOURS, totals: [], days: [] } });
@@ -239,7 +279,7 @@ describe("Earnings (web page.test.tsx)", () => {
   it("reads nothing while the session has lapsed", async () => {
     setSession({ status: "lapsed", lapseReason: "revoked" });
     await renderScreen(EarningsScreen);
-    expect(screen.getByRole("alert")).toHaveTextContent(/Earnings unavailable/);
+    expect(screen.getByRole("alert")).toHaveTextContent(/Your earnings couldn't be loaded/);
     expect(api.GET).not.toHaveBeenCalled();
   });
 });
@@ -259,8 +299,10 @@ describe("Trip earnings (web trips/[tripId]/page.test.tsx)", () => {
     });
     await openTrip();
     expect(screen.queryByText(/day rate|proportional|time only counts/i)).toBeNull();
-    expect(screen.getByText("2 h 30 min in the campaign area · 30.0 miles")).toBeTruthy();
-    expect(screen.getByText("41 min in the campaign area · 5.0 miles")).toBeTruthy();
+    expect(screen.getByText("2 h 30 min in the campaign area")).toBeTruthy();
+    expect(screen.getByText("30.0 miles")).toBeTruthy();
+    expect(screen.getByText("41 min in the campaign area")).toBeTruthy();
+    expect(screen.getByText("5.0 miles")).toBeTruthy();
     expect(screen.getByText("₦3,000.00")).toBeTruthy();
     expect(screen.getByText("₦500.00")).toBeTruthy();
     expect(screen.getByText("Stops longer than 5 minutes")).toBeTruthy();
@@ -292,10 +334,9 @@ describe("Trip earnings (web trips/[tripId]/page.test.tsx)", () => {
       [HOLDS]: { items: [] },
     });
     await openTrip();
-    // Each entry's label is "Deduction"; the live one's chip says so too, the voided one's says Cancelled.
-    expect(screen.getAllByText("Deduction")).toHaveLength(3);
+    // Each entry says "Deduction" once; only the withdrawn one has more to say.
+    expect(screen.getAllByText("Deduction")).toHaveLength(2);
     expect(screen.getAllByText("Cancelled")).toHaveLength(1);
-    expect(screen.queryByText("Ready")).toBeNull();
     expect(screen.queryByText("Correct overpayment")).toBeNull();
     expect(screen.queryByText("Withdrawn correction")).toBeNull();
   });
@@ -327,11 +368,12 @@ describe("Trip earnings (web trips/[tripId]/page.test.tsx)", () => {
       await openTrip();
       expect(screen.getByText("₦9,900.00")).toBeTruthy();
       expect(screen.getByText("₦10,000.00 paid · ₦100.00 to be deducted")).toBeTruthy();
-      expect(screen.getByText("4 h in the campaign area · 74.3 miles")).toBeTruthy();
+      expect(screen.getByText("4 h")).toBeTruthy();
+      expect(screen.getByText("74.3 miles")).toBeTruthy();
       expect(screen.queryByText("No time counted on this trip.")).toBeNull();
       expect(screen.queryByText(description)).toBeNull();
-      expect(screen.getAllByText("Deduction")).toHaveLength(2);
-      // The day's time and the deduction, both dated by the work day.
+      expect(screen.getAllByText("Deduction")).toHaveLength(1);
+      // The trip and the deduction, both dated by the work day.
       expect(screen.getAllByText("24 Oct 2026")).toHaveLength(2);
       expect(screen.queryByText(/27 Oct/)).toBeNull();
     },
@@ -345,7 +387,7 @@ describe("Trip earnings (web trips/[tripId]/page.test.tsx)", () => {
     await openTrip();
     expect(screen.getByText(/₦91.08 already deducted/)).toBeTruthy();
     expect(screen.queryByText("Pay for this trip")).toBeNull();
-    expect(screen.getByText("No time counted on this trip.")).toBeTruthy();
+    expect(screen.getByText("45 min")).toBeTruthy();
   });
 
   it.each([
@@ -357,7 +399,7 @@ describe("Trip earnings (web trips/[tripId]/page.test.tsx)", () => {
     [[], ["Nothing to pay"]],
     [
       [PAID, { status: "went_to_debt", amount: "400.00", paid_at: null }],
-      ["₦10,000.00 · Paid 26 Oct", "₦400.00 · Went to money you owed"],
+      ["Paid 26 Oct", "₦10,000.00", "Went to money you owed", "₦400.00"],
     ],
   ] as [Part[], string[]][])("says where the pay stands: %j", async (parts, shown) => {
     answer({
@@ -366,8 +408,9 @@ describe("Trip earnings (web trips/[tripId]/page.test.tsx)", () => {
     });
     await openTrip();
     for (const text of shown) expect(screen.getByText(text)).toBeTruthy();
-    expect(screen.queryByText("Ready")).toBeNull();
-    expect(screen.queryByText("Paid")).toBeNull();
+    expect(screen.queryByText("Not paid yet")).toBeNull();
+    // One plain pay entry would only repeat the amount.
+    expect(screen.queryByText("Pay for this trip")).toBeNull();
   });
 
   it("shows no deduction note once nothing is left to deduct", async () => {
@@ -376,15 +419,15 @@ describe("Trip earnings (web trips/[tripId]/page.test.tsx)", () => {
     expect(screen.queryByText(/to be deducted/)).toBeNull();
   });
 
-  it("does not request holds after a missing earnings breakdown, and shows the 404 page", async () => {
+  it("does not request holds after a missing earnings breakdown, and says the trip isn't theirs", async () => {
     api.GET.mockImplementation(async (path: string) => {
       if (path === "/api/v1/me") return { data: ME };
       throw new ApiError(404, { code: "NOT_FOUND", message: "Trip not found" });
     });
     await openTrip();
-    expect(screen.getByText("Page not found")).toBeTruthy();
+    expect(screen.getByText("This trip isn't on your account.")).toBeTruthy();
     expect(api.GET).not.toHaveBeenCalledWith(HOLDS, expect.anything());
-    expect(screen.getByRole("link", { name: "Back to Cardvert" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Earnings" })).toBeTruthy();
   });
 
   it("withholds a verified amount when current hold authority is unavailable, and retries", async () => {
@@ -395,10 +438,9 @@ describe("Trip earnings (web trips/[tripId]/page.test.tsx)", () => {
       },
     });
     await openTrip();
-    expect(screen.getByRole("alert")).toHaveTextContent(/trip check status is unavailable/i);
-    expect(screen.getByRole("alert")).toHaveTextContent(/couldn't load this trip's pay/i);
+    expect(screen.getByRole("alert")).toHaveTextContent(/This trip couldn't be loaded/);
     expect(screen.queryByText("₦750.00")).toBeNull();
-    expect(screen.queryByLabelText("Dispute message")).toBeNull();
+    expect(screen.queryByLabelText("What happened on this trip?")).toBeNull();
 
     answer({ [BREAKDOWN]: breakdown(), [HOLDS]: { items: [] } });
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
@@ -408,16 +450,16 @@ describe("Trip earnings (web trips/[tripId]/page.test.tsx)", () => {
   it("hides the trip's pay and the dispute form on disconnect until a fresh read", async () => {
     answer({ [BREAKDOWN]: breakdown(), [HOLDS]: PARITY_DISPUTE.before });
     await openTrip(PARITY_DISPUTE.before.items[0]!.trip_session_id);
-    expect(screen.getByLabelText("Dispute message")).toBeTruthy();
+    expect(screen.getByLabelText("What happened on this trip?")).toBeTruthy();
 
     setNetwork({ isConnected: false, isInternetReachable: false });
     expect(screen.getByRole("alert")).toHaveTextContent(/You're offline/);
     expect(screen.queryByText(/₦/)).toBeNull();
-    expect(screen.queryByLabelText("Dispute message")).toBeNull();
+    expect(screen.queryByLabelText("What happened on this trip?")).toBeNull();
 
     api.GET.mockClear();
     setNetwork({ isConnected: true, isInternetReachable: true });
-    expect(await screen.findByLabelText("Dispute message")).toBeTruthy();
+    expect(await screen.findByLabelText("What happened on this trip?")).toBeTruthy();
     expect(api.GET).toHaveBeenCalledWith(BREAKDOWN, expect.anything());
   });
 
@@ -431,25 +473,25 @@ describe("Trip earnings (web trips/[tripId]/page.test.tsx)", () => {
   it("reads nothing while the session has lapsed", async () => {
     setSession({ status: "lapsed", lapseReason: "revoked" });
     await openTrip();
-    expect(screen.getByRole("alert")).toHaveTextContent(/Trip earnings are unavailable/);
+    expect(screen.getByRole("alert")).toHaveTextContent(/This trip couldn't be loaded/);
     expect(api.GET).not.toHaveBeenCalled();
   });
 });
 
 describe("Dispute (web actions.test.ts and dispute-form.test.tsx)", () => {
   beforeEach(() => answer({ [BREAKDOWN]: breakdown(), [HOLDS]: PARITY_DISPUTE.before }));
-  const message = () => screen.getByLabelText("Dispute message");
+  const message = () => screen.getByLabelText("What happened on this trip?");
 
   it("normalizes the message and submits once through the owner-scoped endpoint", async () => {
     api.POST.mockResolvedValue({ data: {} });
     await openTrip(PARITY_DISPUTE.before.items[0]!.trip_session_id);
     expect(message().props.maxLength).toBe(2000);
-    await fireEvent.press(screen.getByRole("button", { name: "Submit dispute" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Send dispute" }));
     expect(api.POST).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert")).toHaveTextContent(/Tell us what you would like reviewed/);
+    expect(screen.getByRole("alert")).toHaveTextContent(/Say what happened on this trip\./);
 
     await fireEvent.changeText(message(), "  GPS paused near the bridge.  ");
-    await fireEvent.press(screen.getByRole("button", { name: "Submit dispute" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Send dispute" }));
     expect(api.POST).toHaveBeenCalledTimes(1);
     expect(api.POST).toHaveBeenCalledWith(DISPUTES, {
       params: { path: { flag_id: PARITY_DISPUTE.before.items[0]!.id } },
@@ -462,8 +504,8 @@ describe("Dispute (web actions.test.ts and dispute-form.test.tsx)", () => {
     api.POST.mockReturnValue(new Promise((done) => (resolve = done)));
     await openTrip(PARITY_DISPUTE.before.items[0]!.trip_session_id);
     await fireEvent.changeText(message(), "Please review this trip.");
-    await fireEvent.press(screen.getByRole("button", { name: "Submit dispute" }));
-    const pending = screen.getByRole("button", { name: "Submitting…" });
+    await fireEvent.press(screen.getByRole("button", { name: "Send dispute" }));
+    const pending = screen.getByRole("button", { name: "Sending…" });
     expect(pending).toBeDisabled();
     await fireEvent.press(pending);
     expect(api.POST).toHaveBeenCalledTimes(1);
@@ -471,7 +513,7 @@ describe("Dispute (web actions.test.ts and dispute-form.test.tsx)", () => {
     answer({ [BREAKDOWN]: breakdown(), [HOLDS]: PARITY_DISPUTE.afterLostReply });
     await act(async () => resolve({ data: {} }));
     expect(await screen.findByText("Waiting for a reply")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Submit dispute" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Send dispute" })).toBeNull();
   });
 
   it("stays disabled after a saved dispute while the reload is slow", async () => {
@@ -481,9 +523,9 @@ describe("Dispute (web actions.test.ts and dispute-form.test.tsx)", () => {
     const gate = new Promise<void>((done) => (release = done));
     answer({ [BREAKDOWN]: breakdown(), [HOLDS]: async () => { await gate; return PARITY_DISPUTE.afterLostReply; } });
     await fireEvent.changeText(message(), "Please review this trip.");
-    await fireEvent.press(screen.getByRole("button", { name: "Submit dispute" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Send dispute" }));
     expect(api.POST).toHaveBeenCalledTimes(1);
-    const button = screen.getByRole("button", { name: "Submitting…" });
+    const button = screen.getByRole("button", { name: "Sending…" });
     expect(button).toBeDisabled();
     expect(message().props.editable).toBe(false);
     await fireEvent.press(button);
@@ -498,7 +540,7 @@ describe("Dispute (web actions.test.ts and dispute-form.test.tsx)", () => {
     api.POST.mockReturnValue(new Promise((_, reject) => (fail = reject)));
     await openTrip(PARITY_DISPUTE.before.items[0]!.trip_session_id);
     await fireEvent.changeText(message(), "Please review this trip.");
-    const button = screen.getByRole("button", { name: "Submit dispute" });
+    const button = screen.getByRole("button", { name: "Send dispute" });
     // Both taps reach the same render's handler, before React re-renders the button.
     const press = button.props.onClick as () => void;
     await act(async () => {
@@ -510,12 +552,16 @@ describe("Dispute (web actions.test.ts and dispute-form.test.tsx)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("That didn't work. Try again.");
   });
 
-  it.each([401, 403])("does not retry a revoked or unauthorized session (%s)", async (status) => {
-    api.POST.mockRejectedValue(new ApiError(status, { code: "SESSION_REJECTED", message: "private auth detail" }));
+  it.each([
+    [401, "SESSION_REJECTED", "You've been signed out. Sign in again."],
+    [403, "FORBIDDEN", "You can't dispute this trip."],
+    [409, "FRAUD_FLAG_NOT_DISPUTABLE", "This check is closed, so it can't be disputed. Refresh to see the result."],
+  ])("says why a refused dispute can't be sent (%s %s)", async (status, code, words) => {
+    api.POST.mockRejectedValue(new ApiError(status, { code, message: "private auth detail" }));
     await openTrip(PARITY_DISPUTE.before.items[0]!.trip_session_id);
     await fireEvent.changeText(message(), "Please review.");
-    await fireEvent.press(screen.getByRole("button", { name: "Submit dispute" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("You've been signed out. Sign in again.");
+    await fireEvent.press(screen.getByRole("button", { name: "Send dispute" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(words);
     expect(api.POST).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(/private auth detail/)).toBeNull();
   });
@@ -524,7 +570,7 @@ describe("Dispute (web actions.test.ts and dispute-form.test.tsx)", () => {
     api.POST.mockRejectedValue(new ApiError(422, { code: "VALIDATION_ERROR", message: "backend detail" }));
     await openTrip(PARITY_DISPUTE.before.items[0]!.trip_session_id);
     await fireEvent.changeText(message(), "Please review.");
-    await fireEvent.press(screen.getByRole("button", { name: "Submit dispute" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Send dispute" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("That didn't work. Try again.");
   });
 
@@ -535,7 +581,7 @@ describe("Dispute (web actions.test.ts and dispute-form.test.tsx)", () => {
     });
     await openTrip(PARITY_DISPUTE.before.items[0]!.trip_session_id);
     await fireEvent.changeText(message(), "Please review.");
-    await fireEvent.press(screen.getByRole("button", { name: "Submit dispute" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Send dispute" }));
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(api.POST).not.toHaveBeenCalled();
   });

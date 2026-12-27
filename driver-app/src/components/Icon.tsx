@@ -28,6 +28,7 @@ const icons = {
     circle: { cx: 12, cy: 12, r: 9 },
   },
   close: { paths: ["m6 6 12 12M18 6 6 18"] },
+  right: { paths: ["m9 5 7 7-7 7"] },
   down: { paths: ["m6 9 6 6 6-6"] },
   bell: {
     paths: ["M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9", "M10 21h4"],

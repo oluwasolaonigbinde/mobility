@@ -17,21 +17,16 @@ import {
   PARITY_EARNINGS_TRIPS,
   PARITY_EARNINGS_UNAVAILABLE_TEXT,
   PARITY_HOLDS,
+  PARITY_OLDER_DAYS_TEXT,
   PARITY_PAYMENT_TEXT,
-  PARITY_PROFILE,
-  PARITY_PROFILE_COUNTS_UNAVAILABLE_TEXT,
-  PARITY_PROFILE_QUERY,
-  PARITY_PROFILE_TEXT,
   PARITY_TRIP_ABSENT,
-  PARITY_TRIP_BREAKDOWN_UNAVAILABLE_TEXT,
-  PARITY_TRIP_HOLDS_UNAVAILABLE_ABSENT,
-  PARITY_TRIP_HOLDS_UNAVAILABLE_TEXT,
   PARITY_TRIP_ID,
   PARITY_TRIP_TEXT,
+  PARITY_TRIP_UNAVAILABLE_ABSENT,
+  PARITY_TRIP_UNAVAILABLE_TEXT,
 } from "@web/lib/driver/earnings-parity-fixtures";
 import type { EarningsStackParamList } from "../src/navigation/types";
 import { EarningsScreen } from "../src/screens/EarningsScreen";
-import { ProfileScreen } from "../src/screens/ProfileScreen";
 import { TripEarningsScreen } from "../src/screens/TripEarningsScreen";
 import { api, renderScreen, resetHooks, wrap } from "./helpers/screen-hooks";
 
@@ -63,6 +58,7 @@ function expectInOrder(texts: string[], expected: readonly string[]) {
   }
 }
 
+const ME = { user: { full_name: "Ada Driver", email: "ada@example.com", role: "driver" } };
 type Answers = Record<string, unknown>;
 const unavailable = () => {
   throw new ApiError(503, { code: "PROVIDER_UNAVAILABLE", message: "provider unavailable" });
@@ -71,7 +67,7 @@ const unavailable = () => {
 /** Answers each GET by its path template; a function answer can throw. `/me` always answers. */
 function answer(answers: Answers) {
   api.GET.mockImplementation(async (path: string) => {
-    const all: Answers = { "/api/v1/me": PARITY_PROFILE.me, ...answers };
+    const all: Answers = { "/api/v1/me": ME, ...answers };
     if (!(path in all)) throw new Error(`Unexpected request: ${path}`);
     const value = all[path];
     return { data: typeof value === "function" ? (value as () => unknown)() : value };
@@ -106,14 +102,18 @@ describe("Earnings screen parity", () => {
     await screen.findByText("Payments");
 
     expectInOrder(appText(view.toJSON()), PARITY_EARNINGS_TEXT);
-    expect(screen.getAllByRole("link", { name: "Help" })).toHaveLength(3);
-    await fireEvent.press(screen.getByRole("button", { name: "3 trips" }));
+    expect(screen.getAllByRole("link", { name: "See why" })).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: "Help" })).toHaveLength(1);
+    await fireEvent.press(screen.getByRole("button", { name: /3 trips/ }));
     expectInOrder(appText(view.toJSON()), PARITY_PAYMENT_TEXT);
-    await fireEvent.press(screen.getByRole("button", { name: "Trips" }));
+    await fireEvent.press(screen.getByRole("button", { name: /^9 Oct 2026/ }));
     expectInOrder(
       appText(view.toJSON()),
       PARITY_EARNINGS_TRIPS.map((trip) => trip.label),
     );
+    await fireEvent.press(screen.getByRole("button", { name: "Show all days" }));
+    expectInOrder(appText(view.toJSON()), PARITY_OLDER_DAYS_TEXT);
+    expect(screen.queryByRole("button", { name: "Show all days" })).toBeNull();
   });
 
   it("shows the empty and unavailable states as the website does", async () => {
@@ -125,7 +125,7 @@ describe("Earnings screen parity", () => {
 
     answer({ [DAYS]: unavailable });
     const failed = await renderScreen(EarningsScreen);
-    await screen.findByText("Earnings unavailable");
+    await screen.findByText("Your earnings couldn't be loaded");
     expectInOrder(appText(failed.toJSON()), PARITY_EARNINGS_UNAVAILABLE_TEXT);
   });
 });
@@ -144,19 +144,19 @@ describe("Trip earnings screen parity", () => {
   it("withholds pay when the breakdown or the holds are unavailable", async () => {
     answer({ [BREAKDOWN]: unavailable, [HOLDS]: PARITY_HOLDS });
     const noBreakdown = await renderTrip();
-    expectInOrder(appText(noBreakdown.toJSON()), PARITY_TRIP_BREAKDOWN_UNAVAILABLE_TEXT);
+    expectInOrder(appText(noBreakdown.toJSON()), PARITY_TRIP_UNAVAILABLE_TEXT);
     await noBreakdown.unmount();
 
     answer({ [BREAKDOWN]: PARITY_BREAKDOWN, [HOLDS]: unavailable });
     const noHolds = await renderTrip();
     const texts = appText(noHolds.toJSON());
-    expectInOrder(texts, PARITY_TRIP_HOLDS_UNAVAILABLE_TEXT);
-    for (const hidden of PARITY_TRIP_HOLDS_UNAVAILABLE_ABSENT) expect(texts.join("\n")).not.toContain(hidden);
+    expectInOrder(texts, PARITY_TRIP_UNAVAILABLE_TEXT);
+    for (const hidden of PARITY_TRIP_UNAVAILABLE_ABSENT) expect(texts.join("\n")).not.toContain(hidden);
   });
 
   async function submitDispute(message: string) {
-    await fireEvent.changeText(screen.getByLabelText("Dispute message"), message);
-    await fireEvent.press(screen.getByRole("button", { name: "Submit dispute" }));
+    await fireEvent.changeText(screen.getByLabelText("What happened on this trip?"), message);
+    await fireEvent.press(screen.getByRole("button", { name: "Send dispute" }));
   }
 
   it("submits a dispute, survives a lost reply, and shows it and the reply on reload", async () => {
@@ -175,7 +175,7 @@ describe("Trip earnings screen parity", () => {
     answer({ [BREAKDOWN]: PARITY_BREAKDOWN, [HOLDS]: PARITY_DISPUTE.afterLostReply });
     const reloaded = await renderTrip();
     expectInOrder(appText(reloaded.toJSON()), PARITY_DISPUTE_TEXT.afterLostReply);
-    expect(screen.queryByRole("button", { name: "Submit dispute" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Send dispute" })).toBeNull();
     await reloaded.unmount();
 
     answer({ [BREAKDOWN]: PARITY_BREAKDOWN, [HOLDS]: PARITY_DISPUTE.afterReply });
@@ -189,6 +189,14 @@ describe("Trip earnings screen parity", () => {
       "a second dispute",
       () => Promise.reject(new ApiError(409, { code: "CONFLICT", message: "internal" })),
       PARITY_DISPUTE_TEXT.conflict,
+    ],
+    [
+      "a check that closed meanwhile",
+      () =>
+        Promise.reject(
+          new ApiError(409, { code: "FRAUD_FLAG_NOT_DISPUTABLE", message: "internal" }),
+        ),
+      PARITY_DISPUTE_TEXT.closed,
     ],
     [
       "a signed-out session",
@@ -216,38 +224,5 @@ describe("Trip earnings screen parity", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent(PARITY_DISPUTE_TEXT.blank);
     expect(api.POST).not.toHaveBeenCalled();
-  });
-});
-
-describe("Profile history parity", () => {
-  const profileAnswers = (overrides: Answers = {}) => ({
-    "/api/v1/driver/profile": PARITY_PROFILE.profile,
-    // The rest of Profile (stage 4), with nothing to renew and no phone yet.
-    "/api/v1/driver/documents": { person_payee: { status: "not_submitted" }, vehicles: [] },
-    "/api/v1/driver/contact": { phone: null, whatsapp_consent: null, verification_available: false },
-    "/api/v1/driver/vehicles": PARITY_PROFILE.vehicles,
-    "/api/v1/driver/campaign-assignments": PARITY_PROFILE.assignments,
-    "/api/v1/driver/earnings/ledger": PARITY_PROFILE.ledger,
-    "/api/v1/driver/earnings/summary": PARITY_PROFILE.summary,
-    ...overrides,
-  });
-
-  it("shows server totals from one-row pages and lifetime earnings as the website does", async () => {
-    answer(profileAnswers());
-    const view = await renderScreen(ProfileScreen);
-    await screen.findByText("Your history");
-
-    expectInOrder(appText(view.toJSON()), PARITY_PROFILE_TEXT);
-    expect(api.GET).toHaveBeenCalledWith("/api/v1/driver/earnings/ledger", {
-      params: { query: PARITY_PROFILE_QUERY },
-    });
-  });
-
-  it("says when the counts are unavailable, as the website does", async () => {
-    answer(profileAnswers({ "/api/v1/driver/earnings/ledger": unavailable }));
-    const view = await renderScreen(ProfileScreen);
-    await screen.findByText("Your history");
-
-    expectInOrder(appText(view.toJSON()), PARITY_PROFILE_COUNTS_UNAVAILABLE_TEXT);
   });
 });

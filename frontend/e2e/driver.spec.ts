@@ -99,7 +99,7 @@ test("profile tab shows driver details and vehicles", async ({ page }) => {
   await expect(page.getByText("driver@demo.mobility.local")).toBeVisible();
   await expect(page.getByRole("button", { name: "Save details" })).toBeVisible();
   await expect(page.getByText("ABJ-482-KD", { exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Your history", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your documents", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
 });
 
@@ -121,8 +121,5 @@ test("ledger rows open the trip earnings breakdown", async ({ page }) => {
   await page.locator('a[href*="/driver/earnings/trips/"]').first().click();
   await page.waitForURL("**/driver/earnings/trips/**");
   await expect(page.getByRole("heading", { name: "Trip earnings" })).toBeVisible();
-  await expect(page.getByText("This trip earned")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Time counted", exact: true })).toBeVisible();
-  await expect(page.getByText("Pay for this trip")).toBeVisible();
-  await expect(page.getByText("Trip pay").first()).toBeVisible();
+  await expect(page.getByText(/in the campaign area/).first()).toBeVisible();
 });

@@ -176,10 +176,7 @@ test("R59 real-stack release journey survives outages and converges exactly once
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(Number(complete.amount));
-  const earnedAmount = page
-    .getByText("This trip earned", { exact: true })
-    .locator("..")
-    .getByText(formatted, { exact: true });
+  const earnedAmount = page.getByText(formatted, { exact: true }).first();
   await expect(earnedAmount).toBeVisible();
   await page.reload();
   await expect(earnedAmount).toBeVisible();
@@ -637,7 +634,7 @@ test("R59 uncertain Start preserves offline evidence across bounded cache releas
       },
       { post: nonGetUrl.href, asset: bounded.asset },
     );
-    expect(afterRelease.driverNames).toEqual([`cardvert-driver-static-v4-${nextRelease}`]);
+    expect(afterRelease.driverNames).toEqual([`cardvert-driver-static-v5-${nextRelease}`]);
     expect(afterRelease.driverNames).not.toContain(bounded.name);
     expect(afterRelease.entries).toBeGreaterThan(0);
     expect(afterRelease.entries).toBeLessThanOrEqual(64);

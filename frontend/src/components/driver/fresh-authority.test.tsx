@@ -28,7 +28,7 @@ describe("FreshDriverAuthority", () => {
       >
         <div>
           <p>₦1,250.00 held</p>
-          <button type="button">Submit dispute</button>
+          <button type="button">Send dispute</button>
         </div>
       </FreshDriverAuthority>,
     );
@@ -37,13 +37,13 @@ describe("FreshDriverAuthority", () => {
     act(() => setOnline(false));
 
     expect(screen.queryByText("₦1,250.00 held")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Submit dispute" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Send dispute" })).not.toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("Current earnings hidden while offline");
 
     act(() => setOnline(true));
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("₦1,250.00 held")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Submit dispute" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Send dispute" })).not.toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("Current earnings hidden while offline");
 
     view.rerender(
@@ -55,11 +55,11 @@ describe("FreshDriverAuthority", () => {
       >
         <div>
           <p>₦1,250.00 held</p>
-          <button type="button">Submit dispute</button>
+          <button type="button">Send dispute</button>
         </div>
       </FreshDriverAuthority>,
     );
     expect(screen.getByText("₦1,250.00 held")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Submit dispute" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send dispute" })).toBeInTheDocument();
   });
 });

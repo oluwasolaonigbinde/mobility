@@ -7,8 +7,15 @@ export type DriverPayment = components["schemas"]["DriverPaymentRead"];
 type Owed = components["schemas"]["DriverOwedRead"];
 type OwnPayWaits = components["schemas"]["DriverEarningsDaysRead"]["own_pay_waits"];
 export type EarningsTotals = components["schemas"]["DriverEarningsTotalsRead"];
-/** One line under a day's amount. */
-export type EarningsLine = { text: string; tone: "paid" | "held" | "plain" };
+/** One line under a day's or a trip's amount. */
+export type EarningsLine = {
+  text: string;
+  tone: "paid" | "held" | "returned" | "plain";
+  /** This state's share, when the money is in several. */
+  amount?: string;
+  /** The driver can do something about it. */
+  help?: boolean;
+};
 export type EarningsDay = {
   day: string;
   currency: string;
@@ -42,19 +49,19 @@ export const PART_WORDS: Record<DayPart["status"], string> = {
   went_to_debt: "Went to money you owed",
   fleet_went_to_debt: "Went to money your fleet owed",
   being_sent: "Being sent",
-  ready: "Ready",
+  ready: "Not paid yet",
   being_checked: "Being checked",
   returned: "Returned by the bank – check your bank details or contact support",
   fleet_returned: "Returned by the bank – your fleet is checking its bank details",
   on_hold: "On hold – contact support",
 };
-export const NOTHING_TO_PAY = "Nothing to pay";
 
-const PART_TONES: Partial<Record<DayPart["status"], EarningsLine["tone"]>> = {
-  paid: "paid",
-  returned: "held",
-  fleet_returned: "held",
-  on_hold: "held",
+const PART_LOOKS: Partial<Record<DayPart["status"], Pick<EarningsLine, "tone" | "help">>> = {
+  paid: { tone: "paid" },
+  returned: { tone: "returned", help: true },
+  // The fleet's own bank details: only the fleet can fix them.
+  fleet_returned: { tone: "returned" },
+  on_hold: { tone: "held", help: true },
 };
 
 /** "Paid 28 Dec" to the driver, "Paid to Sunrise Cabs 28 Dec" to their fleet. */
@@ -92,15 +99,25 @@ const OWN_PAY_WAITS: Record<NonNullable<OwnPayWaits>, string> = {
 export const payNotes = (payees: (string | null)[], waits: OwnPayWaits): string[] =>
   [payeeNote(payees), waits && OWN_PAY_WAITS[waits]].filter((note) => note !== null);
 
-/** Where a day's or a trip's money stands: one state in words, several each with its amount. */
-export function moneyLines(parts: DayPart[], currency: string): EarningsLine[] {
-  return parts.map((part) => {
-    const words = onDay(PART_WORDS[part.status], part.paid_at);
-    return {
-      text: parts.length > 1 ? `${formatMoneyExact(part.amount, currency)} · ${words}` : words,
-      tone: PART_TONES[part.status] ?? "plain",
-    };
-  });
+/** Where a day's or a trip's money stands: one state in words, several each with its amount.
+ * With only a deduction still to come, that line is the answer. */
+export function moneyLines({
+  parts,
+  to_deduct,
+  currency,
+}: {
+  parts: DayPart[];
+  to_deduct?: string | null;
+  currency: string;
+}): EarningsLine[] {
+  if (!parts.length)
+    return Number(to_deduct) > 0 ? [] : [{ text: "Nothing to pay", tone: "plain" }];
+  return parts.map((part) => ({
+    text: onDay(PART_WORDS[part.status], part.paid_at),
+    tone: "plain",
+    ...PART_LOOKS[part.status],
+    ...(parts.length > 1 ? { amount: formatMoneyExact(part.amount, currency) } : {}),
+  }));
 }
 
 /** The exact sum of money strings, to the kobo. */
@@ -108,7 +125,7 @@ export const addMoney = (values: string[]) =>
   values.reduce((sum, value) => sum + Math.round(Number(value) * 100), 0) / 100;
 
 export function presentEarningsDay(day: Day): EarningsDay {
-  const lines = moneyLines(day.parts, day.currency);
+  const lines = moneyLines(day);
   if (Number(day.to_deduct) > 0)
     lines.push({
       text: overpaidNote(formatMoneyExact(day.to_deduct, day.currency)),
@@ -119,7 +136,7 @@ export function presentEarningsDay(day: Day): EarningsDay {
     currency: day.currency,
     // The amount its one word is about, before any deduction still to come.
     amount: day.parts.length === 1 ? day.parts[0]!.amount : day.amount,
-    lines: lines.length ? lines : [{ text: NOTHING_TO_PAY, tone: "plain" }],
+    lines,
     tripIds: day.trip_ids,
     toCome: addMoney(
       day.parts
@@ -201,7 +218,9 @@ export function presentHomeEarnings(
         .map((day) => ({
           label: "Today",
           amount: formatMoney(day.amount, day.currency),
-          lines: day.lines,
+          lines: day.lines.map((line) =>
+            line.amount ? { ...line, text: `${line.text}: ${line.amount}` } : line,
+          ),
         })),
       ...toComeRows(days.filter((day) => day.day < monday)),
       // The server lists the newest first.

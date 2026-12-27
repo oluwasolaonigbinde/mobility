@@ -113,9 +113,10 @@ test.describe("W4-01C governed campaign journey", () => {
     await installForegroundPwaCapabilities(page);
 
     await page.goto("/driver/profile");
-    await expect(page.getByRole("heading", { name: "Your history" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Your car" })).toBeVisible();
     await expect(page.getByText("SYN-001", { exact: true })).toBeVisible();
-    await expect(page.getByText("Approved", { exact: true })).toBeVisible();
+    // A car that can work has no chip; one that can't says why.
+    await expect(page.getByText(/^Approval expired$|^Being reviewed$/)).toHaveCount(0);
     await page.goto("/driver");
     await expect(page.getByRole("heading", { name: "Synthetic Lagos Campaign" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Start trip", exact: true })).toBeEnabled();

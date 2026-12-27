@@ -37,25 +37,28 @@ describe("daily earnings words", () => {
     [part("paid", "10.01"), "Paid", "paid"],
     [part("being_sent", "10.01"), "Being sent", "plain"],
     [part("being_checked", "10.01"), "Being checked", "plain"],
-    [part("ready", "10.01"), "Ready", "plain"],
+    [part("ready", "10.01"), "Not paid yet", "plain"],
     [part("went_to_debt", "10.01"), "Went to money you owed", "plain"],
     [
       part("returned", "10.01"),
       "Returned by the bank – check your bank details or contact support",
-      "held",
+      "returned",
     ],
     [part("fleet_went_to_debt", "10.01"), "Went to money your fleet owed", "plain"],
     [
       part("fleet_returned", "10.01"),
       "Returned by the bank – your fleet is checking its bank details",
-      "held",
+      "returned",
     ],
   ])("says one word for a day in one state: %o", (only, text, tone) => {
     expect(presentEarningsDay(day([only]))).toEqual({
       day: "2026-10-09",
       currency: "NGN",
       amount: "10.01",
-      lines: [{ text, tone }],
+      // Help only where the driver can act: not for the fleet's own bank details.
+      lines: [
+        { text, tone, ...(["on_hold", "returned"].includes(only.status) ? { help: true } : {}) },
+      ],
       tripIds: ["t"],
       toCome: ["ready", "being_checked"].includes(only.status) ? 10.01 : 0,
     });
@@ -70,10 +73,10 @@ describe("daily earnings words", () => {
       { amount: "10000.00" },
     );
     expect(presentEarningsDay(mixed).amount).toBe("10000.00");
-    expect(shownLines(mixed)).toEqual([
-      "₦6,000.00 · Paid 12 Oct",
-      "₦3,000.00 · Ready",
-      "₦1,000.00 · On hold – contact support",
+    expect(presentEarningsDay(mixed).lines).toEqual([
+      { text: "Paid 12 Oct", tone: "paid", amount: "₦6,000.00" },
+      { text: "Not paid yet", tone: "plain", amount: "₦3,000.00" },
+      { text: "On hold – contact support", tone: "held", help: true, amount: "₦1,000.00" },
     ]);
   });
   it("shows the cash paid and the deduction still to come (REQ-256)", () => {
@@ -94,7 +97,10 @@ describe("daily earnings words", () => {
   });
   it("calls only cash paid when part of the pay went to a debt", () => {
     const input = day([part("paid", "100.00"), part("went_to_debt", "300.00")]);
-    expect(shownLines(input)).toEqual(["₦100.00 · Paid", "₦300.00 · Went to money you owed"]);
+    expect(presentEarningsDay(input).lines.map(({ text, amount }) => [text, amount])).toEqual([
+      ["Paid", "₦100.00"],
+      ["Went to money you owed", "₦300.00"],
+    ]);
   });
   it("uses Nigeria's date across midnight", () =>
     expect(watDay(new Date("2026-10-09T23:30:00Z"))).toBe("2026-10-10"));
@@ -163,6 +169,19 @@ describe("Home earnings card", () => {
       ],
       notes: [],
     });
+  });
+
+  it("gives each part of today's pay its amount in the same line", () => {
+    const today = presentEarningsDay(
+      day([part("being_checked", "3000.00"), part("on_hold", "500.00")], {
+        day: "2026-11-27",
+        amount: "3500.00",
+      }),
+    );
+    expect(home([today]).rows[0]?.lines?.map((line) => line.text)).toEqual([
+      "Being checked: ₦3,000.00",
+      "On hold – contact support: ₦500.00",
+    ]);
   });
 
   it("shows the newest transfer, whole, and calls yesterday's by name", () => {
