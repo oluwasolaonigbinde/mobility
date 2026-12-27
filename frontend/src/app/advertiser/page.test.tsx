@@ -74,7 +74,7 @@ it("has the approved hero, actual artwork/map, estimates and four Home figures",
   expect(container.querySelector("img[src*='/api/advertiser/artwork/file-one']")).not.toBeNull();
   expect(container.querySelectorAll("a.brand-action")).toHaveLength(1);
   // One way into the campaign: its whole information block.
-  expect(screen.getAllByRole("link", { name: /Marula Kitchens/ })).toHaveLength(1);
+  expect(screen.getAllByRole("link", { name: "Marula Kitchens" })).toHaveLength(1);
   expect(screen.queryByText(/campaign is running/)).toBeNull();
   expect(mocks.get.mock.calls.some(([path]) => path.endsWith("/commercial"))).toBe(false);
 });
@@ -136,8 +136,8 @@ it("loads every owned campaign without campaign, car or time selectors", async (
   render(await Home());
   expect(figures()).toHaveTextContent("Running campaigns2");
   expect(screen.queryByRole("combobox")).toBeNull();
-  expect(screen.getByRole("link", { name: /^Second campaign/ })).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: /^Marula Kitchens/ })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Second campaign" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Marula Kitchens" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Show campaign" })).toBeNull();
   expect(mocks.get.mock.calls.filter(([path]) => path.endsWith("/live-positions"))).toEqual([
     [
