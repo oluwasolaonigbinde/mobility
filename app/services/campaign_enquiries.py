@@ -133,10 +133,11 @@ async def convert_enquiry(
     organization = await create_company_with_invite(
         session, payload=payload, actor_user_id=actor_user_id, settings=settings
     )
+    converted_at = await database_clock(session)
     organization.billing_email = row.email
     row.organization_id = organization.id
     row.converted_by_user_id = actor_user_id
-    row.converted_at = await database_clock(session)
+    row.converted_at = converted_at
     await create_audit_event(
         session,
         actor_user_id=actor_user_id,

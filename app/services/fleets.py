@@ -187,8 +187,9 @@ async def send_fleet_bank_account(
                 "Read and accept the current fleet agreement",
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             )
+        accepted_at = await database_clock(session)
         fleet.agreement_version = payload.agreement_version
-        fleet.agreement_accepted_at = await database_clock(session)
+        fleet.agreement_accepted_at = accepted_at
     receipt = require_bank_check(payload, user_id=owner_user_id, settings=settings)
     payee, _ = await create_payee(
         session,
