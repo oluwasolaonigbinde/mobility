@@ -2,6 +2,7 @@
 # Move a CI runner's clock, so the tests run on a date that has not come yet (REQ-431).
 #
 #   ci_move_clock.sh move week-end    next Sunday, 12:00 UTC: the last day of the Lagos week
+#   ci_move_clock.sh move week-start  next Monday, 06:00 UTC: the first day of the Lagos week
 #   ci_move_clock.sh move month-end   the month's last day, 23:30 UTC: already the 1st in Lagos
 #   ci_move_clock.sh move '2027-02-28 10:00'   any later UTC time
 #   ci_move_clock.sh restore          back to the real time
@@ -20,6 +21,7 @@ case "${1:-}" in
     now="$(date -u +%s)"
     case "${2:-}" in
       week-end) target="$(date -u -d 'next sunday 12:00' +%s)" ;;
+      week-start) target="$(date -u -d 'next monday 06:00' +%s)" ;;
       month-end)
         first="$(date -u +%Y-%m-01)"
         target="$(date -u -d "$first +1 month -1 day 23:30" +%s)"
@@ -27,7 +29,7 @@ case "${1:-}" in
           target="$(date -u -d "$first +2 month -1 day 23:30" +%s)"
         fi
         ;;
-      "") echo "usage: $0 move week-end|month-end|'<UTC time>'" >&2; exit 2 ;;
+      "") echo "usage: $0 move week-end|week-start|month-end|'<UTC time>'" >&2; exit 2 ;;
       *) target="$(date -u -d "$2" +%s)" ;;
     esac
     if (( target <= now )); then

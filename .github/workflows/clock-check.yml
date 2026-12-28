@@ -1,6 +1,6 @@
-# REQ-431: once a week the tests run with the clock moved to a week end and a month
-# end, so a test that only fails on certain dates is found before that date blocks a
-# merge. Nothing here gates a pull request; a failure emails the repository owner.
+# REQ-431: once a week the tests run with the clock moved to a week end, a week start
+# and a month end, so a test that only fails on certain dates is found before that date
+# blocks a merge. Nothing here gates a pull request; a failure emails the repository owner.
 name: clock check
 
 on:
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       when:
-        description: "week-end, month-end, or a later UTC time such as 2027-02-28 10:00"
+        description: "week-end, week-start, month-end, or a later UTC time such as 2027-02-28 10:00"
         required: false
         default: ""
   # TEMPORARY while REQ-431 is built: remove before merge.
@@ -40,7 +40,7 @@ jobs:
           if [[ -n "$ASKED" ]]; then
             printf 'when=%s\n' "$(jq -cn --arg when "$ASKED" '[$when]')" >> "$GITHUB_OUTPUT"
           else
-            echo 'when=["week-end","month-end"]' >> "$GITHUB_OUTPUT"
+            echo 'when=["week-end","week-start","month-end"]' >> "$GITHUB_OUTPUT"
           fi
 
   backend:
@@ -77,6 +77,8 @@ jobs:
       PART_COUNT: "12"
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # some tests read the repository's history
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12.14"
@@ -86,6 +88,7 @@ jobs:
             requirements-production.txt
       - run: python scripts/install_ci_dependencies.py
       - name: Choose this part's tests
+        id: plan
         run: |
           python scripts/pytest_shard.py plan \
             --candidate-sha "$(git rev-parse HEAD)" \
@@ -93,6 +96,34 @@ jobs:
             --shard-count "$PART_COUNT" \
             --timings scripts/pytest_shard_durations.json \
             --output-dir "$RUNNER_TEMP/plan"
+          # The same extra tools the ordinary test job gives these files (ci.yml).
+          files="$RUNNER_TEMP/part-files.txt"
+          cut -d: -f1 "$RUNNER_TEMP/plan/shard-${{ matrix.part }}/targets.txt" | sort -u > "$files"
+          for tool in browser caddy; do
+            case "$tool" in
+              browser) wanted=(tests/test_storage_csp_origin.py tests/test_w403b_synthetic_path.py) ;;
+              caddy) wanted=(tests/test_storage_csp_origin.py tests/test_preprod_operations.py) ;;
+            esac
+            if printf '%s\n' "${wanted[@]}" | grep -Fxq -f - "$files"; then
+              echo "$tool=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "$tool=false" >> "$GITHUB_OUTPUT"
+            fi
+          done
+      - uses: actions/setup-node@v4
+        if: steps.plan.outputs.browser == 'true'
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        if: steps.plan.outputs.browser == 'true'
+        working-directory: frontend
+      - run: npx playwright install --with-deps chromium
+        if: steps.plan.outputs.browser == 'true'
+        working-directory: frontend
+      - run: docker pull caddy:2.8-alpine
+        if: steps.plan.outputs.caddy == 'true'
       - name: Move the clock
         run: scripts/ci_move_clock.sh move "${{ matrix.when }}"
       - name: Run the tests on that date
