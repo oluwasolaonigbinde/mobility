@@ -1,4 +1,4 @@
-"""Run the worker's virus check once on the isolated E2E stack, which has no worker."""
+"""Run the worker's virus check once on the isolated E2E stack, for CI, which has no worker."""
 
 import asyncio
 import runpy
@@ -20,11 +20,9 @@ async def main() -> None:
     engine = create_async_engine(settings.database_url)
     try:
         sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
-        counts = await scan_pending_files({"settings": settings, "sessionmaker": sessionmaker})
+        await scan_pending_files({"settings": settings, "sessionmaker": sessionmaker})
     finally:
         await engine.dispose()
-    if not counts["clean"]:
-        raise RuntimeError(f"No upload passed the virus check: {counts}")
 
 
 if __name__ == "__main__":

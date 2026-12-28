@@ -249,7 +249,7 @@ async function payInFull(page: Page, campaignId: string) {
   await advertiser("POST", `/advertiser/campaigns/${campaignId}/expedited-waiver`, copy);
 }
 
-/** CI's browser stack has no worker, so the virus check of the upload is run here. */
+/** CI's browser stack has no worker, so the virus check runs here; a worker may get there first. */
 function scanUploads() {
   if (process.env.E2E_DATABASE_CONTAINER) return; // That stack runs its own worker.
   const script = "frontend/e2e/support/scan-uploads.py";
@@ -521,7 +521,7 @@ test("a campaign goes from submission through approval to Operations' production
     await page.goto(`/advertiser/campaigns/new?campaignId=${campaignId}&step=artwork`);
     await page.getByLabel("Artwork name *").fill("Launch wrap");
     await page.getByLabel(/^Artwork file/).setInputFiles(resolve(process.cwd(), ARTWORK));
-    await expect(page.getByText("Checking file…", { exact: true })).toBeVisible();
+    await expect(page.getByText(/^(Checking file…|Uploaded)$/)).toBeVisible();
     scanUploads();
     await expect(page.getByText("Uploaded", { exact: true })).toBeVisible({ timeout: 20_000 });
     await page.getByRole("button", { name: "Continue", exact: true }).click();
