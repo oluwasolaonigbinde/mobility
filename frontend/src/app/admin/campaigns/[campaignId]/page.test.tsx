@@ -65,6 +65,9 @@ vi.mock("./money/money-tab", () => ({
 
 import { resolveServerTree } from "@/test/server-tree";
 import CampaignPage from "./page";
+import { pinToday } from "@/test/pin-today";
+
+pinToday();
 
 const id = "00000000-0000-4000-8000-000000000001";
 const campaign = {
