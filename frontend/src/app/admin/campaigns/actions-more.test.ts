@@ -72,7 +72,7 @@ it("needs a reason to cancel or decide a change", async () => {
 it("says plainly when the server can't be reached", async () => {
   mocks.post.mockRejectedValue(new TypeError("fetch failed"));
   expect(await startProductionAction(form({ campaign_id: id }))).toEqual({
-    error: "Couldn't reach the server. Try again.",
+    error: "We couldn't confirm this was saved. Refresh the page to check before trying again.",
   });
   expect(mocks.revalidatePath).not.toHaveBeenCalled();
 });

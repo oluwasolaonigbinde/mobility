@@ -1,18 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Chip, type ChipTone } from "@/components/staff/chips";
+import { Chip } from "@/components/staff/chips";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
+import { ListFoot } from "@/components/staff/list-foot";
 import { Empty, Unavailable } from "@/components/staff/states";
-import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { formatDate } from "@/lib/format";
 import { getSessionToken } from "@/lib/auth/session";
 import { requireStaff } from "@/lib/staff/access";
+import { carLook, carWords } from "@/lib/staff/car-states";
 import { shortDay } from "@/lib/staff/format";
 import { NamedActions } from "@/lib/staff/named-actions";
 import { NONE } from "@/lib/staff/none";
+import { noMatch } from "@/lib/staff/query";
 import { carStatusAction } from "../fleet-actions";
 
 export const metadata: Metadata = { title: "Cars" };
@@ -20,25 +22,19 @@ export const metadata: Metadata = { title: "Cars" };
 type Car = components["schemas"]["AdminVehicleListResponse"]["items"][number];
 
 const PAGE = 25;
-const STATUS: Record<string, { label: string; tone?: ChipTone }> = {
-  active: { label: "Active", tone: "green" },
-  pending: { label: "In review", tone: "gold" },
-  suspended: { label: "Suspended", tone: "red" },
-  inactive: { label: "Retired" },
-};
 /** The Status choices, in menu order: car statuses and two approval windows. */
 const CHOICES: { value: string; label: string; empty: string }[] = [
   { value: "", label: "All", empty: "No cars yet." },
-  { value: "active", label: "Active", empty: "No cars match." },
-  { value: "pending", label: "In review", empty: "No cars match." },
+  { value: "active", label: "Active", empty: "No cars with this status." },
+  { value: "pending", label: "In review", empty: "No cars with this status." },
   {
     value: "expiring",
     label: "Approval ends in 14 days",
     empty: "No approvals end in the next 14 days.",
   },
   { value: "expired", label: "Approval expired", empty: "No car's approval has expired." },
-  { value: "suspended", label: "Suspended", empty: "No cars match." },
-  { value: "inactive", label: "Retired", empty: "No cars match." },
+  { value: "suspended", label: "Suspended", empty: "No cars with this status." },
+  { value: "inactive", label: "Retired", empty: "No cars with this status." },
 ];
 
 function listQuery(status: string | undefined) {
@@ -79,13 +75,13 @@ export default async function CarsPage({
         .catch(adminValueFailure)
     : undefined;
   const readyIds = new Set(ready?.items.map((car) => car.id));
-  /** A pending car not ready for review waits for the driver's documents, said only when known. */
-  const waitsForDocuments = (car: Car) =>
-    status !== "pending" &&
-    car.status === "pending" &&
-    !!ready &&
-    ready.total <= ready.items.length &&
-    !readyIds.has(car.id);
+  /** Whether a pending car's documents are with Compliance; undefined when not known. */
+  const inReview = (car: Car) =>
+    status === "pending" || readyIds.has(car.id)
+      ? true
+      : ready && ready.total <= ready.items.length
+        ? false
+        : undefined;
   const query = (next: number) => {
     const search = new URLSearchParams();
     if (q) search.set("q", q);
@@ -117,7 +113,7 @@ export default async function CarsPage({
       />
       <section className="staff-surface" aria-label={chosen?.label ?? "All cars"}>
         {!page ? (
-          <Unavailable retryHref={query(offset)} />
+          <Unavailable what="cars" retryHref={query(offset)} />
         ) : (
           <>
             <DataTable<Car>
@@ -125,7 +121,7 @@ export default async function CarsPage({
               rows={page.items}
               rowKey={(car) => car.id}
               stack="rows"
-              empty={<Empty>{q ? "No cars match." : (chosen?.empty ?? CHOICES[0]!.empty)}</Empty>}
+              empty={<Empty>{q ? noMatch(q) : (chosen?.empty ?? CHOICES[0]!.empty)}</Empty>}
               columns={[
                 {
                   key: "car",
@@ -138,9 +134,7 @@ export default async function CarsPage({
                       >
                         {car.plate_number}
                       </Link>
-                      <span className="staff-sub">
-                        {[car.make, car.model, car.color].filter(Boolean).join(" · ")}
-                      </span>
+                      <span className="staff-sub">{carWords(car)}</span>
                     </>
                   ),
                 },
@@ -176,22 +170,12 @@ export default async function CarsPage({
                   header: "Status",
                   phone: "amount",
                   cell: (car) => {
-                    // A car whose approval has ended can't take or keep work: say so. The
-                    // expiry check moves it back to pending, so both statuses count; new
-                    // documents already with Compliance read "In review" instead.
-                    const ended =
-                      (car.status === "active" || car.status === "pending") &&
-                      car.approval_valid_until &&
-                      Date.parse(car.approval_valid_until) <= now.getTime();
-                    const inReview =
-                      car.status === "pending" && (status === "pending" || readyIds.has(car.id));
-                    const look =
-                      ended && !inReview
-                        ? { label: "Approval expired", tone: "red" as const }
-                        : waitsForDocuments(car)
-                          ? { label: "Waiting for documents" }
-                          : (STATUS[car.status] ?? { label: "Unknown" });
-                    return <Chip tone={look.tone}>{look.label}</Chip>;
+                    const look = carLook(car, inReview(car), now);
+                    return (
+                      <span className={look.tone === "quiet" ? "max-sm:hidden" : undefined}>
+                        <Chip tone={look.tone}>{look.label}</Chip>
+                      </span>
+                    );
                   },
                 },
                 {
@@ -216,36 +200,32 @@ export default async function CarsPage({
                         // A restored car is active again or waits for documents (D219).
                         cell: (car: Car) =>
                           car.status === "suspended" || car.status === "inactive" ? (
-                            <span className="flex flex-wrap justify-end gap-2">
-                              <NamedActions
-                                small
-                                name={car.plate_number}
-                                items={[
-                                  {
-                                    kind: "dialog",
-                                    label: "Restore",
-                                    title: `Restore ${car.plate_number}?`,
-                                    confirmLabel: "Restore",
-                                    tone: "primary",
-                                    action: carStatusAction,
-                                    hidden: {
-                                      vehicle_id: car.id,
-                                      status: "active",
-                                      plate: car.plate_number,
-                                    },
+                            <NamedActions
+                              links
+                              name={car.plate_number}
+                              items={[
+                                {
+                                  kind: "dialog",
+                                  label: "Restore",
+                                  title: `Restore ${car.plate_number}?`,
+                                  confirmLabel: "Restore",
+                                  tone: "primary",
+                                  action: carStatusAction,
+                                  hidden: {
+                                    vehicle_id: car.id,
+                                    status: "active",
+                                    plate: car.plate_number,
                                   },
-                                ]}
-                              />
-                            </span>
+                                },
+                              ]}
+                            />
                           ) : null,
                       },
                     ]
                   : []),
               ]}
             />
-            <div className="px-4 pb-4 sm:px-6">
-              <Pagination total={page.total} limit={PAGE} offset={offset} hrefFor={query} />
-            </div>
+            <ListFoot total={page.total} limit={PAGE} offset={offset} hrefFor={query} />
           </>
         )}
       </section>

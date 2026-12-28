@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ActionDialog, DialogField } from "@/components/staff/action-dialog";
 import { DataTable } from "@/components/staff/data-table";
+import { ListFoot } from "@/components/staff/list-foot";
 import { Empty, Unavailable } from "@/components/staff/states";
-import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
@@ -76,57 +76,64 @@ export default async function TrackingPage({
         <h1>Tracking</h1>
       </header>
       {!alerts && !quiet ? (
-        <Unavailable retryHref={hrefFor(offset)} />
+        <section className="staff-surface" aria-label="Tracking">
+          <Unavailable what="tracking" retryHref={hrefFor(offset)} />
+        </section>
       ) : (
         <div className="grid gap-6">
-          {/* Two measures on one page: open alerts, and the trips quiet right now. */}
-          <p className="staff-note staff-surface">
-            An alert stays open until someone marks it followed up. The trips table lists every trip
-            not reporting its location now, whether or not an alert names it.
-          </p>
-          {!alerts ? (
-            <Unavailable retryHref={hrefFor(offset)}>Couldn&apos;t load alerts</Unavailable>
-          ) : alerts.total > shown ? (
-            <p className="staff-note staff-surface">
-              Showing the oldest {shown} of {alerts.total} alerts.
-            </p>
-          ) : null}
-          {others.map((alert) => {
-            const words = trackingAlert(alert);
-            return (
-              <section
-                key={alert.id}
-                className="staff-surface"
-                aria-label={words?.name ?? alertLabel(alert.kind)}
-              >
-                <div className="staff-panel-head">
-                  <div className="min-w-0">
-                    <h2>{words?.name ?? alertLabel(alert.kind)}</h2>
-                    <p className="text-muted text-sm">
-                      Raised {waitingFor(alert.created_at, now)?.toLowerCase()} ago
+          {!alerts || others.length || alerts.total > shown ? (
+            <section className="staff-surface" aria-label="Alerts">
+              <div className="staff-panel-head">
+                <h2>Alerts</h2>
+              </div>
+              {!alerts ? (
+                <Unavailable what="alerts" retryHref={hrefFor(offset)} />
+              ) : (
+                <>
+                  <ul className="staff-history">
+                    {others.map((alert) => {
+                      const words = trackingAlert(alert);
+                      return (
+                        <li key={alert.id}>
+                          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+                            <div className="min-w-0">
+                              <p className="font-medium">{words?.name ?? alertLabel(alert.kind)}</p>
+                              {words?.reason ? <p className="staff-sub">{words.reason}</p> : null}
+                              <p className="staff-sub">
+                                Raised {waitingFor(alert.created_at, now)?.toLowerCase()} ago
+                              </p>
+                            </div>
+                            {resolve(alert.id)}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {alerts.total > shown ? (
+                    <p className="staff-note text-muted border-edge border-t">
+                      Showing the oldest {shown} of {alerts.total} alerts.
                     </p>
-                  </div>
-                  {resolve(alert.id)}
-                </div>
-                {words?.reason ? <p className="staff-note">{words.reason}</p> : null}
-              </section>
-            );
-          })}
+                  ) : null}
+                </>
+              )}
+            </section>
+          ) : null}
           <section className="staff-surface" aria-label="Trips not reporting">
             <div className="staff-panel-head">
               <div className="min-w-0">
                 <h2>Trips not reporting</h2>
                 {quietAlert ? (
                   <p className="text-muted text-sm">
-                    {trackingAlert(quietAlert)?.name ?? alertLabel(quietAlert.kind)} · raised{" "}
-                    {waitingFor(quietAlert.created_at, now)?.toLowerCase()} ago
+                    Alert raised {waitingFor(quietAlert.created_at, now)?.toLowerCase()} ago
+                    {/* Beside an empty table the open alert needs its reason. */}
+                    {quiet && !quiet.total ? ". It stays open until it is marked followed up." : ""}
                   </p>
                 ) : null}
               </div>
               {quietAlert ? resolve(quietAlert.id) : null}
             </div>
             {!quiet ? (
-              <Unavailable retryHref={hrefFor(offset)} />
+              <Unavailable what="trips" retryHref={hrefFor(offset)} />
             ) : (
               <>
                 <DataTable
@@ -176,18 +183,20 @@ export default async function TrackingPage({
                       header: "Last location",
                       cell: (trip) => (
                         <>
-                          <span className="sm:hidden">Last location </span>
-                          {trip.last_location_at
-                            ? `${waitingFor(trip.last_location_at, now)} ago`
-                            : "None"}
+                          {trip.last_location_at ? (
+                            <>
+                              <span className="sm:hidden">Last location </span>
+                              {waitingFor(trip.last_location_at, now)} ago
+                            </>
+                          ) : (
+                            "No location yet"
+                          )}
                         </>
                       ),
                     },
                   ]}
                 />
-                <div className="px-4 pb-4 sm:px-6">
-                  <Pagination total={quiet.total} limit={PAGE} offset={offset} hrefFor={hrefFor} />
-                </div>
+                <ListFoot total={quiet.total} limit={PAGE} offset={offset} hrefFor={hrefFor} />
               </>
             )}
           </section>

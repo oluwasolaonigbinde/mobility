@@ -58,7 +58,7 @@ export const text = {
   lg: { fontSize: 18, lineHeight: 28 },
   xl: { fontSize: 20, lineHeight: 25 },
   "2xl": { fontSize: 24, lineHeight: 30 },
-  "4xl": { fontSize: 36, lineHeight: 40 },
+  "3xl": { fontSize: 30, lineHeight: 36 },
 } as const;
 
 /** Driver portal: headings in Poppins (`--font-display`), body in Inter (`--font-sans`). */
@@ -68,6 +68,9 @@ export const fonts = {
   sansMedium: "Inter_500Medium",
   sansSemibold: "Inter_600SemiBold",
 } as const;
+
+/** Money, times and other figures: Inter with digits of one width, never broken over two lines. */
+export const figure = { fontFamily: fonts.sans, fontVariant: ["tabular-nums"], flexShrink: 0 } as const;
 
 /** `--shadow-panel: 0 2px 8px rgb(10 28 9 / 0.025)` as a native shadow. */
 export const panelShadow = {

@@ -1,23 +1,21 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Chip } from "@/components/staff/chips";
 import { RecordHeader } from "@/components/staff/record-header";
+import { RecordUnavailable } from "@/components/staff/record-unavailable";
 import { QueuePosition } from "@/components/staff/review-layout";
-import { RouteLine } from "@/components/staff/route-line";
-import { Empty, Unavailable } from "@/components/staff/states";
+import { Unavailable } from "@/components/staff/states";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import { getSessionToken } from "@/lib/auth/session";
 import { documentKinds } from "@/lib/staff/documents";
-import { driverStops } from "@/lib/staff/driver-stages";
-import { shortDay, waitingFor } from "@/lib/staff/format";
+import { NOT_APPROVED_WORDS } from "@/lib/staff/driver-stages";
+import { receivedLine, shortDay } from "@/lib/staff/format";
 import { driverStatusAction } from "../../../drivers/actions";
 import { complianceAccess } from "../../access";
 import { EvidenceReview } from "../../evidence-review";
 import { queuePlace } from "../../queue";
-import { ReviewClosed } from "../../review-closed";
+import { closedReason, NothingToReview } from "../../review-closed";
 import { backFallback } from "@/lib/staff/back-trail";
 import { areaNames } from "@/lib/driver/usual-areas";
 
@@ -55,12 +53,19 @@ export default async function DriverReviewPage({
     queuePlace("drivers", driverId),
   ]);
   const retry = `/admin/compliance/drivers/${driverId}`;
-  if (!driver) return <Unavailable retryHref={retry} />;
+  if (!driver)
+    return (
+      <RecordUnavailable
+        back={backFallback("drivers_review", access.departments)}
+        title="Driver review"
+        what="this driver"
+        retryHref={retry}
+      />
+    );
   const person = documents?.person_payee;
   const applying = driver.stage === "applied";
   const waiting =
     documents?.review_open && person?.status === "pending_review" && person.submission_id;
-  const now = new Date();
 
   return (
     <>
@@ -77,58 +82,32 @@ export default async function DriverReviewPage({
           ) : undefined
         }
         title={driver.full_name}
-        status={
-          waiting ? (
-            <>
-              <Chip tone="gold">Driver</Chip>
-              {person.created_at ? (
-                <span className="text-muted text-sm">
-                  {applying ? "" : "Renewal · "}Waiting{" "}
-                  {waitingFor(person.created_at, now)?.toLowerCase()}
-                </span>
-              ) : null}
-            </>
-          ) : undefined
+        sub={
+          waiting
+            ? receivedLine(applying ? "Driver application" : "Driver renewal", person.created_at)
+            : undefined
         }
-      >
-        {applying && waiting ? (
-          <RouteLine
-            label="Application"
-            stops={driverStops(
-              driver.stage,
-              person.bank_account_version_id ? person.bank_account_verified : null,
-              shortDay(driver.created_at),
-            )}
-          />
-        ) : null}
-      </RecordHeader>
+      />
       {!documents ? (
-        <Unavailable retryHref={retry} />
+        <Unavailable what="the driver's documents" retryHref={retry} />
       ) : !documents.review_open ? (
-        <ReviewClosed
-          turnedDown={driver.stage === "not_approved"}
-          driverHref={`/admin/drivers/${driverId}`}
+        <NothingToReview
+          reason={closedReason(driver.stage === "not_approved")}
+          href={`/admin/drivers/${driverId}`}
+          label="Open driver"
         />
-      ) : waiting && person?.bank_account_version_id && !person.bank_account_verified ? (
-        // The queue holds a person only once Finance has checked the bank account, and the
-        // server refuses a decision before then.
-        <section className="staff-surface">
-          <Empty>
-            Waiting for Finance&apos;s bank check.{" "}
-            <Link href={`/admin/drivers/${driverId}`} className="staff-link">
-              Open driver
-            </Link>
-          </Empty>
-        </section>
-      ) : !waiting || !person ? (
-        <section className="staff-surface">
-          <Empty>
-            Nothing to review for this driver.{" "}
-            <Link href={`/admin/drivers/${driverId}`} className="staff-link">
-              Open driver
-            </Link>
-          </Empty>
-        </section>
+      ) : !waiting ||
+        !person ||
+        (person.bank_account_version_id && !person.bank_account_verified) ? (
+        <NothingToReview
+          // The queue holds a person only once Finance has checked the bank account, and the
+          // server refuses a decision before then.
+          reason={
+            waiting ? "Waiting for Finance's bank check." : "Nothing to review for this driver."
+          }
+          href={`/admin/drivers/${driverId}`}
+          label="Open driver"
+        />
       ) : (
         <EvidenceReview
           mode="person"
@@ -151,7 +130,7 @@ export default async function DriverReviewPage({
             {
               label: "Driver agreement",
               value: person.agreement_accepted_at ? (
-                `Version ${person.agreement_version ?? "—"} · ${shortDay(person.agreement_accepted_at)}`
+                `Accepted ${shortDay(person.agreement_accepted_at)}${person.agreement_version ? ` (version ${person.agreement_version})` : ""}`
               ) : (
                 <span className="text-coral">Not recorded</span>
               ),
@@ -167,6 +146,7 @@ export default async function DriverReviewPage({
                     kind: "dialog",
                     label: "Don't approve",
                     title: `Don't approve ${driver.full_name}?`,
+                    description: NOT_APPROVED_WORDS,
                     confirmLabel: "Don't approve",
                     tone: "danger",
                     action: driverStatusAction,

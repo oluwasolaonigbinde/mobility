@@ -1,14 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { unstable_rethrow } from "next/navigation";
 import { z } from "zod";
 import type { ActionResult } from "@/components/staff/action-dialog";
 import { createApiClient } from "@/lib/api/client";
-import { ApiError } from "@/lib/api/errors";
 import { formProblem } from "@/lib/api/form-problem";
-import { publicActionError } from "@/lib/api/public-action-error";
+import { sendRefusal } from "@/lib/api/public-action-error";
 import { getSessionToken } from "@/lib/auth/session";
+import { SENT_UNCONFIRMED } from "../customer-service/sent";
 
 const disputeReplySchema = z.object({
   dispute_id: z.string().uuid(),
@@ -32,13 +31,7 @@ export async function replyFraudDisputeAction(form: FormData): Promise<ActionRes
       },
     );
   } catch (error) {
-    unstable_rethrow(error);
-    return {
-      error:
-        error instanceof ApiError
-          ? publicActionError(error)
-          : "Couldn't reach the server. Try again.",
-    };
+    return { error: sendRefusal(error, {}, SENT_UNCONFIRMED) };
   }
   revalidatePath("/admin/compliance", "layout");
   revalidatePath("/admin/customer-service");

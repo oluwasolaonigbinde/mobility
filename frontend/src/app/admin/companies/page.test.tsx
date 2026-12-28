@@ -94,6 +94,14 @@ describe("Companies", () => {
           outstanding: [],
         }),
         company({
+          id: "o6",
+          name: "Two Purses",
+          outstanding: [
+            { amount: "645000.00", currency: "NGN" },
+            { amount: "1200.00", currency: "USD" },
+          ],
+        }),
+        company({
           id: "o3",
           name: "Old Co",
           status: "suspended",
@@ -137,7 +145,7 @@ describe("Companies", () => {
     const directory = within(screen.getByRole("table", { name: "Companies" }));
     expect(directory.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
       "Company",
-      "Primary contact",
+      "Campaign contact",
       "Status",
       "Active campaigns",
       "Owing",
@@ -157,8 +165,14 @@ describe("Companies", () => {
     const wren = directory.getByRole("row", { name: /Wren Hill/ });
     expect(wren).toHaveTextContent("Invite expired");
     // Nothing owed is an amount, not a dash.
-    expect(wren).toHaveTextContent("₦0.00 owing");
+    expect(wren).toHaveTextContent("₦0.00");
+    // A phone row leaves out both zeros.
+    expect(within(wren).getByText("₦0.00")).toHaveClass("max-sm:hidden");
+    expect(within(wren).getByText("active campaigns").parentElement).toHaveClass("max-sm:hidden");
     expect(within(wren).getByRole("button", { name: "Send invite again" })).toBeVisible();
+    // One amount a line, never joined with a dot.
+    const purses = directory.getByRole("row", { name: /Two Purses/ });
+    expect(purses).toHaveTextContent("₦645,000.00 owingUS$1,200.00 owing");
     // The company's own state comes first.
     const old = directory.getByRole("row", { name: /Old Co/ });
     expect(old).toHaveTextContent("Suspended");
@@ -166,7 +180,7 @@ describe("Companies", () => {
     // A valid invite says until when, and offers nothing to send.
     const fresh = directory.getByRole("row", { name: /Fresh Bakes/ });
     expect(fresh).toHaveTextContent("Invite sent");
-    expect(fresh).toHaveTextContent("Until Sat 5 Dec");
+    expect(fresh).toHaveTextContent("Valid until Sat 5 Dec");
     expect(within(fresh).queryByRole("button")).toBeNull();
   });
 
@@ -193,6 +207,11 @@ describe("Companies", () => {
         .getAllByRole("option")
         .map((option) => option.textContent),
     ).toEqual(["Name, A to Z", "Newest first", "Most active campaigns"]);
+    // A choice applies at once.
+    const submit = vi.fn((event: Event) => event.preventDefault());
+    screen.getByRole("search").addEventListener("submit", submit);
+    fireEvent.change(status, { target: { value: "expired" } });
+    expect(submit).toHaveBeenCalledOnce();
     cleanup();
     mocks.get.mockClear();
     await open({ login: "expired", sort: "active_campaigns", q: "Wren" });

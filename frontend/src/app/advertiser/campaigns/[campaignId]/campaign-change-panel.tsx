@@ -2,9 +2,11 @@
 
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import type { components } from "@/lib/api/schema";
+import { cx } from "@/lib/cx";
 import { formatDate, formatMoney } from "@/lib/format";
 import { Button } from "@/components/ui/button";
-import { Panel } from "@/components/ui/panel";
+import { Done } from "@/components/ui/done";
+import { Field, TextareaField } from "@/components/ui/field";
 import { StatusChip } from "@/components/ui/status-chip";
 import { carDays, guaranteeWords, type Guarantee } from "@/lib/campaigns/guarantee";
 import { advertiserStatus } from "@/lib/status/advertiser";
@@ -19,7 +21,7 @@ type ChangeRequest = components["schemas"]["AdvertiserCampaignChangeRead"];
 const initialState: CampaignReviewActionState = {};
 
 const outcomeCopy = {
-  apply_now: "This change can apply as soon as you confirm it.",
+  apply_now: "This change applies as soon as you confirm it.",
   await_review: "After confirmation, Terrax Media must review this change before it can apply.",
   await_funding: "After confirmation, Terrax Media must finish this change before it applies.",
 } as const;
@@ -31,8 +33,10 @@ const fieldLabel: Record<string, string> = {
   end_at: "End",
 };
 
-function exactValue(value: unknown): string {
+/** One campaign value as the page shows it: money, a date, or "Not set". */
+function shown(field: string, value: unknown, currency: string): string {
   if (value === null || value === undefined) return "Not set";
+  if (field.endsWith("budget_amount")) return formatMoney(String(value), currency);
   if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}(?:T|$)/.test(value))
     return formatDate(value);
   return String(value);
@@ -42,6 +46,7 @@ export function CampaignChangePanel({
   campaignId,
   clientRequestId,
   currency,
+  current,
   requests,
   guarantee,
   editable = true,
@@ -50,6 +55,11 @@ export function CampaignChangePanel({
   campaignId: string;
   clientRequestId: string;
   currency: string;
+  /** What the campaign has now, so the person sees what they are changing. */
+  current: Record<
+    "budget_amount" | "daily_budget_amount" | "start_at" | "end_at",
+    string | null | undefined
+  >;
   requests: ChangeRequest[];
   /** What the accepted quotation still guarantees. */
   guarantee?: Guarantee;
@@ -62,6 +72,7 @@ export function CampaignChangePanel({
     Number(amountOwed ?? 0) > 0
       ? `This change can go ahead once your campaign is paid in full. ${formatMoney(amountOwed, currency)} is still to pay.`
       : null;
+  const [open, setOpen] = useState(false);
   const [commandId, setCommandId] = useState(clientRequestId);
   const [formRevision, setFormRevision] = useState(0);
   const [clearedPreviewCommandId, setClearedPreviewCommandId] = useState<string>();
@@ -89,6 +100,7 @@ export function CampaignChangePanel({
       ...current.filter((item) => item.id !== confirmed.id),
     ]);
     setCommandId(crypto.randomUUID());
+    setOpen(false);
   }, [confirmState.commandId, confirmState.confirmedRequest]);
 
   const previewIsCurrent =
@@ -108,15 +120,22 @@ export function CampaignChangePanel({
     ...localRequests,
     ...requests.filter((item) => !localRequests.some((confirmed) => confirmed.id === item.id)),
   ];
+  const now = (field: keyof typeof current) =>
+    current[field] ? `Now ${shown(field, current[field], currency)}` : "Not set now";
   return (
-    <Panel className="mt-6 p-6" aria-label="Campaign changes">
-      <div className="mb-5">
-        <h2 className="font-display text-xl font-semibold">Campaign changes</h2>
-        <p className="text-muted mt-1 text-sm">
-          {editable ? "Request a budget or date change." : "Earlier requests are listed below."}
-        </p>
-      </div>
-      {editable ? (
+    <section
+      aria-label="Change budget or dates"
+      className={open || visibleRequests.length || confirmState.done ? "basis-full" : undefined}
+    >
+      {editable && !open ? (
+        <Button variant="ghost" onClick={() => setOpen(true)}>
+          Change budget or dates
+        </Button>
+      ) : null}
+      {editable && open ? (
+        <h2 className="font-display mb-4 text-lg font-semibold">Change budget or dates</h2>
+      ) : null}
+      {editable && open ? (
         <form
           key={commandId}
           action={previewAction}
@@ -128,45 +147,35 @@ export function CampaignChangePanel({
             startTransition(() => previewAction(data));
           }}
           onChange={() => setFormRevision((revision) => revision + 1)}
-          className="grid gap-3 md:grid-cols-2"
+          className="grid gap-4 md:grid-cols-2"
         >
           <input type="hidden" name="form_revision" value={formRevision} />
           <input type="hidden" name="campaign_id" value={campaignId} />
           <input type="hidden" name="client_request_id" value={commandId} />
-          <label className="text-sm">
-            <span className="micro text-muted">Total budget</span>
-            <input
-              name="budget_amount"
-              inputMode="decimal"
-              placeholder={`Amount in ${currency}`}
-              className="border-edge bg-raised mt-1 h-11 w-full rounded-lg border px-3.5"
-            />
-          </label>
-          <label className="text-sm">
-            <span className="micro text-muted">Daily budget</span>
-            <input
-              name="daily_budget_amount"
-              inputMode="decimal"
-              placeholder={`Amount in ${currency}`}
-              className="border-edge bg-raised mt-1 h-11 w-full rounded-lg border px-3.5"
-            />
-          </label>
-          <label className="text-sm">
-            <span className="micro text-muted">New start, Nigeria time (WAT)</span>
-            <input
-              name="start_at"
-              type="datetime-local"
-              className="border-edge bg-raised mt-1 h-11 w-full rounded-lg border px-3.5"
-            />
-          </label>
-          <label className="text-sm">
-            <span className="micro text-muted">New end, Nigeria time (WAT)</span>
-            <input
-              name="end_at"
-              type="datetime-local"
-              className="border-edge bg-raised mt-1 h-11 w-full rounded-lg border px-3.5"
-            />
-          </label>
+          <Field
+            label="Total budget"
+            hint={now("budget_amount")}
+            name="budget_amount"
+            inputMode="decimal"
+          />
+          <Field
+            label="Daily budget"
+            hint={now("daily_budget_amount")}
+            name="daily_budget_amount"
+            inputMode="decimal"
+          />
+          <Field
+            label="New start, Nigeria time (WAT)"
+            hint={now("start_at")}
+            name="start_at"
+            type="datetime-local"
+          />
+          <Field
+            label="New end, Nigeria time (WAT)"
+            hint={now("end_at")}
+            name="end_at"
+            type="datetime-local"
+          />
           {guarantee ? (
             <p className="text-sm md:col-span-2">
               We guarantee {guaranteeWords(guarantee)}. That changes only if your new dates make the
@@ -175,75 +184,50 @@ export function CampaignChangePanel({
               many days as it lasts, also if you make it longer again. The price stays the same.
             </p>
           ) : null}
-          <label className="text-sm md:col-span-2">
-            <span className="micro text-muted">Reason</span>
-            <textarea
+          <div className="md:col-span-2">
+            <TextareaField
+              label="Reason"
               name="reason"
               required
               maxLength={1000}
-              className="border-edge bg-raised mt-1 min-h-20 w-full rounded-lg border px-3.5 py-2"
-              placeholder="Explain why this change is needed"
+              className="min-h-20"
             />
-          </label>
-          <div className="flex items-center justify-between gap-3 md:col-span-2">
-            <div aria-live="polite" className="text-sm">
-              {previewState.error ? (
-                <p role="alert" className="text-coral">
-                  {previewState.error}
-                </p>
-              ) : null}
-            </div>
-            <Button type="submit" disabled={previewPending}>
+          </div>
+          <div className="grid justify-items-start gap-3 md:col-span-2">
+            <Button type="submit" variant={preview ? "ghost" : "primary"} disabled={previewPending}>
               {previewPending ? "Checking…" : "Preview change"}
             </Button>
+            {previewState.error ? (
+              <p role="alert" className="text-coral text-sm">
+                {previewState.error}
+              </p>
+            ) : null}
           </div>
         </form>
       ) : null}
       {confirmState.done && !confirmState.error ? (
-        <p role="status" className="text-green mt-4 text-sm">
-          ✓ {confirmState.done}
-        </p>
+        <Done className="mt-4">{confirmState.done}</Done>
       ) : null}
-      {editable && preview && proposal ? (
-        <div
-          className="border-amber/40 bg-amber/5 mt-5 rounded-lg border p-4"
-          aria-label="Change preview"
-        >
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h3 className="font-medium">Review before confirming</h3>
-              <p className="text-muted mt-1 text-sm">
-                {(preview.outcome === "await_funding" ? waitsForPayment : null) ??
-                  outcomeCopy[preview.outcome as keyof typeof outcomeCopy] ??
-                  "Cardvert will recheck this change when you confirm."}
-              </p>
-            </div>
-            <StatusChip tone={preview.outcome === "apply_now" ? "green" : "amber"}>
-              {preview.outcome === "apply_now"
-                ? "Can apply now"
-                : preview.outcome === "await_review"
-                  ? "Will be reviewed"
-                  : "Terrax Media will finish it"}
-            </StatusChip>
-          </div>
-          <dl className="mt-4 grid gap-3 text-sm md:grid-cols-2">
+      {editable && open && preview && proposal ? (
+        <div className="border-edge mt-6 border-t pt-5" aria-label="Change preview">
+          <dl className="grid gap-3 text-sm md:grid-cols-2">
             {Object.entries(preview.after)
               .filter(([field, value]) => value !== preview.before[field])
               .map(([field, value]) => (
                 <div key={field}>
-                  <dt className="micro text-muted">{fieldLabel[field] ?? "Other change"}</dt>
-                  <dd className="mt-1 font-mono text-xs break-all">
-                    {field.endsWith("budget_amount")
-                      ? formatMoney(preview.before[field] as string, currency)
-                      : exactValue(preview.before[field])}{" "}
-                    →{" "}
-                    {field.endsWith("budget_amount")
-                      ? formatMoney(value as string, currency)
-                      : exactValue(value)}
+                  <dt className="font-medium">{fieldLabel[field] ?? "Other change"}</dt>
+                  <dd className="mt-1 break-words">
+                    From {shown(field, preview.before[field], currency)} to{" "}
+                    <span className="font-semibold">{shown(field, value, currency)}</span>
                   </dd>
                 </div>
               ))}
           </dl>
+          <p className="mt-4 text-sm">
+            {(preview.outcome === "await_funding" ? waitsForPayment : null) ??
+              outcomeCopy[preview.outcome as keyof typeof outcomeCopy] ??
+              "Cardvert will recheck this change when you confirm."}
+          </p>
           {preview.guarantee_after ? (
             <p className="mt-4 text-sm">
               With these dates we guarantee {guaranteeWords(preview.guarantee_after)} (
@@ -251,10 +235,7 @@ export function CampaignChangePanel({
               stays the same.
             </p>
           ) : null}
-          <form
-            action={confirmAction}
-            className="mt-4 flex flex-wrap items-center justify-between gap-3"
-          >
+          <form action={confirmAction} className="mt-4 grid justify-items-start gap-3">
             <input type="hidden" name="campaign_id" value={campaignId} />
             <input
               type="hidden"
@@ -272,21 +253,25 @@ export function CampaignChangePanel({
             <input type="hidden" name="start_at" value={proposal.startAt ?? ""} />
             <input type="hidden" name="end_at" value={proposal.endAt ?? ""} />
             <input type="hidden" name="reason" value={proposal.reason} />
-            <div aria-live="polite" className="text-sm">
-              {confirmState.error ? (
-                <p role="alert" className="text-coral">
-                  {confirmState.error}
-                </p>
-              ) : null}
-            </div>
             <Button type="submit" disabled={confirmPending}>
-              {confirmPending ? "Confirming…" : "Confirm this change"}
+              {confirmPending ? "Confirming…" : "Confirm change"}
             </Button>
+            {confirmState.error ? (
+              <p role="alert" className="text-coral text-sm">
+                {confirmState.error}
+              </p>
+            ) : null}
           </form>
         </div>
       ) : null}
       {visibleRequests.length ? (
-        <ol className="divide-edge/60 border-edge mt-6 divide-y border-t">
+        <ol
+          aria-label="Your change requests"
+          className={cx(
+            "divide-edge/60 border-edge divide-y",
+            editable || confirmState.done ? "mt-5 border-t" : "[&>li:first-child]:pt-0",
+          )}
+        >
           {visibleRequests.map((request) => (
             <li key={request.id} className="py-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -303,13 +288,22 @@ export function CampaignChangePanel({
                 >
                   {request.campaign_ended_first ? "Not applied" : advertiserStatus(request.status)}
                 </StatusChip>
-                <span className="micro text-faint">{formatDate(request.created_at)}</span>
+                <span className="text-muted text-sm">{formatDate(request.created_at)}</span>
               </div>
               {request.classifications.includes("free_extension") ? (
                 <p className="mt-1 text-sm">
-                  Extra time, free. New last day: {exactValue(request.proposed_changes.end_at)}.
+                  Extra time, free. New last day:{" "}
+                  {shown("end_at", request.proposed_changes.end_at, currency)}.
                 </p>
-              ) : null}
+              ) : (
+                <ul className="mt-1 text-sm">
+                  {Object.entries(request.proposed_changes).map(([field, value]) => (
+                    <li key={field}>
+                      {fieldLabel[field] ?? "Other change"} to {shown(field, value, currency)}
+                    </li>
+                  ))}
+                </ul>
+              )}
               {request.campaign_ended_first ? (
                 <p className="mt-1 text-sm">
                   The campaign ended before this change could be applied.
@@ -327,6 +321,6 @@ export function CampaignChangePanel({
           ))}
         </ol>
       ) : null}
-    </Panel>
+    </section>
   );
 }

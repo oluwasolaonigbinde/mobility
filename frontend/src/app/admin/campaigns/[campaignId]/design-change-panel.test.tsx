@@ -70,7 +70,7 @@ it.each<Case>([
 
 it("counts the offers and cars left, and offers Finish only when none is", () => {
   const { unmount } = show({ ...printed, jobs_left: 3 });
-  expect(screen.getByText("Offers and cars on the old design")).toBeVisible();
+  expect(screen.getByText("Still on the old design")).toBeVisible();
   expect(screen.getByText("3")).toBeVisible();
   expect(buttons()).toEqual([]);
   unmount();
@@ -132,4 +132,13 @@ it("offers nothing to other departments, or once it is over", () => {
   show({ step: "closed", closed_at: "2026-12-21T09:00:00Z", close_reason: "Not needed" });
   expect(screen.getByText("Not needed")).toBeVisible();
   expect(buttons()).toEqual([]);
+});
+
+it("names the design unless its name is only the panel's own", () => {
+  const { unmount } = show({ step: "paid" }, { design: "Rainy season" });
+  expect(screen.getByText("Rainy season")).toBeVisible();
+  unmount();
+  show({ step: "paid" }, { design: "New design" });
+  expect(screen.getAllByText("New design")).toHaveLength(1);
+  expect(screen.queryByText("Design")).toBeNull();
 });

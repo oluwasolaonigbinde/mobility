@@ -23,7 +23,11 @@ describe("root error boundary", () => {
 
     await waitFor(() => expect(captureException).toHaveBeenCalledWith(error));
     expect(screen.queryByText(/digest-123/)).not.toBeInTheDocument();
-    expect(screen.getByText(/contact Terrax Media/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Something went wrong" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "email Terrax Media" })).toHaveAttribute(
+      "href",
+      "mailto:terraxmediacompany@gmail.com",
+    );
   });
 
   it("retries from the recovery action", async () => {

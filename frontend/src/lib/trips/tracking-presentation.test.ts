@@ -33,19 +33,30 @@ it.each([
   [{ waitingForGps: true }, "Waiting for GPS"],
   [{ bufferedCount: 2, session: "offline" }, "Waiting to send"],
   [{ bufferedCount: 2, isSending: true }, "Sending"],
-  [{ error: "Could not reach the server. Please try again." }, "Needs attention"],
   [{ bufferedCount: 2, online: false }, "Saved on this phone"],
-  [{ bufferedCount: 2, online: false, queueHealthy: false, error: "x" }, "Needs attention"],
-  [{ hasEvidenceIssue: true, syncedCount: 3 }, "Needs attention"],
-  [{ session: "invalid", bufferedCount: 2, online: false }, "Needs attention"],
+  // Never "everything has reached Cardvert" while an update still waits here.
+  [{ bufferedCount: 1, syncedCount: 3 }, "Tracking"],
   [{ authorityUncertain: true, session: "invalid" }, "Check trip status"],
 ] as const)("says %j as %s", (changes, label) => {
   const shown = trackingPresentation({ ...healthy, ...changes });
 
   expect(shown.label).toBe(label);
-  expect(shown.detail.length).toBeGreaterThan(20);
+  expect(shown.detail?.length).toBeGreaterThan(20);
   expect(shown.tone).toMatch(/^text-/);
   expect(shown.dot).toMatch(/^bg-/);
+});
+
+it.each([
+  { error: "Could not reach the server. Try again." },
+  { bufferedCount: 2, online: false, queueHealthy: false, error: "x" },
+  { hasEvidenceIssue: true, syncedCount: 3 },
+  { session: "invalid", bufferedCount: 2, online: false },
+] as const)("leaves a problem to the message that says what is wrong: %j", (changes) => {
+  expect(trackingPresentation({ ...healthy, ...changes })).toMatchObject({
+    label: null,
+    detail: null,
+    tone: "text-coral",
+  });
 });
 
 it("keeps the upload rhythm and trip notices the driver app must match", () => {

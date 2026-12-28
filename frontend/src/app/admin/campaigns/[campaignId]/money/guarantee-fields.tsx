@@ -67,7 +67,7 @@ export function GuaranteeFields({ asked, guarantee }: { asked: boolean; guarante
               defaultValue={guarantee?.days}
             />
           </DialogField>
-          <p className="staff-note" aria-live="polite">
+          <p className="staff-sub" aria-live="polite">
             {total
               ? `Total with the guarantee and VAT: ${formatMoney(total, "NGN")}`
               : "Enter the prices to see the total with the guarantee."}

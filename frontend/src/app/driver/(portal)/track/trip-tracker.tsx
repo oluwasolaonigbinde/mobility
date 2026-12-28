@@ -39,6 +39,7 @@ import {
   END_CONFIRM_INCOMPLETE,
   END_NOT_CONFIRMED_YET,
   END_NOT_POSSIBLE,
+  END_QUESTION,
   END_UNCONFIRMED,
   FLUSH_STORAGE_FAILED,
   JOB_STOPPED,
@@ -54,6 +55,7 @@ import {
   STORAGE_UNAVAILABLE,
   UNREADABLE_EVIDENCE,
   earlierNeedChecking,
+  updatesNeedAttention,
 } from "@/lib/trips/tracker-messages";
 import {
   EMPTY_CAPABILITY_SNAPSHOT,
@@ -63,7 +65,11 @@ import {
 import { DRIVER_SESSION_CHANNEL } from "@/components/driver/logout-button";
 import { Panel } from "@/components/ui/panel";
 import { readinessRows, type ReadinessRow } from "@/lib/pwa/readiness-rows";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
+import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
+import { FormMessage } from "@/components/ui/form-message";
+import type { TrackWait } from "@/lib/driver/track";
+import { formatDuration } from "@/lib/format";
 
 type GpsState = "idle" | "granted" | "denied" | "unavailable";
 type WakeSentinel = EventTarget & { release(): Promise<void>; released?: boolean };
@@ -101,23 +107,24 @@ function passiveSnapshot(activeTrip: boolean): CapabilitySnapshot {
   };
 }
 
+/** "12 min", or "1 h 5 min" from an hour on. */
+const tripTime = (elapsed: number) => formatDuration(Math.floor(Math.max(0, elapsed) / 60000) * 60);
+
 const autoEndedNoticeKey = (tripId: string) => `cardvert.trip-auto-ended-notice.${tripId}`;
 
 export function TripTracker({
   assignment,
   initialTrip,
   driverId,
-  startUnavailableMessage,
-  pausedCampaignName,
+  wait = null,
   compact = false,
 }: {
   assignment: DriverTrackerAssignment | null;
   initialTrip: DriverTrackerTrip | null;
   /** Server-verified user id from the guarded driver page. */
   driverId: string;
-  startUnavailableMessage?: string;
-  /** An activated campaign whose Start is currently not allowed (display only). */
-  pausedCampaignName?: string;
+  /** Why no trip can start, when there is no job to start one on (display only). */
+  wait?: TrackWait | null;
   compact?: boolean;
 }) {
   const router = useRouter();
@@ -147,6 +154,11 @@ export function TripTracker({
   const [busy, setBusy] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [autoEndedNotice, setAutoEndedNotice] = useState(false);
+  const [endQuestion, setEndQuestion] = useState<{
+    message: string;
+    answer: (confirmed: boolean) => void;
+  } | null>(null);
+  const endButtonRef = useRef<HTMLButtonElement>(null);
 
   const endPhaseRef = useRef<"capturing" | "preparing" | "submitted">("capturing");
   const captureGenerationRef = useRef(0);
@@ -1371,8 +1383,12 @@ export function TripTracker({
           (receipt) => receipt.rejectedCount === 0 && receipt.outcome !== "quarantined",
         );
       const message = complete ? END_CONFIRM_COMPLETE : END_CONFIRM_INCOMPLETE;
-      // eslint-disable-next-line no-alert -- the End trip prompt predates the shared dialog
-      if (!window.confirm(message)) {
+      const confirmed = await new Promise<boolean>((answer) => setEndQuestion({ message, answer }));
+      if (!mountedRef.current) return;
+      setEndQuestion(null);
+      // Signed out, or ended by the server, while the question was open.
+      if (!identityValidRef.current || tripRef.current?.id !== activeTrip.id) return;
+      if (!confirmed) {
         await reconcileAfterEnd(null);
         return;
       }
@@ -1421,49 +1437,30 @@ export function TripTracker({
     </p>
   ) : null;
 
-  if (!assignment && !trip) {
-    return (
-      <div className="flex flex-col gap-4">
-        {autoEndedNoticeEl}
-        <Panel className="p-6 text-center">
-          <p className="text-sm font-medium">
-            {pausedCampaignName ? `${pausedCampaignName} can't start yet` : "No job yet"}
-          </p>
-          <p className="text-muted mt-1 text-xs">
-            {startUnavailableMessage ??
-              "Accept an offer and wait for Terrax Media to start it — then your trips earn."}
-          </p>
-        </Panel>
-      </div>
-    );
-  }
+  // A job no new trip can start on still names the one that is running.
+  const jobName = assignment?.campaignName ?? (wait?.plateNumber ? wait.heading : undefined);
 
   return (
     <div className="flex flex-col gap-4">
       {trip ? (
         <>
-          {!compact ? (
-            <p className="text-base font-medium">{assignment?.campaignName ?? "Current trip"}</p>
-          ) : null}
-          <Panel className="grid grid-cols-3 gap-3 p-4" aria-label="Live trip">
+          {!compact ? <p className="text-base font-medium">{jobName ?? "Current trip"}</p> : null}
+          <Panel className="grid grid-cols-2 gap-3 p-4" aria-label="Live trip">
             <div>
               <p className="text-muted text-xs">Time</p>
-              <p className="font-mono">
-                {trip.startedAt
-                  ? `${Math.floor(Math.max(0, clock - Date.parse(trip.startedAt)) / 60000)} min`
-                  : "—"}
+              <p className="whitespace-nowrap tabular-nums">
+                {trip.startedAt ? tripTime(clock - Date.parse(trip.startedAt)) : "—"}
               </p>
             </div>
             <div>
               <p className="text-muted text-xs">Miles recorded</p>
-              <p className="font-mono">{recordedMiles === null ? "—" : recordedMiles.toFixed(1)}</p>
-            </div>
-            <div>
-              <p className="text-muted text-xs">Today’s earnings</p>
-              <p className="text-sm">Being checked</p>
+              <p className="whitespace-nowrap tabular-nums">
+                {recordedMiles === null ? "—" : recordedMiles.toFixed(1)}
+              </p>
             </div>
           </Panel>
           <Button
+            ref={endButtonRef}
             type="button"
             variant="danger"
             onClick={end}
@@ -1472,7 +1469,7 @@ export function TripTracker({
             }
             className="h-14 w-full text-base"
           >
-            {busy
+            {busy && !endQuestion
               ? authorityUncertain
                 ? "Checking…"
                 : "Ending…"
@@ -1495,19 +1492,23 @@ export function TripTracker({
           ) : (
             <Panel
               className={presentedTracking.tone === "text-green" ? "border-green/40 p-5" : "p-5"}
+              data-testid="tracking-health"
+              data-runtime-health={assessment.health}
             >
-              <p
-                className={`micro flex items-center gap-1.5 ${presentedTracking.tone}`}
-                data-testid="tracking-health"
-                data-runtime-health={assessment.health}
-              >
-                <span className={`inline-block size-1.5 rounded-full ${presentedTracking.dot}`} />
-                {presentedTracking.label}
-              </p>
-              <p className="text-muted mt-2 text-sm leading-6">{presentedTracking.detail}</p>
-              <div className="mt-4 flex items-end justify-between gap-4">
+              {presentedTracking.label ? (
+                <div className="mb-4">
+                  <p className={`micro flex items-center gap-1.5 ${presentedTracking.tone}`}>
+                    <span
+                      className={`inline-block size-1.5 rounded-full ${presentedTracking.dot}`}
+                    />
+                    {presentedTracking.label}
+                  </p>
+                  <p className="text-muted mt-2 text-sm leading-6">{presentedTracking.detail}</p>
+                </div>
+              ) : null}
+              <div className="flex flex-wrap items-center justify-between gap-x-4">
                 <div>
-                  <p className="micro text-faint">Location</p>
+                  <p className="micro text-muted">Location</p>
                   <p className="text-sm">
                     {gps === "granted" && lastFix
                       ? `Accurate to about ${Math.round(lastFix.coords.accuracy)} m`
@@ -1518,31 +1519,28 @@ export function TripTracker({
                           : "Waiting…"}
                   </p>
                 </div>
-                <Link href="/driver/capabilities" className="micro text-faint">
-                  Phone settings check →
+                <Link
+                  href="/driver/capabilities"
+                  className="text-green inline-flex min-h-11 items-center text-sm font-medium"
+                >
+                  Check phone settings
                 </Link>
               </div>
-              {hasEvidenceIssue ? (
-                <div className="border-coral/30 bg-coral/10 mt-4 rounded-lg border px-3.5 py-2.5">
-                  <p className="text-coral text-sm">Some saved trip updates need attention.</p>
-                  {rejectionCodes.length > 0 ? (
-                    <p className="text-muted mt-1 text-xs">
-                      {rejectionCodes
-                        .map((code) => REJECTION_LABELS[code] ?? "A GPS update was not accepted")
-                        .join("; ")}
-                    </p>
-                  ) : null}
-                </div>
-              ) : null}
             </Panel>
           )}
+          {hasEvidenceIssue ? (
+            <FormMessage>
+              {updatesNeedAttention(deadLetterCount + rejectedSampleCount, rejectionCodes)}
+            </FormMessage>
+          ) : null}
         </>
-      ) : (
+      ) : assignment ? (
         <>
           {!compact ? (
-            <p className="text-base font-medium">
-              {assignment?.campaignName} · {assignment?.plateNumber}
-            </p>
+            <div>
+              <p className="text-base font-medium">{assignment.campaignName}</p>
+              <p className="text-muted text-sm">Car {assignment.plateNumber}</p>
+            </div>
           ) : null}
           <Button
             type="button"
@@ -1566,7 +1564,27 @@ export function TripTracker({
             </p>
           ) : null}
         </>
-      )}
+      ) : wait ? (
+        <Panel className="grid gap-5 p-5">
+          <div className="grid gap-2">
+            <h2 className="font-display text-lg font-semibold">{wait.heading}</h2>
+            {wait.plateNumber ? <p className="text-muted">Car {wait.plateNumber}</p> : null}
+            {wait.text.map((line) => (
+              <p key={line} className="leading-6">
+                {line}
+              </p>
+            ))}
+          </div>
+          {wait.action ? (
+            <Link
+              href={wait.action.href}
+              className={buttonClass("primary", "h-14 w-full text-base")}
+            >
+              {wait.action.label}
+            </Link>
+          ) : null}
+        </Panel>
+      ) : null}
       {autoEndedNoticeEl}
       {error ? (
         <div
@@ -1591,6 +1609,16 @@ export function TripTracker({
           ) : null}
         </div>
       ) : null}
+      <ConfirmationDialog
+        open={endQuestion !== null}
+        onOpenChange={() => endQuestion?.answer(false)}
+        title={END_QUESTION}
+        description={endQuestion?.message.replace(`${END_QUESTION} `, "") ?? ""}
+        cancelLabel="Keep tracking"
+        confirmLabel="End trip"
+        onConfirm={() => endQuestion?.answer(true)}
+        returnFocusRef={endButtonRef}
+      />
     </div>
   );
 }

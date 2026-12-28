@@ -1,15 +1,15 @@
-import Link from "next/link";
 import { Chip } from "@/components/staff/chips";
+import { ListFoot } from "@/components/staff/list-foot";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
 import { Empty, Unavailable } from "@/components/staff/states";
-import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import { companyLine, moneyFigure, shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
-import { offsetOf, oneOf, searchOf } from "@/lib/staff/query";
-import { chargedFor, paymentsHref, receiptState, type PaymentQuery } from "./query";
+import { noMatch, offsetOf, oneOf, searchOf } from "@/lib/staff/query";
+import { CampaignCell } from "./campaign-cell";
+import { paymentsHref, receiptState, type PaymentQuery } from "./query";
 
 const PAGE = 25;
 
@@ -50,6 +50,7 @@ export async function Received({ query }: { query: PaymentQuery }) {
         label="Find payments"
         q={q ?? ""}
         searchLabel="Company"
+        autoApply
         hidden={{ tab: "received" }}
         filters={[
           {
@@ -67,7 +68,7 @@ export async function Received({ query }: { query: PaymentQuery }) {
       />
       <section className="staff-surface" aria-label="Payments received">
         {!page ? (
-          <Unavailable retryHref={href(offset)} />
+          <Unavailable what="payments" retryHref={href(offset)} />
         ) : (
           <DataTable
             caption="Payments received"
@@ -77,10 +78,12 @@ export async function Received({ query }: { query: PaymentQuery }) {
             empty={
               <Empty>
                 {q
-                  ? `No match for "${q}".`
-                  : month
-                    ? "No payments in this month."
-                    : "No payments received."}
+                  ? noMatch(q)
+                  : month === "this"
+                    ? "No payments this month."
+                    : month === "last"
+                      ? "No payments last month."
+                      : "No payments received."}
               </Empty>
             }
             columns={[
@@ -90,12 +93,12 @@ export async function Received({ query }: { query: PaymentQuery }) {
                 cell: (row) => {
                   const recorded = recordedDay(row.observed_at, row.confirmed_at);
                   return (
-                    <span className="grid">
+                    <>
                       <span className="staff-num">{shortDay(row.observed_at) ?? NONE}</span>
                       {recorded ? (
                         <span className="staff-sub staff-num">Recorded {recorded}</span>
                       ) : null}
-                    </span>
+                    </>
                   );
                 },
               },
@@ -120,14 +123,15 @@ export async function Received({ query }: { query: PaymentQuery }) {
                 phone: "lead",
                 cell: (row) =>
                   row.campaigns.length ? (
-                    <span className="grid">
+                    <span className="grid gap-1">
+                      {/* The row opens its first campaign. */}
                       {row.campaigns.map((campaign) => (
-                        <span key={`${campaign.id}:${campaign.design_change_id}`}>
-                          <Link href={paymentHref(campaign.id, row.id)} className="staff-link">
-                            {campaign.name}
-                          </Link>
-                          {campaign.design_change_id ? ` · ${chargedFor(campaign)}` : null}
-                        </span>
+                        <CampaignCell
+                          key={`${campaign.id}:${campaign.design_change_id}`}
+                          name={campaign.name}
+                          href={paymentHref(campaign.id, row.id)}
+                          newDesign={Boolean(campaign.design_change_id)}
+                        />
                       ))}
                     </span>
                   ) : (
@@ -140,7 +144,11 @@ export async function Received({ query }: { query: PaymentQuery }) {
               {
                 key: "how",
                 header: "How",
-                cell: (row) => (row.method === "online" ? "Online" : "Bank transfer"),
+                cell: (row) => (
+                  <span className="whitespace-nowrap">
+                    {row.method === "online" ? "Online" : "Bank transfer"}
+                  </span>
+                ),
               },
               {
                 key: "status",
@@ -173,8 +181,8 @@ export async function Received({ query }: { query: PaymentQuery }) {
             ]}
           />
         )}
+        {page ? <ListFoot total={page.total} limit={PAGE} offset={offset} hrefFor={href} /> : null}
       </section>
-      {page ? <Pagination total={page.total} limit={PAGE} offset={offset} hrefFor={href} /> : null}
     </>
   );
 }

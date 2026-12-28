@@ -25,6 +25,10 @@ export const readSourceCounts = cache(
   },
 );
 
+/** A filter choice with its waiting count, "Trips (3)", when the count is known. */
+export const counted = (label: string, count: number | undefined) =>
+  count === undefined ? label : `${label} (${count})`;
+
 /** One source's count; undefined (shown as no number) unless it is a real count. */
 export function sourceCount(
   counts: Readonly<Record<string, number>> | undefined,

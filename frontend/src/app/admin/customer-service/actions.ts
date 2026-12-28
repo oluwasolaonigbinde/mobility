@@ -1,18 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { unstable_rethrow } from "next/navigation";
 import { z } from "zod";
 import type { ActionResult } from "@/components/staff/action-dialog";
 import { createApiClient } from "@/lib/api/client";
-import { ApiError } from "@/lib/api/errors";
 import { formProblem } from "@/lib/api/form-problem";
-import { publicActionError } from "@/lib/api/public-action-error";
+import { sendRefusal } from "@/lib/api/public-action-error";
 import { getSessionToken } from "@/lib/auth/session";
 import { COMPLAINT_MESSAGE_MAX_LENGTH } from "@/lib/complaints/complaint-rules";
-
-const UNREACHABLE = "Couldn't reach the server. Try again.";
-const UNCONFIRMED = "Couldn't confirm it was sent. Reload the page before sending it again.";
+import { SENT_UNCONFIRMED } from "./sent";
 
 const CONVERSATION_REFUSALS = {
   COMPLAINT_WITH_OPERATIONS:
@@ -37,11 +33,6 @@ function refresh() {
   revalidatePath("/admin/companies", "layout");
   revalidatePath("/admin/operations");
   revalidatePath("/admin/campaigns", "layout");
-}
-
-function refusal(error: unknown, messages: Record<string, string>, unknown: string) {
-  unstable_rethrow(error);
-  return error instanceof ApiError ? publicActionError(error, messages, unknown) : UNREACHABLE;
 }
 
 const replySchema = z.object({
@@ -71,10 +62,10 @@ export async function replyAction(form: FormData): Promise<ActionResult> {
       { params: { path: { complaint_id } }, body: { message, resolve, client_request_id } },
     );
   } catch (error) {
-    return { error: refusal(error, CONVERSATION_REFUSALS, UNCONFIRMED), refresh: true };
+    return { error: sendRefusal(error, CONVERSATION_REFUSALS, SENT_UNCONFIRMED), refresh: true };
   }
   refresh();
-  return resolve ? { done: "Reply sent · resolved", next } : { done: "Reply sent" };
+  return resolve ? { done: "Reply sent and resolved", next } : { done: "Reply sent" };
 }
 
 const statusSchema = z.object({
@@ -93,7 +84,7 @@ export async function setConversationStatusAction(form: FormData): Promise<Actio
       { params: { path: { complaint_id } }, body: { status } },
     );
   } catch (error) {
-    return { error: refusal(error, CONVERSATION_REFUSALS, UNCONFIRMED), refresh: true };
+    return { error: sendRefusal(error, CONVERSATION_REFUSALS), refresh: true };
   }
   refresh();
   return { done: status === "resolved" ? "Resolved" : "Reopened" };
@@ -120,9 +111,7 @@ export async function recordContactAction(form: FormData): Promise<ActionResult>
       { params: { path: { task_id } }, body: { outcome, note } },
     );
   } catch (error) {
-    return {
-      error: refusal(error, CONTACT_REFUSALS, "Couldn't save it. Reload the page and try again."),
-    };
+    return { error: sendRefusal(error, CONTACT_REFUSALS) };
   }
   revalidatePath("/admin/customer-service");
   return { done: "Outcome saved" };

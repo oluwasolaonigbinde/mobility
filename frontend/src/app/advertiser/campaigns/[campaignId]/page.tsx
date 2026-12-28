@@ -6,13 +6,13 @@ import { createApiClient } from "@/lib/api/client";
 import { requireRole } from "@/lib/auth/current-user";
 import { loadAdvertiserPageData } from "@/lib/advertiser/page-data";
 import { DataUnavailable } from "@/components/ui/data-unavailable";
+import { PageHeader } from "@/components/ui/page-header";
 import { getSessionToken } from "@/lib/auth/session";
-import { formatDate, formatDateRange, formatMoney } from "@/lib/format";
+import { formatDate, formatDateRange, formatDateTime, formatMoney } from "@/lib/format";
 import { statusLabel } from "@/lib/campaigns/status";
 import { Panel } from "@/components/ui/panel";
 import { CampaignMap } from "@/components/campaigns/campaign-map";
 import { PerformanceCard } from "@/components/campaigns/performance-card";
-import { IconTile } from "@/components/brand/portal-icon";
 import { BudgetRemaining } from "@/components/campaigns/budget-remaining";
 import { loadCampaignVisuals } from "@/lib/advertiser/campaign-visuals";
 import { loadLivePositions } from "@/lib/advertiser/engagement";
@@ -29,21 +29,12 @@ import { CampaignChangePanel } from "./campaign-change-panel";
 import { CampaignCancellationPanel } from "./campaign-cancellation-panel";
 
 export const metadata: Metadata = { title: "Campaign" };
-const sentences: Record<string, string> = {
-  draft: "Finish setting up your campaign.",
-  rejected: "Terrax Media has asked for a few changes.",
-  active: "Your campaign is running.",
-  paused: "Your campaign is paused. Contact Terrax Media about the next steps.",
-  finished: "Your campaign has finished.",
-  cancelled: "This campaign has been cancelled.",
-};
 const tripsWaitForTerrax =
-  "Your campaign is running, but cars can’t start new trips until Terrax Media finishes its checks. There is nothing you need to do.";
-const pauseSentences = {
-  budget: "Your campaign is paused for a budget check. Contact Terrax Media about the next steps.",
-  operational:
-    "Terrax Media has paused your campaign while it checks an operational issue. Contact Terrax Media about the next steps.",
-  unknown: "Your campaign is paused. Contact Terrax Media about the next steps.",
+  "Your campaign is running, but cars can’t start new trips until Terrax Media finishes its checks.";
+const pauseReasons = {
+  budget: "Your campaign is paused for a budget check.",
+  operational: "Terrax Media has paused your campaign while it checks an operational issue.",
+  unknown: "",
 };
 
 export default async function CampaignDetailPage({
@@ -51,7 +42,7 @@ export default async function CampaignDetailPage({
   searchParams,
 }: {
   params: Promise<{ campaignId: string }>;
-  searchParams: Promise<{ commercial_error?: string; details?: string; manage?: string }>;
+  searchParams: Promise<{ details?: string; manage?: string }>;
 }) {
   const { campaignId } = await params;
   const query = await searchParams;
@@ -65,15 +56,18 @@ export default async function CampaignDetailPage({
   );
   if (!loaded.available) {
     if (loaded.reason === "missing") notFound();
-    return <DataUnavailable what="This campaign" reason={loaded.reason} retryHref={base} />;
+    return (
+      <>
+        <PageHeader title="Campaign" />
+        <DataUnavailable what="This campaign" reason={loaded.reason} retryHref={base} />
+      </>
+    );
   }
   const campaign = loaded.data;
-  const showPerformance = ["approved", "active", "paused", "finished", "cancelled"].includes(
-    campaign.status,
-  );
-  // A finished or cancelled campaign has no cars on the road: its results stay, the live
-  // "on the road now" view does not.
-  const live = showPerformance && !["finished", "cancelled"].includes(campaign.status);
+  const live = ["active", "paused"].includes(campaign.status);
+  // A finished campaign keeps its results but has no cars on the road. A cancelled one has
+  // no results to show here (D159); its reports stay under Reports.
+  const showPerformance = live || campaign.status === "finished";
   const cancellable = isCancellableCampaign(campaign.status);
   const [
     visuals,
@@ -128,12 +122,12 @@ export default async function CampaignDetailPage({
         what="Your cancellation request"
         reason={cancellations.reason}
         retryHref={base}
-        className="mt-6"
+        className="basis-full"
+        plain
       />
     ) : (
       <CampaignCancellationPanel
         campaignId={campaign.id}
-        campaignName={campaign.name}
         pendingThreadId={
           cancellations.data.items.find(
             (item) =>
@@ -191,144 +185,225 @@ export default async function CampaignDetailPage({
     available: artwork.available,
     reasons: artworkReasons,
   });
-  const editable = ["draft", "rejected"].includes(campaign.status);
-  const changeable = ["approved", "active", "paused"].includes(campaign.status);
+  const { status } = campaign;
+  const editable = status === "draft" || status === "rejected";
+  const changeable = ["approved", "active", "paused"].includes(status);
+  const money = commercial.available ? commercial.data : undefined;
+  const invoices = money?.invoices ?? [];
+  const latestDesign = designs.available ? designs.data.items[0] : undefined;
   // The campaign's own invoice: a new design is paid from its own link.
-  const invoice = commercial.available
-    ? commercial.data.invoices?.find((item) => !item.design_change_id && isOutstandingInvoice(item))
-    : undefined;
-  const owed = Number((commercial.available && commercial.data.amount_owed) || 0);
+  const invoice = invoices.find((item) => !item.design_change_id && isOutstandingInvoice(item));
+  const designInvoice = invoices.find(
+    (item) =>
+      latestDesign && item.design_change_id === latestDesign.id && isOutstandingInvoice(item),
+  );
+  const owed = Number(money?.amount_owed || 0);
   const stillToPay = owed > 0 ? `${formatMoney(owed, campaign.currency)} is still to pay.` : "";
-  const payInvoice = invoice && {
-    label: "Pay invoice",
-    href: `/advertiser/billing/${campaignId}/invoices/${invoice.id}`,
+  const invoiceHref = (id: string) => `/advertiser/billing/${campaignId}/invoices/${id}`;
+  const payInvoice = invoice && { label: "Pay invoice", href: invoiceHref(invoice.id) };
+  const unsent = creativeItems.filter((item) => ["draft", "rejected"].includes(item.status));
+  const sendArtwork = unsent.length
+    ? {
+        label: unsent.some((item) => item.status === "rejected")
+          ? "Replace your artwork"
+          : "Send your artwork",
+        href: "#campaign-assets",
+      }
+    : undefined;
+  const addArtwork = {
+    label: "Add your artwork",
+    href: `/advertiser/campaigns/new?campaignId=${campaignId}`,
   };
-  /** What an approved campaign waits for besides the money. */
+  const newDesign =
+    latestDesign?.step === "priced"
+      ? { label: "See the price for your new design", href: "#change-design" }
+      : designInvoice &&
+          (latestDesign?.printing_started_at || latestDesign?.step === "awaiting_payment")
+        ? { label: "Pay for the new design", href: invoiceHref(designInvoice.id) }
+        : latestDesign?.closed_as === "sent_back" &&
+            designs.available &&
+            designs.data.replaceable_creative_ids.length
+          ? { label: "Send another design", href: "#change-design" }
+          : undefined;
+  const designSentBack =
+    newDesign && latestDesign?.closed_as === "sent_back" ? "Your new design was sent back." : "";
+  const refundUntil =
+    changeable && money?.printing_from
+      ? `Printing can start after ${formatDateTime(money.printing_from)}. You can cancel for a refund until then.`
+      : "";
+  /** What the campaign waits for besides the money. */
   let waitsFor = "";
-  let next = { label: "See results", href: `${base}/report` };
-  if (campaign.status === "cancelled")
-    next = { label: "View invoices", href: `/advertiser/billing#campaign-${campaignId}` };
-  else if (campaign.status === "paused")
-    next = { label: "Contact Terrax Media", href: "/advertiser/help" };
-  else if (!terminal && campaign.status !== "active") {
-    if (editable && (!campaign.start_at || !campaign.end_at || !campaign.budget_amount))
+  /** The one thing to do now; nothing while there is nothing to do. */
+  let next: { label: string; href: string } | undefined;
+  const couldntLoad = () => {
+    next = { label: "Try again", href: base };
+    waitsFor = "We couldn’t load the next step.";
+  };
+  if (editable) {
+    if (!campaign.start_at || !campaign.end_at || !campaign.budget_amount)
       next = { label: "Add campaign details", href: `${base}/edit` };
-    else if (editable && areas.available && areas.data.total === 0)
+    else if (areas.available && areas.data.total === 0)
       next = { label: "Choose your area", href: `${base}/map` };
-    else if (!commercial.available || !artwork.available || (editable && !areas.available)) {
-      next = { label: "Try again", href: base };
-      waitsFor = "We couldn’t load the next step.";
-    } else if (!creativeItems.length) {
-      next = {
-        label: "Add your artwork",
-        href: `/advertiser/campaigns/new?campaignId=${campaignId}`,
-      };
+    else if (!money || !artwork.available || !areas.available) couldntLoad();
+    // With everything in place, "Submit for review" right below is the next step.
+    else next = creativeItems.length ? sendArtwork : addArtwork;
+  } else if (status === "pending_review") {
+    if (artwork.available && !creativeItems.length) next = addArtwork;
+  } else if (status === "approved") {
+    if (!money || !artwork.available) couldntLoad();
+    else if (!creativeItems.length) {
+      next = addArtwork;
       waitsFor = "Add your artwork to continue.";
-    } else if (
-      editable &&
-      creativeItems.some((item) => ["draft", "rejected"].includes(item.status))
-    )
-      next = {
-        label: "Add or update artwork",
-        href: `/advertiser/campaigns/new?campaignId=${campaignId}`,
-      };
-    else if (editable) next = { label: "Review and submit", href: `${base}?manage=review#manage` };
-    // D220: the quotation and payment come once Terrax Media has approved the campaign.
-    else if (campaign.status !== "approved")
-      next = { label: "View campaign details", href: `${base}?details=quotation#quotation` };
-    else if (!commercial.data.terms && commercial.data.revisions?.length) {
-      next = {
-        label: "Review your quotation",
-        href: `${base}?details=quotation#quotation`,
-      };
-      waitsFor = "Review your quotation to continue.";
-    } else if (!commercial.data.terms) {
-      const requested = Boolean(commercial.data.quote_request);
-      next = {
-        label: requested ? "View campaign details" : "Request a quotation",
-        href: `${base}?details=quotation#quotation`,
-      };
-      waitsFor = requested
-        ? "Terrax Media is preparing your quotation."
-        : "Request your quotation to continue.";
-    } else if (
-      !artworkLocked &&
-      creativeItems.some((item) => ["draft", "rejected"].includes(item.status))
-    ) {
-      next = {
-        label: "Add or update artwork",
-        href: `/advertiser/campaigns/new?campaignId=${campaignId}`,
-      };
-      waitsFor = "Add or update your artwork to continue.";
-    } else if (payInvoice) next = payInvoice;
-    else {
-      next = { label: "View campaign details", href: `${base}?details=quotation#quotation` };
-      waitsFor = owed
-        ? "Terrax Media is preparing your invoice."
-        : "Terrax Media is arranging the next steps.";
     }
-  }
-  if (payInvoice && !["draft", "rejected", "pending_review", "approved"].includes(campaign.status))
-    next = payInvoice;
-  const tripsStopped = commercial.available && commercial.data.trips_stopped;
-  const status =
-    campaign.status === "approved"
-      ? [
-          "Your campaign is approved.",
-          waitsFor,
-          stillToPay && `${stillToPay} Your campaign can’t start until it is paid in full.`,
-        ]
-      : campaign.status === "active" && tripsStopped
-        ? stillToPay
-          ? [stillToPay, "Cars can’t start new trips until it is paid."]
-          : [tripsWaitForTerrax]
-        : [
-            campaign.status === "paused"
-              ? pauseSentences[campaign.pause_kind ?? "unknown"]
-              : sentences[campaign.status],
-            stillToPay,
-            commercial.available
-              ? refundWords(commercial.data.refund, campaign.currency)
-              : campaign.status === "active" &&
-                "We couldn’t check whether anything is left to pay. Refresh the page to try again.",
-          ];
+    // D220: the quotation and payment come once Terrax Media has approved the campaign.
+    else if (!money.terms && money.revisions?.length) {
+      next = { label: "Review your quotation", href: "#quotation" };
+      waitsFor = "Review your quotation to continue.";
+    } else if (!money.terms && money.quote_request)
+      waitsFor = "Terrax Media is preparing your quotation.";
+    else if (!money.terms) {
+      next = { label: "Request a quotation", href: "#quotation" };
+      waitsFor = "Request your quotation to continue.";
+    } else if (!artworkLocked && sendArtwork) {
+      next = sendArtwork;
+      waitsFor = `${sendArtwork.label} to continue.`;
+    } else if (payInvoice) next = payInvoice;
+    else if (newDesign) {
+      next = newDesign;
+      waitsFor = designSentBack;
+    } else if (owed) waitsFor = "Terrax Media is preparing your invoice.";
+    else if (refundUntil)
+      next = {
+        label: "Start production early",
+        href: `${base}?details=quotation#earlier-start`,
+      };
+    else waitsFor = "Terrax Media is arranging the next steps.";
+  } else if (payInvoice) next = payInvoice;
+  else if (status === "active") next = newDesign;
+  else if (status === "paused")
+    next = newDesign ?? { label: "Contact Terrax Media", href: "/advertiser/help" };
+  else if (status === "finished") next = { label: "See reports", href: `${base}/report` };
+  else if (invoices.length)
+    next = { label: "View invoices", href: `/advertiser/billing#campaign-${campaignId}` };
+
+  const askedFor =
+    status === "rejected" && history.available
+      ? history.data.items.find((event) => event.new_status === "rejected")?.rejection_reason
+      : undefined;
+  let news: (string | false | undefined)[];
+  if (editable)
+    news = [
+      status === "rejected" &&
+        (askedFor
+          ? `Terrax Media asked for a change: ${askedFor}`
+          : "Terrax Media has asked for a few changes."),
+      Boolean(askedFor) &&
+        next === sendArtwork &&
+        unsent.some((item) => item.status === "rejected") &&
+        "Your artwork needs a change too.",
+      waitsFor,
+    ];
+  else if (status === "pending_review")
+    news = [
+      "Terrax Media is checking your campaign. You can’t change its details until they finish. You’ll get a notification.",
+    ];
+  else if (status === "approved")
+    news = [
+      waitsFor,
+      stillToPay && `${stillToPay} Your campaign can’t start until it is paid in full.`,
+      refundUntil,
+    ];
+  else if (status === "active" && money?.trips_stopped)
+    news = stillToPay
+      ? [stillToPay, "Cars can’t start new trips until it is paid."]
+      : [tripsWaitForTerrax, next ? designSentBack : "There is nothing you need to do."];
+  else
+    news = [
+      status === "paused" && pauseReasons[campaign.pause_kind ?? "unknown"],
+      status === "paused" &&
+        (payInvoice || newDesign) &&
+        "Contact Terrax Media about the next steps.",
+      next === newDesign && designSentBack,
+      stillToPay,
+      money
+        ? refundWords(money.refund, campaign.currency)
+        : status === "active" &&
+          "We couldn’t check whether anything is left to pay. Refresh the page to try again.",
+      refundUntil,
+    ];
+  const message = news.filter(Boolean).join(" ");
+
+  // Under the hero until it is accepted and paid for, then with the other details.
+  const quotationFirst = status === "approved" && Boolean(money) && (!money?.terms || owed > 0);
+  const quotation = (
+    <div id="quotation" className="scroll-mt-24">
+      {money ? (
+        <CommercialPanel
+          campaignId={campaign.id}
+          campaignStatus={status}
+          commercial={money}
+          guarantee={guarantee}
+        />
+      ) : (
+        <DataUnavailable
+          what="Your quotation"
+          reason={commercial.available ? "operational" : commercial.reason}
+          retryHref={base}
+          plain
+        />
+      )}
+    </div>
+  );
+  const updates = history.available ? history.data.items : [];
+  // One entry that says what the hero says already is no history.
+  const showUpdates =
+    !history.available ||
+    updates.length > 1 ||
+    updates.some((event) => event.new_status !== status || event.rejection_reason);
+  const showDetails = !quotationFirst || Boolean(campaign.description) || showUpdates;
+  const showChanges =
+    !terminal && (changes.available ? changeable || changes.data.items.length > 0 : changeable);
   return (
     <div className="animate-rise">
-      <section className="portal-hero mb-6" aria-label="Next step">
+      <section className="portal-hero portal-hero-plain mb-6" aria-label="Next step">
         <div className="portal-hero-copy">
-          <p className="mb-3 text-sm font-semibold text-[#c8f6d0]">
-            {statusLabel[campaign.status]}
-          </p>
-          <h1 className="font-display max-w-2xl text-3xl font-semibold md:text-4xl">
-            {campaign.name}
-          </h1>
+          <p className="mb-3 text-sm font-semibold text-[#c8f6d0]">{statusLabel[status]}</p>
+          <h1 className="font-display text-3xl font-semibold md:text-4xl">{campaign.name}</h1>
           <p className="mt-3 text-base text-[#e4f0df]">
             {formatDateRange(campaign.start_at, campaign.end_at)}
           </p>
           <p className="mt-2 text-sm font-semibold text-[#f2c94c]">
-            {campaignDay(campaign.start_at, campaign.end_at, campaign.status)}
+            {campaignDay(campaign.start_at, campaign.end_at, status)}
           </p>
-          {campaign.status !== "pending_review" ? (
-            <p className="mt-4 text-sm text-[#e4f0df]">{status.filter(Boolean).join(" ")}</p>
+          {message ? <p className="mt-4 text-base text-[#e4f0df]">{message}</p> : null}
+          {next ? (
+            <Link href={next.href} className="brand-action mt-5">
+              {next.label}
+            </Link>
           ) : null}
-          <Link href={next.href} className="brand-action mt-5">
-            {next.label} <span aria-hidden="true">→</span>
-          </Link>
         </div>
-        <div className="portal-hero-art" aria-hidden="true" />
       </section>
+      {editable ? (
+        <Panel className="mb-6 p-5">
+          <StatusActions campaignId={campaign.id} status={status} />
+        </Panel>
+      ) : null}
+      {quotationFirst ? <Panel className="mb-6 p-5 md:p-6">{quotation}</Panel> : null}
       {performance ? (
         <div className={live ? "mb-6 grid gap-5 lg:grid-cols-2" : "mb-6 grid gap-5"}>
           {live ? (
             <Panel className="overflow-hidden">
-              <div className="border-edge flex items-center justify-between gap-3 border-b px-5 py-4">
+              <div className="border-edge flex min-h-14 items-center justify-between gap-3 border-b px-5">
                 <h2 className="font-semibold">On the road now</h2>
-                <a href={base} className="text-green text-sm font-semibold">
+                <a
+                  href={base}
+                  className="text-green inline-flex min-h-11 items-center text-sm font-semibold"
+                >
                   Refresh
                 </a>
               </div>
-              <div className="h-64">
-                {areas.available ? (
+              {areas.available ? (
+                <div className="h-64">
                   <CampaignMap
                     areas={areas.data.items.map(({ id, name, geometry, zone_type }) => ({
                       id,
@@ -338,110 +413,89 @@ export default async function CampaignDetailPage({
                     }))}
                     positions={positions ?? []}
                   />
-                ) : (
-                  <p className="text-muted p-5 text-sm">
-                    The campaign area couldn&apos;t be loaded.{" "}
-                    <Link href={base} className="underline">
-                      Try again
-                    </Link>
-                  </p>
-                )}
+                </div>
+              ) : (
+                <p className="text-muted px-5 pt-4 text-sm">
+                  The campaign area couldn&apos;t be loaded.{" "}
+                  <a href={base} className="text-green font-semibold">
+                    Try again
+                  </a>
+                </p>
+              )}
+              <div className="text-muted grid gap-1 px-5 py-4 text-sm">
+                <p>
+                  {positions === null ? (
+                    <>
+                      Car positions couldn&apos;t be loaded.{" "}
+                      <a href={base} className="text-green font-semibold">
+                        Try again
+                      </a>
+                    </>
+                  ) : positions.length ? (
+                    "As of about 15 minutes ago"
+                  ) : (
+                    "No cars on the road right now"
+                  )}
+                </p>
+                {areas.available && areas.data.items.length ? (
+                  <p>{areas.data.items.map((area) => area.name).join(", ")}</p>
+                ) : null}
               </div>
-              <p className="text-muted px-5 py-4 text-sm">
-                {positions === null
-                  ? "Car positions couldn't be loaded. Refresh to try again."
-                  : positions.length === 0
-                    ? "No cars on the road right now"
-                    : `${positions.length} ${positions.length === 1 ? "car" : "cars"} on the road · as of about 15 minutes ago`}
-              </p>
-              <p className="text-muted px-5 pb-4 text-sm">
-                {areas.available ? areas.data.items.map((area) => area.name).join(" · ") : ""}{" "}
-                <Link href={`${base}/map`} className="text-green font-semibold">
-                  See your campaign areas
-                </Link>
-              </p>
             </Panel>
           ) : null}
           <Panel>
             <PerformanceCard
               {...performance}
               cars={live ? (positions?.length ?? null) : undefined}
+              retryHref={base}
             />
           </Panel>
         </div>
       ) : null}
       {assets}
-      <Panel className="mb-7 flex items-start gap-4 p-5 md:p-6">
-        <IconTile name="wallet" tone="gold" />
-        <div className="min-w-0 flex-1">
-          <h2 className="text-sm">Budget remaining</h2>
-          <BudgetRemaining campaign={campaign} showDay />
+      <Panel className="mb-6 p-5">
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="text-muted text-sm font-normal">Budget</h2>
+            <BudgetRemaining campaign={campaign} />
+          </div>
+          {invoices.length ? (
+            <Link
+              href={`/advertiser/billing#campaign-${campaignId}`}
+              className="text-green inline-flex min-h-11 items-center text-sm font-semibold"
+            >
+              Invoices
+            </Link>
+          ) : null}
         </div>
+        {money?.terms && !terminal ? (
+          <p className="text-muted mt-3 text-sm">
+            We&apos;ll email you if extra charges take you past your agreed price.
+          </p>
+        ) : null}
       </Panel>
-      <p className="mb-6 text-sm">
-        <Link
-          href={`/advertiser/billing#campaign-${campaignId}`}
-          className="text-green font-semibold"
-        >
-          View invoices in Billing →
-        </Link>
-      </p>
       <div className="grid gap-4">
-        <details
-          id="details"
-          className="brand-disclosure min-w-0"
-          open={Boolean(query.details || query.commercial_error)}
-        >
-          <summary>
-            Details{" "}
-            <span className="text-muted mr-5 ml-auto hidden text-sm font-normal md:inline">
-              Quotation, dates and artwork
-            </span>
-          </summary>
-          <div className="disclosure-body">
-            <dl className="mb-6 grid gap-5 text-sm sm:grid-cols-2">
-              <div>
-                <dt className="text-muted">About this campaign</dt>
-                <dd className="mt-1">{campaign.description || campaign.name}</dd>
-              </div>
-              <div>
-                <dt className="text-muted">Total budget</dt>
-                <dd className="mt-1 font-semibold">
-                  {formatMoney(campaign.budget_amount, campaign.currency)}
-                </dd>
-              </div>
-            </dl>
-            <div id="quotation" className="scroll-mt-24">
-              {commercial.available ? (
-                <CommercialPanel
-                  campaignId={campaign.id}
-                  campaignStatus={campaign.status}
-                  commercial={commercial.data}
-                  guarantee={guarantee}
-                  error={
-                    query.commercial_error
-                      ? "That request didn't go through. Please try again."
-                      : undefined
-                  }
-                />
-              ) : (
-                <DataUnavailable
-                  what="Your quotation"
-                  reason={commercial.reason}
-                  retryHref={base}
-                />
-              )}
-            </div>
-            {history.available ? (
-              history.data.items.length ? (
-                <section className="mt-6">
+        {showDetails ? (
+          <details id="details" className="brand-disclosure min-w-0" open={Boolean(query.details)}>
+            <summary>{quotationFirst ? "Details" : "Quotation and details"}</summary>
+            <div className="disclosure-body grid gap-6">
+              {quotationFirst ? null : quotation}
+              {campaign.description ? (
+                <section>
+                  <h2 className="font-semibold">About this campaign</h2>
+                  <p className="mt-2 text-sm whitespace-pre-line">{campaign.description}</p>
+                </section>
+              ) : null}
+              {!showUpdates ? null : history.available ? (
+                <section>
                   <h2 className="font-semibold">Campaign updates</h2>
-                  <ul className="mt-3 grid gap-2 text-sm">
-                    {history.data.items.map((event) => (
-                      <li key={event.id}>
-                        <span>
-                          {statusLabel[event.new_status]} · {formatDate(event.created_at)}
-                        </span>
+                  <ul className="divide-edge/60 mt-2 max-w-xl divide-y text-sm">
+                    {updates.map((event) => (
+                      <li key={event.id} className="py-2">
+                        <div className="flex justify-between gap-4">
+                          <span>{statusLabel[event.new_status]}</span>
+                          <span className="text-muted">{formatDate(event.created_at)}</span>
+                        </div>
                         {event.rejection_reason ? (
                           <p className="text-coral mt-1">{event.rejection_reason}</p>
                         ) : null}
@@ -449,45 +503,40 @@ export default async function CampaignDetailPage({
                     ))}
                   </ul>
                 </section>
-              ) : null
-            ) : (
-              <DataUnavailable
-                what="Campaign updates"
-                reason={history.reason}
-                retryHref={base}
-                className="mt-6"
-              />
-            )}
-          </div>
-        </details>
-        {!terminal ? (
-          <details id="manage" className="brand-disclosure" open={Boolean(query.manage)}>
-            <summary>
-              Manage{" "}
-              <span className="text-muted mr-5 ml-auto hidden text-sm font-normal md:inline">
-                Changes and cancellation
-              </span>
-            </summary>
-            <div className="disclosure-body">
-              {editable ? (
-                <StatusActions campaignId={campaign.id} status={campaign.status} />
-              ) : null}
-              {changes.available ? (
-                changeable || changes.data.items.length ? (
-                  <CampaignChangePanel
-                    campaignId={campaign.id}
-                    clientRequestId={randomUUID()}
-                    currency={campaign.currency}
-                    requests={changes.data.items}
-                    guarantee={guarantee ?? promised}
-                    editable={changeable}
-                    amountOwed={
-                      commercial.available ? (commercial.data.amount_owed ?? "0") : undefined
-                    }
-                  />
-                ) : null
               ) : (
-                <DataUnavailable what="Campaign changes" reason={changes.reason} retryHref={base} />
+                <DataUnavailable
+                  what="Campaign updates"
+                  reason={history.reason}
+                  retryHref={base}
+                  plain
+                />
+              )}
+            </div>
+          </details>
+        ) : null}
+        {showChanges || cancellation ? (
+          <details id="manage" className="brand-disclosure" open={Boolean(query.manage)}>
+            <summary>Change or cancel</summary>
+            <div className="disclosure-body flex flex-wrap gap-3">
+              {!showChanges ? null : changes.available ? (
+                <CampaignChangePanel
+                  campaignId={campaign.id}
+                  clientRequestId={randomUUID()}
+                  currency={campaign.currency}
+                  current={campaign}
+                  requests={changes.data.items}
+                  guarantee={guarantee ?? promised}
+                  editable={changeable}
+                  amountOwed={money ? (money.amount_owed ?? "0") : undefined}
+                />
+              ) : (
+                <DataUnavailable
+                  what="Campaign changes"
+                  reason={changes.reason}
+                  retryHref={base}
+                  className="basis-full"
+                  plain
+                />
               )}
               {cancellation}
             </div>

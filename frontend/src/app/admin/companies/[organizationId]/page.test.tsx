@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -127,13 +127,36 @@ describe("Company page", () => {
       "Activity",
     ]);
     const overview = within(screen.getByRole("region", { name: "Overview" }));
-    expect(screen.getByText("Active", { selector: ".staff-chip" })).toBeVisible();
+    // Active is the normal state: nothing beside the name.
+    expect(screen.queryByText("Active", { selector: ".staff-chip" })).toBeNull();
     expect(overview.getByText("a@marula.ng")).toBeVisible();
-    expect(overview.getByText("Bola Ade · billing@marula.ng")).toBeVisible();
-    expect(overview.getByText("1 Marina · Lagos · NG")).toBeVisible();
+    const fact = (label: string) =>
+      overview.getByText(label, { selector: "dt" }).nextElementSibling as HTMLElement;
+    // The contacts read as on the company's own profile; an email and a phone can be pressed.
+    expect(fact("Billing contact")).toHaveTextContent("Bola Ade");
+    expect(within(fact("Billing contact")).getByRole("link")).toHaveAttribute(
+      "href",
+      "mailto:billing@marula.ng",
+    );
+    expect(
+      within(fact("Campaign contact"))
+        .getAllByRole("link")
+        .map((link) => link.getAttribute("href")),
+    ).toEqual(["mailto:ops@marula.ng", "tel:+2348030000001"]);
+    expect(fact("Address")).toHaveTextContent(/^1 Marina, Lagos, Nigeria$/);
     expect(overview.getByText("Pays on the 5th.")).toBeVisible();
-    expect(overview.getByText("Joined")).toBeVisible();
+    expect(overview.getByText("How they joined")).toBeVisible();
     expect(overview.getByText("Added by staff")).toBeVisible();
+  });
+
+  it("says a new company gave no contacts or address, and leaves out what is empty", async () => {
+    mocks.profile.mockResolvedValue({ data: { name: "Marula Foods" } });
+    await open();
+    const overview = within(screen.getByRole("region", { name: "Overview" }));
+    expect(overview.getAllByText("Not given")).toHaveLength(3);
+    expect(overview.queryByText("Industry")).toBeNull();
+    expect(overview.queryByText("Notes")).toBeNull();
+    expect(overview.queryByText("—")).toBeNull();
   });
 
   it("says when a company registered itself online", async () => {
@@ -191,7 +214,7 @@ describe("Company page", () => {
     await open();
     expect(screen.getByText("Invite sent", { selector: ".staff-chip" })).toBeVisible();
     expect(screen.getAllByText(/Sat 5 Dec/)).toHaveLength(1);
-    expect(screen.getByText("Until Sat 5 Dec")).toBeVisible();
+    expect(screen.getByText("Valid until Sat 5 Dec")).toBeVisible();
     expect(screen.queryByRole("button", { name: /Send invite/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
   });
@@ -240,7 +263,20 @@ describe("Company page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit details" }));
     const dialog = within(screen.getByRole("dialog", { name: "Edit details" }));
     expect(dialog.getByRole("textbox", { name: "Company name" })).toHaveValue("Marula Foods");
+    expect(dialog.getByRole("textbox", { name: "Campaign contact" })).toHaveValue("Chi Eze");
+    expect(dialog.getByRole("textbox", { name: "Campaign contact email" })).toBeVisible();
     expect(dialog.queryByRole("textbox", { name: "Billing email" })).toBeNull();
+  });
+
+  it("picks the country from the list, and keeps a saved code that is no country's", async () => {
+    mocks.caps = ["advertisers.billing_details"];
+    mocks.profile.mockResolvedValue({ data: { ...profile, address_country_code: "zz" } });
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Edit billing details" }));
+    const country = screen.getByRole("combobox", { name: "Country" });
+    expect(country).toHaveValue("ZZ");
+    fireEvent.change(country, { target: { value: "GH" } });
+    expect(country).toHaveDisplayValue("Ghana");
   });
 
   it("lets Finance edit only the billing details", async () => {
@@ -259,14 +295,17 @@ describe("Company page", () => {
       { user: { id: "u1", role: "advertiser", status: "active" } },
     ]);
     await open();
-    // Two other actions: buttons, not a menu.
-    expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Edit details" })).toBeVisible();
+    // The everyday button comes first.
+    expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual([
+      "Edit details",
+      "Suspend company",
+      "Suspend login",
+    ]);
     fireEvent.click(screen.getByRole("button", { name: "Suspend company" }));
     // Says exactly what suspension does: pages and notifications stop, logins don't.
     expect(
       within(screen.getByRole("dialog", { name: /^Suspend .*\?$/ })).getByText(
-        "People at the company can't use its Cardvert pages, and Cardvert stops sending the company's notifications, until the company is restored. Their logins are not suspended.",
+        "Its people can't use their Cardvert pages and its notifications stop, until you restore it. Their logins still work.",
       ),
     ).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -275,7 +314,7 @@ describe("Company page", () => {
     // Only that person stops signing in; the company's own status is left as it is.
     expect(
       dialog.getByText(
-        "a@marula.ng can't sign in until the login is restored. The company's own status doesn't change.",
+        "a@marula.ng can't sign in until you restore the login. The company stays as it is.",
       ),
     ).toBeVisible();
     fireEvent.click(dialog.getByRole("button", { name: "Suspend" }));
@@ -305,6 +344,19 @@ describe("Company page", () => {
     expect(screen.getByText("Suspended", { selector: ".staff-chip *, .staff-chip" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Restore company" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
+  });
+
+  it("offers the same buttons on every tab, so the tabs stay where they are", async () => {
+    mocks.caps = ["advertisers.manage", "advertisers.billing_details", "staff.manage"];
+    replies["/members"] = list([{ user: { id: "u1", role: "advertiser", status: "active" } }]);
+    for (const tab of ["overview", "campaigns", "money", "messages", "activity"]) {
+      await open({ tab });
+      expect(
+        screen.getAllByRole("button").map((button) => button.textContent),
+        tab,
+      ).toEqual(["Edit details", "Suspend company", "Suspend login"]);
+      cleanup();
+    }
   });
 
   it("offers nothing to a login without company rights", async () => {
@@ -343,13 +395,23 @@ describe("Company page", () => {
         end_at: null,
       },
       { id: "c2", name: "Draft idea", status: "draft", start_at: null, end_at: null },
+      {
+        id: "c3",
+        name: "Yaba run",
+        status: "approved",
+        start_at: "2026-11-28T00:00:00Z",
+        end_at: "2026-12-05T00:00:00Z",
+      },
     ]);
     await open({ tab: "campaigns" });
     expect(queryOf("/campaigns")).toEqual({ organization_id: id, limit: 25, offset: 0 });
     const row = screen.getByRole("row", { name: /Lekki launch/ });
     expect(within(row).getByRole("link")).toHaveAttribute("href", "/admin/campaigns/c1");
-    expect(row).toHaveTextContent("Sat 28 Nov to —");
-    expect(screen.getByRole("row", { name: /Draft idea/ })).toHaveTextContent("—");
+    expect(row).toHaveTextContent("From Sat 28 Nov");
+    expect(screen.getByRole("row", { name: /Draft idea/ })).toHaveTextContent("No dates yet");
+    expect(screen.getByRole("row", { name: /Yaba run/ })).toHaveTextContent(
+      "Sat 28 Nov – Sat 5 Dec",
+    );
   });
 
   it.each([
@@ -388,12 +450,21 @@ describe("Company page", () => {
       },
     ]);
     await open({ tab: "money" });
-    expect(
-      within(screen.getByRole("region", { name: "Money" })).getByText("₦150,000.00"),
-    ).toBeVisible();
+    expect(screen.getByText("₦150,000.00", { selector: "strong" })).toBeVisible();
+    expect(screen.queryByText(/not yet paid/)).toBeNull();
     const row = screen.getByRole("row", { name: /INV-0001/ });
     expect(row).toHaveTextContent("Lekki launch");
     expect(screen.queryByRole("columnheader", { name: "Company" })).toBeNull();
+  });
+
+  it("gives each currency owed its own line", async () => {
+    (record as Record<string, unknown>).owing = [
+      { amount: "645000.00", currency: "NGN" },
+      { amount: "1200.00", currency: "USD" },
+    ];
+    await open({ tab: "money" });
+    expect(screen.getByText("₦645,000.00")).toBeVisible();
+    expect(screen.getByText("US$1,200.00")).toBeVisible();
   });
 
   it("shows nothing owing as ₦0", async () => {
@@ -408,7 +479,7 @@ describe("Company page", () => {
         id: "m1",
         category: "campaign_cancellation",
         reference_label: "Lekki launch",
-        last_message_at: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+        last_message_at: "2026-12-24T09:00:00Z",
         status: "open",
         with_operations: true,
       },
@@ -429,7 +500,29 @@ describe("Company page", () => {
       "/admin/customer-service?open=m1",
     );
     expect(first).toHaveTextContent("Waiting on Operations");
+    // The day, not a count of days.
+    expect(first).toHaveTextContent("Thu 24 Dec");
+    expect(screen.getByRole("columnheader", { name: "About" })).toBeVisible();
     expect(screen.getByRole("row", { name: /Billing/ })).toHaveTextContent("Closed");
+  });
+
+  it("leaves About out when no message on the page is about anything", async () => {
+    replies["/complaints"] = list([
+      {
+        id: "m2",
+        category: "account",
+        reference_label: null,
+        last_message_at: "2026-12-24T09:00:00Z",
+        status: "open",
+        with_operations: false,
+      },
+    ]);
+    await open({ tab: "messages" });
+    expect(screen.queryByRole("columnheader", { name: "About" })).toBeNull();
+    // This list holds every status, so a phone row says it too.
+    expect(screen.getByText("Open", { selector: ".staff-chip" }).closest(".max-sm\\:hidden")).toBe(
+      null,
+    );
   });
 
   it("names the campaign each activity row is about", async () => {

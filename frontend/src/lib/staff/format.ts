@@ -1,11 +1,27 @@
 /** Staff display helpers: Nigeria time, money figures, plain waiting ages. */
-import { formatMoney, weekdayFmt } from "@/lib/format";
+import { formatDay, formatMoney, weekdayFmt } from "@/lib/format";
 
 /** "Sat 21 Nov" in Nigeria time; undefined for a missing or broken date. */
 export function shortDay(iso: string | null | undefined): string | undefined {
   if (!iso) return undefined;
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? undefined : weekdayFmt.format(date);
+}
+
+/**
+ * "Sun 3 Jan – Wed 10 Feb" in Nigeria time: a year is said once, and only when it isn't
+ * this one ("Sun 3 Jan – Wed 10 Feb 2027"). undefined unless both days are known.
+ */
+export function dayRange(
+  start: string | null | undefined,
+  end: string | null | undefined,
+  now: Date = new Date(),
+): string | undefined {
+  const from = shortDay(start);
+  if (!from || !shortDay(end)) return undefined;
+  const [first, last] = [formatDay(start!, now), formatDay(end!, now)];
+  const sameYear = first !== from && last.endsWith(first.slice(from.length));
+  return `${sameYear ? from : first} – ${last}`;
 }
 
 /** The Monday that starts a Nigeria day's pay week; undefined for a broken date. */
@@ -20,6 +36,12 @@ export function payWeekStart(day: string): string | undefined {
 export function payWeek(monday: string): string {
   const start = Date.parse(`${monday}T12:00:00+01:00`);
   return [start, start + 6 * 86_400_000].map((at) => weekdayFmt.format(new Date(at))).join(" to ");
+}
+
+/** "Car renewal, received Sat 28 Nov": what a review or an enquiry is, and since when. */
+export function receivedLine(what: string, at: string | null | undefined): string {
+  const day = at && shortDay(at) && formatDay(at);
+  return day ? `${what}, received ${day}` : what;
 }
 
 /** How long something has waited: "Under an hour", "5 hours", "1 day", "12 days". */
@@ -64,6 +86,13 @@ export function companyLine(campaign: string, company: string | null | undefined
 /** "1 suspicious trip" / "3 suspicious trips". */
 export function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
+}
+
+/** Names in one sentence, in small letters: "bank checks, quotations to send and refunds due". */
+export function namesTogether(names: readonly string[]): string {
+  const text =
+    names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "");
+  return text.toLowerCase();
 }
 
 /**

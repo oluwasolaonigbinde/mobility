@@ -2,9 +2,19 @@
 
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
 import { PortalIcon } from "@/components/brand/portal-icon";
 import { DialogClose } from "@/components/ui/dialog-close";
+import { UNCONFIRMED } from "@/lib/api/form-problem";
 import { formatDate } from "@/lib/format";
 import { MenuButton } from "./menu-button";
 import { useToast } from "./toast";
@@ -24,6 +34,17 @@ export interface ActionResult {
 }
 
 export type StaffAction = (form: FormData) => Promise<ActionResult>;
+
+const ConfirmWaits = createContext<(waiting: boolean) => void>(() => {});
+
+/** Called by a dialog's fields: the confirm button can't be pressed while `waiting`. */
+export function useConfirmWaits(waiting: boolean) {
+  const wait = useContext(ConfirmWaits);
+  useEffect(() => {
+    wait(waiting);
+    return () => wait(false);
+  }, [wait, waiting]);
+}
 
 /**
  * A button that opens one confirmation dialog. Its fields post to a server action; a
@@ -48,6 +69,8 @@ export interface ActionDialogProps {
   next?: string;
   children?: ReactNode;
   className?: string;
+  /** A form of many fields: two to a line on a wide screen, the buttons always in view. */
+  long?: boolean;
   /** Opened by something else (a More menu): no button of its own. */
   openOnMount?: boolean;
   onClosed?: () => void;
@@ -67,6 +90,7 @@ export function ActionDialog({
   next,
   children,
   className,
+  long = false,
   openOnMount = false,
   onClosed,
 }: ActionDialogProps) {
@@ -75,6 +99,7 @@ export function ActionDialog({
   const [error, setError] = useState<string>();
   const [ended, setEnded] = useState(false);
   const [isOpen, setIsOpen] = useState(openOnMount);
+  const [waits, setWaits] = useState(false);
   const [pending, start] = useTransition();
   const router = useRouter();
   const toast = useToast();
@@ -121,7 +146,7 @@ export function ActionDialog({
       )}
       <dialog
         ref={dialog}
-        className="staff-dialog"
+        className={long ? "staff-dialog staff-dialog-form" : "staff-dialog"}
         aria-labelledby={titleId}
         onClose={() => {
           setIsOpen(false);
@@ -156,7 +181,7 @@ export function ActionDialog({
             // The app's own message, not the browser's bubble.
             const missing = fieldProblem(event.currentTarget);
             if (missing) {
-              setError(missing);
+              setError(missing.message);
               return;
             }
             const data = new FormData(event.currentTarget);
@@ -166,7 +191,7 @@ export function ActionDialog({
               try {
                 result = await action(data);
               } catch {
-                result = { error: "Couldn't reach the server. Try again." };
+                result = { error: UNCONFIRMED };
               }
               if (result.error) {
                 setError(result.error);
@@ -190,30 +215,36 @@ export function ActionDialog({
             {title}
           </h2>
           {description ? <div className="staff-dialog-body">{description}</div> : null}
-          {children && isOpen ? <div className="staff-dialog-fields">{children}</div> : null}
-          {error ? (
-            <p role="alert" className="staff-dialog-error">
-              {error}
-            </p>
+          {children && isOpen ? (
+            <ConfirmWaits value={setWaits}>
+              <div className="staff-dialog-fields">{children}</div>
+            </ConfirmWaits>
           ) : null}
-          <div className="staff-dialog-actions">
-            <button
-              type="button"
-              className="staff-btn staff-btn-secondary"
-              disabled={pending}
-              onClick={close}
-            >
-              {ended ? "Close" : dismissLabel}
-            </button>
-            {ended ? null : (
+          <div className="staff-dialog-foot">
+            {error ? (
+              <p role="alert" className="staff-dialog-error">
+                {error}
+              </p>
+            ) : null}
+            <div className="staff-dialog-actions">
               <button
-                type="submit"
-                className={`staff-btn ${tone === "danger" ? "staff-btn-danger-solid" : "staff-btn-primary"}`}
+                type="button"
+                className="staff-btn staff-btn-secondary"
                 disabled={pending}
+                onClick={close}
               >
-                {pending ? "Working…" : confirmLabel}
+                {ended ? "Close" : dismissLabel}
               </button>
-            )}
+              {ended ? null : (
+                <button
+                  type="submit"
+                  className={`staff-btn ${tone === "danger" ? "staff-btn-danger-solid" : "staff-btn-primary"}`}
+                  disabled={pending || waits}
+                >
+                  {pending ? "Working…" : confirmLabel}
+                </button>
+              )}
+            </div>
           </div>
         </form>
         <DialogClose onClick={close} disabled={pending} />
@@ -227,8 +258,11 @@ type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 const FOCUSABLE =
   'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [href], [tabindex]:not([tabindex="-1"])';
 
-/** "Enter a reason." for the first field the browser would refuse; it is marked and focused. */
-function fieldProblem(form: HTMLFormElement): string | undefined {
+/**
+ * The first field the browser would refuse, by name, and "Enter a reason." for it; the field
+ * is marked and focused.
+ */
+export function fieldProblem(form: HTMLFormElement): { name: string; message: string } | undefined {
   const controls = Array.from(form.elements).filter(
     (element): element is Control =>
       element instanceof HTMLInputElement ||
@@ -236,54 +270,83 @@ function fieldProblem(form: HTMLFormElement): string | undefined {
       element instanceof HTMLTextAreaElement,
   );
   for (const control of controls) control.removeAttribute("aria-invalid");
-  const choice = (element: Control) =>
-    element instanceof HTMLInputElement &&
-    (element.type === "radio" || element.type === "checkbox");
-  // A space alone is not a reason.
-  const empty = (element: Control) =>
-    choice(element) ? element.validity.valueMissing : element.required && !element.value.trim();
   const control = controls.find((element) => empty(element) || !element.checkValidity());
   if (!control) return undefined;
   control.setAttribute("aria-invalid", "true");
   control.focus();
-  const named = (text: string | null | undefined) => (text ?? "").trim().toLowerCase();
-  const label = choice(control)
-    ? named(control.closest("fieldset")?.querySelector("legend")?.textContent)
-    : named(control.closest(".staff-field")?.querySelector(".staff-field-label")?.textContent);
-  const name = label ? `${/^[aeiou]/.test(label) ? "an" : "a"} ${label}` : "this field";
-  if (empty(control))
-    return control instanceof HTMLSelectElement || choice(control)
-      ? `Choose ${name}.`
-      : `Enter ${name}.`;
+  return { name: control.name, message: problemWords(control) };
+}
+
+const choice = (element: Control) =>
+  element instanceof HTMLInputElement && (element.type === "radio" || element.type === "checkbox");
+// A space alone is not a reason.
+const empty = (element: Control) =>
+  choice(element) ? element.validity.valueMissing : element.required && !element.value.trim();
+
+function problemWords(control: Control): string {
+  const shown = (
+    choice(control)
+      ? control.closest("fieldset")?.querySelector("legend")
+      : control.closest(".staff-field")?.querySelector(".staff-field-label")
+  )?.textContent
+    // "Driver pay limit (₦)" is named without its unit.
+    ?.replace(/\s*\(.*?\)/g, "")
+    .trim();
+  const chosen = control instanceof HTMLSelectElement || choice(control);
+  // "What needs to change" is a question, not a thing to enter: it is quoted as it stands.
+  const asked = /^(what|why|how|when|starts|ends)\b/i.test(shown ?? "");
+  const label = shown?.replace(/[A-Za-z]+/g, (word) =>
+    word.length > 1 && word === word.toUpperCase() ? word : word.toLowerCase(),
+  );
+  const dated = control instanceof HTMLInputElement && /^date/.test(control.type);
+  if (empty(control) || (dated && control.validity.badInput)) {
+    // "Received on" and "Offer expires" are no things to enter: the label is quoted.
+    if (dated && shown)
+      return `Choose a date${control.type === "date" ? "" : " and time"} for '${shown}'.`;
+    if (asked) return chosen ? `Choose an answer to '${shown}'.` : `Fill in '${shown}'.`;
+    // "VAT" and "your password" take no article.
+    const article = /^([A-Z]{2}|your\b)/.test(label ?? "")
+      ? ""
+      : /^[aeiou]/.test(label ?? "")
+        ? "an "
+        : "a ";
+    const name = label ? article + label : "this field";
+    return `${chosen ? "Choose" : "Enter"} ${name}.`;
+  }
   if (control instanceof HTMLInputElement && control.type === "date") {
     if (control.validity.rangeUnderflow) return `Choose ${formatDate(control.min)} or later.`;
     if (control.validity.rangeOverflow) return `Choose ${formatDate(control.max)} or earlier.`;
   }
+  if (asked) return `Check your answer to '${shown}'.`;
   return `Check ${label ? `the ${label}` : "this field"}.`;
 }
 
-/** A labelled field inside a dialog. */
+/** A labelled field inside a dialog, or in a form of its own, where `error` shows under it. */
 export function DialogField({
   label,
   children,
   hint,
+  error,
 }: {
   label: string;
   children: ReactNode;
   hint?: ReactNode;
+  error?: string;
 }) {
-  // The hint sits outside the label, so a control is named by its label alone.
-  const field = (
-    <label className="staff-field">
-      <span className="staff-field-label">{label}</span>
-      {children}
-    </label>
-  );
-  if (!hint) return field;
+  // The hint and error sit outside the label, so a control is named by its label alone, and
+  // inside one wrapper, so an error that appears never rebuilds the field and clears it.
   return (
     <div className="staff-field">
-      {field}
-      <span className="staff-field-hint">{hint}</span>
+      <label className="staff-field">
+        <span className="staff-field-label">{label}</span>
+        {children}
+      </label>
+      {hint ? <span className="staff-field-hint">{hint}</span> : null}
+      {error ? (
+        <span role="alert" className="staff-inline-error mt-0">
+          {error}
+        </span>
+      ) : null}
     </div>
   );
 }

@@ -1,20 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Chip } from "@/components/staff/chips";
 import { RecordHeader } from "@/components/staff/record-header";
+import { RecordUnavailable } from "@/components/staff/record-unavailable";
 import { Facts, Panel, QueuePosition } from "@/components/staff/review-layout";
-import { Empty, Unavailable } from "@/components/staff/states";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
+import { backFallback } from "@/lib/staff/back-trail";
 import { campaignClosed } from "@/lib/campaigns/cancellation";
-import { shortDay, waitingFor } from "@/lib/staff/format";
+import { companyLine, receivedLine } from "@/lib/staff/format";
 import { complianceAccess } from "../../access";
 import { decideArtworkAction } from "../../actions";
 import { AutoReview } from "../../auto-evidence";
 import { queuePlace } from "../../queue";
-import { backFallback } from "@/lib/staff/back-trail";
+import { ChangesAskedBefore, NothingToReview } from "../../review-closed";
 
 export const metadata: Metadata = { title: "Artwork review" };
 
@@ -65,14 +65,23 @@ export default async function ArtworkReviewPage({
     queuePlace("artwork", creativeId),
   ]);
   const retry = `/admin/compliance/artwork/${creativeId}?campaign=${campaignId}`;
-  if (!creatives || !campaign || !designs) return <Unavailable retryHref={retry} />;
+  if (!creatives || !campaign || !designs)
+    return (
+      <RecordUnavailable
+        back={backFallback("artwork_review", access.departments)}
+        title="Artwork review"
+        what="this artwork"
+        retryHref={retry}
+      />
+    );
   const creative = creatives.items.find((item) => item.id === creativeId);
   if (!creative) notFound();
   const newDesign = designs.find((change) => change.creative_id === creativeId);
   const waiting = creative.status === "pending_review";
   const closed = campaignClosed(campaign.status);
   const clean = creative.scan_status === "clean";
-  const earlier = (history?.items ?? []).filter((event) => event.new_status === "rejected");
+  // The company only when the campaign's name does not already say it, as on the lists.
+  const company = companyLine(campaign.name, campaign.organization?.name);
 
   return (
     <>
@@ -89,28 +98,18 @@ export default async function ArtworkReviewPage({
           ) : undefined
         }
         title={creative.name}
-        status={
-          waiting && !closed ? (
-            <>
-              <Chip tone="gold">Artwork</Chip>
-              <span className="text-muted text-sm">
-                Waiting {waitingFor(creative.created_at)?.toLowerCase()}
-              </span>
-            </>
-          ) : undefined
-        }
+        sub={waiting && !closed ? receivedLine("Artwork review", creative.created_at) : undefined}
       />
       {!waiting || closed ? (
-        <section className="staff-surface">
-          <Empty>
-            {closed
+        <NothingToReview
+          reason={
+            closed
               ? `${closed} This artwork needs no decision.`
-              : "Nothing to review for this artwork."}{" "}
-            <Link href={`/admin/campaigns/${campaignId}?tab=artwork`} className="staff-link">
-              Open campaign
-            </Link>
-          </Empty>
-        </section>
+              : "Nothing to review for this artwork."
+          }
+          href={`/admin/campaigns/${campaignId}?tab=artwork`}
+          label="Open campaign"
+        />
       ) : (
         <AutoReview
           title="Artwork"
@@ -129,19 +128,10 @@ export default async function ArtworkReviewPage({
           }
           facts={
             <>
-              <Panel title="Details">
+              <Panel title="Details" plain>
                 <Facts
                   stack
                   items={[
-                    {
-                      label: "Campaign",
-                      value: (
-                        <Link href={`/admin/campaigns/${campaignId}`} className="staff-link">
-                          {campaign.name}
-                        </Link>
-                      ),
-                    },
-                    { label: "Company", value: campaign.organization?.name },
                     ...(newDesign
                       ? [
                           { label: "For", value: "New design on a running campaign" },
@@ -153,6 +143,15 @@ export default async function ArtworkReviewPage({
                           },
                         ]
                       : []),
+                    {
+                      label: "Campaign",
+                      value: (
+                        <Link href={`/admin/campaigns/${campaignId}`} className="staff-link">
+                          {campaign.name}
+                        </Link>
+                      ),
+                    },
+                    ...(company ? [{ label: "Company", value: company }] : []),
                     { label: "Placement", value: PLACEMENT[creative.placement] },
                     ...(creative.width_px && creative.height_px
                       ? [
@@ -169,21 +168,16 @@ export default async function ArtworkReviewPage({
                   ]}
                 />
               </Panel>
-              {earlier.length ? (
-                <Panel title="Earlier decisions">
-                  <ol className="staff-history">
-                    {earlier.map((event) => (
-                      <li key={event.id}>
-                        <span>
-                          Changes asked
-                          {event.rejection_reason ? `: ${event.rejection_reason}` : ""}
-                        </span>
-                        <time dateTime={event.created_at}>{shortDay(event.created_at)}</time>
-                      </li>
-                    ))}
-                  </ol>
-                </Panel>
-              ) : null}
+              <ChangesAskedBefore
+                retryHref={retry}
+                items={history?.items
+                  .filter((event) => event.new_status === "rejected")
+                  .map((event) => ({
+                    id: event.id,
+                    reason: event.rejection_reason,
+                    at: event.created_at,
+                  }))}
+              />
             </>
           }
           decide={

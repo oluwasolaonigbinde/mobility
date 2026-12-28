@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { PortalIcon, type PortalIconName } from "@/components/brand/portal-icon";
-import { DataTable } from "@/components/staff/data-table";
 import { FiguresBand } from "@/components/staff/figures-band";
 import { RouteLine } from "@/components/staff/route-line";
 import { Empty, Unavailable } from "@/components/staff/states";
@@ -31,7 +29,6 @@ const ATTENTION: Record<
   {
     text: (count: number) => string;
     owner: Department;
-    icon: PortalIconName;
     tone?: "red";
     href?: string;
   }
@@ -39,7 +36,6 @@ const ATTENTION: Record<
   suspicious_trips_past_review: {
     text: (n) => `${plural(n, "suspicious trip", "suspicious trips")} past the 7-day review`,
     owner: "compliance",
-    icon: "flag",
     tone: "red",
     // Reviews > Trips with its Late filter: the same seven-day rule as this count.
     href: "/admin/compliance?kind=trips&late=1",
@@ -47,27 +43,23 @@ const ATTENTION: Record<
   failed_driver_payments: {
     text: (n) => plural(n, "failed payment", "failed payments"),
     owner: "finance",
-    icon: "alert",
     tone: "red",
     href: "/admin/finance/payouts?tab=problems",
   },
   expired_car_approvals: {
-    text: (n) => `${plural(n, "car approval", "car approvals")} expired on an active job`,
+    text: (n) => `${plural(n, "car approval", "car approvals")} expired on a running job`,
     owner: "compliance",
-    icon: "document",
     // It counts running jobs, so it opens the Jobs list that shows exactly those.
     href: "/admin/jobs?status=car_approval_expired",
   },
   inactive_cars: {
-    text: (n) => `${plural(n, "car", "cars")} not driving for 7+ days`,
+    text: (n) => `${plural(n, "car", "cars")} not driving 7+ days`,
     owner: "operations",
-    icon: "car",
     href: "/admin/jobs?status=not_driving",
   },
   system_health_alerts: {
     text: (n) => plural(n, "system health alert", "system health alerts"),
     owner: "super_admin",
-    icon: "sliders",
     href: "/admin/administration/system",
   },
 };
@@ -85,7 +77,13 @@ export default async function OverviewPage() {
       <header className="staff-head">
         <h1>Overview</h1>
       </header>
-      {summary ? <Summary summary={summary} /> : <Unavailable retryHref="/admin" />}
+      {summary ? (
+        <Summary summary={summary} />
+      ) : (
+        <div className="staff-surface">
+          <Unavailable what="the overview" retryHref="/admin" />
+        </div>
+      )}
     </>
   );
 }
@@ -140,60 +138,50 @@ function Summary({ summary }: { summary: OverviewSummary }) {
       />
 
       <div className="staff-grid-wide staff-section">
-        <section className="staff-surface" aria-labelledby="departments-title">
-          <div className="staff-panel-head">
-            <h2 id="departments-title">Departments</h2>
-          </div>
-          <DataTable
-            caption="Waiting work by department"
-            stack="compact"
-            rowKey={(row) => row.department}
-            rows={DEPARTMENT_ROWS.map((row) => departmentRow(summary, row))}
-            empty={null}
-            columns={[
-              {
-                key: "department",
-                header: "Department",
-                cell: (row) => (
-                  <>
-                    <Link href={row.home} className="staff-row-link">
-                      {row.label}
-                    </Link>
-                    {row.unavailable || !row.sources.length ? (
-                      <p className="text-muted mt-1.5 text-[0.8125rem]">
-                        {row.unavailable ? "Waiting count unavailable" : "Nothing waiting"}
-                      </p>
-                    ) : null}
-                    {row.sources.length ? (
-                      <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 max-sm:gap-2">
-                        {row.sources.map((source) => (
-                          <li key={source.id}>
-                            {/* On a phone each count and its label are one tappable box. */}
-                            <Link
-                              href={source.href}
-                              className="text-muted hover:text-amber-soft max-sm:border-edge max-sm:bg-raised text-[0.8125rem] underline-offset-[3px] hover:underline max-sm:inline-flex max-sm:min-h-9 max-sm:items-center max-sm:gap-1.5 max-sm:rounded-md max-sm:border max-sm:px-2.5"
-                            >
-                              {source.label}{" "}
-                              <span className="text-ink font-semibold tabular-nums">
-                                {source.count}
-                              </span>
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-                  </>
-                ),
-              },
-            ]}
-          />
-        </section>
-
-        <section className="staff-surface" aria-labelledby="attention-title">
+        {/* First on a phone, where it would otherwise come after every department. */}
+        <section className="staff-surface lg:order-last" aria-labelledby="attention-title">
           <div className="staff-panel-head">
             <h2 id="attention-title">Needs attention</h2>
           </div>
           <AttentionList attention={summary.attention} />
+        </section>
+
+        <section className="staff-surface" aria-labelledby="departments-title">
+          <div className="staff-panel-head">
+            <h2 id="departments-title">Departments</h2>
+          </div>
+          <ul className="staff-list" aria-labelledby="departments-title">
+            {DEPARTMENT_ROWS.map((row) => departmentRow(summary, row)).map((row) => (
+              <li key={row.department} className="staff-row">
+                <Link href={row.home} className="staff-row-link staff-row-title w-fit">
+                  {row.label}
+                </Link>
+                {row.unavailable || !row.sources.length ? (
+                  <p className="staff-row-detail">
+                    {row.unavailable ? "Waiting count unavailable" : "Nothing waiting"}
+                  </p>
+                ) : null}
+                {row.sources.length ? (
+                  <ul className="flex flex-wrap gap-x-4 gap-y-1 max-sm:gap-2">
+                    {row.sources.map((source) => (
+                      <li key={source.id}>
+                        {/* On a phone each count and its label are one tappable box. */}
+                        <Link
+                          href={source.href}
+                          className="text-muted hover:text-amber-soft max-sm:border-edge max-sm:bg-raised text-[0.8125rem] underline-offset-[3px] hover:underline max-sm:inline-flex max-sm:min-h-9 max-sm:items-center max-sm:gap-1.5 max-sm:rounded-md max-sm:border max-sm:px-2.5"
+                        >
+                          {source.label}{" "}
+                          <span className="text-ink font-semibold tabular-nums">
+                            {source.count}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </li>
+            ))}
+          </ul>
         </section>
       </div>
 
@@ -212,8 +200,7 @@ function Summary({ summary }: { summary: OverviewSummary }) {
                 {
                   name: "In review",
                   count: pipelineCount(campaigns?.in_review),
-                  // Campaigns to decide on the Operations home: In review campaigns only.
-                  href: "/admin/operations?source=campaigns",
+                  href: "/admin/campaigns?status=pending_review",
                 },
                 {
                   name: "Approved",
@@ -230,7 +217,11 @@ function Summary({ summary }: { summary: OverviewSummary }) {
                   count: pipelineCount(campaigns?.paused),
                   href: "/admin/campaigns?status=paused",
                 },
-                { name: "Ended", count: pipelineCount(campaigns?.ended) },
+                {
+                  name: "Ended",
+                  count: pipelineCount(campaigns?.ended),
+                  href: "/admin/campaigns?status=finished",
+                },
               ]}
             />
           </div>
@@ -307,14 +298,13 @@ function AttentionList({ attention }: { attention: OverviewSummary["attention"] 
         const since = shortDay(item.since);
         const body = (
           <>
-            <span className="staff-row-icon" data-tone={kind.tone ?? "quiet"} aria-hidden="true">
-              <PortalIcon name={kind.icon} />
+            <span className="staff-row-title" data-tone={kind.tone}>
+              {kind.text(item.count)}
             </span>
-            <span className="staff-row-title">{kind.text(item.count)}</span>
             <span className="staff-row-detail">
               {/* Who handles it, named as the refusal page names them ("Super Admin"). */}
-              {DEPARTMENT_LABELS[kind.owner]}
-              {since ? ` · since ${since}` : ""}
+              <span>{DEPARTMENT_LABELS[kind.owner]}</span>
+              {since ? <span>Since {since}</span> : null}
             </span>
           </>
         );

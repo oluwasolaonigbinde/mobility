@@ -44,7 +44,7 @@ function row(label: string) {
 }
 
 describe("Phone check (web capabilities/phone-check.tsx, native checks)", () => {
-  it("shows plain yes/no rows for the native checks and no probe codes", async () => {
+  it("shows plain yes/no rows, the problems first, and no probe codes", async () => {
     read.mockResolvedValue({ ...READY, preciseLocation: false, approximateOnly: true, batteryUnrestricted: null });
     await renderScreen(PhoneCheckScreen);
     expect(screen.getByRole("header", { name: "Phone settings check" })).toBeTruthy();
@@ -56,6 +56,8 @@ describe("Phone check (web capabilities/phone-check.tsx, native checks)", () => 
     expect(within(row(READINESS.locationServices.label)).getByText("Yes")).toBeTruthy();
     expect(within(row(APP_COPY.evidenceLabel)).getByText("Yes")).toBeTruthy();
     expect(screen.queryByText(/R14-A|LOCATION_UNPROBED|contractVersion|IndexedDB|Wake Lock/)).toBeNull();
+    const answers = screen.getAllByText(/^(Yes|No)$/).map((answer) => answer.props.children);
+    expect(answers.lastIndexOf("No")).toBeLessThan(answers.indexOf("Yes"));
     // Nothing on screen that only a browser has.
     expect(screen.queryByText(/home screen|Cardvert is open on screen|The screen can stay on/i)).toBeNull();
   });
@@ -66,10 +68,11 @@ describe("Phone check (web capabilities/phone-check.tsx, native checks)", () => 
     expect(read).toHaveBeenCalledTimes(2);
   });
 
-  it("says Not checked yet while the first check runs", async () => {
+  it("shows no answers and nothing to copy while the first check runs", async () => {
     read.mockReturnValue(new Promise(() => undefined));
     await renderScreen(PhoneCheckScreen);
-    expect(screen.getAllByText("Not checked yet")).toHaveLength(7);
+    expect(screen.queryByLabelText("Phone settings check results")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Copy result" })).toBeNull();
     expect(screen.getByRole("button", { name: "Checking…" }).props.accessibilityState).toMatchObject({ disabled: true });
   });
 
@@ -104,7 +107,7 @@ describe("Phone check (web capabilities/phone-check.tsx, native checks)", () => 
     expect(screen.queryByText(APP_COPY.batterySaverFix)).toBeNull();
   });
 
-  it("shows each failed self-check's message, and copies it for support", async () => {
+  it("shows each failed self-check's message, and copies it", async () => {
     read.mockResolvedValue({
       ...READY,
       evidenceCheck: false,
@@ -119,7 +122,7 @@ describe("Phone check (web capabilities/phone-check.tsx, native checks)", () => 
     expect(screen.getByText("formatters line")).toBeTruthy();
     expect(screen.queryByText("evidence line")).toBeNull();
     expect(screen.getByText(APP_COPY.evidenceFix)).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Copy for support" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Copy result" }));
     const sent = copy.mock.calls[0]?.[0] as string;
     expect(sent).toContain(`${APP_COPY.evidenceLabel}: No\n- cipher line\n- formatters line`);
     expect(sent).not.toContain("evidence line");
@@ -132,21 +135,21 @@ describe("Phone check (web capabilities/phone-check.tsx, native checks)", () => 
     expect(screen.queryByRole("button", { name: APP_COPY.setupBattery })).toBeNull();
   });
 
-  it("copies plain readiness results for support and says when copying fails", async () => {
+  it("copies plain readiness results and says when copying fails", async () => {
     read.mockResolvedValue({ ...READY, notifications: false });
     await renderScreen(PhoneCheckScreen);
     await screen.findByRole("button", { name: "Check again" });
-    await fireEvent.press(screen.getByRole("button", { name: "Copy for support" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Copy result" }));
     const sent = copy.mock.calls[0]?.[0] as string;
     expect(sent).toContain("Cardvert phone settings check");
     expect(sent).toContain("Notifications are allowed: No");
     expect(sent).toContain("Location is allowed: Yes");
     expect(sent).not.toMatch(/latitude|longitude|token/);
-    expect(screen.getByRole("status")).toHaveTextContent(/Copied/);
+    expect(screen.getByRole("status")).toHaveTextContent("Copied. Paste it into your message to Terrax Media.");
 
     copy.mockRejectedValue(new Error("no clipboard"));
-    await fireEvent.press(screen.getByRole("button", { name: "Copy for support" }));
-    expect(screen.getByRole("status")).toHaveTextContent(/Couldn't copy on this phone/);
+    await fireEvent.press(screen.getByRole("button", { name: "Copy result" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Couldn't copy. Take a screenshot and send it instead.");
   });
 });
 

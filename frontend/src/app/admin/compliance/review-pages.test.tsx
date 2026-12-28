@@ -213,12 +213,8 @@ it("says a driver waits for Finance's bank check once, and offers no decision", 
   mocks.bankChecked = false;
   await driverReview();
   expect(screen.getAllByText(/Waiting for Finance's bank check/)).toHaveLength(1);
-  expect(screen.queryByRole("button", { name: "Show" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Show/ })).toBeNull();
   expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
-  // The same stage names as the driver page.
-  expect(screen.getByText("Approved")).toBeInTheDocument();
-  expect(screen.queryByText("Person approved")).toBeNull();
-  expect(screen.queryByText("Car approved")).toBeNull();
 });
 
 it("decides on a fleet's driver without a bank check, and names the fleet", async () => {
@@ -227,7 +223,7 @@ it("decides on a fleet's driver without a bank check, and names the fleet", asyn
   mocks.fleet = null;
   expect(screen.getByText("Eko Cabs")).toBeVisible();
   expect(screen.queryByText(/bank check/i)).toBeNull();
-  expect(screen.getByRole("button", { name: "Approve" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Show documents" })).toBeVisible();
 });
 
 it("names the driver once on photo and trip reviews: the title links to the driver", async () => {

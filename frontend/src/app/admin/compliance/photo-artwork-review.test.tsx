@@ -194,7 +194,7 @@ it.each([CREATIVES, CAMPAIGN_READ, DESIGNS])(
   },
 );
 
-it("lays out a resubmitted set of photos beside the approved artwork and the earlier decisions", async () => {
+it("lays out a resubmitted set of photos beside the approved artwork and the changes asked before", async () => {
   mocks.place = { index: 2, total: 3, previous: "/prev", next: "/next", after: "/after" };
   mocks.routes[EVIDENCE] = {
     items: [
@@ -213,30 +213,28 @@ it("lays out a resubmitted set of photos beside the approved artwork and the ear
     ],
   };
   await photos();
-  expect(screen.getByText("Version 2 · Waiting 3 hours").previousElementSibling).toHaveTextContent(
-    "Installation",
-  );
+  expect(screen.getByText(/^Installation photos, received /)).toBeVisible();
   expect(screen.getByText("2 of 3")).toBeVisible();
   expect(screen.getByRole("link", { name: "Next in queue" })).toHaveAttribute("href", "/next");
   const tiles = within(screen.getByRole("list", { name: "Photos" })).getAllByRole("listitem");
   expect(tiles.map((tile) => tile.textContent)).toEqual([
     expect.stringContaining("Front"),
     expect.stringContaining("Rear"),
-    expect.stringContaining("Approved artwork"),
   ]);
+  expect(screen.getByRole("region", { name: "Approved artwork" })).toBeVisible();
   expect(screen.getByText("ABJ-482-KD")).toBeVisible();
   expect(screen.getByRole("link", { name: "Wuse Weekend Catering" })).toHaveAttribute(
     "href",
     `/admin/campaigns/${CAMPAIGN}`,
   );
-  expect(screen.getByText("Earlier decisions")).toBeVisible();
-  expect(screen.getByText("Changes asked: Too dark")).toBeVisible();
-  expect(screen.getAllByText(/^Changes asked/)).toHaveLength(2);
+  const before = within(screen.getByRole("region", { name: "Changes asked before" }));
+  expect(before.getByText("Too dark")).toBeVisible();
+  expect(before.getByText("No reason recorded")).toBeVisible();
   expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Ask for changes" })).toBeVisible();
 });
 
-it("falls back to the submission's names, skips an unreadable artwork list and offers no decision without the right", async () => {
+it("falls back to the submission's names, says the approved artwork could not be read, and offers no decision without the right", async () => {
   mocks.caps = [];
   mocks.routes[ASSIGNMENT] = {
     ...(mocks.routes[ASSIGNMENT] as object),
@@ -250,10 +248,12 @@ it("falls back to the submission's names, skips an unreadable artwork list and o
     "href",
     "/admin/drivers/d1",
   );
-  expect(screen.getByText("Waiting 3 hours")).toBeVisible();
   expect(screen.getByRole("link", { name: "Wuse Lunch Rush" })).toBeVisible();
-  expect(screen.queryByText("Approved artwork")).toBeNull();
-  expect(screen.queryByText("Earlier decisions")).toBeNull();
+  expect(
+    within(screen.getByRole("region", { name: "Approved artwork" })).getByRole("alert"),
+  ).toHaveTextContent("Couldn't load the approved artwork.");
+  expect(fact("Design")).toHaveTextContent("Unavailable");
+  expect(screen.queryByText("Changes asked before")).toBeNull();
   expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
 });
 
@@ -268,6 +268,7 @@ it("names an unnamed driver plainly and shows no artwork when the photos' design
   expect(
     within(screen.getByRole("list", { name: "Photos" })).getAllByRole("listitem"),
   ).toHaveLength(2);
+  expect(screen.queryByRole("region", { name: "Approved artwork" })).toBeNull();
 });
 
 it("says photos already decided need nothing, with a way to the campaign's cars", async () => {
@@ -278,10 +279,10 @@ it("says photos already decided need nothing, with a way to the campaign's cars"
     "href",
     `/admin/campaigns/${CAMPAIGN}?tab=cars`,
   );
-  expect(screen.queryByText("Installation")).toBeNull();
+  expect(screen.queryByText(/received/)).toBeNull();
 });
 
-it("shows artwork with its company, placement, size, queue place and earlier decisions", async () => {
+it("shows artwork with its company, placement, size, queue place and the changes asked before", async () => {
   mocks.place = { index: 1, total: 1, after: "/after" };
   mocks.routes[CREATIVES] = {
     items: [creative({ placement: "vehicle_interior", width_px: 1200, height_px: 800 })],
@@ -304,14 +305,15 @@ it("shows artwork with its company, placement, size, queue place and earlier dec
     ],
   };
   await artwork();
-  expect(screen.getByText("Waiting 3 hours").previousElementSibling).toHaveTextContent("Artwork");
+  expect(screen.getByText(/^Artwork review, received /)).toBeVisible();
   expect(screen.getByText("1 of 1")).toBeVisible();
   expect(screen.queryByRole("link", { name: "Next in queue" })).toBeNull();
   expect(screen.getByText("PalmPay")).toBeVisible();
   expect(screen.getByText("Inside the car")).toBeVisible();
   expect(screen.getByText("1200 × 800 px")).toBeVisible();
-  expect(screen.getByText("Changes asked: Logo blurred")).toBeVisible();
-  expect(screen.getAllByText(/^Changes asked/)).toHaveLength(2);
+  const before = within(screen.getByRole("region", { name: "Changes asked before" }));
+  expect(before.getByText("Logo blurred")).toBeVisible();
+  expect(before.getAllByRole("listitem")).toHaveLength(2);
   expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
 });
 
@@ -330,8 +332,8 @@ it("says a file is a new design for a running campaign, and which one it replace
 });
 
 it.each([
-  [CREATIVE, "The new design: Door panel"],
-  [OLD, "The old design: Launch wrap"],
+  [CREATIVE, "New design: Door panel"],
+  [OLD, "Old design: Launch wrap"],
 ])("names the design the photos were sent for", async (creative_id, words) => {
   mocks.routes[CREATIVES] = { items: [creative(), creative({ id: OLD, name: "Launch wrap" })] };
   mocks.routes[EVIDENCE] = { items: [submission({ creative_id })] };
@@ -341,13 +343,12 @@ it.each([
     new_design: { id: CREATIVE },
   };
   await photos();
-  expect(fact("Photos sent for")).toHaveTextContent(words);
+  expect(fact("Design")).toHaveTextContent(words);
 });
 
 it("names the job's one design plainly", async () => {
   await photos();
-  expect(fact("Design")).toHaveTextContent("Door panel");
-  expect(screen.queryByText("Photos sent for")).toBeNull();
+  expect(fact("Design")).toHaveTextContent(/^Door panel$/);
 });
 
 it("blocks approval of a file that has not passed its safety check", async () => {
@@ -357,13 +358,15 @@ it("blocks approval of a file that has not passed its safety check", async () =>
   expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
 });
 
-it("shows no file to show, no earlier decisions on a failed history and no decision without the right", async () => {
+it("shows no file to show, a failed history and no decision without the right", async () => {
   mocks.caps = [];
   mocks.routes[CREATIVES] = { items: [creative({ stored_file_id: null })] };
   mocks.routes[HISTORY] = offline();
   await artwork();
   expect(screen.getByText("No file to show.")).toBeVisible();
-  expect(screen.queryByText("Earlier decisions")).toBeNull();
+  expect(
+    within(screen.getByRole("region", { name: "Changes asked before" })).getByRole("alert"),
+  ).toHaveTextContent("Couldn't load the earlier requests.");
   expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
 });
 
@@ -375,4 +378,16 @@ it("says artwork already decided needs nothing, with a way to the campaign's art
     "href",
     `/admin/campaigns/${CAMPAIGN}?tab=artwork`,
   );
+});
+
+it("leaves out a company the campaign's name already says", async () => {
+  mocks.routes[CAMPAIGN_READ] = {
+    id: CAMPAIGN,
+    name: "PalmPay \u2014 Wuse Blitz",
+    status: "active",
+    organization: { name: "PalmPay" },
+  };
+  await artwork();
+  expect(screen.getByRole("link", { name: /Wuse Blitz/ })).toBeVisible();
+  expect(screen.queryByText("Company")).toBeNull();
 });

@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { DepartmentChips, StatusChip } from "./chips";
+import { DepartmentNames, StatusChip } from "./chips";
 import { DataTable, TableToolbar } from "./data-table";
+import { ListFoot } from "./list-foot";
 import { FiguresBand } from "./figures-band";
 import { RecordHeader } from "./record-header";
 import { RouteLine } from "./route-line";
@@ -10,6 +11,7 @@ import {
   BelongsTo,
   Empty,
   FiguresSkeleton,
+  ListSkeleton,
   NoWorkspace,
   TableSkeleton,
   Unavailable,
@@ -249,6 +251,19 @@ describe("TableToolbar", () => {
     );
   });
 
+  it("keeps the dates behind Filters on a phone, open when one is set", () => {
+    const { unmount } = render(<TableToolbar label="Filter" dateRange={{}} />);
+    const toggle = screen.getByRole("button", { name: "Filters" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByLabelText("To").closest(".staff-toolbar-more")).not.toBeNull();
+    unmount();
+    render(<TableToolbar label="Filter" dateRange={{ to: "2026-12-06" }} />);
+    expect(screen.getByRole("button", { name: "Filters" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  });
+
   it("leaves out the search box, dates and Clear when not asked for", () => {
     render(<TableToolbar label="Filter" />);
     expect(screen.queryByRole("searchbox")).toBeNull();
@@ -335,32 +350,33 @@ describe("states", () => {
       <>
         <BelongsTo departments={["super_admin"]} />
         <NoWorkspace />
-        <Unavailable retryHref="/admin" />
-        <Unavailable>Couldn&apos;t load quotes</Unavailable>
+        <Unavailable what="jobs" retryHref="/admin" />
+        <Unavailable what="quotes" />
         <TableSkeleton rows={2} />
         <FiguresSkeleton count={2} />
+        <ListSkeleton />
       </>,
     );
     expect(screen.getByRole("heading", { name: "This belongs to Super Admin" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "No workspace yet" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "You aren't in a department yet" })).toBeVisible();
+    expect(screen.getByText("Ask a Super Admin to add you.")).toBeVisible();
     const [first, second] = screen.getAllByRole("alert");
-    expect(first).toHaveTextContent("Unavailable");
+    expect(first).toHaveTextContent("Couldn't load jobs.");
     expect(within(first!).getByRole("link", { name: "Try again" })).toHaveAttribute(
       "href",
       "/admin",
     );
-    expect(second).toHaveTextContent("Couldn't load quotes");
+    expect(second).toHaveTextContent("Couldn't load quotes.");
     expect(within(second!).queryByRole("link")).toBeNull();
-    expect(screen.getAllByRole("status", { name: "Loading" })).toHaveLength(2);
+    expect(screen.getAllByRole("status", { name: "Loading" })).toHaveLength(3);
   });
 });
 
 describe("RecordHeader", () => {
-  it("shows the title at the requested level, status and action, with no breadcrumb", () => {
+  it("shows the title, status and action, with no breadcrumb", () => {
     render(
       <RecordHeader
         title="Hauwa Sani"
-        heading="h2"
         status={<StatusChip status="active" />}
         primary={<button>Save</button>}
       >
@@ -368,8 +384,9 @@ describe("RecordHeader", () => {
       </RecordHeader>,
     );
     expect(screen.queryByRole("navigation", { name: "Back" })).toBeNull();
-    expect(screen.getByRole("heading", { level: 2, name: "Hauwa Sani" })).toBeVisible();
-    expect(screen.getByText("Active")).toHaveAttribute("data-tone", "green");
+    expect(screen.getByRole("heading", { level: 1, name: "Hauwa Sani" })).toBeVisible();
+    // The normal state is grey words, not a green chip.
+    expect(screen.getByText("Active")).toHaveAttribute("data-tone", "quiet");
     expect(screen.getByText("Route")).toBeVisible();
   });
 });
@@ -381,15 +398,15 @@ describe("chips", () => {
         <StatusChip status="suspended" />
         <StatusChip status="disabled" />
         <StatusChip status="odd" />
-        <DepartmentChips departments={["super_admin", "unknown", "finance"]} />
-        <DepartmentChips departments={null} />
+        <DepartmentNames departments={["super_admin", "unknown", "finance"]} />
+        <DepartmentNames departments={null} />
       </>,
     );
     expect(screen.getByText("Suspended")).toHaveAttribute("data-tone", "red");
     expect(screen.getByText("Turned off")).not.toHaveAttribute("data-tone");
     expect(screen.getByText("Unknown")).toBeVisible();
-    expect(screen.getByText("Super Admin")).toHaveAttribute("data-tone", "green");
-    expect(screen.getByText("Finance")).toBeVisible();
+    // Departments are plain words, in one line.
+    expect(screen.getByText("Super Admin, Finance")).not.toHaveClass("staff-chip");
     expect(screen.queryByText("unknown")).toBeNull();
     expect(screen.getByText("No department")).toBeVisible();
   });
@@ -429,5 +446,44 @@ describe("toast", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("table notes and page buttons", () => {
+  it("puts each fact on a line of its own under the cell, leaving empty ones out", () => {
+    render(
+      <DataTable
+        caption="Jobs"
+        rows={[{ name: "Ada" }, { name: "Bola" }]}
+        rowKey={(row) => row.name}
+        empty={null}
+        stack="rows"
+        columns={[
+          { key: "driver", header: "Driver", cell: (row) => row.name },
+          {
+            key: "status",
+            header: "Status",
+            phone: "amount",
+            cell: () => "Accepted",
+            notes: (row) =>
+              row.name === "Ada" ? ["Fit by Mon 28 Dec, 14:05", null, "Photos not approved"] : [],
+          },
+        ]}
+      />,
+    );
+    const [first, second] = screen.getAllByRole("row").slice(1);
+    const cell = within(first!).getAllByRole("cell")[1]!;
+    expect(cell).toHaveAttribute("data-notes");
+    expect(
+      Array.from(cell.querySelectorAll(".staff-cell-notes > .staff-sub")).map(
+        (line) => line.textContent,
+      ),
+    ).toEqual(["Fit by Mon 28 Dec, 14:05", "Photos not approved"]);
+    expect(within(second!).getAllByRole("cell")[1]).not.toHaveAttribute("data-notes");
+  });
+
+  it("keeps the page buttons in line with the rows above them", () => {
+    render(<ListFoot total={60} limit={25} offset={0} hrefFor={(next) => `/x?offset=${next}`} />);
+    expect(screen.getByRole("link", { name: /Next/ }).closest(".staff-pager")).not.toBeNull();
   });
 });

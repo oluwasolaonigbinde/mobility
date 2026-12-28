@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
     (transactionReference !== "" && transactionReference !== reference)
   ) {
     destination.searchParams.set("payment", "error");
-    destination.searchParams.set("message", "We couldn't find this payment. Check your invoices.");
+    destination.searchParams.set("code", "payment_not_found");
     return NextResponse.redirect(destination);
   }
   try {
@@ -32,10 +32,7 @@ export async function GET(request: NextRequest) {
       caught instanceof ApiError && caught.code === "PAYMENT_NOT_FINAL" ? "pending" : "error",
     );
     if (!(caught instanceof ApiError && caught.code === "PAYMENT_NOT_FINAL")) {
-      destination.searchParams.set(
-        "message",
-        "We couldn't confirm this payment yet. Check back shortly.",
-      );
+      destination.searchParams.set("code", "payment_unconfirmed");
     }
   }
   return NextResponse.redirect(destination);

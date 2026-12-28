@@ -1253,11 +1253,67 @@ def intent_of(db, line_id) -> PayoutSubmissionIntent:
 # --- pay without a priced trip: a graph of test_mny03a_earnings_release --------------------
 
 
+async def price_at_nothing(session, trip, analytics_id) -> None:
+    """The trip's first pay is worked out, at ₦0, so any other pay on it is an adjustment.
+    A trip still waiting for its first pay holds its driver back on Mondays (D231)."""
+    if await _of_trip(session, PayoutCalculation, trip.id) is not None:
+        return
+    scope = {
+        "trip_session_id": trip.id,
+        "trip_analytics_id": analytics_id,
+        "assignment_id": trip.assignment_id,
+        "campaign_id": trip.campaign_id,
+        "driver_profile_id": trip.driver_profile_id,
+        "vehicle_id": trip.vehicle_id,
+    }
+    views = await _of_trip(session, ImpressionEstimate, trip.id)
+    if views is None:
+        views = ImpressionEstimate(
+            **scope,
+            formula_version=get_settings().impression_formula_version,
+            status="insufficient_data",
+            quality_multiplier=1,
+            fraud_adjustment_multiplier=1,
+            confidence_score=0,
+            estimated_at=trip.ended_at,
+        )
+        session.add(views)
+        await session.flush()
+    rule_id = await session.scalar(
+        select(CampaignPayoutRuleRevision.payout_rule_id)
+        .join(
+            AssignmentRuleBinding,
+            AssignmentRuleBinding.revision_id == CampaignPayoutRuleRevision.id,
+        )
+        .where(AssignmentRuleBinding.assignment_id == trip.assignment_id)
+    )
+    session.add(
+        PayoutCalculation(
+            **scope,
+            impression_estimate_id=views.id,
+            payout_rule_id=rule_id,
+            status="insufficient_data",
+            currency="NGN",
+            eligible_seconds=0,
+            distance_m_by_day={},
+            amount_by_day={},
+            excluded_seconds_by_reason={},
+            inputs_fingerprint="synthetic-zero-pay",
+            calculated_at=trip.ended_at,
+            payout_metadata={"seconds_by_day": {}},
+        )
+    )
+    await session.flush()
+
+
 async def seed_released_pay(session, graph, *, amount="100.00") -> EarningsLedgerEntry:
     """Released pay on the graph's trip, whose fraud check is current, to a driver with a
     checked bank account."""
     settings = get_settings()
     await record_job_terms(session, graph)
+    await price_at_nothing(
+        session, await session.get(TripSession, graph.trip.id), graph.analytics.id
+    )
     current = await load_current_successful_assessment(
         session, trip_id=graph.trip.id, settings=settings
     )
@@ -1321,6 +1377,7 @@ async def earlier_pay(session, graph, entry, *, days, **values) -> EarningsLedge
     )
     session.add(trip)
     await session.flush()
+    await price_at_nothing(session, trip, graph.analytics.id)
     earlier = _copy(entry, trip_session_id=trip.id, occurred_at=trip.ended_at, **values)
     session.add(earlier)
     await session.flush()

@@ -251,7 +251,7 @@ describe("unsent payments and the automatic switch", () => {
     });
     mocks.post.mockRejectedValue(new Error("offline"));
     expect(await switchAutomaticAction(form({ intent: "pause", reason: "Month end" }))).toEqual({
-      error: "Couldn't reach the server. Try again.",
+      error: "We couldn't confirm this was saved. Refresh the page to check before trying again.",
     });
   });
 });

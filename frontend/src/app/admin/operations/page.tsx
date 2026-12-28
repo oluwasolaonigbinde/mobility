@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PortalIcon } from "@/components/brand/portal-icon";
 import { Chip } from "@/components/staff/chips";
 import { DataTable } from "@/components/staff/data-table";
-import { FiguresBand } from "@/components/staff/figures-band";
+import { ListFoot } from "@/components/staff/list-foot";
+import { FiguresBand, type Figure } from "@/components/staff/figures-band";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { workspaceAccess } from "@/components/staff/workspace-access";
-import { Pagination } from "@/components/ui/pagination";
 import { FilterChips } from "@/components/ui/tabs";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
@@ -14,9 +13,11 @@ import { ApiError } from "@/lib/api/errors";
 import { getSessionToken } from "@/lib/auth/session";
 import { carDays } from "@/lib/campaigns/guarantee";
 import { readSourceCounts, sourceCount } from "@/lib/staff/counts";
-import { countFigure, plural, runningCarsNote, shortDay } from "@/lib/staff/format";
+import { countFigure, namesTogether, plural, runningCarsNote, shortDay } from "@/lib/staff/format";
+import { JOB_STATES } from "@/lib/staff/job-states";
 import { sumSources, WORK_SOURCES } from "@/lib/staff/workspaces";
-import { readOldestAcross, readQueueSource, type QueueTask } from "../work-queue";
+import { readOldestAcross, readQueueSource, type QueueTask, type QueueWords } from "../work-queue";
+import { WORK_TYPES } from "../work-types";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -30,16 +31,6 @@ const SOURCES = [
   "jobs_to_start",
   "tracking_alerts",
 ] as const;
-/** Each row's type, in the words Campaigns > To decide uses for the same requests. */
-const TYPE: Record<string, string> = {
-  campaigns: "Approval",
-  changes: "Change",
-  cancellation_requests: "Cancellation",
-  designs_to_print: "New design to print",
-  jobs_to_fit: "Job to fit",
-  jobs_to_start: "Job to start",
-  tracking_alerts: "Tracking alert",
-};
 const dayKey = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Africa/Lagos",
   year: "numeric",
@@ -47,7 +38,7 @@ const dayKey = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
 });
 
-type Row = QueueTask & { source: string; name: string; reason: string; href: string };
+type Row = QueueTask & QueueWords & { source: string };
 
 async function describe(source: string, tasks: QueueTask[]): Promise<Row[]> {
   return Promise.all(tasks.map(async (task) => ({ ...task, ...(await task.describe()), source })));
@@ -121,7 +112,7 @@ export default async function OperationsDashboard({
     all && !failed.length ? all.reduce((sum, read) => sum + read.read!.total, 0) : undefined;
   // Not in the list or its counts: each opens its own filter on Jobs.
   const carsToCheck = [
-    { href: "/admin/jobs?status=not_driving", label: "Not driving for 7+ days", count: inactive },
+    { href: "/admin/jobs?status=not_driving", label: JOB_STATES.idle.label, count: inactive },
     {
       href: "/admin/jobs?status=car_approval_expired",
       label: "Car approval expired",
@@ -136,6 +127,30 @@ export default async function OperationsDashboard({
   };
 
   const carsOnJobs = countFigure(summary?.cars_on_jobs);
+  // Totals as of now; "Cars that drove today" keeps its own day in its name.
+  const figures: Figure[] = [
+    {
+      label: "Active campaigns",
+      value: countFigure(summary?.active_campaigns),
+      href: "/admin/campaigns?status=active",
+    },
+    {
+      label: "Cars that drove today",
+      value: countFigure(summary?.cars_drove_today),
+      note: carsOnJobs === undefined ? undefined : runningCarsNote(carsOnJobs),
+    },
+    {
+      label: "Drivers available",
+      value: countFigure(summary?.drivers_available),
+      href: "/admin/drivers?status=available",
+    },
+    {
+      label: "Offers waiting",
+      value: countFigure(summary?.offers_waiting),
+      // Jobs > Offer sent lists exactly these: one rule for the figure and the list.
+      href: "/admin/jobs?status=offer_sent",
+    },
+  ];
 
   return (
     <>
@@ -143,38 +158,13 @@ export default async function OperationsDashboard({
       <header className="staff-head">
         <h1>Dashboard</h1>
       </header>
-      <div>
-        {/* Totals as of now; "Cars that drove today" keeps its own day in its name. */}
-        <h2 id="now" className="staff-section-title">
-          Now
-        </h2>
-        <FiguresBand
-          label="Now"
-          figures={[
-            {
-              label: "Active campaigns",
-              value: countFigure(summary?.active_campaigns),
-              href: "/admin/campaigns?status=active",
-            },
-            {
-              label: "Cars that drove today",
-              value: countFigure(summary?.cars_drove_today),
-              note: carsOnJobs === undefined ? undefined : runningCarsNote(carsOnJobs),
-            },
-            {
-              label: "Drivers available",
-              value: countFigure(summary?.drivers_available),
-              href: "/admin/drivers?status=available",
-            },
-            {
-              label: "Offers waiting",
-              value: countFigure(summary?.offers_waiting),
-              // Jobs > Offer sent lists exactly these: one rule for the figure and the list.
-              href: "/admin/jobs?status=offer_sent",
-            },
-          ]}
-        />
-      </div>
+      {figures.some((figure) => figure.value !== undefined) ? (
+        <FiguresBand label="Now" figures={figures} />
+      ) : (
+        <div className="staff-surface">
+          <Unavailable what="the figures" retryHref={href(selected, offset)} />
+        </div>
+      )}
       <div className="staff-cols mt-8">
         <section aria-labelledby="to-do">
           <h2 id="to-do" className="staff-section-title">
@@ -201,33 +191,50 @@ export default async function OperationsDashboard({
           />
           <div className="staff-surface">
             {failed.length ? (
-              <Unavailable retryHref={href()}>Couldn&apos;t load {failed.join(", ")}</Unavailable>
+              // The buttons above already name every kind.
+              <Unavailable
+                what={failed.length === SOURCES.length ? "the to-do list" : namesTogether(failed)}
+                retryHref={href()}
+              />
             ) : null}
             {!rows ? (
-              <Unavailable retryHref={href(selected, offset)} />
+              <Unavailable what="this list" retryHref={href(selected, offset)} />
             ) : (
               <DataTable<Row>
                 caption="To do"
                 rows={rows}
                 rowKey={(row) => row.key}
                 stack="rows"
-                empty={<Empty>Nothing to do.</Empty>}
+                // A list that failed to load may hold work: only the line above speaks then.
+                empty={failed.length ? null : <Empty>Nothing to do.</Empty>}
                 columns={[
-                  { key: "kind", header: "Type", cell: (row) => TYPE[row.source] },
+                  // One kind chosen: its chip already says what every row is.
+                  ...(selected
+                    ? []
+                    : [
+                        {
+                          key: "kind",
+                          header: "Type",
+                          cell: (row: Row) => (
+                            <span className="whitespace-nowrap">{WORK_TYPES[row.source]}</span>
+                          ),
+                        },
+                      ]),
                   {
-                    // The type says what kind of work it is; What names the campaign or driver,
-                    // with a line only when it adds something (who asked, what a job waits on).
+                    // The type says what kind of work it is; this names the campaign or driver,
+                    // with lines only for what they add (who asked, what a job waits on).
                     key: "what",
-                    header: "What",
+                    header: "Campaign or driver",
                     phone: "lead",
                     cell: (row) => (
-                      <>
+                      <span className="staff-chips">
                         <Link href={row.href} className="staff-row-link font-medium">
                           {row.name}
                         </Link>
-                        {row.reason ? <span className="staff-sub">{row.reason}</span> : null}
-                      </>
+                        {row.late ? <Chip tone="red">Late</Chip> : null}
+                      </span>
                     ),
+                    notes: (row) => row.lines,
                   },
                   {
                     // Each kind starts waiting at its own event: the cell names it with its day.
@@ -248,26 +255,16 @@ export default async function OperationsDashboard({
               </p>
             ) : null}
             {selected && rows ? (
-              <div className="px-4 pb-4 sm:px-6">
-                <Pagination
-                  total={rowsTotal}
-                  limit={PAGE}
-                  offset={offset}
-                  hrefFor={(next) => href(selected, next)}
-                />
-              </div>
+              <ListFoot
+                total={rowsTotal}
+                limit={PAGE}
+                offset={offset}
+                hrefFor={(next) => href(selected, next)}
+              />
             ) : null}
           </div>
         </section>
         <div className="grid gap-8">
-          <section aria-labelledby="next-week">
-            <h2 id="next-week" className="staff-section-title">
-              Next 7 days
-            </h2>
-            <div className="staff-surface">
-              {!week ? <Unavailable retryHref={href()} /> : <NextWeek {...week} now={now} />}
-            </div>
-          </section>
           {carsToCheck.length ? (
             <section aria-labelledby="jobs-to-check">
               <h2 id="jobs-to-check" className="staff-section-title">
@@ -277,9 +274,6 @@ export default async function OperationsDashboard({
                 {carsToCheck.map((item) => (
                   <li key={item.href}>
                     <Link href={item.href} className="staff-row">
-                      <span className="staff-row-icon" aria-hidden="true">
-                        <PortalIcon name="car" />
-                      </span>
                       <span className="staff-row-title">{item.label}</span>
                       <span className="staff-row-detail">{plural(item.count, "car", "cars")}</span>
                     </Link>
@@ -288,6 +282,18 @@ export default async function OperationsDashboard({
               </ul>
             </section>
           ) : null}
+          <section aria-labelledby="next-week">
+            <h2 id="next-week" className="staff-section-title">
+              Next 7 days
+            </h2>
+            <div className="staff-surface">
+              {!week ? (
+                <Unavailable what="the next 7 days" retryHref={href()} />
+              ) : (
+                <NextWeek {...week} now={now} />
+              )}
+            </div>
+          </section>
         </div>
       </div>
     </>
@@ -362,13 +368,12 @@ function NextWeek({
           <h3>{shortDay(list[0]!.at)}</h3>
           <ul className="staff-history">
             {list.map(({ campaign, kind }) => (
-              // `.staff-history li` would shrink the gap to 2px: the badge kept clear of the name.
-              <li key={`${campaign.id}-${kind}`} className="staff-week-row max-sm:gap-x-3!">
-                <Chip tone={kind === "Starts" ? "green" : undefined}>{kind}</Chip>
-                <Link href={`/admin/campaigns/${campaign.id}`} className="staff-link min-w-0">
+              <li key={`${campaign.id}-${kind}`}>
+                <Link href={`/admin/campaigns/${campaign.id}`} className="staff-row-link">
                   {campaign.name}
                 </Link>
-                <span className="staff-num text-muted">
+                <span className="staff-chips text-muted text-[0.8125rem]">
+                  <Chip tone={kind === "Starts" ? "green" : undefined}>{kind}</Chip>
                   {/* Starting: the cars accepted for it; ending: the cars on running jobs. */}
                   {kind === "Starts"
                     ? `${plural(campaign.job_counts.accepted, "car", "cars")} accepted`

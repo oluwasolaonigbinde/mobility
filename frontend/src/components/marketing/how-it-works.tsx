@@ -11,17 +11,14 @@ import { Reveal } from "./reveal";
 export function HowItWorks() {
   return (
     <section id="how-it-works" className="terrax-grain bg-terrax-paper text-terrax-ink">
-      <div className="mx-auto max-w-7xl px-5 py-20 md:px-8 md:py-28">
+      <div className="mx-auto max-w-7xl px-5 py-14 md:px-8 md:py-20">
         <Reveal>
-          <p className="text-terrax-crimson-ink text-xs font-semibold tracking-[0.3em] uppercase">
-            {HOW_IT_WORKS.eyebrow}
-          </p>
-          <h2 className="font-terrax-display mt-4 max-w-[18ch] text-[clamp(2rem,4.6vw,3.4rem)] leading-[0.95] font-extrabold tracking-tight">
+          <h2 className="font-terrax-display max-w-[18ch] text-[clamp(2rem,4.6vw,3.4rem)] leading-[0.95] font-extrabold tracking-tight">
             {HOW_IT_WORKS.title}
           </h2>
         </Reveal>
 
-        <ol className="border-terrax-ink/12 bg-terrax-ink/12 relative mt-14 grid gap-px border md:grid-cols-3">
+        <ol className="border-terrax-ink/12 bg-terrax-ink/12 relative mt-10 grid gap-px border md:grid-cols-3">
           <div
             className="pointer-events-none absolute top-[86px] left-0 hidden h-px w-full opacity-60 md:block"
             style={{

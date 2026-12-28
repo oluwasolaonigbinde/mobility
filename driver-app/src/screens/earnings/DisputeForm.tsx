@@ -1,17 +1,19 @@
 import { useRef, useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { DISPUTE_MAX_LENGTH } from "@web/lib/driver/earnings-views";
 import { Button } from "../../components/Button";
-import { AppText } from "../../components/Text";
+import { Done } from "../../components/Done";
+import { Field } from "../../components/Field";
+import { FormMessage } from "../../components/FormMessage";
 import { submitDispute, type DisputeResult } from "../../earnings/earnings-data";
 import { useApiClients } from "../../runtime/hooks";
-import { colors, fonts, radius, text } from "../../theme/tokens";
+import { colors } from "../../theme/tokens";
 
 /**
  * The website's `dispute-form.tsx`: one bounded message, submitted once, with the
  * action's own wording. After a submit the trip page reloads, as the website's
- * `revalidatePath` does, so a saved dispute replaces the form; a lost reply says
- * "Could not reach the server." and a reload shows whether it was saved.
+ * `revalidatePath` does, so a saved dispute replaces the form; after a
+ * lost reply a refresh shows whether it was saved.
  */
 export function DisputeForm({
   flagId,
@@ -43,11 +45,9 @@ export function DisputeForm({
 
   return (
     <View style={styles.form}>
-      <AppText style={styles.label}>What should staff review?</AppText>
-      <TextInput
-        accessibilityLabel="Dispute message"
-        placeholder="Explain what happened on this trip"
-        placeholderTextColor={colors.faint}
+      <Field
+        label="What happened on this trip?"
+        hint="You can send one dispute for this trip. Terrax Media will reply here."
         multiline
         maxLength={DISPUTE_MAX_LENGTH}
         value={message}
@@ -56,39 +56,14 @@ export function DisputeForm({
         textAlignVertical="top"
         style={styles.input}
       />
-      <View style={styles.footer}>
-        <AppText style={styles.hint}>You can submit one dispute for this trip. Staff will reply here.</AppText>
-        <Button title={pending ? "Submitting…" : "Submit dispute"} disabled={pending} onPress={() => void submit()} />
-      </View>
-      <View accessibilityLiveRegion="polite">
-        {state.error ? (
-          <AppText role="alert" style={styles.error}>
-            {state.error}
-          </AppText>
-        ) : null}
-        {state.done && !state.error ? <AppText style={styles.done}>✓ {state.done}</AppText> : null}
-      </View>
+      <Button title={pending ? "Sending…" : "Send dispute"} disabled={pending} onPress={() => void submit()} />
+      <FormMessage text={state.error} />
+      <Done>{state.done}</Done>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  form: { marginTop: 16, gap: 8 },
-  label: { fontSize: 13, lineHeight: 18, fontFamily: fonts.sans, color: colors.muted },
-  input: {
-    minHeight: 96,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.edge,
-    backgroundColor: colors.raised,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    color: colors.ink,
-    fontFamily: fonts.sans,
-    ...text.sm,
-  },
-  footer: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
-  hint: { flex: 1, fontSize: 13, lineHeight: 18, fontFamily: fonts.sans, color: colors.faint },
-  error: { ...text.sm, fontFamily: fonts.sans, color: colors.coral },
-  done: { ...text.sm, fontFamily: fonts.sans, color: colors.green },
+  form: { marginTop: 16, borderTopWidth: 1, borderTopColor: colors.edge, paddingTop: 16, gap: 12 },
+  input: { minHeight: 96, paddingVertical: 10 },
 });

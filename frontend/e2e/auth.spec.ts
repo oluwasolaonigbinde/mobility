@@ -87,7 +87,7 @@ test("repeated login failures surface the 429 retry message", async ({ page }, t
   const maxFailures = Number(process.env.LOGIN_RATE_LIMIT_ACCOUNT_MAX_FAILURES ?? "5");
   const email = `f7e2e-limited-${Date.now()}@demo.mobility.local`;
 
-  const limitMessage = page.getByText(/Too many attempts\. Try again in \d+ seconds\./);
+  const limitMessage = page.getByText(/Too many attempts\. Try again in \d+ minutes?\./);
 
   await page.goto("/login");
   for (let attempt = 0; attempt <= maxFailures + 2; attempt += 1) {

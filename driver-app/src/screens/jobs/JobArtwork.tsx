@@ -17,19 +17,19 @@ type Shown = { state: "loading" } | { state: "ready"; uri: string } | { state: "
 /**
  * The website's `components/driver/job-visual.tsx` and `job-artwork.tsx`: "The advert
  * on your car" with the job's real artwork (images in the app; a PDF opens in the
- * phone's viewer), the old and the new design while one replaces the other, then the
+ * phone's viewer), the old and the new design while one replaces the other, under the
  * job areas.
  */
 export function JobVisual({ a }: { a: DriverAssignment }) {
   return (
     <View style={styles.visual}>
+      <JobAreas job={frozenJob(a.offer_terms)} />
       {jobDesigns(a).map(({ title, design }) => (
         <View key={title} style={styles.design}>
           <AppText variant="label">{title}</AppText>
           <JobArtwork key={design?.id} assignmentId={a.id} design={design} />
         </View>
       ))}
-      <JobAreas job={frozenJob(a.offer_terms)} />
     </View>
   );
 }

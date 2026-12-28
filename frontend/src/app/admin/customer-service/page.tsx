@@ -5,7 +5,15 @@ import { OpenEnquiry } from "./enquiries";
 import { inboxView, uuid, type InboxQuery } from "./query";
 import { InboxTable } from "./table";
 
-export const metadata: Metadata = { title: "Inbox" };
+/** An opened item has its own name, so Back from its driver or company says what it returns to. */
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<InboxQuery>;
+}): Promise<Metadata> {
+  const query = await searchParams;
+  return { title: uuid(query.open) ? "Message" : uuid(query.enquiry) ? "Enquiry" : "Inbox" };
+}
 
 /**
  * Customer Service's work in one table: conversations, trip disputes, drivers to call and
@@ -19,25 +27,20 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const view = inboxView(query);
   const open = uuid(query.open);
   const enquiry = uuid(query.enquiry);
+  if (open)
+    return (
+      <OpenConversation id={open} view={view} can={{ handle: access.can("complaints.handle") }} />
+    );
+  if (enquiry)
+    return (
+      <OpenEnquiry id={enquiry} view={view} can={{ manage: access.can("advertisers.manage") }} />
+    );
   return (
     <>
       <header className="staff-head">
         <h1>Inbox</h1>
       </header>
-      {open ? (
-        <OpenConversation id={open} view={view} can={{ handle: access.can("complaints.handle") }} />
-      ) : enquiry ? (
-        <OpenEnquiry id={enquiry} view={view} can={{ manage: access.can("advertisers.manage") }} />
-      ) : (
-        <InboxTable
-          view={view}
-          can={{
-            handle: access.can("complaints.handle"),
-            record: access.can("driver_contact.manage"),
-            manage: access.can("advertisers.manage"),
-          }}
-        />
-      )}
+      <InboxTable view={view} can={{ record: access.can("driver_contact.manage") }} />
     </>
   );
 }

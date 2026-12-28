@@ -1,10 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
-import { useToast } from "@/components/staff/toast";
-import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
-import { PasswordField } from "@/components/ui/password-field";
+import { useState } from "react";
+import { ActionDialog, DialogField } from "@/components/staff/action-dialog";
+import { PasswordInput } from "@/components/ui/password-field";
 import { DEPARTMENT_LABELS, DEPARTMENTS, type Department } from "@/lib/staff/workspaces";
 import { updateStaffDepartmentsAction } from "../../../users/actions";
 import { DepartmentChoice } from "../../../users/new/department-choice";
@@ -24,81 +22,34 @@ export function DepartmentsForm({
   name: string;
   current: Department[];
 }) {
-  const router = useRouter();
-  const toast = useToast();
   const [chosen, setChosen] = useState<Department[]>(current);
-  const [confirming, setConfirming] = useState(false);
-  const [error, setError] = useState<string>();
-  const [password, setPassword] = useState("");
-  const [pending, startTransition] = useTransition();
-  const trigger = useRef<HTMLButtonElement>(null);
   const effective = chosen.includes("super_admin") ? ["super_admin" as const] : chosen;
   const changed = key(effective) !== key(current);
 
   return (
-    <>
-      <form
-        className="staff-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          setError(undefined);
-          setConfirming(true);
-        }}
-      >
-        <DepartmentChoice initial={current} onChange={setChosen} disabled={pending} hideLegend />
-        <div>
-          <button
-            ref={trigger}
-            type="submit"
-            className="staff-btn staff-btn-primary"
-            disabled={!changed || !effective.length || pending}
-          >
-            Save departments
-          </button>
-        </div>
-      </form>
-      <ConfirmationDialog
-        open={confirming}
-        onOpenChange={setConfirming}
-        tone="primary"
-        title={`Change ${name}'s departments?`}
-        description={`${names(current)} → ${names(effective)}. They are signed out everywhere and sign in again with the new access.`}
-        cancelLabel="Keep as it is"
-        confirmLabel="Change departments"
-        returnFocusRef={trigger}
-        pending={pending}
-        error={error}
-        onConfirm={() => {
-          if (!password) {
-            setError("Enter your password.");
-            return;
-          }
-          startTransition(async () => {
-            const result = await updateStaffDepartmentsAction({
+    <div className="staff-form">
+      <DepartmentChoice initial={current} onChange={setChosen} hideLegend />
+      <div>
+        <ActionDialog
+          label="Save departments"
+          title={`Change ${name}'s departments?`}
+          description={`Now: ${names(current)}. New: ${names(effective)}. They are signed out and get the new access when they sign in again.`}
+          confirmLabel="Change departments"
+          disabled={!changed || !effective.length}
+          action={async (form) => {
+            const { error } = await updateStaffDepartmentsAction({
               userId,
               departments: effective,
-              current_password: password,
+              current_password: String(form.get("current_password")),
             });
-            if (result.error) {
-              setError(result.error);
-              return;
-            }
-            setPassword("");
-            setConfirming(false);
-            toast(`${name}'s departments changed.`);
-            router.refresh();
-          });
-        }}
-      >
-        <PasswordField
-          label="Your password"
-          name="current_password"
-          autoComplete="current-password"
-          required
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-        />
-      </ConfirmationDialog>
-    </>
+            return error ? { error } : { done: `${name}'s departments changed` };
+          }}
+        >
+          <DialogField label="Your password">
+            <PasswordInput name="current_password" autoComplete="current-password" required />
+          </DialogField>
+        </ActionDialog>
+      </div>
+    </div>
   );
 }

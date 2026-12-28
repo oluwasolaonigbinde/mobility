@@ -8,6 +8,8 @@ it("shows once per driver and keeps phone help reachable", () => {
     "href",
     "/driver/capabilities",
   );
+  // It asks for something only a phone can do.
+  expect(screen.getByLabelText("Phone setup")).toHaveClass("lg:hidden");
   fireEvent.click(screen.getByRole("button", { name: "Got it" }));
   view.unmount();
   render(<PhonePrompt driverId="one" />);

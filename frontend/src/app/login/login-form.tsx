@@ -5,6 +5,7 @@ import Link from "next/link";
 import { demoLoginAction, loginAction, type LoginState } from "./actions";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
+import { FormMessage } from "@/components/ui/form-message";
 import { PasswordField } from "@/components/ui/password-field";
 import type { DemoLoginRole } from "./demo-role";
 
@@ -24,14 +25,7 @@ export function LoginForm({
     return (
       <form action={formAction} className="flex flex-col gap-5">
         <input type="hidden" name="from" value={from ?? ""} />
-        {state.error ? (
-          <p
-            role="alert"
-            className="border-coral/40 bg-coral/10 text-coral rounded-lg border px-3.5 py-2.5 text-sm"
-          >
-            {state.error}
-          </p>
-        ) : null}
+        <FormMessage>{state.error}</FormMessage>
         <Button type="submit" disabled={pending} className="w-full">
           {pending ? "Signing in…" : "Sign in"}
         </Button>
@@ -47,7 +41,6 @@ export function LoginForm({
         name="email"
         type="email"
         autoComplete="email"
-        placeholder="you@company.com"
         defaultValue={state.email}
         required
         error={state.fieldErrors?.email}
@@ -56,21 +49,16 @@ export function LoginForm({
         label="Password"
         name="password"
         autoComplete="current-password"
-        placeholder="••••••••••••"
         required
         error={state.fieldErrors?.password}
       />
-      <Link href="/forgot-password" className="text-amber -mt-3 self-end text-xs hover:underline">
+      <Link
+        href="/forgot-password"
+        className="text-amber -my-3 inline-flex min-h-11 items-center self-end text-sm font-medium hover:underline"
+      >
         Forgot password?
       </Link>
-      {state.error ? (
-        <p
-          role="alert"
-          className="border-coral/40 bg-coral/10 text-coral rounded-lg border px-3.5 py-2.5 text-sm"
-        >
-          {state.error}
-        </p>
-      ) : null}
+      <FormMessage>{state.error}</FormMessage>
       <Button type="submit" disabled={pending} className="mt-1 w-full">
         {pending ? "Signing in…" : "Sign in"}
       </Button>

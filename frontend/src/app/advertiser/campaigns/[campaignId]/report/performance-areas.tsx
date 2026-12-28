@@ -4,14 +4,23 @@ import { Panel } from "@/components/ui/panel";
 
 export function PerformanceAreas({
   areas,
+  note,
+  none,
 }: {
   areas: components["schemas"]["CampaignPerformanceRead"]["areas"];
+  /** What the figures cover and how sure they are. */
+  note: string;
+  /** Said instead of an empty table. */
+  none: string;
 }) {
   return (
     <Panel className="mt-6 overflow-hidden">
-      <h2 className="border-edge border-b p-5 font-semibold">Results by area</h2>
+      <div className="border-edge border-b p-5">
+        <h2 className="font-semibold">Results by area</h2>
+        <p className="text-muted mt-1 text-sm">{note}</p>
+      </div>
       {!areas.length ? (
-        <p className="text-muted p-5 text-sm">Area results aren’t available for this period.</p>
+        <p className="text-muted p-5 text-sm">{none}</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">

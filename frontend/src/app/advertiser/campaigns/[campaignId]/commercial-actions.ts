@@ -66,7 +66,7 @@ export async function requestQuoteAction(
     return { error: safeCommercialError(error, "Could not request a quotation. Try again.") };
   }
   refresh();
-  return { done: "Quotation requested. Terrax Media will post it here for review." };
+  return { done: "Quotation requested. You'll get a notification when it's ready." };
 }
 
 export async function acceptQuoteAction(
@@ -79,7 +79,7 @@ export async function acceptQuoteAction(
     confirmed: String(formData.get("confirmed") ?? ""),
   });
   if (!parsed.success) {
-    return { error: "Review the quotation and confirm that you accept these exact terms." };
+    return { error: "Tick the box to confirm you've reviewed the quotation." };
   }
   try {
     const api = createApiClient(await getSessionToken());
@@ -90,7 +90,7 @@ export async function acceptQuoteAction(
     if (!data) return { error: "Your accepted quotation can't be shown right now. Try again." };
     refresh();
     return {
-      done: "Quotation accepted. Your accepted quotation is shown below.",
+      done: "Quotation accepted.",
       acceptedTerms: data,
     };
   } catch (error) {

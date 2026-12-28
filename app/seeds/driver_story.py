@@ -108,7 +108,12 @@ async def settle_demo_driver_history(
     for week, week_entries in sorted(by_week.items()):
         await seed_transfer(
             session,
-            key=uuid5(NAMESPACE_URL, f"cardvert-driver-history:{driver_profile_id}:{week}"),
+            # A later seed can find more pay in a week it has already paid.
+            key=uuid5(
+                NAMESPACE_URL,
+                f"cardvert-driver-history:{driver_profile_id}:{week}"
+                f":{min(entry.id for entry in week_entries)}",
+            ),
             entries=week_entries,
             paid_at=pay_monday(week),
             maker=staff[4],

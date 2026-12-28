@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { captureClientError } from "@/lib/client-monitoring";
+import { CONTACT } from "@/lib/marketing/site";
 
 export default function GlobalError({
   error,
@@ -29,8 +30,10 @@ export default function GlobalError({
         >
           <section style={{ maxWidth: "24rem", textAlign: "center" }}>
             <title>Something went wrong · Cardvert</title>
-            <h1>Something went wrong.</h1>
-            <p>Please reload the page. If it happens again, contact Terrax Media.</p>
+            <h1>Something went wrong</h1>
+            <p>
+              If it happens again, <a href={`mailto:${CONTACT.email}`}>email Terrax Media</a>.
+            </p>
             <button type="button" onClick={retry}>
               Reload page
             </button>

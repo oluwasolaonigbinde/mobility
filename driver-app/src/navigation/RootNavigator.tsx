@@ -43,11 +43,11 @@ export function RootNavigator() {
   const portal = (
     <>
       <Stack.Screen name="Portal" component={DriverPortal} />
-      <Stack.Screen name="PhoneCheck" component={PhoneCheckScreen} options={{ ...pageOptions, title: "Phone settings check" }} />
+      <Stack.Screen name="PhoneCheck" component={PhoneCheckScreen} options={{ ...pageOptions, title: "" }} />
       <Stack.Screen
         name="TrackingSetup"
         component={TrackingSetupScreen}
-        options={{ ...pageOptions, title: "Set up tracking" }}
+        options={{ ...pageOptions, title: "" }}
       />
       {/* Profile's "Change password": the website's standalone page, with its own "Back to
           Profile". Its own key, so the forced change's screen never carries over into the portal. */}

@@ -45,8 +45,7 @@ const car: EvidenceReviewProps = {
   mode: "car",
   vehicleId: "v1",
   plate: "KJA-123",
-  car: [],
-  driver: [],
+  facts: [],
   documents: [
     { kind: "registration", fileId: "f1" },
     { kind: "insurance", fileId: "f2" },
@@ -56,10 +55,12 @@ const button = (name: string) => screen.getByRole("button", { name });
 
 async function show(props: EvidenceReviewProps) {
   render(<EvidenceReview {...props} />);
-  expect(button("Ask for changes")).toBeDisabled();
-  expect(button("Approve")).toBeDisabled();
-  fireEvent.click(button("Show"));
+  // Nothing can be decided before the documents are asked for.
+  expect(screen.queryByRole("button", { name: "Ask for changes" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  fireEvent.click(button("Show documents"));
   await screen.findByRole("button", { name: "Hide" });
+  await waitFor(() => expect(button("Ask for changes")).toBeEnabled());
 }
 beforeEach(() => {
   URL.revokeObjectURL = vi.fn();
@@ -83,7 +84,7 @@ it("shows the masked NIN until revealed, then the NIN and bank details", async (
   render(<EvidenceReview {...person} maskedNin="•••••••8901" />);
   expect(screen.getByText("•••••••8901")).toBeVisible();
   expect(screen.getAllByText("Hidden")).toHaveLength(3);
-  fireEvent.click(button("Show"));
+  fireEvent.click(button("Show documents"));
   await screen.findByRole("button", { name: "Hide" });
   expect(screen.getByText("12345678901")).toBeVisible();
   expect(screen.getByText("GTBank")).toBeVisible();
@@ -102,7 +103,7 @@ it("hides everything again after a minute", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   render(<EvidenceReview {...person} />);
   await act(async () => {
-    fireEvent.click(button("Show"));
+    fireEvent.click(button("Show documents"));
   });
   expect(button("Hide")).toBeVisible();
   expect(screen.getByText("12345678901")).toBeVisible();
@@ -148,7 +149,7 @@ it.each([
 ])("says why nothing was shown when the reveal is %s", async (_name, reveal, words) => {
   mocks.reveal.mockImplementation(reveal);
   render(<EvidenceReview {...person} />);
-  fireEvent.click(button("Show"));
+  fireEvent.click(button("Show documents"));
   expect(await screen.findByText(words)).toBeVisible();
   expect(button("Show")).toBeVisible();
   expect(button("Approve")).toBeDisabled();
@@ -216,11 +217,35 @@ it("waits for the driver agreement before approval, and offers More actions", as
   expect(button("More actions")).toBeVisible();
 });
 
-it("asks to show the documents before deciding, and offers no decision to a viewer", async () => {
-  const first = render(<EvidenceReview {...person} />);
-  expect(screen.getByText("Show the documents to decide.")).toBeVisible();
-  first.unmount();
+it("starts a decision with Show documents, beside the other actions", () => {
+  render(
+    <EvidenceReview
+      {...person}
+      more={[{ kind: "link", label: "Open driver", href: "/admin/drivers/d1" }]}
+    />,
+  );
+  expect(button("Show documents")).toBeVisible();
+  expect(button("More actions")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Show" })).toBeNull();
+});
+
+it("asks for the documents again when they were hidden before they had all been seen", async () => {
+  mocks.reveal.mockImplementation(async (input: { files: { kind: string }[] }) => ({
+    nin: { value: "12345678901" },
+    bank: { name: "Ada Obi", bank: "GTBank", number: "0123456789" },
+    files: { [input.files[0]!.kind]: { url: "one" }, driver_photo: { error: "Couldn't load" } },
+  }));
+  await show(person);
+  fireEvent.click(button("Hide"));
+  expect(screen.getByText("Show the documents to approve.")).toBeVisible();
+  expect(button("Approve")).toBeDisabled();
+});
+
+it("lets a viewer see the documents but offers no decision", async () => {
   render(<EvidenceReview {...person} canDecide={false} />);
+  expect(screen.queryByRole("button", { name: "Show documents" })).toBeNull();
+  fireEvent.click(button("Show"));
+  await screen.findByRole("button", { name: "Hide" });
   expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
-  expect(button("Show")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Ask for changes" })).toBeNull();
 });

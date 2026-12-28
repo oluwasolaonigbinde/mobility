@@ -57,7 +57,7 @@ describe("alert follow-up", () => {
     });
     mocks.post.mockRejectedValue(new Error("offline"));
     expect(await followUpAlertAction(form({ alert_id: ID, note: "Called" }))).toEqual({
-      error: "Couldn't reach the server. Try again.",
+      error: "We couldn't confirm this was saved. Refresh the page to check before trying again.",
     });
   });
 });

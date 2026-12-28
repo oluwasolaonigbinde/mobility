@@ -56,7 +56,7 @@ export const END_STORAGE_FAILED =
   "This phone could not save your request to end the trip. Saved updates remain here. Free up storage, then reopen Cardvert to try again.";
 
 // --- APP: no web counterpart --------------------------------------------------------
-export const ANOTHER_DEVICE = "This trip is being recorded on another device";
+export const ANOTHER_DEVICE = "This trip is being recorded on another device.";
 /** A trip this phone had an unsent End for was ended from another device first. */
 export const ENDED_ELSEWHERE =
   "This trip was ended on another device. Location updates still on this phone were not sent.";

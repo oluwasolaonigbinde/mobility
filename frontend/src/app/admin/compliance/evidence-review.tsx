@@ -10,6 +10,7 @@ import {
 } from "@/components/staff/action-dialog";
 import { EvidenceTiles, type EvidenceItem } from "@/components/staff/evidence-viewer";
 import { ActionBar, Facts, Panel, ReviewLayout } from "@/components/staff/review-layout";
+import { UNREACHABLE } from "@/lib/api/form-problem";
 import {
   CAR_REASONS,
   DOCUMENT_REASONS,
@@ -55,8 +56,7 @@ export type EvidenceReviewProps = Common &
         mode: "car";
         vehicleId: string;
         plate: string;
-        car: ReviewFact[];
-        driver: ReviewFact[];
+        facts: ReviewFact[];
       }
   );
 
@@ -64,8 +64,9 @@ type Loaded = { url?: string; isPdf?: boolean; error?: string; loading?: boolean
 
 /**
  * A driver's person-and-bank stage, or one car: documents on the left, the facts to
- * compare on the right, one Show that makes every read the decision needs, and the
- * decision bar.
+ * compare on the right, and the decision bar. Its first button shows the documents, with
+ * every read the decision needs; then it holds the decisions, and Hide and Show stand
+ * beside the documents.
  */
 export function EvidenceReview(props: EvidenceReviewProps) {
   const hasBank = props.mode === "person" && Boolean(props.bankVersionId);
@@ -81,6 +82,7 @@ export function EvidenceReview(props: EvidenceReviewProps) {
   const [dates, setDates] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string>();
   const urls = useRef<string[]>([]);
+  const toggle = useRef<HTMLButtonElement>(null);
   const generation = useRef(0);
 
   const hide = useCallback(() => {
@@ -108,6 +110,11 @@ export function EvidenceReview(props: EvidenceReviewProps) {
     };
   }, [visible, hide]);
 
+  // The bar's "Show documents" is gone once pressed: the keyboard goes on from Hide.
+  useEffect(() => {
+    if (asked) toggle.current?.focus({ preventScroll: true });
+  }, [asked]);
+
   useEffect(() => () => urls.current.forEach((url) => URL.revokeObjectURL(url)), []);
 
   async function show(only?: string) {
@@ -128,7 +135,7 @@ export function EvidenceReview(props: EvidenceReviewProps) {
       bankVersionId:
         props.mode === "person" && !only ? (props.bankVersionId ?? undefined) : undefined,
       files: wanted,
-    }).catch(() => ({ files: {}, error: "Couldn't reach the server. Try again." }) as Revealed);
+    }).catch(() => ({ files: {}, error: UNREACHABLE }) as Revealed);
     if (run !== generation.current) return;
     if (revealed.error) {
       setProblem(revealed.error);
@@ -205,18 +212,19 @@ export function EvidenceReview(props: EvidenceReviewProps) {
     Boolean(secrets.nin && "error" in secrets.nin && secrets.nin.error) ||
     Boolean(secrets.bank && "error" in secrets.bank);
 
-  const showButton = (
-    <button
-      type="button"
-      className="staff-btn staff-btn-secondary"
-      aria-pressed={visible}
-      disabled={loading}
-      onClick={() => (visible ? hide() : show())}
-    >
-      <PortalIcon name={visible ? "eyeOff" : "eye"} />
-      {loading ? "Showing…" : visible ? "Hide" : "Show"}
-    </button>
-  );
+  // Someone who can't decide has no bar, so they show the documents from here.
+  const showButton =
+    asked || !props.canDecide ? (
+      <button
+        ref={toggle}
+        type="button"
+        className="staff-btn staff-btn-secondary"
+        onClick={() => (visible ? hide() : show())}
+      >
+        <PortalIcon name={visible ? "eyeOff" : "eye"} />
+        {visible ? "Hide" : "Show"}
+      </button>
+    ) : null;
 
   const hiddenValue = <span className="text-faint">Hidden</span>;
   const kinds = props.documents.map((doc) => doc.kind).join(",");
@@ -234,82 +242,41 @@ export function EvidenceReview(props: EvidenceReviewProps) {
       : failed || secretFailed
         ? "Some details didn't load. Try again."
         : !shown
-          ? "Show the documents to decide."
+          ? "Show the documents to approve."
           : blocked;
 
-  const decision =
-    props.mode === "person" ? (
-      <>
-        <Panel title="Person">
-          <Facts
-            stack
-            items={[
-              ...props.person,
-              {
-                label: "NIN",
-                private: true,
-                value: secrets.nin?.value ? (
-                  <span className="staff-secret">{secrets.nin.value}</span>
-                ) : secrets.nin?.error ? (
-                  <span className="text-coral">{secrets.nin.error}</span>
-                ) : (
-                  (props.maskedNin ?? hiddenValue)
-                ),
-              },
-            ]}
-          />
-        </Panel>
-        {hasBank ? (
-          <Panel title="Bank">
-            <Facts
-              stack
-              items={
-                secrets.bank && "error" in secrets.bank
-                  ? [
-                      {
-                        label: "Account",
-                        value: <span className="text-coral">{secrets.bank.error}</span>,
-                      },
-                    ]
-                  : [
-                      {
-                        label: "Account name",
-                        private: true,
-                        value:
-                          secrets.bank && "name" in secrets.bank ? secrets.bank.name : hiddenValue,
-                      },
-                      {
-                        label: "Bank",
-                        private: true,
-                        value:
-                          secrets.bank && "bank" in secrets.bank ? secrets.bank.bank : hiddenValue,
-                      },
-                      {
-                        label: "Account number",
-                        private: true,
-                        value:
-                          secrets.bank && "number" in secrets.bank ? (
-                            <span className="staff-secret">{secrets.bank.number}</span>
-                          ) : (
-                            hiddenValue
-                          ),
-                      },
-                    ]
-              }
-            />
-          </Panel>
-        ) : null}
-      </>
-    ) : (
-      <>
-        <Panel title="Car">
-          <Facts stack items={props.car} />
-        </Panel>
-        <Panel title="Driver">
-          <Facts stack items={props.driver} />
-        </Panel>
-      </>
-    );
+  const bank = secrets.bank;
+  const facts: (ReviewFact & { private?: boolean })[] =
+    props.mode === "car"
+      ? props.facts
+      : [
+          // What is compared with the papers comes first.
+          {
+            label: "NIN",
+            private: true,
+            value: secrets.nin?.value ? (
+              <span className="staff-secret">{secrets.nin.value}</span>
+            ) : secrets.nin?.error ? (
+              <span className="text-coral">{secrets.nin.error}</span>
+            ) : (
+              (props.maskedNin ?? hiddenValue)
+            ),
+          },
+          ...(!hasBank
+            ? []
+            : bank && "error" in bank
+              ? [{ label: "Account", value: <span className="text-coral">{bank.error}</span> }]
+              : [
+                  { label: "Account name", private: true, value: bank?.name ?? hiddenValue },
+                  { label: "Bank", private: true, value: bank?.bank ?? hiddenValue },
+                  {
+                    label: "Account number",
+                    private: true,
+                    value: bank ? <span className="staff-secret">{bank.number}</span> : hiddenValue,
+                  },
+                ]),
+          ...props.person,
+        ];
 
   const hidden: Record<string, string> =
     props.mode === "person"
@@ -343,44 +310,65 @@ export function EvidenceReview(props: EvidenceReviewProps) {
             />
           </Panel>
         }
-        decision={decision}
+        decision={
+          <Panel title="Details to check">
+            <Facts stack items={facts} />
+          </Panel>
+        }
       />
       {props.canDecide ? (
-        <ActionBar status={status}>
+        <ActionBar status={asked ? status : undefined}>
           {props.more?.length ? <MoreMenu items={props.more} /> : null}
-          <ActionDialog
-            label="Ask for changes"
-            variant="secondary"
-            title="Ask for changes"
-            confirmLabel="Send to driver"
-            action={action}
-            hidden={{ ...hidden, intent: "changes", client_request_id: props.requestIds.changes }}
-            next={props.after}
-            disabled={!asked}
-          >
-            <ChangesFields
-              mode={props.mode}
-              hasBank={hasBank}
-              documents={props.documents}
-              unseen={unseen}
-            />
-          </ActionDialog>
-          <ActionDialog
-            label="Approve"
-            title={`Approve ${subject}?`}
-            confirmLabel="Approve"
-            action={action}
-            hidden={{
-              ...hidden,
-              ...Object.fromEntries(
-                Object.entries(dates).map(([kind, date]) => [`expires_${kind}`, date]),
-              ),
-              intent: "approve",
-              client_request_id: props.requestIds.approve,
-            }}
-            next={props.after}
-            disabled={!shown || Boolean(blocked)}
-          />
+          {!asked ? (
+            <button
+              type="button"
+              className="staff-btn staff-btn-primary"
+              onClick={() => void show()}
+            >
+              <PortalIcon name="eye" />
+              Show documents
+            </button>
+          ) : (
+            <>
+              <ActionDialog
+                label="Ask for changes"
+                variant="secondary"
+                title="Ask for changes"
+                confirmLabel="Send to driver"
+                action={action}
+                hidden={{
+                  ...hidden,
+                  intent: "changes",
+                  client_request_id: props.requestIds.changes,
+                }}
+                next={props.after}
+                disabled={loading}
+              >
+                <ChangesFields
+                  mode={props.mode}
+                  hasBank={hasBank}
+                  documents={props.documents}
+                  unseen={unseen}
+                />
+              </ActionDialog>
+              <ActionDialog
+                label="Approve"
+                title={`Approve ${subject}?`}
+                confirmLabel="Approve"
+                action={action}
+                hidden={{
+                  ...hidden,
+                  ...Object.fromEntries(
+                    Object.entries(dates).map(([kind, date]) => [`expires_${kind}`, date]),
+                  ),
+                  intent: "approve",
+                  client_request_id: props.requestIds.approve,
+                }}
+                next={props.after}
+                disabled={!shown || Boolean(blocked)}
+              />
+            </>
+          )}
         </ActionBar>
       ) : null}
     </>
@@ -414,7 +402,7 @@ function ChangesFields({
   return (
     <>
       <fieldset className="staff-fieldset">
-        <legend>What needs changing</legend>
+        <legend>What needs to change</legend>
         <div className="staff-checks">
           {options.map((option) => {
             const exclusive =
@@ -436,10 +424,14 @@ function ChangesFields({
                     )
                   }
                 />
-                {option.label}
-                {unseen.includes(option.value) ? (
-                  <span className="text-muted text-sm">Not loaded</span>
-                ) : null}
+                <span className="py-2">
+                  {option.label}
+                  {unseen.includes(option.value) ? (
+                    <span className="staff-sub">
+                      Couldn&apos;t load. Try again first, or tick to ask for a new copy.
+                    </span>
+                  ) : null}
+                </span>
               </label>
             );
           })}

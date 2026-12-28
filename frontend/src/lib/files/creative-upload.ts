@@ -2,12 +2,16 @@ const MAX_CREATIVE_BYTES = 25 * 1024 * 1024;
 const ACCEPTED_TYPES = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
 
 export type CreativeUploadPhase = "hashing" | "uploading" | "scanning" | "clean";
-export const CREATIVE_UPLOAD_PHASE_LABELS: Record<CreativeUploadPhase, string> = {
-  hashing: "Preparing file…",
-  uploading: "Uploading…",
-  scanning: "Checking file…",
-  clean: "File ready",
-};
+
+/** A failure in our own words; anything else that is thrown must not reach the screen. */
+export class CreativeUploadError extends Error {}
+
+const NOT_FINISHED = "The upload couldn't be finished. Select the file again to retry.";
+
+/** What to tell the person about a failed upload. */
+export function creativeUploadMessage(error: unknown): string {
+  return error instanceof CreativeUploadError ? error.message : NOT_FINISHED;
+}
 
 type UploadIntent = {
   upload_id: string;
@@ -67,7 +71,7 @@ function forgetConfirmableUpload(clientRequestId: string): void {
 
 async function responseJson<T>(response: Response): Promise<T> {
   const body = (await response.json()) as T;
-  if (!response.ok) throw new Error("The upload failed. Try again.");
+  if (!response.ok) throw new CreativeUploadError(NOT_FINISHED);
   return body;
 }
 
@@ -78,9 +82,9 @@ async function sha256(file: File): Promise<string> {
 
 function scanFailure(status: StoredFile["scan_status"]): Error {
   if (status === "infected")
-    return new Error("This file failed our safety check. Try another file.");
-  if (status === "rejected") return new Error("Use a PNG, JPEG, WebP or PDF file.");
-  return new Error("We couldn't check this file. Retry the upload.");
+    return new CreativeUploadError("This file failed our safety check. Try another file.");
+  if (status === "rejected") return new CreativeUploadError("Use a PNG, JPEG, WebP or PDF file.");
+  return new CreativeUploadError("We couldn't check this file. Select it again to retry.");
 }
 
 export async function uploadCreativeFile(
@@ -88,9 +92,10 @@ export async function uploadCreativeFile(
   onPhase: (phase: CreativeUploadPhase) => void,
   options: { pollDelayMs?: number; maxPolls?: number; clientRequestId?: string } = {},
 ): Promise<{ storedFileId: string; creativeType: "image" | "pdf" }> {
-  if (!ACCEPTED_TYPES.has(file.type)) throw new Error("Choose a PNG, JPEG, WebP or PDF file.");
+  if (!ACCEPTED_TYPES.has(file.type))
+    throw new CreativeUploadError("Choose a PNG, JPEG, WebP or PDF file.");
   if (file.size <= 0 || file.size > MAX_CREATIVE_BYTES) {
-    throw new Error("Files must be 25 MB or smaller.");
+    throw new CreativeUploadError("Files must be 25 MB or smaller.");
   }
 
   onPhase("hashing");
@@ -99,7 +104,7 @@ export async function uploadCreativeFile(
   const fingerprint = JSON.stringify([file.name, file.type, file.size, checksum]);
   const resumable = readConfirmableUpload(clientRequestId);
   if (resumable && resumable.fingerprint !== fingerprint) {
-    throw new Error("Choose the same file when retrying this upload.");
+    throw new CreativeUploadError("Choose the same file when retrying this upload.");
   }
 
   let uploadId = resumable?.uploadId;
@@ -124,7 +129,7 @@ export async function uploadCreativeFile(
     for (const [name, value] of Object.entries(intent.upload.fields)) form.append(name, value);
     form.append("file", file);
     const uploaded = await fetch(intent.upload.url, { method: "POST", body: form });
-    if (!uploaded.ok) throw new Error("The upload failed. Retry the upload.");
+    if (!uploaded.ok) throw new CreativeUploadError(NOT_FINISHED);
     uploadId = intent.upload_id;
     rememberConfirmableUpload(clientRequestId, { fingerprint, uploadId });
   }
@@ -142,7 +147,7 @@ export async function uploadCreativeFile(
     );
   }
   if (stored.scan_status === "pending") {
-    throw new Error("We are still checking your file. Please try again in a moment.");
+    throw new CreativeUploadError("We're still checking your file. Select it again in a moment.");
   }
   if (stored.scan_status !== "clean") throw scanFailure(stored.scan_status);
   forgetConfirmableUpload(clientRequestId);

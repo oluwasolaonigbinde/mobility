@@ -1,28 +1,24 @@
 "use server";
 
-import { publicActionError } from "@/lib/api/public-action-error";
+import { sendRefusal } from "@/lib/api/public-action-error";
 import { revalidatePath } from "next/cache";
-import { unstable_rethrow } from "next/navigation";
 import { z } from "zod";
 import { createApiClient } from "@/lib/api/client";
-import { ApiError } from "@/lib/api/errors";
 import { getSessionToken } from "@/lib/auth/session";
 import { requireRole } from "@/lib/auth/current-user";
 import type { ActionResult } from "@/components/staff/action-dialog";
-import { formProblem } from "@/lib/api/form-problem";
+import { formProblem, UNCONFIRMED } from "@/lib/api/form-problem";
 import { DISTRICTS } from "@/lib/driver/usual-areas";
 import { acceptedCarYear, CAR_YEAR_MESSAGE } from "@/lib/apply/car-year";
 
 const usualAreas = z.array(z.enum(DISTRICTS)).min(1, "Choose at least one area.");
 
 function toState(error: unknown): { error: string } {
-  if (error instanceof ApiError)
-    return {
-      error: publicActionError(error, {
-        VEHICLE_APPROVAL_REQUIRED: "The car's documents need approving first.",
-      }),
-    };
-  return { error: "Couldn't reach the server. Try again." };
+  return {
+    error: sendRefusal(error, {
+      VEHICLE_APPROVAL_REQUIRED: "The car's documents need approving first.",
+    }),
+  };
 }
 
 // --- driver profiles ---------------------------------------------------------
@@ -75,16 +71,14 @@ export async function addDriverAction(formData: FormData): Promise<ActionResult>
     });
     driverId = data?.id;
   } catch (error) {
-    if (error instanceof ApiError)
-      return {
-        error: publicActionError(error, {
-          DUPLICATE_EMAIL: "That email already has a login.",
-          EMAIL_NOT_CONFIGURED: "Email isn't set up, so the application link can't be sent.",
-        }),
-      };
-    return { error: "Couldn't reach the server. Try again." };
+    return {
+      error: sendRefusal(error, {
+        DUPLICATE_EMAIL: "That email already has a login.",
+        EMAIL_NOT_CONFIGURED: "Email isn't set up, so the application link can't be sent.",
+      }),
+    };
   }
-  if (!driverId) return { error: "Couldn't reach the server. Try again." };
+  if (!driverId) return { error: UNCONFIRMED };
   revalidatePath("/admin/drivers", "layout");
   return {
     done: `Application link sent to ${parsed.data.email}`,
@@ -125,7 +119,6 @@ export async function editDriverAction(formData: FormData): Promise<ActionResult
       },
     );
   } catch (error) {
-    unstable_rethrow(error);
     return toState(error);
   }
   revalidatePath("/admin/drivers", "layout");
@@ -201,7 +194,6 @@ export async function addCarAction(formData: FormData): Promise<ActionResult> {
       },
     );
   } catch (error) {
-    unstable_rethrow(error);
     return toState(error);
   }
   revalidatePath("/admin/drivers", "layout");
@@ -238,7 +230,6 @@ export async function carStatusAction(formData: FormData): Promise<ActionResult>
     );
     resulting = data?.status;
   } catch (error) {
-    unstable_rethrow(error);
     return toState(error);
   }
   revalidatePath("/admin/drivers", "layout");

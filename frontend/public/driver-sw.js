@@ -10,7 +10,7 @@
  */
 const CACHE_PREFIX = "cardvert-driver-";
 const release = new URL(self.location.href).searchParams.get("release") ?? "local";
-const STATIC_CACHE = `${CACHE_PREFIX}static-v4-${/^[a-zA-Z0-9._-]{1,80}$/.test(release) ? release : "local"}`;
+const STATIC_CACHE = `${CACHE_PREFIX}static-v5-${/^[a-zA-Z0-9._-]{1,80}$/.test(release) ? release : "local"}`;
 const MAX_STATIC_ENTRIES = 64;
 let staticWrite = Promise.resolve();
 
@@ -50,11 +50,13 @@ self.addEventListener("activate", (event) => {
 const OFFLINE_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Offline · Cardvert Driver</title>
-<style>body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#0a0b0e;color:#eaedf2;font-family:system-ui,sans-serif;text-align:center;padding:24px}
-h1{font-size:20px;margin:0 0 8px}p{color:#8a90a0;font-size:14px;max-width:280px;line-height:1.6}
-b{color:#ffa62b}</style></head><body><div>
-<h1><b>C</b> You're offline</h1>
+<style>body{margin:0;min-height:100dvh;box-sizing:border-box;display:grid;place-items:center;background:#faf7ef;color:#0a1c09;font-family:system-ui,sans-serif;text-align:center;padding:24px}
+b{color:#256f1a;font-size:20px}h1{font-size:24px;margin:24px 0 8px}p{color:#46543f;font-size:14px;margin:0 0 24px;line-height:1.6}
+button{height:44px;padding:0 20px;border:0;border-radius:8px;background:#256f1a;color:#fff;font:500 14px system-ui,sans-serif;cursor:pointer}</style></head><body><div>
+<b>Cardvert</b>
+<h1>You're offline</h1>
 <p>Reconnect to open Cardvert.</p>
+<button type="button" onclick="location.reload()">Try again</button>
 </div></body></html>`;
 
 self.addEventListener("fetch", (event) => {

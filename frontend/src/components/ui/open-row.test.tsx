@@ -20,11 +20,30 @@ function List() {
             </td>
             <td>Lagos</td>
             <td>
+              <span>The bank returned it</span>
+              <details>
+                <summary>14 trips</summary>
+                <p>Mon 7 Dec</p>
+              </details>
+            </td>
+            <td>
               <button type="button">Pay</button> <span>due</span>
             </td>
           </tr>
           <tr>
             <td>No link here</td>
+          </tr>
+          <tr>
+            <td>
+              <button type="button" className="staff-row-link" onClick={opened}>
+                Bola
+              </button>
+              <dialog>
+                <button type="button">Close</button>
+              </dialog>
+              <span>Driver</span>
+            </td>
+            <td>Kano</td>
           </tr>
         </tbody>
       </table>
@@ -51,6 +70,28 @@ it("opens a row's own link from anywhere on the row, with the keys held", () => 
   expect(opened.mock.calls[0]![0]).toMatchObject({ ctrlKey: true });
   fireEvent.click(screen.getByText("Abuja"));
   expect(opened).toHaveBeenCalledTimes(2);
+});
+
+it("opens the pop-up a row's name opens, also from the name's own cell", () => {
+  render(<List />);
+  fireEvent.click(screen.getByText("Kano"));
+  fireEvent.click(screen.getByText("Driver"));
+  expect(opened).toHaveBeenCalledTimes(2);
+  // The name itself opens it once, what the pop-up holds never, the middle button not at all.
+  fireEvent.click(screen.getByRole("button", { name: "Bola" }));
+  expect(opened).toHaveBeenCalledTimes(3);
+  fireEvent.click(screen.getByText("Close"));
+  fireEvent(screen.getByText("Kano"), new MouseEvent("auxclick", { bubbles: true, button: 1 }));
+  expect(opened).toHaveBeenCalledTimes(3);
+});
+
+it("opens the row from beside a fold-out, but not from the fold-out itself", () => {
+  render(<List />);
+  fireEvent.click(screen.getByText("14 trips"));
+  fireEvent.click(screen.getByText("Mon 7 Dec"));
+  expect(opened).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("The bank returned it"));
+  expect(opened).toHaveBeenCalledOnce();
 });
 
 it("follows the link once when the link itself is clicked", () => {

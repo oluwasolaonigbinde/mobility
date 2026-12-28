@@ -17,6 +17,14 @@ import { CampaignChangePanel } from "./campaign-change-panel";
 const CAMPAIGN_ID = "00000000-0000-4000-8000-00000000000a";
 const FIRST_REQUEST_ID = "00000000-0000-4000-8000-00000000000b";
 const SECOND_REQUEST_ID = "00000000-0000-4000-8000-00000000000c";
+const CURRENT = {
+  budget_amount: "3500000.00",
+  daily_budget_amount: null,
+  start_at: "2026-12-06T00:00:00Z",
+  end_at: "2027-02-06T00:00:00Z",
+};
+const openForm = () =>
+  userEvent.click(screen.getByRole("button", { name: "Change budget or dates" }));
 
 describe("CampaignChangePanel", () => {
   it("shows proposed and previous dates in plain calendar form", async () => {
@@ -38,14 +46,16 @@ describe("CampaignChangePanel", () => {
         campaignId={CAMPAIGN_ID}
         clientRequestId={FIRST_REQUEST_ID}
         currency="NGN"
+        current={CURRENT}
         requests={[]}
       />,
     );
+    await openForm();
     await userEvent.type(screen.getByLabelText("Reason"), "Move the start");
     await userEvent.click(screen.getByRole("button", { name: "Preview change" }));
     const preview = await screen.findByLabelText("Change preview");
-    expect(preview).toHaveTextContent("1 Nov 2026");
-    expect(preview).toHaveTextContent("3 Nov 2026");
+    expect(preview).toHaveTextContent("From 1 Nov 2026 to 3 Nov 2026");
+    expect(preview).toHaveTextContent("This change applies as soon as you confirm it.");
     expect(preview).not.toHaveTextContent("T00:00");
     expect(preview).not.toHaveTextContent(/driver pay|liability/i);
   });
@@ -73,12 +83,13 @@ describe("CampaignChangePanel", () => {
         commandId,
         confirmedRequest: {
           classifications: ["budget_increase"],
+          proposed_changes: { budget_amount: "1100.00" },
           client_request_id: commandId,
           created_at: "2026-09-14T12:00:00Z",
           id: commandId,
           status: "applied",
         },
-        done: "Campaign change confirmed.",
+        done: "Change applied.",
       };
     });
     vi.stubGlobal("crypto", { randomUUID: vi.fn(() => SECOND_REQUEST_ID) });
@@ -93,22 +104,24 @@ describe("CampaignChangePanel", () => {
         campaignId={CAMPAIGN_ID}
         clientRequestId={FIRST_REQUEST_ID}
         currency="NGN"
+        current={CURRENT}
         requests={[]}
       />,
     );
 
+    await openForm();
     await user.type(screen.getByLabelText("Total budget"), "1100.00");
     await user.type(screen.getByLabelText("Reason"), "First expansion");
     await user.click(screen.getByRole("button", { name: "Preview change" }));
-    await user.click(await screen.findByRole("button", { name: "Confirm this change" }));
+    await user.click(await screen.findByRole("button", { name: "Confirm change" }));
 
     await waitFor(() => expect(screen.queryByLabelText("Change preview")).not.toBeInTheDocument());
-    await user.clear(screen.getByLabelText("Total budget"));
+    expect(screen.getByText("Change applied.")).toBeInTheDocument();
+    await openForm();
     await user.type(screen.getByLabelText("Total budget"), "1200.00");
-    await user.clear(screen.getByLabelText("Reason"));
     await user.type(screen.getByLabelText("Reason"), "Second expansion");
     await user.click(screen.getByRole("button", { name: "Preview change" }));
-    await user.click(await screen.findByRole("button", { name: "Confirm this change" }));
+    await user.click(await screen.findByRole("button", { name: "Confirm change" }));
 
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(2));
     const submittedIds = mocks.confirm.mock.calls.map((call) =>
@@ -129,9 +142,11 @@ describe("CampaignChangePanel", () => {
         campaignId={CAMPAIGN_ID}
         clientRequestId={FIRST_REQUEST_ID}
         currency="NGN"
+        current={CURRENT}
         requests={[]}
       />,
     );
+    await openForm();
     await user.type(screen.getByLabelText("Reason"), "Shorter");
     await user.click(screen.getByRole("button", { name: "Preview change" }));
     expect(await screen.findByLabelText("Change preview")).toHaveTextContent(
@@ -145,10 +160,12 @@ describe("CampaignChangePanel", () => {
         campaignId={CAMPAIGN_ID}
         clientRequestId={FIRST_REQUEST_ID}
         currency="NGN"
+        current={CURRENT}
         editable={false}
         requests={[
           {
             classifications: ["budget_increase"],
+            proposed_changes: { budget_amount: "4000000.00", end_at: "2027-03-06T00:00:00Z" },
             client_request_id: FIRST_REQUEST_ID,
             created_at: "2026-09-14T12:00:00Z",
             id: FIRST_REQUEST_ID,
@@ -160,7 +177,9 @@ describe("CampaignChangePanel", () => {
 
     expect(screen.queryByRole("button", { name: "Preview change" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Reason")).not.toBeInTheDocument();
-    expect(screen.getByText(/Earlier requests are listed below/)).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.getByText("Total budget to ₦4,000,000.00")).toBeInTheDocument();
+    expect(screen.getByText("End to 6 Mar 2027")).toBeInTheDocument();
     expect(screen.getByText("Applied")).toBeInTheDocument();
   });
 
@@ -170,6 +189,7 @@ describe("CampaignChangePanel", () => {
         campaignId={CAMPAIGN_ID}
         clientRequestId={FIRST_REQUEST_ID}
         currency="NGN"
+        current={CURRENT}
         requests={[
           {
             classifications: ["free_extension"],
@@ -186,18 +206,20 @@ describe("CampaignChangePanel", () => {
     expect(document.body).not.toHaveTextContent(/Decision:|We guarantee/);
   });
 
-  it("warns that a shorter campaign lowers its guarantee, where dates can change", () => {
+  it("warns that a shorter campaign lowers its guarantee, where dates can change", async () => {
     const panel = (editable: boolean) => (
       <CampaignChangePanel
         campaignId={CAMPAIGN_ID}
         clientRequestId={FIRST_REQUEST_ID}
         currency="NGN"
+        current={CURRENT}
         requests={[]}
         guarantee={{ cars: 10, days: 20 }}
         editable={editable}
       />
     );
     const { rerender } = render(panel(true));
+    await openForm();
     expect(
       screen.getByText(
         /^We guarantee 10 cars for 20 days\. That changes only if .* the whole campaign, from its first day to its last, shorter than 20 days\./,
@@ -220,23 +242,25 @@ describe("CampaignChangePanel", () => {
         campaignId={CAMPAIGN_ID}
         clientRequestId={FIRST_REQUEST_ID}
         currency="NGN"
+        current={CURRENT}
         requests={[]}
       />,
     );
+    await openForm();
     await user.type(screen.getByLabelText("Total budget"), "1100.00");
     await user.type(screen.getByLabelText("Reason"), "Expansion");
     await user.click(screen.getByRole("button", { name: "Preview change" }));
-    await screen.findByRole("button", { name: "Confirm this change" });
+    await screen.findByRole("button", { name: "Confirm change" });
     const input = screen.getByLabelText(label);
     const { fireEvent } = await import("@testing-library/react");
     fireEvent.change(input, {
       target: { value: label.startsWith("New") ? "2026-10-09T10:00" : "1200" },
     });
     expect(screen.queryByLabelText("Change preview")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Confirm this change" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Confirm change" })).not.toBeInTheDocument();
     await user.type(screen.getByLabelText("Reason"), "Updated expansion");
     await user.click(screen.getByRole("button", { name: "Preview change" }));
-    await screen.findByRole("button", { name: "Confirm this change" });
+    await screen.findByRole("button", { name: "Confirm change" });
     expect(mocks.confirm).not.toHaveBeenCalled();
   });
 
@@ -255,9 +279,11 @@ describe("CampaignChangePanel", () => {
         campaignId={CAMPAIGN_ID}
         clientRequestId={FIRST_REQUEST_ID}
         currency="NGN"
+        current={CURRENT}
         requests={[]}
       />,
     );
+    await openForm();
     await user.type(screen.getByLabelText("Total budget"), "1100.00");
     await user.type(screen.getByLabelText("Reason"), "Expansion");
     await user.click(screen.getByRole("button", { name: "Preview change" }));
@@ -279,16 +305,18 @@ it.each([
       campaignId={CAMPAIGN_ID}
       clientRequestId={FIRST_REQUEST_ID}
       currency="NGN"
+      current={CURRENT}
       amountOwed="0.00"
       requests={[
         {
           id: SECOND_REQUEST_ID,
           classifications: ["date_change"],
+          proposed_changes: { end_at: "2027-01-20T22:59:00Z" },
           status: "pending_funding",
           campaign_ended_first: ended,
           review_reason: "Agreed",
           created_at: "2026-12-20T09:00:00Z",
-        } as React.ComponentProps<typeof CampaignChangePanel>["requests"][number],
+        } as unknown as React.ComponentProps<typeof CampaignChangePanel>["requests"][number],
       ]}
     />,
   );
@@ -298,18 +326,23 @@ it.each([
   expect(screen.queryByText(/payment/i)).toBeNull();
 });
 
-it("uses a plain campaign-change section name", () => {
+it("keeps the form behind its button, then shows what each value is now", async () => {
   render(
     <CampaignChangePanel
       campaignId={CAMPAIGN_ID}
       clientRequestId={FIRST_REQUEST_ID}
       currency="NGN"
-      editable={false}
+      current={CURRENT}
       requests={[]}
     />,
   );
-  expect(screen.getByLabelText("Campaign changes")).toBeInTheDocument();
-  expect(screen.queryByLabelText(/Governed/)).toBeNull();
+  expect(screen.queryByLabelText("Total budget")).toBeNull();
+  await openForm();
+  expect(screen.getByLabelText("Total budget")).toHaveAccessibleDescription("Now ₦3,500,000.00");
+  expect(screen.getByLabelText("Daily budget")).toHaveAccessibleDescription("Not set now");
+  expect(screen.getByLabelText("New end, Nigeria time (WAT)")).toHaveAccessibleDescription(
+    "Now 6 Feb 2027",
+  );
 });
 
 it("keeps every typed value when the preview is refused", async () => {
@@ -321,9 +354,11 @@ it("keeps every typed value when the preview is refused", async () => {
       campaignId={CAMPAIGN_ID}
       clientRequestId={FIRST_REQUEST_ID}
       currency="NGN"
+      current={CURRENT}
       requests={[]}
     />,
   );
+  await openForm();
   await user.type(screen.getByLabelText("Total budget"), "250000");
   await user.type(screen.getByLabelText("Daily budget"), "5000");
   await user.type(screen.getByLabelText("New end, Nigeria time (WAT)"), "2020-01-01T10:00");
@@ -355,15 +390,17 @@ it.each([
       campaignId={CAMPAIGN_ID}
       clientRequestId={FIRST_REQUEST_ID}
       currency="NGN"
+      current={CURRENT}
       amountOwed={amountOwed}
       requests={[
         {
           id: SECOND_REQUEST_ID,
           classifications: ["date_change"],
+          proposed_changes: { end_at: "2027-01-20T22:59:00Z" },
           status: "pending_funding",
           campaign_ended_first: false,
           created_at: "2026-12-20T09:00:00Z",
-        } as React.ComponentProps<typeof CampaignChangePanel>["requests"][number],
+        } as unknown as React.ComponentProps<typeof CampaignChangePanel>["requests"][number],
       ]}
     />,
   );

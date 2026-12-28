@@ -28,6 +28,7 @@ it.each(["draft", "pending_review", "approved", "rejected"])("%s keeps full budg
 );
 it.each([
   [{ status: "finished" }, 0n],
+  [{ status: "finished", pause_kind: "budget" }, 0n],
   [{ status: "cancelled" }, null],
   [{ status: "paused", pause_kind: "budget" }, null],
   [{ budget_amount: null }, null],

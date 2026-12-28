@@ -12,6 +12,7 @@ export type DriverAction =
   | "offer_job"
   | "edit"
   | "add_car"
+  | "add_to_fleet"
   | "suspend"
   | "turn_down"
   | "restore"
@@ -37,6 +38,8 @@ export interface DriverState {
   paintingDue: boolean;
   /** The driver came through an application; while it is open they send their own car. */
   applied: boolean;
+  /** In no fleet, and there is one to join. */
+  canJoinFleet: boolean;
   /** The driver's documents or car are not currently approved (D221): no job can be offered. */
   workBlocked: boolean;
 }
@@ -66,6 +69,7 @@ export function driverActions(can: Can, state: DriverState) {
       !rejected &&
       !(state.applied && state.onboardingStatus === "pending") &&
       can("drivers.manage"),
+    add_to_fleet: !rejected && state.canJoinFleet && can("drivers.manage"),
     suspend: state.onboardingStatus === "active" && can("drivers.status"),
     // Any open application can be turned down, also one the driver never finished.
     turn_down: state.applied && state.onboardingStatus === "pending" && can("drivers.status"),

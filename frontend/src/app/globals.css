@@ -27,7 +27,7 @@
   --color-terrax-gold: #f2c94c;
   --color-terrax-gold-ink: #7a5230;
   --color-terrax-mint: #c8f6d0;
-  --font-display: var(--font-fraunces), Georgia, serif;
+  --font-display: var(--font-poppins), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, monospace;
   --font-terrax-display: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
@@ -63,6 +63,7 @@
 @layer base {
   :root {
     color-scheme: light;
+    accent-color: var(--color-amber);
     --selection: rgb(37 111 26 / 0.18);
     --grid-line: rgb(10 28 9 / 0.04);
     --atmosphere: var(--color-bg);
@@ -105,7 +106,6 @@
 /* Staff portal (REQ-346): green rail, pale ground, white surfaces, Poppins headings and
    figures. Everything below is scoped to .admin-portal; the palette is the @theme above. */
 .admin-portal {
-  --font-display: var(--font-poppins), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --radius-panel: 0.75rem;
   --shadow-panel: 0 1px 2px rgb(10 28 9 / 0.04), 0 4px 14px -6px rgb(10 28 9 / 0.08);
@@ -131,7 +131,6 @@
 }
 .admin-portal :is(input, textarea) {
   caret-color: var(--color-amber);
-  accent-color: var(--color-amber);
 }
 .admin-portal :focus-visible {
   outline: 2px solid var(--color-amber);
@@ -515,6 +514,10 @@ button.staff-switcher[aria-expanded="true"] {
   border-bottom: 1px solid var(--color-edge);
   padding: 0 16px;
 }
+/* The top bar stays, so a field the page moves to stops below it, its label in view. */
+html:has(.staff-topbar) {
+  scroll-padding-top: 9.5rem;
+}
 .staff-topbar-inner {
   max-width: 1120px;
   margin: 0 auto;
@@ -573,6 +576,25 @@ button.staff-switcher[aria-expanded="true"] {
   background: white;
   border-color: var(--color-amber);
   box-shadow: 0 0 0 3px rgb(37 111 26 / 0.16);
+}
+.staff-search-results {
+  position: absolute;
+  top: 100%;
+  z-index: 50;
+  width: 100%;
+  max-height: 70dvh;
+  margin-top: 8px;
+  overflow-y: auto;
+}
+.staff-search-line {
+  padding: 12px 16px;
+  font-size: 0.875rem;
+  color: var(--color-muted);
+}
+@media (min-width: 640px) {
+  .staff-search-line {
+    padding-inline: 24px;
+  }
 }
 .staff-topbar-end {
   margin-left: auto;
@@ -703,9 +725,6 @@ button.staff-switcher[aria-expanded="true"] {
   font: 600 1.625rem/1.15 var(--font-display);
   letter-spacing: -0.02em;
 }
-h2.staff-record-title {
-  font-size: 1.375rem !important;
-}
 .staff-section-head {
   display: flex;
   flex-wrap: wrap;
@@ -733,6 +752,10 @@ h2.staff-record-title {
   gap: 8px 16px;
   padding: 16px;
   border-bottom: 1px solid var(--color-edge);
+}
+/* A section whose heading says it all: no line under it. */
+.staff-panel-head:last-child {
+  border-bottom: 0;
 }
 .staff-grid-wide {
   display: grid;
@@ -972,11 +995,11 @@ h2.staff-record-title {
 .staff-table tbody tr:hover {
   background: var(--staff-wash);
 }
-/* The row a link named (a payment opened from Received): marked until the page is left. */
 /* The whole row opens what its name links to (components/ui/open-row.ts). */
-:is(tr, li):has(a.staff-row-link, a[data-row-link]) {
+:is(tr, li):has(.staff-row-link, a[data-row-link]) {
   cursor: pointer;
 }
+/* The row a link named (a payment opened from Received): marked until the page is left. */
 .staff-table tbody tr[data-marked] {
   background: rgb(214 160 52 / 0.12);
   box-shadow: inset 3px 0 0 var(--color-amber);
@@ -994,12 +1017,19 @@ h2.staff-record-title {
 .staff-table .staff-sort:hover {
   color: var(--color-ink);
 }
-.staff-table a.staff-row-link {
+/* A button when the row opens a pop-up. */
+button.staff-row-link {
+  /* A block hangs from its first line, as a link does, so the row's day stays level with it. */
+  display: block;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+:is(.staff-table, .staff-list, .staff-history) .staff-row-link {
   font-weight: 600;
   color: var(--color-ink);
   border-radius: 4px;
 }
-.staff-table a.staff-row-link:hover {
+:is(.staff-table, .staff-list, .staff-history) .staff-row-link:hover {
   color: var(--color-amber-soft);
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -1067,9 +1097,15 @@ h2.staff-record-title {
   display: flex;
   gap: 8px;
   align-items: center;
+  /* Clear on its own lines up with the filters beside it. */
+  min-height: 40px;
+}
+.staff-toolbar-clear {
+  padding-inline: 8px;
 }
 /* Filters a phone keeps behind its toggle; wider screens show them in line, with no toggle. */
-.staff-toolbar-more {
+.staff-toolbar-more,
+.staff-toolbar-dates {
   display: contents;
 }
 @media (max-width: 639px) {
@@ -1085,30 +1121,49 @@ h2.staff-record-title {
 /* Wide screens: a filter is as wide as its words need, not a share of the page. */
 @media (min-width: 640px) {
   /* Its name stands beside it, so it lines up with a search field, which has none above. */
-  .staff-toolbar > label:has(> select) {
+  :is(.staff-toolbar, .staff-toolbar-more, .staff-toolbar-dates)
+    > label:has(> :is(select, [type="date"])) {
     flex: 0 1 auto;
     flex-direction: row;
     align-items: center;
     gap: 8px;
     white-space: nowrap;
   }
-  .staff-toolbar > label:has(> select) > select {
+  :is(.staff-toolbar, .staff-toolbar-more, .staff-toolbar-dates)
+    > label
+    > :is(select, [type="date"]) {
     width: auto;
   }
+  .staff-toolbar label > .staff-toolbar-narrow {
+    width: 9rem;
+    text-overflow: ellipsis;
+  }
+  /* From and To are one range: they move to another line together. */
+  .staff-toolbar-dates {
+    display: flex;
+    gap: 12px;
+  }
+  .staff-toolbar-dates > label > [type="date"] {
+    width: 8.75rem;
+  }
+  /* The search field gives up width before a filter is pushed onto a second line. */
   .staff-toolbar > label:has(> input[type="search"]) {
-    flex: 0 1 22rem;
+    flex: 1 1 12rem;
+    max-width: 22rem;
   }
 }
-/* A filter on its own stays a sensible width instead of spanning the page. */
-.staff-toolbar > label:only-of-type {
-  flex-grow: 0;
-  flex-basis: 16.25rem;
-  max-width: 16.25rem;
-}
 
-/* A pager with one page leaves no gap under the last row. */
-:is(.staff-table, .staff-state) + div:empty {
+/* The page buttons under a list, in line with its rows. */
+.staff-pager {
+  padding: 0 16px 16px;
+}
+.staff-pager:empty {
   display: none;
+}
+@media (min-width: 640px) {
+  .staff-pager {
+    padding: 0 24px 16px;
+  }
 }
 
 /* Chips: departments and statuses */
@@ -1136,9 +1191,20 @@ h2.staff-record-title {
   background: rgb(176 32 48 / 0.1);
   color: var(--color-coral);
 }
+/* The normal state: its words alone, so the rows that need someone stand out. */
+.staff-chip[data-tone="quiet"] {
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  font-weight: 400;
+}
 .staff-chips {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
 }
 
@@ -1151,24 +1217,19 @@ h2.staff-record-title {
 }
 .staff-row {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr);
-  gap: 4px 12px;
-  align-items: center;
+  gap: 4px;
   padding: 14px 16px;
   color: inherit;
   transition: background 0.18s var(--staff-ease);
 }
-a.staff-row:hover {
+:is(a, li:has(.staff-row-link)).staff-row:hover {
   background: var(--staff-wash);
 }
-.staff-row-more {
-  margin-top: -6px;
-  padding: 0 16px 14px 64px;
-  font-size: 0.875rem;
-}
-.staff-row-more summary {
-  width: fit-content;
-  cursor: pointer;
+.staff-row-title {
+  font-weight: 600;
+  color: var(--color-ink);
+  line-height: 1.4;
+  min-width: 0;
 }
 a.staff-row:hover .staff-row-title {
   color: var(--color-amber-soft);
@@ -1177,58 +1238,25 @@ a.staff-row:hover .staff-row-title {
 a.staff-row[data-go] .staff-row-title {
   color: var(--color-amber);
 }
-.staff-row-icon {
-  grid-row: span 2;
-  align-self: start;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
-  background: var(--staff-tint);
-  color: var(--color-amber);
-}
-.staff-row-icon svg {
-  width: 18px;
-  height: 18px;
-}
-.staff-row-icon[data-tone="red"] {
-  background: rgb(176 32 48 / 0.1);
-  color: var(--color-coral);
-}
-.staff-row-icon[data-tone="quiet"] {
-  background: var(--staff-sunk);
-  color: var(--color-muted);
-}
-.staff-row-title,
-.staff-row-detail {
-  grid-column: 2;
-}
-.staff-row-title {
-  font-weight: 600;
-  color: var(--color-ink);
-  line-height: 1.4;
-  min-width: 0;
+/* A dot only on a row that is late or failed. */
+.staff-row-title[data-tone="red"]::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 99px;
+  background: var(--color-coral);
 }
 .staff-row-detail {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
   font-size: 0.8125rem;
   color: var(--color-muted);
   line-height: 1.45;
   min-width: 0;
-}
-.staff-row-wait {
-  grid-column: 2;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.8125rem;
-  color: var(--color-muted);
-  white-space: nowrap;
-}
-.staff-row-wait svg {
-  width: 16px;
-  height: 16px;
-  color: var(--color-faint);
 }
 .staff-list-foot {
   display: flex;
@@ -1411,7 +1439,11 @@ a.staff-stop:hover .staff-stop-name {
   font-size: 0.875rem;
   color: var(--color-muted);
 }
-.staff-state h2 {
+/* In a dialog, which has its own edges. */
+.staff-dialog .staff-state {
+  padding-inline: 0;
+}
+.staff-state :is(h1, h2) {
   font: 600 1.125rem/1.3 var(--font-display);
   color: var(--color-ink);
 }
@@ -1424,16 +1456,6 @@ a.staff-stop:hover .staff-stop-name {
   padding: 32px 24px;
   align-items: center;
   text-align: center;
-}
-.staff-state-page .staff-state-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 14px;
-  display: grid;
-  place-items: center;
-  background: var(--staff-tint);
-  color: var(--color-amber);
-  margin-bottom: 4px;
 }
 .staff-unavailable {
   display: inline-flex;
@@ -1508,35 +1530,29 @@ a.staff-stop:hover .staff-stop-name {
 }
 .staff-checks {
   display: grid;
-  gap: 8px;
 }
+/* A choice: the tick and its words, a finger tall; choices under each other share a line. */
 .staff-check {
   display: flex;
   align-items: center;
   gap: 10px;
   min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid var(--color-edge);
-  border-radius: 0.5rem;
   font-size: 0.875rem;
   font-weight: 500;
   cursor: pointer;
-  transition:
-    border-color 0.18s var(--staff-ease),
-    background 0.18s var(--staff-ease);
 }
-.staff-check:hover {
-  border-color: var(--color-edge-strong);
+:is(.staff-checks, .staff-fieldset) > .staff-check + .staff-check {
+  border-top: 1px solid var(--color-edge);
 }
-.staff-check:has(input:checked) {
-  border-color: rgb(37 111 26 / 0.5);
-  background: var(--staff-wash);
+.staff-fieldset:has(> .staff-check) {
+  gap: 0;
 }
 .staff-check:has(input:disabled) {
   cursor: not-allowed;
   color: var(--color-muted);
 }
 .staff-check input {
+  flex: none;
   width: 16px;
   height: 16px;
 }
@@ -1561,6 +1577,15 @@ a.staff-stop:hover .staff-stop-name {
 }
 .staff-dl.staff-dl-stack dd {
   margin-bottom: 10px;
+}
+/* Short labels stay beside their values, also on a phone. */
+.staff-dl.staff-dl-narrow {
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: 8px 16px;
+  align-items: baseline;
+}
+.staff-dl.staff-dl-narrow dd {
+  margin-bottom: 0;
 }
 /* Facts inside a dialog line up with its title and fields. */
 .staff-dialog .staff-dl {
@@ -1601,17 +1626,10 @@ a.staff-stop:hover .staff-stop-name {
     font-size: 1.625rem;
   }
   .staff-row {
-    grid-template-columns: 36px minmax(0, 1fr) auto;
     padding: 14px 24px;
   }
-  .staff-row-more {
-    padding: 0 24px 14px 72px;
-  }
-  .staff-row-wait {
-    grid-row: 1 / span 2;
-    grid-column: 3;
-  }
   .staff-panel-head,
+  .staff-state,
   .staff-list-foot {
     padding-left: 24px;
     padding-right: 24px;
@@ -1633,9 +1651,6 @@ a.staff-stop:hover .staff-stop-name {
   }
   .staff-dl dd {
     margin-bottom: 0;
-  }
-  .staff-dl.staff-dl-narrow {
-    grid-template-columns: 6rem minmax(0, 1fr);
   }
   .staff-toasts {
     left: auto;
@@ -1752,6 +1767,21 @@ a.staff-stop:hover .staff-stop-name {
     text-align: right;
     font-weight: 600;
   }
+  /* The status keeps its chip level with the name; its notes take a line of their own. */
+  .staff-table[data-stack="rows"] td[data-part="amount"][data-notes] {
+    display: contents;
+  }
+  .staff-table[data-stack="rows"] td[data-part="amount"][data-notes] > :first-child {
+    order: 1;
+    text-align: right;
+    font-weight: 600;
+  }
+  .staff-table[data-stack="rows"] td[data-part="amount"] > .staff-cell-notes {
+    order: 2;
+    flex-basis: 100%;
+    text-align: left;
+    font-weight: 400;
+  }
   .staff-table[data-stack="rows"] td[data-part="fact"] {
     order: 3;
     color: var(--color-muted);
@@ -1809,6 +1839,9 @@ a.staff-stop:hover .staff-stop-name {
   }
   .staff-topbar {
     padding: 0 36px;
+  }
+  html:has(.staff-topbar) {
+    scroll-padding-top: 6.5rem;
   }
   .staff-topbar-inner {
     flex-wrap: nowrap;
@@ -1925,11 +1958,13 @@ a.staff-stop:hover .staff-stop-name {
 .staff-record-sub a {
   font-weight: 500;
   color: var(--color-muted);
+  text-decoration: underline;
+  text-decoration-color: var(--color-edge-strong);
   text-underline-offset: 3px;
 }
 .staff-record-sub a:hover {
   color: var(--color-amber-soft);
-  text-decoration: underline;
+  text-decoration-color: currentColor;
 }
 .staff-record-actions {
   display: flex;
@@ -1969,6 +2004,12 @@ a.staff-stop:hover .staff-stop-name {
   display: grid;
   gap: 20px;
   min-width: 0;
+}
+@media (max-width: 1279px) {
+  .staff-review-evidence,
+  .staff-review-decision {
+    display: contents;
+  }
 }
 @media (min-width: 1280px) {
   .staff-review:not([data-single]) {
@@ -2025,6 +2066,32 @@ a.staff-stop:hover .staff-stop-name {
     border-radius: 0.75rem;
     bottom: 16px;
     box-shadow: var(--staff-shadow-lift);
+  }
+}
+/* The bar stands at the window's bottom also when the page is short or scrolled to its end. */
+.staff-content:has(.staff-actionbar),
+.staff-page:has(.staff-actionbar) {
+  display: flex;
+  flex-direction: column;
+}
+.staff-page:has(.staff-actionbar) {
+  flex: 1;
+  width: 100%;
+  padding-bottom: 0;
+}
+.staff-page > .staff-actionbar {
+  margin-top: auto;
+}
+/* In a column the title's margin would add to its header's. */
+.staff-page:has(.staff-actionbar) > header > .staff-head {
+  margin-bottom: 0;
+}
+.staff-page:has(.staff-actionbar) > :is(.staff-review, .staff-surface) {
+  margin-bottom: 24px;
+}
+@media (min-width: 640px) {
+  .staff-page:has(.staff-actionbar) {
+    padding-bottom: 16px;
   }
 }
 
@@ -2119,6 +2186,9 @@ a.staff-tile-body {
 }
 .staff-artwork-grid .staff-tiles {
   padding: 12px 12px 0;
+}
+.staff-artwork-foot .staff-chip[data-tone="quiet"] {
+  font-size: 0.875rem;
 }
 .staff-artwork-foot {
   display: flex;
@@ -2288,6 +2358,10 @@ a.staff-tile-body {
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
+/* The title takes the focus of a pop-up that is only read; it is not a control. */
+.staff-dialog-title:focus {
+  outline: none;
+}
 .staff-dialog-body {
   margin-top: 8px;
   font-size: 0.9375rem;
@@ -2321,6 +2395,7 @@ a.staff-tile-body {
 }
 .staff-field {
   display: grid;
+  align-content: start;
   gap: 6px;
   min-width: 0;
 }
@@ -2376,6 +2451,43 @@ a.staff-tile-body {
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--color-muted);
+}
+/* What a search inside a form found: press one to choose it. */
+.staff-options {
+  max-height: 16rem;
+  overflow-y: auto;
+  border: 1px solid var(--color-edge);
+  border-radius: 0.5rem;
+}
+.staff-options li + li {
+  border-top: 1px solid var(--color-edge);
+}
+.staff-options button {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  text-align: left;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.staff-options button:hover {
+  background: var(--color-raised);
+}
+.staff-options button:focus-visible {
+  outline: 2px solid var(--color-amber);
+  outline-offset: -2px;
+}
+/* An optional part of a form, set apart from the fields before it. */
+.staff-fieldset-apart {
+  gap: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-edge);
+}
+.staff-fieldset-apart legend {
+  /* Out of the border, onto a line of its own. */
+  float: left;
+  width: 100%;
+  margin-bottom: 0;
 }
 .staff-two {
   display: grid;
@@ -2532,14 +2644,6 @@ a.staff-tile-body {
   font-weight: 600;
   color: var(--color-ink);
 }
-.staff-week-row {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-}
-.staff-week-row .staff-num {
-  white-space: nowrap;
-}
 @media (prefers-reduced-motion: reduce) {
   .admin-portal *,
   .admin-portal *::before,
@@ -2554,7 +2658,6 @@ a.staff-tile-body {
 
 .advertiser-portal,
 .driver-portal {
-  --font-display: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --radius-panel: 1.25rem;
   font-size: 1rem;
@@ -2575,44 +2678,6 @@ a.staff-tile-body {
 .driver-portal :is(.micro, h1, h2, h3, h4, button, a, label, summary, span, p) {
   text-transform: none;
   letter-spacing: normal;
-}
-.brand-action {
-  display: inline-flex;
-  min-height: 3.25rem;
-  align-items: center;
-  justify-content: center;
-  gap: 0.75rem;
-  border-radius: 999px;
-  padding: 0.75rem 1.5rem;
-  background: #0a1c09;
-  color: white;
-  font-size: 0.9375rem;
-  font-weight: 600;
-  text-align: center;
-}
-.brand-action:hover {
-  background: #256f1a;
-}
-.brand-action:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-.brand-secondary {
-  display: inline-flex;
-  min-height: 2.75rem;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  border: 1px solid var(--color-edge);
-  border-radius: 999px;
-  padding: 0.5rem 1rem;
-  background: white;
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-.brand-secondary:hover {
-  border-color: #256f1a;
-  background: #f5f8f4;
 }
 .brand-nav a[data-nav-item] {
   min-height: 3rem;
@@ -2645,14 +2710,11 @@ a.staff-tile-body {
     linear-gradient(180deg, #f0f6e9, #f8f4ea);
 }
 .portal-top {
-  height: 150px;
+  height: 96px;
   background:
     url("/portal/abuja-skyline.svg") center bottom / cover no-repeat,
     url("/portal/stripes.svg") 0 0 / 180px,
     linear-gradient(180deg, #e9f3e2, #f6f4ea 80%, #fbf8f1);
-}
-.portal-main {
-  margin-top: -30px;
 }
 .portal-hero {
   position: relative;
@@ -2686,41 +2748,34 @@ a.staff-tile-body {
   width: 47%;
   background: url("/portal/welcome-van.svg") center / contain no-repeat;
 }
+/* A campaign's own hero: no van beside the campaign's name, and only as tall as its text. */
+@media (min-width: 768px) {
+  .portal-hero-plain {
+    min-height: 0;
+  }
+  .portal-hero-plain .portal-hero-copy {
+    width: 100%;
+    max-width: 52rem;
+    padding-right: 2.5rem;
+  }
+}
 .portal-hero .brand-action {
+  display: inline-flex;
+  min-height: 3rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  border-radius: 999px;
+  padding: 0.75rem 1.5rem;
   background: #f2c94c;
   color: #0a1c09;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-align: center;
   box-shadow: 0 6px 18px rgb(242 201 76 / 0.25);
-  min-height: 3rem;
 }
 .portal-hero .brand-action:hover {
   background: #ffda65;
-}
-.portal-icon-tile {
-  display: inline-flex;
-  width: 46px;
-  height: 46px;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  border-radius: 14px;
-}
-.portal-icon-green {
-  background: #e3f4dd;
-  color: #256f1a;
-}
-.portal-icon-gold {
-  background: #fdf3d3;
-  color: #7a5230;
-}
-.portal-icon-coral {
-  background: #fde4e6;
-  color: #c4202f;
-}
-.portal-zone {
-  border: 1px solid #e4ecdb;
-  border-radius: 1.75rem;
-  background: linear-gradient(180deg, #eef5e8, #f6f3ea);
-  padding: 1.5rem;
 }
 .portal-card {
   box-shadow: 0 8px 24px rgb(14 58 10 / 0.05);
@@ -2765,12 +2820,14 @@ a.staff-tile-body {
 }
 @media (max-width: 767px) {
   .portal-top {
-    height: 130px;
+    height: 84px;
   }
-  .portal-main {
-    margin-top: -35px;
+  /* The header stays at the top, so a jump to a section stops below it. */
+  html:has(.advertiser-portal) {
+    scroll-padding-top: 5rem;
   }
   .portal-hero {
+    min-height: 0;
     padding-bottom: 0;
   }
   .portal-hero-copy {
@@ -2780,10 +2837,6 @@ a.staff-tile-body {
   }
   .portal-hero-art {
     display: none;
-  }
-  .portal-zone {
-    padding: 1rem;
-    border-radius: 1.5rem;
   }
   .campaign-card-visuals {
     grid-template-columns: 1fr;
@@ -2885,7 +2938,6 @@ a.staff-tile-body {
 .staff-tick {
   width: 18px;
   height: 18px;
-  accent-color: var(--color-amber);
   cursor: pointer;
 }
 .staff-pay-lines {
@@ -2914,10 +2966,49 @@ a.staff-tile-body {
   overflow: hidden;
   max-width: 24rem;
 }
+/* A long form in a pop-up: two fields to a line, and its buttons stay in view as it scrolls. */
+.staff-dialog-form {
+  width: min(calc(100% - 32px), 44rem);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  /* A field that takes the focus stops above the buttons. */
+  scroll-padding-block: 24px 120px;
+}
+@media (min-width: 640px) {
+  .staff-dialog-form .staff-dialog-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .staff-dialog-form .staff-field-wide {
+    grid-column: 1 / -1;
+  }
+}
+.staff-dialog-form .staff-dialog-foot {
+  /* Down over the pop-up's own padding, so no field shows under the buttons. */
+  position: sticky;
+  bottom: -24px;
+  z-index: 1;
+  margin: 24px -24px -24px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--color-edge);
+  background: white;
+}
+.staff-dialog-form .staff-dialog-foot > :first-child {
+  margin-top: 0;
+}
 .staff-dialog-wide {
   width: min(calc(100% - 32px), 56rem);
   max-height: calc(100dvh - 32px);
   overflow-y: auto;
+}
+/* What a company owes, over its invoices. */
+.staff-owing {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.staff-owing > :first-child {
+  color: var(--color-muted);
 }
 .staff-money-head {
   display: flex;
@@ -2941,33 +3032,31 @@ a.staff-tile-body {
   align-items: center;
   gap: 8px;
 }
+/* At the foot of a panel, under its text. */
+.staff-surface > .staff-section-actions {
+  padding: 0 16px 16px;
+}
+@media (min-width: 640px) {
+  .staff-surface > .staff-section-actions {
+    padding: 0 24px 20px;
+  }
+}
+/* A panel with nothing but its button. */
+.staff-panel-head + .staff-section-actions {
+  padding-top: 16px;
+}
 .staff-section-actions:empty {
   display: none;
 }
 .staff-section-pad {
   padding: 12px 16px 0;
 }
-.staff-row-side {
-  grid-column: 2;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-}
-.staff-row-side .staff-row-wait {
-  grid-column: auto;
-}
-.staff-row-amount {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
 @media (min-width: 640px) {
-  .staff-row-side {
-    grid-row: 1 / span 2;
-    grid-column: 3;
-    display: grid;
-    justify-items: end;
+  .staff-panel-head .staff-section-actions {
+    column-gap: 16px;
+  }
+  .staff-section-pad {
+    padding-inline: 24px;
   }
 }
 .staff-title-count {
@@ -2988,46 +3077,32 @@ a.staff-tile-body {
   color: var(--color-muted);
   line-height: 1.45;
 }
-/* An open conversation, alone at every width, with a way back to the table. */
+/* An open conversation or enquiry: its words, with a few facts beside them on a wide screen. */
 .staff-inbox-pane {
-  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px 32px;
   padding: 16px;
 }
-.staff-inbox-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 12px;
+.staff-inbox-facts .staff-dl,
+.staff-surface.staff-inbox-pane > .staff-section-actions {
+  padding: 0;
 }
-.staff-inbox-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-.staff-inbox-name {
-  font-size: 1.25rem;
-  font-weight: 650;
-  overflow-wrap: anywhere;
-}
-.staff-inbox-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
-  margin-top: 6px;
-  font-size: 0.875rem;
-  color: var(--color-muted);
-}
-.staff-inbox-facts {
-  margin-top: 16px;
-  border-top: 1px solid var(--color-edge);
-  padding-top: 8px;
+@media (min-width: 1024px) {
+  .staff-inbox-pane:has(> .staff-inbox-facts) {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+  }
+  .staff-inbox-pane > .staff-inbox-facts {
+    grid-area: 1 / 2;
+  }
+  .staff-inbox-pane > :not(.staff-inbox-facts) {
+    grid-column: 1;
+  }
 }
 .staff-thread {
   display: grid;
   gap: 12px;
-  margin: 20px 0;
+  margin-bottom: 20px;
 }
 .staff-thread > li {
   max-width: min(36rem, 88%);
@@ -3042,6 +3117,10 @@ a.staff-tile-body {
   border-color: var(--staff-tint);
 }
 .staff-thread-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 16px;
   font-size: 0.8125rem;
   color: var(--color-muted);
 }
@@ -3082,6 +3161,19 @@ a.staff-tile-body {
   gap: 8px;
   margin: 0 0 16px;
   font-size: 0.875rem;
+}
+/* The company's own reason, on its own line. */
+.staff-asked-words {
+  display: block;
+  flex-basis: 100%;
+  max-width: 60ch;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+/* In a record's header it stands right under the title. */
+.staff-head .staff-request-note {
+  margin: 10px 0 0;
 }
 .staff-inline-error {
   margin-top: 4px;
@@ -3224,13 +3316,12 @@ a.staff-tile-body {
 }
 /* An opened enquiry: all of it, with its line breaks kept. */
 .staff-inbox-text {
-  margin: 16px 0;
   max-width: 40rem;
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
 
-/* A company name opens its page: it looks like a link, and on a phone the whole row is. */
+/* A company's own campaign name: it looks like a link, and on a phone the whole row is. */
 .staff-table a[data-row-link] {
   display: inline-flex;
   align-items: center;
@@ -3248,9 +3339,6 @@ a.staff-tile-body {
     min-width: 9rem;
   }
 }
-.staff-invites {
-  margin-bottom: 24px;
-}
 @media (max-width: 639px) {
   .staff-table[data-stack] tr:has(a[data-row-link]) {
     position: relative;
@@ -3267,13 +3355,6 @@ a.staff-tile-body {
   .staff-table[data-stack] tr:has(a[data-row-link]) button {
     position: relative;
     z-index: 1;
-  }
-  .staff-invites {
-    margin-bottom: 16px;
-  }
-  /* A balance in more than one currency wraps instead of pushing the row wider. */
-  .staff-num.staff-owing {
-    white-space: normal;
   }
 }
 
@@ -3315,14 +3396,12 @@ a.staff-tile-body {
 /* REQ-355: every staff department readable on a phone. */
 @media (max-width: 639px) {
   /* A row's lead name that opens its record looks like a link, with a chevron. Rows with no
-     record link get neither. (Company rows draw their own chevron.) */
-  .staff-table[data-stack] :is(td:not([data-label]), td[data-part="lead"]) a.staff-row-link {
+     record link get neither. */
+  .staff-table[data-stack] :is(td:not([data-label]), td[data-part="lead"]) .staff-row-link {
     color: var(--color-amber);
   }
-  .staff-table[data-stack]
-    :is(td:not([data-label]), td[data-part="lead"])
-    a.staff-row-link:not([data-row-link])::after,
-  .staff-table[data-stack="rows"] td[data-part="lead"] a.staff-link::after {
+  .staff-table[data-stack] :is(td:not([data-label]), td[data-part="lead"]) .staff-row-link::after,
+  .staff-table[data-stack="rows"] td[data-part="lead"] a.staff-link:not(.staff-dialog *)::after {
     /* A no-break space carries the chevron, so it never wraps onto a line of its own. */
     content: "\00a0";
     padding-left: 1em;
@@ -3331,11 +3410,6 @@ a.staff-tile-body {
       right center / 1em 1em no-repeat;
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 6 6 6-6 6'/%3E%3C/svg%3E")
       right center / 1em 1em no-repeat;
-  }
-
-  /* The last row scrolls clear of the round Feedback button (44px, 16px from the bottom). */
-  .staff-page {
-    padding-bottom: calc(76px + env(safe-area-inset-bottom));
   }
 
   /* A list's filters: the search field and its Search button share the first line; the
@@ -3349,7 +3423,17 @@ a.staff-tile-body {
     max-width: none;
   }
   .staff-toolbar:has(> label > input[type="search"]) > .staff-toolbar-actions {
+    display: contents;
+  }
+  .staff-toolbar:has(> label > input[type="search"]) .staff-toolbar-actions > button {
     order: 1;
+  }
+  /* Clear stands with the filters, so the search field stays as wide with it as without. */
+  .staff-toolbar:has(> label > input[type="search"]) .staff-toolbar-clear {
+    order: 3;
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
   }
   /* The first line ends after the buttons, so no other filter squeezes the search field. */
   .staff-toolbar:has(> label > input[type="search"])::after {
@@ -3366,12 +3450,30 @@ a.staff-tile-body {
 
   /* A filter bar's only select spans the line, with its name beside it. */
   .staff-toolbar > label:only-of-type:has(> select),
-  .staff-toolbar:not(:has(> label:nth-of-type(3))) > label:nth-of-type(2):has(> select) {
+  .staff-toolbar:has(> label > input[type="search"]):not(:has(> label:nth-of-type(3)))
+    > label:nth-of-type(2):has(> select) {
     flex: 1 1 100%;
     max-width: none;
     flex-direction: row;
     align-items: center;
     gap: 12px;
+  }
+
+  /* The only filter leaves room for Clear on its line. */
+  .staff-toolbar:has(> label > input[type="search"]):has(.staff-toolbar-clear):not(
+      :has(> label:nth-of-type(3))
+    )
+    > label:nth-of-type(2):has(> select) {
+    flex-basis: 0;
+  }
+
+  /* The one filter a phone shows shares its line with the button for the rest. */
+  .staff-toolbar:has(> .staff-toolbar-toggle) > label:only-of-type:has(> select),
+  .staff-toolbar:has(> label > input[type="search"]):has(> .staff-toolbar-toggle):not(
+      :has(> label:nth-of-type(3))
+    )
+    > label:nth-of-type(2):has(> select) {
+    flex-basis: calc(100% - 7rem);
   }
 
   /* Filter chips wrap onto more lines, each chip whole: a row cut at the screen's edge hid
@@ -3383,6 +3485,7 @@ a.staff-tile-body {
 
   /* The department, above a page title that does not name it. */
   .staff-where {
+    width: 100%;
     max-width: 1120px;
     margin: 0 auto;
     padding-top: 16px;
@@ -3398,4 +3501,46 @@ a.staff-tile-body {
   .staff-where {
     display: none;
   }
+}
+
+/* Room at the end of every page for the floating Feedback button, in the page's own colour. */
+@media screen {
+  body:has([data-feedback-widget]) footer::after,
+  body:has([data-feedback-widget]) div > main:not(.staff-content):not(:has(~ footer))::after {
+    content: "";
+    display: block;
+    height: 4rem;
+  }
+  body:has([data-feedback-widget]) > main {
+    padding-bottom: 5.5rem;
+  }
+  body:has([data-feedback-widget]) .staff-page:not(:has(.staff-actionbar)) {
+    padding-bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+  /* Above a decision bar the room is between the bar and the page's last card. */
+  body:has([data-feedback-widget])
+    .staff-page:has(.staff-actionbar)
+    > :is(.staff-review, .staff-surface) {
+    margin-bottom: 72px;
+  }
+}
+
+/* A review's decision bar is at the bottom of the window: the button sits 12px above it. */
+body:has(.staff-actionbar) [data-feedback-widget] {
+  --feedback-lift: 78px;
+}
+@media (max-width: 639px) {
+  body:has(.staff-actionbar) [data-feedback-widget] {
+    --feedback-lift: 60px;
+  }
+  /* The bar's status line stands above its buttons. */
+  body:has(.staff-actionbar-status:not(:empty)) [data-feedback-widget] {
+    --feedback-lift: 94px;
+  }
+}
+
+/* A map's credits sit at its left, clear of the Feedback button. */
+.maplibregl-map .maplibregl-ctrl-bottom-right {
+  right: auto;
+  left: 0;
 }

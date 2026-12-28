@@ -124,7 +124,7 @@ test("a staff member's departments change only with the right password", async (
   const staff = page.getByRole("table", { name: "Staff logins" });
   await expect(staff.getByRole("link", { name: "Hauwa Sani" })).toBeVisible();
   await staff.getByRole("link", { name }).click();
-  await expect(page.getByRole("heading", { level: 2, name })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 
   const superAdmin = page.getByRole("checkbox", { name: /Super Admin/ });
   if (await superAdmin.isChecked()) await superAdmin.uncheck();
@@ -134,14 +134,14 @@ test("a staff member's departments change only with the right password", async (
   const save = page.getByRole("button", { name: "Save departments" });
   await save.click();
 
-  const dialog = page.getByRole("alertdialog", { name: `Change ${name}'s departments?` });
-  await expect(dialog).toContainText("signed out everywhere");
+  const dialog = page.getByRole("dialog", { name: `Change ${name}'s departments?` });
+  await expect(dialog).toContainText("They are signed out and get the new access");
   await dialog.getByLabel("Your password").fill("not-my-password");
   await dialog.getByRole("button", { name: "Change departments" }).click();
   await expect(dialog.getByText("That password isn't right.")).toBeVisible();
   await dialog.getByLabel("Your password").fill("DemoAdmin12345!");
   await dialog.getByRole("button", { name: "Change departments" }).click();
-  await expect(page.getByRole("status").getByText(`${name}'s departments changed.`)).toBeVisible();
+  await expect(page.getByRole("status").getByText(`${name}'s departments changed`)).toBeVisible();
   await expect(dialog).not.toBeVisible();
   await expect(superAdmin).not.toBeChecked();
 });
@@ -161,7 +161,7 @@ test("a temporary password set by a Super Admin must be replaced at the next sig
   await page.waitForLoadState("networkidle");
   await page.getByRole("table", { name: "Staff logins" }).getByRole("link", { name }).click();
   await page.waitForURL(/\/admin\/administration\/staff\/[0-9a-f-]{36}$/);
-  const dialog = page.getByRole("alertdialog", { name: `Set a temporary password for ${name}?` });
+  const dialog = page.getByRole("dialog", { name: `Set a temporary password for ${name}?` });
   // A click before the page is interactive opens nothing; press again until it asks.
   await expect(async () => {
     if (!(await dialog.isVisible()))
@@ -172,17 +172,17 @@ test("a temporary password set by a Super Admin must be replaced at the next sig
   await expect(dialog.getByRole("button", { name: "Close" })).toBeVisible();
 
   await dialog.getByLabel("Temporary password").fill("short");
+  await dialog.getByLabel("Your password").fill("not-my-password");
   await dialog.getByRole("button", { name: "Set password" }).click();
   await expect(dialog.getByText("Use a password of at least 12 characters.")).toBeVisible();
   await dialog.getByLabel("Temporary password").fill(temporary);
-  await dialog.getByLabel("Your password").fill("not-my-password");
   await dialog.getByRole("button", { name: "Set password" }).click();
   await expect(dialog.getByText("That password isn't right.")).toBeVisible();
   await expect(dialog.getByLabel("Temporary password")).toHaveValue(temporary);
   await dialog.getByLabel("Your password").fill("DemoAdmin12345!");
   await dialog.getByRole("button", { name: "Set password" }).click();
   await expect(
-    page.getByRole("status").getByText(`Temporary password set for ${name}.`),
+    page.getByRole("status").getByText(`Temporary password set for ${name}`),
   ).toBeVisible();
   await expect(dialog).not.toBeVisible();
 
@@ -198,7 +198,7 @@ test("a temporary password set by a Super Admin must be replaced at the next sig
   await page.waitForURL("**/change-password");
 });
 
-test("suspending a staff login asks first and can be kept active", async ({ page }) => {
+test("suspending a staff login asks first and can be cancelled", async ({ page }) => {
   await loginAsAdmin(page);
   await page.goto("/admin/administration");
   // Wait for the list to be interactive: a click during hydration can be lost.
@@ -208,19 +208,19 @@ test("suspending a staff login asks first and can be kept active", async ({ page
     .getByRole("link", { name: "Hauwa Sani" })
     .click();
   await page.waitForURL(/\/admin\/administration\/staff\/[0-9a-f-]{36}$/);
-  const confirmation = page.getByRole("alertdialog");
+  const confirmation = page.getByRole("dialog", { name: "Suspend Hauwa Sani?" });
   // A click before the page is interactive opens nothing; press again until it asks.
   await expect(async () => {
     if (!(await confirmation.isVisible()))
       await page.getByRole("button", { name: "Suspend", exact: true }).click();
     await expect(confirmation).toBeVisible({ timeout: 2_000 });
   }).toPass();
-  await expect(confirmation).toContainText("Suspend Hauwa Sani?");
-  await confirmation.getByRole("button", { name: "Keep account active" }).click();
+  await expect(confirmation).toContainText("They are signed out now");
+  await confirmation.getByRole("button", { name: "Cancel" }).click();
   await expect(confirmation).not.toBeVisible();
 });
 
-test("activity filters by person and Nigeria day", async ({ page }) => {
+test("activity filters by person and Nigeria day", async ({ page }, testInfo) => {
   await loginAsAdmin(page);
   await page.goto("/admin/administration/activity");
   const filters = page.getByRole("search", { name: "Filter activity" });
@@ -237,6 +237,10 @@ test("activity filters by person and Nigeria day", async ({ page }) => {
       filters.getByLabel("Person", { exact: true }).selectOption({ label: "Folashade Akinwale" }),
     /person=[0-9a-f-]{36}/,
   );
+  // On a phone the dates wait behind Filters, which stays open once one of them is set.
+  await page.waitForLoadState("networkidle");
+  if (testInfo.project.name === "mobile-chrome")
+    await filters.getByRole("button", { name: "Filters" }).click();
   await apply(
     () => filters.getByLabel("From", { exact: true }).fill(lagosToday()),
     new RegExp(`from=${lagosToday()}`),
@@ -367,17 +371,17 @@ test("a review offers its decisions only once ready, with a keyboard-safe refusa
   await expect(page.getByRole("main")).toContainText("Waiting for Finance's bank check.");
   await expect(page.getByRole("button", { name: "Ask for changes" })).toHaveCount(0);
 
-  // The seeded car waiting in Compliance's queue has both decisions, after Show.
+  // The seeded car waiting in Compliance's queue has both decisions once its documents are shown.
   await page.goto("/admin/compliance?kind=cars");
   await page.locator('main a[href^="/admin/compliance/cars/"]').first().click();
   await page.waitForURL(/\/admin\/compliance\/cars\/[0-9a-f-]{36}/);
   const ask = page.getByRole("button", { name: "Ask for changes" });
-  await expect(ask).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Approve", exact: true })).toBeDisabled();
-  await page.getByRole("button", { name: "Show", exact: true }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Show documents" }).click();
   await ask.click();
   const dialog = page.getByRole("dialog", { name: "Ask for changes" });
-  await expect(dialog.getByRole("group", { name: "What needs changing" })).toBeVisible();
+  await expect(dialog.getByRole("group", { name: "What needs to change" })).toBeVisible();
   // A select is named by its label alone.
   await expect(dialog.getByRole("combobox", { name: "Reason", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -386,12 +390,11 @@ test("a review offers its decisions only once ready, with a keyboard-safe refusa
   await expectNoHorizontalOverflow(page);
 });
 
-test("an in-person check is recorded from a trip review's More menu", async ({ page }) => {
+test("an in-person check is recorded from a trip review", async ({ page }) => {
   await loginAsAdmin(page);
   await page.goto("/admin/compliance?kind=trips");
   await page.locator('main a[href^="/admin/compliance/trips/"]').last().click();
-  await page.getByRole("main").getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Record in-person check" }).click();
+  await page.getByRole("button", { name: "Record in-person check" }).click();
   const dialog = page.getByRole("dialog", { name: "Record in-person check" });
   await expect(dialog.getByRole("radio", { name: "Failed" })).toBeVisible();
   await dialog.getByRole("radio", { name: "Passed" }).check();
@@ -448,7 +451,7 @@ test("Driver payouts has five tabs and lists what was paid", async ({ page }) =>
   ).toBeVisible();
 });
 
-test("weekly pay terms show their history and publishing controls", async ({ page }) => {
+test("weekly pay terms show what is paid and how to change it", async ({ page }) => {
   await loginAsAdmin(page);
   await openCampaign(page, "Marula Kitchens — Abuja Lunch Routes");
   await page
@@ -457,13 +460,12 @@ test("weekly pay terms show their history and publishing controls", async ({ pag
     .click();
   await page.waitForURL("**tab=money*");
   const terms = page.getByRole("region", { name: "Pay terms" });
-  await expect(terms.getByRole("table", { name: "Pay history" })).toBeVisible();
-  await expect(terms.getByRole("columnheader", { name: "From", exact: true })).toBeVisible();
-  await expect(terms.getByText(/a week for 40 hours in the campaign area/)).toBeVisible();
+  // The seed sets the pay once, so one line says it all; a second entry adds the history table.
+  await expect(terms.getByText(/a week for 40 hours in the campaign area, since /)).toBeVisible();
   await terms.getByRole("button", { name: "Change pay terms" }).click();
   const change = page.getByRole("dialog", { name: "Change pay terms" });
   await expect(change.getByLabel("Weekly amount (₦)")).toBeVisible();
-  await expect(change.getByRole("button", { name: "Publish" })).toBeVisible();
+  await expect(change.getByRole("button", { name: "Save pay terms" })).toBeVisible();
 });
 
 test("Corrections offers a new correction and lists the orders", async ({ page }) => {

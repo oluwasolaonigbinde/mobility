@@ -23,7 +23,7 @@ export function driverPayNeeded(
   need: NonNullable<Change["driver_pay"]>,
   currency?: string,
 ): string {
-  if (Number(need.short_amount) === 0) return "None: the driver pay limit covers it";
+  if (Number(need.short_amount) === 0) return "None";
   const money = (amount: string | number) => formatMoney(amount, currency);
   const rise = minus(need.limit_needed_amount, need.limit_amount);
   return [
@@ -60,10 +60,19 @@ export const isOwnDateChange = (
 export function whoActsNext(change: Pick<Change, "status" | "driver_pay">): string {
   if (change.status === "pending_admin") return "Operations must approve or reject it";
   if (isCovered(change)) return "Operations must apply it";
+  const finance = `Finance must ${raiseLimit(change.driver_pay!)}`;
   return change.driver_pay?.owing
-    ? `${priceWait(change.driver_pay.owing)}, then Finance must approve the funding for it`
-    : "Finance must approve the funding for it";
+    ? `${priceWait(change.driver_pay.owing)}, then ${finance}`
+    : finance;
 }
+
+/** What Finance does: raise the limit in force when it is too low, else approve the funding. */
+export const raiseLimit = (
+  need: Pick<NonNullable<Change["driver_pay"]>, "limit_amount" | "limit_needed_amount">,
+) =>
+  Number(need.limit_amount) && minus(need.limit_needed_amount, need.limit_amount) > 0
+    ? "raise the driver pay limit"
+    : "approve the funding for it";
 
 type Dates = { start_at?: string | null; end_at?: string | null };
 
@@ -73,9 +82,19 @@ export function shorterDates(change: Pick<Change, "impact_preview">): Dates | un
   return before && after && daysLeft(after) < daysLeft(before) ? after : undefined;
 }
 
-/** "before Mon 11 Jan, 00:00": a change still waiting then can never apply. */
+/** "before the campaign ends, Mon 11 Jan, 00:00": a change still waiting then can never apply. */
 export function changeDeadline(change: Pick<Change, "campaign_end_at">): string {
-  return change.campaign_end_at
-    ? `before ${formatDayTime(change.campaign_end_at)}`
-    : "before the campaign ends";
+  const day = change.campaign_end_at ? `, ${formatDayTime(change.campaign_end_at)}` : "";
+  return `before the campaign ends${day}`;
+}
+
+/** What a change asks for: "New dates", "New budget", "New dates and budget". */
+export function changeTitle(change: Pick<Change, "classifications" | "proposed_changes">): string {
+  if (isFreeExtension(change)) return "Free extra time";
+  const asks = (keys: string[]) => keys.some((key) => key in change.proposed_changes);
+  const parts = [
+    asks(["start_at", "end_at"]) && "dates",
+    asks(["budget_amount", "daily_budget_amount"]) && "budget",
+  ].filter(Boolean);
+  return parts.length ? `New ${parts.join(" and ")}` : "Change request";
 }

@@ -285,7 +285,7 @@ describe("driver trip BFF actions", () => {
     );
     await expect(reconcileTripEvidenceAction(TRIP_ID)).resolves.toEqual({
       outcome: "unknown",
-      error: "That didn't work. Please try again.",
+      error: "That didn't work. Try again.",
     });
   });
 

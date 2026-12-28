@@ -1,9 +1,8 @@
-import { DataTable } from "@/components/staff/data-table";
+import { DataTable, TableToolbar } from "@/components/staff/data-table";
+import { ListFoot } from "@/components/staff/list-foot";
 import { Empty, Unavailable } from "@/components/staff/states";
-import { Pagination } from "@/components/ui/pagination";
-import { FilterChips } from "@/components/ui/tabs";
 import { adminValueFailure } from "@/lib/api/admin-read";
-import { sourceCount, type readSourceCounts } from "@/lib/staff/counts";
+import { counted, sourceCount, type readSourceCounts } from "@/lib/staff/counts";
 import { offsetOf, oneOf } from "@/lib/staff/query";
 import { WORK_SOURCES } from "@/lib/staff/workspaces";
 import { readQueueSource } from "../../work-queue";
@@ -39,8 +38,7 @@ export async function Funding({
     FUNDING_VIEWS.find((item) => (sourceCount(counts, item.source) ?? 0) > 0) ??
     FUNDING_VIEWS[0];
   const offset = offsetOf(query.offset);
-  const href = (show: string, next = 0) =>
-    paymentsHref({ tab: "funding", show, offset: next || undefined });
+  const href = (next: number) => paymentsHref({ tab: "funding", show: view.value, offset: next });
   const read = await readQueueSource(view.source, PAGE, offset);
   let rows: Row[] | undefined;
   try {
@@ -51,19 +49,25 @@ export async function Funding({
   const label = WORK_SOURCES[view.source]!.label;
   return (
     <>
-      <FilterChips
+      <TableToolbar
         label="Funding work"
-        items={FUNDING_VIEWS.map((item) => ({
-          href: href(item.value),
-          label: WORK_SOURCES[item.source]!.label,
-          active: item.value === view.value,
-          // A kind with nothing waiting shows no number, as the tabs do.
-          count: sourceCount(counts, item.source) || undefined,
-        }))}
+        autoApply
+        hidden={{ tab: "funding" }}
+        filters={[
+          {
+            name: "show",
+            label: "Show",
+            value: view.value,
+            options: FUNDING_VIEWS.map((item) => ({
+              value: item.value,
+              label: counted(WORK_SOURCES[item.source]!.label, sourceCount(counts, item.source)),
+            })),
+          },
+        ]}
       />
       <section className="staff-surface" aria-label={label}>
         {!rows ? (
-          <Unavailable retryHref={href(view.value, offset)} />
+          <Unavailable what="funding" retryHref={href(offset)} />
         ) : (
           <DataTable
             caption={label}
@@ -74,15 +78,10 @@ export async function Funding({
             columns={fundingLedger(rows)}
           />
         )}
+        {rows && read ? (
+          <ListFoot total={read.total} limit={PAGE} offset={offset} hrefFor={href} />
+        ) : null}
       </section>
-      {rows && read ? (
-        <Pagination
-          total={read.total}
-          limit={PAGE}
-          offset={offset}
-          hrefFor={(next) => href(view.value, next)}
-        />
-      ) : null}
     </>
   );
 }

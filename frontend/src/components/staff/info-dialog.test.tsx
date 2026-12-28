@@ -34,7 +34,10 @@ describe("InfoDialog", () => {
     fireEvent.click(button);
     const dialog = screen.getByRole("dialog", { name: "TXM-2026-000010" });
     expect(dialog).toHaveAttribute("open");
+    expect(dialog).not.toHaveClass("staff-dialog-wide");
     expect(screen.getByText("Invoice body")).toBeVisible();
+    // A long invoice opens at its top, not at the first button at its foot.
+    expect(screen.getByRole("heading", { name: "TXM-2026-000010" })).toHaveFocus();
     expect(screen.queryByRole("button", { name: "Print or save as PDF" })).toBeNull();
     // A second click while open changes nothing.
     fireEvent.click(button);
@@ -53,7 +56,12 @@ describe("InfoDialog", () => {
     fireEvent.click(view(true));
     const dialog = screen.getByRole("dialog", { name: "TXM-2026-000010" });
     expect(dialog).toHaveAttribute("open");
-    fireEvent.click(screen.getByRole("button", { name: "Print or save as PDF" }));
+    // Only a document takes the wide page.
+    expect(dialog).toHaveClass("staff-dialog-wide");
+    const printButton = screen.getByRole("button", { name: "Print or save as PDF" });
+    expect(printButton).toHaveClass("staff-btn-primary");
+    expect(screen.getAllByRole("button", { name: "Close" })[0]).toHaveClass("staff-btn-secondary");
+    fireEvent.click(printButton);
     expect(print).toHaveBeenCalledOnce();
     fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]!);
     expect(dialog).not.toHaveAttribute("open");

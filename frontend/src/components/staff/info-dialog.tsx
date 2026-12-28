@@ -4,7 +4,8 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { DialogClose } from "@/components/ui/dialog-close";
 
 /**
- * A button that shows something to read in a dialog, with Close and, when asked, Print.
+ * A button that shows something to read in a dialog, with Close and, for a document, Print:
+ * a document is as wide as its page, anything else as wide as every other dialog.
  * The content mounts only while open, so the page itself prints as itself.
  */
 export function InfoDialog({
@@ -31,11 +32,14 @@ export function InfoDialog({
   // Opened by its address value, the content is ready from the first render.
   const [open, setOpen] = useState(Boolean(openParam));
   const titleId = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
   const display = () => {
     const node = dialog.current;
     if (!node || node.open) return;
     if (typeof node.showModal === "function") node.showModal();
     else node.setAttribute("open", "");
+    // The browser would focus the first button, at the foot: a long invoice opened at its end.
+    heading.current?.focus();
   };
   const show = () => {
     setOpen(true);
@@ -66,30 +70,34 @@ export function InfoDialog({
       </button>
       <dialog
         ref={dialog}
-        className="staff-dialog staff-dialog-wide"
+        className={`staff-dialog ${print ? "staff-dialog-wide" : ""}`}
         aria-labelledby={titleId}
         onClose={() => {
           setOpen(false);
           forget();
         }}
       >
-        <h2 id={titleId} className="staff-dialog-title">
+        <h2 ref={heading} id={titleId} className="staff-dialog-title" tabIndex={-1}>
           {title}
         </h2>
         {open ? <div className="staff-dialog-body">{children}</div> : null}
         <div className="staff-dialog-actions">
+          <button
+            type="button"
+            className={`staff-btn ${print ? "staff-btn-secondary" : "staff-btn-primary"}`}
+            onClick={close}
+          >
+            Close
+          </button>
           {print ? (
             <button
               type="button"
-              className="staff-btn staff-btn-secondary"
+              className="staff-btn staff-btn-primary"
               onClick={() => window.print()}
             >
               Print or save as PDF
             </button>
           ) : null}
-          <button type="button" className="staff-btn staff-btn-primary" onClick={close}>
-            Close
-          </button>
         </div>
         <DialogClose onClick={close} />
       </dialog>

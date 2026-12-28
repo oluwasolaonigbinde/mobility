@@ -55,7 +55,6 @@ describe("retained font variables stay wired", () => {
   it.each([
     "--font-plex-mono",
     "--font-inter",
-    "--font-fraunces",
     "--font-archivo",
     "--font-poppins",
     "--font-big-shoulders",
@@ -107,13 +106,12 @@ describe("family declarations keep the approved fallback and preload shape", () 
   /**
    * next/font/google emits a metric-adjusted fallback face for every family in
    * its precalculated metrics table. Big Shoulders is absent from that table, so
-   * the approved output has no fallback for it; the other six each have exactly
+   * the approved output has no fallback for it; the others each have exactly
    * one. See coverage/correction-fonts/face-tuple-comparison.log.
    */
   const EXPECTED_FALLBACKS: Record<string, number> = {
     "archivo.ts": 1,
     "big-shoulders.ts": 0,
-    "fraunces.ts": 1,
     "ibm-plex-mono.ts": 1,
     "inter.ts": 1,
     "poppins.ts": 1,

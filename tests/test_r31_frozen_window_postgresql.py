@@ -13,8 +13,9 @@ from conftest import (
     create_test_vehicle,
     fetch_user_by_email,
 )
+from database_guards import lift_guards
 from payout_fixtures import create_payout_revision
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from test_campaign_assignments import create_postgres_offer
 from test_trips import PASSWORD, create_trip_ready_graph
 
@@ -25,6 +26,7 @@ from app.core.errors import AppError
 from app.models.campaign import Campaign, CreativeStatus
 from app.models.campaign_assignment import CampaignAssignment, CampaignAssignmentStatus
 from app.models.driver import DriverOnboardingStatus
+from app.models.installation_evidence import InstallationEvidenceSubmission
 from app.models.payout import AssignmentRuleBinding, CampaignPayoutRuleRevision
 from app.models.trip import TripSession
 from app.models.user import UserRole
@@ -87,6 +89,20 @@ def test_frozen_start_survives_earlier_mutable_campaign_start(
     asyncio.run(exercise())
 
 
+def keep_photos_approved(db, until) -> None:
+    """On a Monday the job ends more than the photos' seven days from now."""
+
+    async def run() -> None:
+        async with db() as session:
+            await lift_guards(session, InstallationEvidenceSubmission)
+            await session.execute(
+                update(InstallationEvidenceSubmission).values(approved_until=until)
+            )
+            await session.commit()
+
+    asyncio.run(run())
+
+
 def test_campaign_extension_and_trip_start_serialize_on_frozen_assignment_window(
     postgis_db_sessionmaker,
     settings,
@@ -103,6 +119,7 @@ def test_campaign_extension_and_trip_start_serialize_on_frozen_assignment_window
         driver_email="r31-old-driver@example.com",
         plate_number="R31-OLD",
     )
+    keep_photos_approved(postgis_db_sessionmaker, frozen_end + timedelta(days=1))
     advertiser = fetch_user_by_email(
         postgis_db_sessionmaker,
         "r31-advertiser@example.com",
@@ -340,6 +357,7 @@ def test_campaign_extension_and_trip_start_serialize_on_frozen_assignment_window
         assignment_id=fresh_assignment_id,
         reviewed_by_user_id=admin.id,
     )
+    keep_photos_approved(postgis_db_sessionmaker, frozen_end + timedelta(days=1))
 
     async def reserve_and_start_fresh_assignment():
         async with postgis_db_sessionmaker() as session:

@@ -1,10 +1,5 @@
 import type { ReactNode } from "react";
-import {
-  ActionDialog,
-  DialogField,
-  MoreMenu,
-  type MoreItem,
-} from "@/components/staff/action-dialog";
+import { ActionDialog, DialogField, type MoreItem } from "@/components/staff/action-dialog";
 import { DataTable } from "@/components/staff/data-table";
 import { Facts } from "@/components/staff/review-layout";
 import type { components } from "@/lib/api/schema";
@@ -12,6 +7,7 @@ import { watCalendarDate } from "@/lib/billing/invoice-document";
 import { vatRateToPercentage } from "@/lib/billing/vat-percentage";
 import { formatMoney } from "@/lib/format";
 import { moneyFigure, shortDay } from "@/lib/staff/format";
+import { NamedActions } from "@/lib/staff/named-actions";
 import { chargedFor } from "../../../finance/payments/query";
 import { invoiceCorrectionAction, issueInvoiceAction, recordPaymentAction } from "./actions";
 
@@ -36,15 +32,24 @@ export const reasonField = (hint?: string) => (
   </DialogField>
 );
 
-/** A section's heading, its state chip, and its own actions on the right. */
+/** "TXM-2026-000025, issued Sun 27 Dec" */
+export const issuedAs = (invoice: Pick<Invoice, "invoice_number" | "issued_at">) =>
+  [invoice.invoice_number, invoice.issued_at && `issued ${shortDay(invoice.issued_at)}`]
+    .filter(Boolean)
+    .join(", ");
+
+/** A section's heading with its state chip, a few words on it, and its own actions on the right. */
 export function SectionHead({
   id,
   title,
+  detail,
   chip,
   children,
 }: {
   id: string;
   title: string;
+  /** The one or two facts that would otherwise be the section's whole body. */
+  detail?: ReactNode;
   chip?: ReactNode;
   children?: ReactNode;
 }) {
@@ -53,6 +58,7 @@ export function SectionHead({
       <div className="staff-section-name">
         <h2 id={id}>{title}</h2>
         {chip}
+        {detail ? <span className="staff-panel-meta">{detail}</span> : null}
       </div>
       <div className="staff-section-actions">{children}</div>
     </div>
@@ -110,7 +116,7 @@ export function IssueInvoice({
           ]}
         />
       }
-      confirmLabel="Issue"
+      confirmLabel="Issue invoice"
       action={issueInvoiceAction}
       hidden={{ campaign_id: campaignId, commercial_terms_id: termsId }}
     />
@@ -133,7 +139,7 @@ export function RecordPayment({
       variant={variant}
       title="Record payment"
       description={`For invoice ${invoice.invoice_number}: ${chargedFor(invoice).toLowerCase()}.`}
-      confirmLabel="Record"
+      confirmLabel="Record payment"
       action={recordPaymentAction}
       hidden={{
         campaign_id: invoice.campaign_id,
@@ -174,8 +180,8 @@ export function RecordPayment({
 export function NotesMenu({ invoice, closed = false }: { invoice: Invoice; closed?: boolean }) {
   if (invoice.status !== "issued") return null;
   return (
-    <MoreMenu
-      label="More invoice actions"
+    <NamedActions
+      links
       items={(closed ? (["credit_note"] as const) : (["credit_note", "debit_note"] as const)).map(
         (kind) => noteItem(invoice.campaign_id, invoice.id, kind),
       )}
@@ -191,6 +197,7 @@ export function NotesTable({ invoice }: { invoice: Invoice }) {
       rows={invoice.corrections}
       rowKey={(row) => row.id}
       empty={null}
+      stack="rows"
       columns={[
         {
           key: "date",
@@ -205,7 +212,7 @@ export function NotesTable({ invoice }: { invoice: Invoice }) {
         {
           key: "reason",
           header: "Reason",
-          cell: (row) => <span className="staff-clip">{row.reason}</span>,
+          cell: (row) => row.reason,
         },
         {
           key: "amount",
@@ -228,7 +235,7 @@ function noteItem(
     kind: "dialog",
     label: `Add ${name.toLowerCase()}`,
     title: name,
-    confirmLabel: "Add",
+    confirmLabel: `Add ${name.toLowerCase()}`,
     action: invoiceCorrectionAction,
     hidden: {
       campaign_id: campaignId,

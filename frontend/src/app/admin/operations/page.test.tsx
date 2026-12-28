@@ -87,7 +87,8 @@ beforeEach(() => {
 it("names the page Dashboard and its figures Now, linking each count with an exact list", async () => {
   render(await TodayPage({ searchParams: Promise.resolve({}) }));
   expect(screen.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
-  expect(screen.getByRole("heading", { level: 2, name: "Now" })).toBeVisible();
+  // The figures are named for a screen reader, with no heading of their own on the page.
+  expect(screen.queryByRole("heading", { name: "Now" })).toBeNull();
   const band = within(screen.getByRole("region", { name: "Now" }));
   const active = band.getByRole("link", { name: "4" });
   expect(active).toHaveAttribute("href", "/admin/campaigns?status=active");
@@ -121,7 +122,7 @@ it("lists what needs Operations with a filter per list, and job problems apart f
   );
   expect(chips.getAllByRole("link")).toHaveLength(3);
   const cars = within(screen.getByRole("region", { name: "Jobs to check" }));
-  const inactive = cars.getByRole("link", { name: /Not driving for 7\+ days/ });
+  const inactive = cars.getByRole("link", { name: /Not driving 7\+ days/ });
   expect(inactive).toHaveAttribute("href", "/admin/jobs?status=not_driving");
   expect(inactive).toHaveTextContent("3 cars");
   expect(cars.queryByRole("link", { name: /Car approval expired/ })).toBeNull();
@@ -176,7 +177,11 @@ it("lists an advertiser's cancellation request as Operations' to decide, opening
     "href",
     "/admin/campaigns/c3?request=m1",
   );
-  // The type says Cancellation; the line says only who asked.
+  // The chosen chip says what every row is, so no Type column repeats it; the line says who asked.
+  expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
+    "Campaign or driver",
+    "Date",
+  ]);
   expect(screen.getByText("From Lagoon Fitness")).toHaveClass("staff-sub");
   expect(screen.queryByText(/Cancellation asked/)).toBeNull();
 });

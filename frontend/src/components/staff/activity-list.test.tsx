@@ -54,7 +54,7 @@ it("says when there is no activity, and when it could not be read", () => {
   list([]);
   expect(screen.getByText("No activity yet.")).toBeVisible();
   render(<ActivityList page={undefined} offset={0} retryHref="/r" hrefFor={() => "/r"} />);
-  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load the activity.");
 });
 
 it("tells a withdrawn offer from a cancelled job", () => {
@@ -68,7 +68,7 @@ it("tells a withdrawn offer from a cancelled job", () => {
   ]);
   const items = screen.getAllByRole("listitem");
   expect(items[0]).toHaveTextContent("Offer withdrawn");
-  expect(items[1]).toHaveTextContent("Job cancelled");
+  expect(items[1]).toHaveTextContent("Car removed from campaign");
   expect(items[1]).not.toHaveTextContent("offer");
 });
 
@@ -94,4 +94,28 @@ it("names the campaign a row is about only when asked", () => {
     "/admin/campaigns/c1",
   );
   expect(screen.getAllByRole("link")).toHaveLength(1);
+});
+
+it("says nothing twice: a status move or a reason only where the words leave it out", () => {
+  const moved = (before: string, after: string, extra = {}) => ({
+    details: { status_before: before, status_after: after, ...extra },
+  });
+  list([
+    row("1", "admin.campaign_creative.approved", moved("pending_review", "approved")),
+    row("2", "admin.driver_profile.updated", moved("active", "suspended")),
+    row("3", "admin.fraud_flag.resolved", moved("open", "dismissed")),
+  ] as ActivityRow[]);
+  const items = screen.getAllByRole("listitem");
+  expect(items[0]).not.toHaveTextContent(" to ");
+  // The only trace of who suspended a driver, or of how a review ended.
+  expect(items[1]).toHaveTextContent("Active to Suspended");
+  expect(items[2]).toHaveTextContent(" to Cleared");
+  for (const item of items) expect(item).not.toHaveTextContent("·");
+});
+
+it("names Terrax Media staff when the person isn't recorded, with the day and time", () => {
+  list([row("1", "admin.fraud_flag.resolved", { actor: { kind: "staff", name: null } })]);
+  expect(screen.getByRole("listitem")).toHaveTextContent(
+    /Terrax Media staff, Mon 30 Nov(?: 2026)?, 10:00$/,
+  );
 });

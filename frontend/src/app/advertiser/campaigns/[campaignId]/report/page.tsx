@@ -1,9 +1,11 @@
-﻿import { notFound } from "next/navigation";
+import { notFound } from "next/navigation";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import { requireRole } from "@/lib/auth/current-user";
 import { Reports } from "../../../reports/report-list";
+import { startedCampaigns } from "../../../reports/started";
 import { loadAdvertiserPageData } from "@/lib/advertiser/page-data";
+import { offsetOf } from "@/lib/staff/query";
 import { DataUnavailable } from "@/components/ui/data-unavailable";
 import { PageHeader } from "@/components/ui/page-header";
 
@@ -11,8 +13,10 @@ export const metadata = { title: "Campaign reports" };
 
 export default async function CampaignReportPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ campaignId: string }>;
+  searchParams: Promise<{ offset?: string }>;
 }) {
   const { campaignId } = await params;
   const me = await requireRole("advertiser");
@@ -26,25 +30,33 @@ export default async function CampaignReportPage({
   if (!result.available) {
     if (result.reason === "missing") notFound();
     return (
-      <DataUnavailable
-        what="Your reports"
-        reason={result.reason}
-        retryHref={`/advertiser/campaigns/${campaignId}/report`}
-      />
+      <>
+        <PageHeader title="Reports" />
+        <DataUnavailable
+          what="Your reports"
+          reason={result.reason}
+          retryHref={`/advertiser/campaigns/${campaignId}/report`}
+        />
+      </>
     );
   }
   const data = result.data;
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date());
+  const now = new Date();
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(now);
   return (
-    <div className="space-y-6">
-      <PageHeader title={`${data.name} reports`} />
-      <Reports
-        key={sessionScope}
-        sessionScope={sessionScope}
-        campaigns={[{ id: data.id, name: data.name }]}
-        today={today}
-        campaignId={campaignId}
-      />
-    </div>
+    <Reports
+      key={sessionScope}
+      title={data.name}
+      sessionScope={sessionScope}
+      campaigns={startedCampaigns([data], now)}
+      today={today}
+      offset={offsetOf((await searchParams).offset)}
+      campaignId={campaignId}
+      noCampaigns={
+        data.status === "cancelled"
+          ? "This campaign was cancelled before it started, so it has no reports."
+          : "Reports are available once your campaign starts."
+      }
+    />
   );
 }

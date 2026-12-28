@@ -1,17 +1,26 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button, buttonClass } from "@/components/ui/button";
+import { Done } from "@/components/ui/done";
+import { Field, SelectField } from "@/components/ui/field";
+import { PageHeader } from "@/components/ui/page-header";
+import { Pagination } from "@/components/ui/pagination";
 import { Panel } from "@/components/ui/panel";
-import { Button } from "@/components/ui/button";
-import { Field } from "@/components/ui/field";
+import { StatusChip } from "@/components/ui/status-chip";
 import { formatDateRange } from "@/lib/format";
 import { advertiserReportKind } from "@/lib/status/advertiser";
 import type { components } from "@/lib/api/schema";
 
 type ReportList = components["schemas"]["CampaignReportList"];
 type RequestBody = components["schemas"]["CampaignReportCreate"];
-type Campaign = { id: string; name: string };
+/** `start` and `end` are the campaign's first and last day in Nigeria (YYYY-MM-DD). */
+type Campaign = { id: string; name: string; start: string; end: string };
+
+const PAGE_SIZE = 25;
+const UNCERTAIN = "Your last request may not have gone through.";
 
 function subscribeToStorage(callback: () => void) {
   window.addEventListener("storage", callback);
@@ -22,32 +31,55 @@ const subscribeToNothing = () => () => {};
 
 async function readReports(url: string): Promise<ReportList> {
   const response = await fetch(url, { cache: "no-store" });
-  if (!response.ok) throw new Error("Reports could not be loaded");
+  if (!response.ok) throw new Error("Reports couldn't be loaded.");
   return response.json() as Promise<ReportList>;
 }
 
+/** The day `days` before one, both YYYY-MM-DD. */
+const daysBefore = (day: string, days: number) =>
+  new Date(Date.parse(`${day}T00:00:00Z`) - days * 86400000).toISOString().slice(0, 10);
+
+const min = (one: string, other: string) => (one < other ? one : other);
+
+/** The page's title with "Create a report" beside it, the form when asked for, and the reports. */
 export function Reports({
+  title,
   campaigns,
+  noCampaigns,
   today,
+  offset,
   campaignId,
   sessionScope,
 }: {
+  title: string;
+  /** The ones a report can be made for. */
   campaigns: Campaign[];
+  /** Shown instead of the form while there are none. */
+  noCampaigns: string;
   today: string;
+  /** Where the list starts, from the address. */
+  offset: number;
+  /** One campaign's own tab. */
   campaignId?: string;
   sessionScope: string;
 }) {
   const queryClient = useQueryClient();
-  const [offset, setOffset] = useState(0);
+  const router = useRouter();
+  const page = campaignId ? `/advertiser/campaigns/${campaignId}/report` : "/advertiser/reports";
   const [selection, setSelection] = useState(campaignId || "all");
-  const yesterday = new Date(Date.parse(today + "T00:00:00Z") - 86400000)
-    .toISOString()
-    .slice(0, 10);
-  const [start, setStart] = useState(yesterday);
-  const [end, setEnd] = useState(yesterday);
+  const yesterday = daysBefore(today, 1);
+  // The last seven days, within the campaign on its own tab: one day alone is often blank,
+  // because a result needs three cars.
+  const own = campaignId ? campaigns[0] : undefined;
+  const last = own?.end && own.end < yesterday ? own.end : yesterday;
+  const week = daysBefore(last, 6);
+  const [start, setStart] = useState(own && own.start > week ? min(own.start, last) : week);
+  const [end, setEnd] = useState(last);
+  const [opened, setOpened] = useState(false);
   const [pendingRequest, setPending] = useState<RequestBody | null>(null);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [done, setDone] = useState("");
   const storageKey = `campaign-report-request:${sessionScope}:${campaignId || "all"}`;
   const queryKey = ["campaign-reports", sessionScope, campaignId, offset];
   const url = `/api/advertiser/reports?${new URLSearchParams({
@@ -101,7 +133,9 @@ export function Reports({
     };
     setPending(payload);
     setBusy(true);
-    setMessage("");
+    setOpened(true);
+    setError("");
+    setDone("");
     try {
       sessionStorage.setItem(storageKey, JSON.stringify(payload));
     } catch {
@@ -113,177 +147,208 @@ export function Reports({
         headers: { "content-type": "application/json" },
         body: JSON.stringify(payload),
       });
-      await response.json();
-      if (!response.ok) {
-        if (response.status >= 400 && response.status < 500) {
-          setPending(null);
-          try {
-            sessionStorage.removeItem(storageKey);
-          } catch {
-            /* optional */
-          }
-        }
-        throw new Error("We couldn't confirm this request. Check the list before trying again.");
-      }
+      const answer = (await response.json()) as { error?: { message?: string } };
+      const refused = response.status >= 400 && response.status < 500;
+      if (!response.ok && !refused) throw new Error("No clear answer");
       setPending(null);
       try {
         sessionStorage.removeItem(storageKey);
       } catch {
         /* optional */
       }
-      setMessage("Report requested. Its downloads will appear when it is ready.");
-      setOffset(0);
+      if (refused) {
+        setError(answer.error?.message ?? "Your report wasn't created. Try again.");
+        return;
+      }
+      setDone("Report requested. Its downloads will appear when it is ready.");
+      if (offset) router.push(page);
       await queryClient.invalidateQueries({ queryKey: ["campaign-reports", sessionScope] });
-    } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "We couldn't confirm your request. Check the list before trying again.",
-      );
+    } catch {
+      setError(UNCERTAIN);
     } finally {
       setBusy(false);
     }
   }
 
+  const problem = error || (restored && !busy ? UNCERTAIN : "");
+  const canCreate = campaigns.length > 0;
+  const formOpen =
+    canCreate && (opened || Boolean(pending) || (reports.isSuccess && !reports.data.total));
   return (
-    <div className="space-y-6">
-      <Panel className="p-5 md:p-6">
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void requestReport();
-          }}
-          className="space-y-4"
-        >
-          <h2 className="font-display text-xl font-semibold">Download a report</h2>
-          <p className="text-muted text-sm">
-            Choose Nigeria calendar dates (WAT). Today&apos;s daily figures aren&apos;t ready yet.
-          </p>
-          <div className="grid gap-4 md:grid-cols-2">
-            <label className="text-ink flex min-w-0 flex-col gap-1.5 text-sm font-medium md:col-span-2">
-              Campaign
-              <select
-                aria-label="Campaign"
-                className="border-edge bg-raised focus:border-amber h-11 min-w-0 rounded-lg border px-3.5 text-sm font-normal focus:outline-none"
-                value={pending ? pending.campaign_id || "all" : selection}
-                disabled={locked || !!pending || !!campaignId}
-                onChange={(event) => setSelection(event.target.value)}
-              >
-                {!campaignId ? <option value="all">All my campaigns</option> : null}
-                {campaigns.map((campaign) => (
-                  <option key={campaign.id} value={campaign.id}>
-                    {campaign.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Field
-              label="From"
-              aria-label="From"
-              type="date"
-              required
-              value={pending?.start_date || start}
-              max={end || yesterday}
-              disabled={locked || !!pending}
-              onChange={(event) => setStart(event.target.value)}
-            />
-            <Field
-              label="To"
-              aria-label="To"
-              type="date"
-              required
-              value={pending?.end_date || end}
-              min={start}
-              // Today's figures aren't ready, so the latest day to report on is yesterday (WAT).
-              max={yesterday}
-              disabled={locked || !!pending}
-              onChange={(event) => setEnd(event.target.value)}
-            />
-          </div>
-          <Button type="submit" disabled={locked || !campaigns.length}>
-            {busy ? "Checking…" : pending ? "Check if it went through" : "Create report"}
-          </Button>
-          <p role="status" className="text-muted text-sm">
-            {message ||
-              (restored
-                ? "Your last request may not have gone through. Check it before creating another report."
-                : "")}
-          </p>
-          <p className="text-muted max-w-3xl text-sm leading-relaxed">
-            The PDF has charts and pictures of your advert. The CSV has the same results for a
-            spreadsheet. Views are estimates. To protect drivers&apos; privacy, we only show a
-            result when at least three cars drove, and only for finished days. A hidden result is
-            not zero.
-          </p>
-        </form>
-      </Panel>
-      <section aria-label="Reports" className="space-y-4">
-        <h2 className="font-display text-xl font-semibold">Reports</h2>
+    <div>
+      <PageHeader
+        title={title}
+        actions={
+          canCreate && !formOpen ? (
+            <Button onClick={() => setOpened(true)}>Create a report</Button>
+          ) : null
+        }
+      />
+      {formOpen ? (
+        <Panel className="mb-6 p-5 md:p-6">
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void requestReport();
+            }}
+            className="space-y-4"
+          >
+            <h2 className="font-display text-xl font-semibold">Create a report</h2>
+            <div className="grid gap-4 md:grid-cols-2">
+              {campaignId ? null : (
+                <div className="min-w-0 md:col-span-2">
+                  <SelectField
+                    label="Campaign"
+                    autoFocus={opened}
+                    value={pending ? pending.campaign_id || "all" : selection}
+                    disabled={locked || !!pending}
+                    onChange={(event) => setSelection(event.target.value)}
+                  >
+                    <option value="all">All my campaigns</option>
+                    {campaigns.map((campaign) => (
+                      <option key={campaign.id} value={campaign.id}>
+                        {campaign.name}
+                      </option>
+                    ))}
+                  </SelectField>
+                </div>
+              )}
+              <Field
+                label="From"
+                type="date"
+                autoFocus={opened && Boolean(campaignId)}
+                required
+                value={pending?.start_date || start}
+                max={end || yesterday}
+                disabled={locked || !!pending}
+                onChange={(event) => setStart(event.target.value)}
+              />
+              <Field
+                label="To"
+                hint="Up to yesterday"
+                type="date"
+                required
+                value={pending?.end_date || end}
+                min={start}
+                // Today's figures aren't ready, so the latest day to report on is yesterday (WAT).
+                max={yesterday}
+                disabled={locked || !!pending}
+                onChange={(event) => setEnd(event.target.value)}
+              />
+            </div>
+            {problem ? (
+              <p role="alert" className="text-coral text-sm">
+                {problem}
+              </p>
+            ) : null}
+            {done ? <Done>{done}</Done> : null}
+            <Button type="submit" disabled={locked}>
+              {busy ? "Checking…" : pending ? "Check if it went through" : "Create report"}
+            </Button>
+          </form>
+        </Panel>
+      ) : null}
+      {canCreate ? null : <p className="text-muted mb-6 text-sm">{noCampaigns}</p>}
+      <section aria-label="Reports">
         {reports.isPending ? (
           <p role="status" className="text-muted text-sm">
             Loading reports…
           </p>
         ) : reports.isError ? (
-          <div role="alert" className="space-y-3">
-            <p>Reports could not be loaded.</p>
-            <Button variant="ghost" onClick={() => void reports.refetch()}>
-              Try again
-            </Button>
-          </div>
+          <Panel role="alert" className="p-5">
+            <p>
+              Reports couldn&apos;t be loaded.{" "}
+              <button
+                type="button"
+                onClick={() => void reports.refetch()}
+                className="text-green font-semibold hover:underline"
+              >
+                Try again
+              </button>
+            </p>
+          </Panel>
         ) : (
           <>
-            {!reports.data.items.length ? (
-              <Panel className="text-muted p-5 text-sm">No reports yet.</Panel>
-            ) : (
-              reports.data.items.map((report) => (
-                <Panel key={report.id} className="space-y-3 p-5">
-                  <h3 className="text-ink font-semibold">
-                    {report.campaigns.map((campaign) => campaign.name).join(", ")}
-                  </h3>
-                  <p className="text-muted text-sm">
-                    {formatDateRange(report.start_date, report.end_date)} ·{" "}
-                    {advertiserReportKind(report.kind)}
-                    {report.version > 1 ? ` · Updated version ${report.version}` : ""}
-                  </p>
-                  {report.status === "ready" ? (
-                    <div className="flex flex-wrap gap-3">
-                      {["csv", "pdf"].map((format) => (
-                        <a
-                          key={format}
-                          className="border-edge bg-raised text-ink hover:border-edge-strong inline-flex h-11 items-center justify-center rounded-lg border px-5 text-sm font-medium transition-colors"
-                          href={`/api/advertiser/reports/${report.id}/download?format=${format}&legacy=${report.legacy}`}
-                        >
-                          Download {format.toUpperCase()}
-                        </a>
-                      ))}
-                    </div>
-                  ) : (
-                    <p role="status" className="text-muted text-sm">
-                      {report.status === "queued" ? "Preparing report…" : report.error}
-                    </p>
-                  )}
-                </Panel>
-              ))
-            )}
-            <div className="flex gap-4">
-              <Button
-                variant="ghost"
-                disabled={!offset}
-                onClick={() => setOffset(Math.max(0, offset - 25))}
-              >
-                Previous
-              </Button>
-              <Button
-                variant="ghost"
-                disabled={offset + 25 >= reports.data.total}
-                onClick={() => setOffset(offset + 25)}
-              >
-                Next
-              </Button>
-            </div>
+            {reports.data.items.length ? (
+              <Panel>
+                <ul className="divide-edge/60 divide-y">
+                  {reports.data.items.map((report) => (
+                    <ReportRow
+                      key={report.id}
+                      report={report}
+                      ownTab={Boolean(campaignId) && report.campaigns.length === 1}
+                    />
+                  ))}
+                </ul>
+              </Panel>
+            ) : canCreate && !offset ? (
+              <p className="text-muted text-sm">No reports yet.</p>
+            ) : null}
+            <Pagination
+              total={reports.data.total}
+              limit={PAGE_SIZE}
+              offset={offset}
+              hrefFor={(to) => (to ? `${page}?offset=${to}` : page)}
+            />
           </>
         )}
+        {canCreate ? (
+          <p className="text-muted mt-4 max-w-3xl text-sm leading-relaxed">
+            Views are estimates. To protect drivers&apos; privacy, we only show a result when at
+            least three cars drove, and only for finished days. A hidden result is not zero.
+          </p>
+        ) : null}
       </section>
     </div>
+  );
+}
+
+const DOWNLOADS = [
+  ["pdf", "PDF"],
+  ["csv", "Spreadsheet (CSV)"],
+] as const;
+
+function ReportRow({
+  report,
+  ownTab,
+}: {
+  report: ReportList["items"][number];
+  /** The page's title names the campaign already. */
+  ownTab: boolean;
+}) {
+  const kind = advertiserReportKind(report.kind);
+  const title = ownTab ? kind : report.campaigns.map((campaign) => campaign.name).join(", ");
+  const dates = formatDateRange(report.start_date, report.end_date);
+  return (
+    <li className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between md:px-5">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h2 className="min-w-0 font-semibold break-words">{title}</h2>
+          {report.version > 1 ? <StatusChip>Updated</StatusChip> : null}
+        </div>
+        <p className="text-muted mt-1 flex flex-wrap gap-x-5 text-sm">
+          <span>{dates}</span>
+          {ownTab ? null : <span>{kind}</span>}
+        </p>
+      </div>
+      {report.status === "ready" ? (
+        <div className="flex shrink-0 flex-wrap gap-3">
+          {DOWNLOADS.map(([format, label]) => (
+            <a
+              key={format}
+              className={buttonClass("ghost")}
+              aria-label={`${label}, ${title}, ${dates}`}
+              href={`/api/advertiser/reports/${report.id}/download?format=${format}&legacy=${report.legacy}`}
+            >
+              {label}
+            </a>
+          ))}
+        </div>
+      ) : (
+        <p role="status" className="text-muted text-sm">
+          {report.status === "queued" ? "Preparing report…" : report.error}
+        </p>
+      )}
+    </li>
   );
 }

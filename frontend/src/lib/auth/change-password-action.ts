@@ -13,10 +13,13 @@ import { env } from "@/lib/env";
 
 export interface ChangePasswordState {
   error?: string;
+  done?: string;
   fieldErrors?: Partial<Record<"currentPassword" | "newPassword" | "confirmPassword", string>>;
 }
 
+/** `forced`: the person was stopped until they changed it, so they go on to their home page. */
 export async function changePasswordAction(
+  forced: boolean,
   _previous: ChangePasswordState,
   formData: FormData,
 ): Promise<ChangePasswordState> {
@@ -36,6 +39,7 @@ export async function changePasswordAction(
     };
   }
 
+  let home: string;
   try {
     const ip = loginClientIpHeader(await headers(), env().LOGIN_RATE_LIMIT_RELAY_CLIENT_IP_HEADER);
     const api = createRelayedApiClient(await getSessionToken(), ip);
@@ -45,9 +49,9 @@ export async function changePasswordAction(
         new_password: parsed.data.newPassword,
       },
     });
-    if (!data) return { error: CHANGE_PASSWORD_COPY.emptyResponse };
+    if (!data) return { error: CHANGE_PASSWORD_COPY.changeUnconfirmed };
     await setSessionCookie(data.access_token, data.expires_in);
-    redirect(roleHome(data.user.role));
+    home = roleHome(data.user.role);
   } catch (error) {
     unstable_rethrow(error);
     if (error instanceof ApiError) {
@@ -57,6 +61,8 @@ export async function changePasswordAction(
       }
       return { error: publicActionError(error) };
     }
-    throw error;
+    return { error: CHANGE_PASSWORD_COPY.changeUnconfirmed };
   }
+  if (forced) redirect(home);
+  return { done: CHANGE_PASSWORD_COPY.changed };
 }

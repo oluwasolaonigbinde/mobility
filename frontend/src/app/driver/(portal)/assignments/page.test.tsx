@@ -63,11 +63,10 @@ describe("DriverAssignmentsPage history availability", () => {
 
     render(await DriverAssignmentsPage({}));
 
-    expect(screen.getByRole("alert")).toHaveTextContent(/your jobs can't be shown/i);
     expect(screen.getByRole("alert")).toHaveTextContent(
-      /couldn't load your current or finished jobs\. Try again shortly\./i,
+      /^Your jobs couldn't be loaded\s*Try again shortly\./,
     );
-    expect(screen.queryByText("No jobs yet")).not.toBeInTheDocument();
+    expect(screen.queryByText(/No jobs yet/)).not.toBeInTheDocument();
   });
 
   function mockJobs(items: unknown[], work_blocks: string[] | Error = []) {
@@ -108,7 +107,11 @@ describe("DriverAssignmentsPage history availability", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Two jobs are live on your account. Please contact support so we can fix it.",
     );
-    expect(screen.queryByText("Photo status is unavailable")).not.toBeInTheDocument();
+    expect(screen.queryByText("Your jobs couldn't be loaded")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Contact Terrax Media" })).toHaveAttribute(
+      "href",
+      "/driver/help",
+    );
   });
 
   it("explains who assigns offers when there are no jobs", async () => {
@@ -117,13 +120,13 @@ describe("DriverAssignmentsPage history availability", () => {
     render(await DriverAssignmentsPage({}));
 
     expect(
-      screen.getByText("Job offers appear here once Terrax Media assigns your car."),
+      screen.getByText("No jobs yet. You'll get a notification when Terrax Media offers you one."),
     ).toBeInTheDocument();
   });
 
   it("says when the driver's fleet isn't active, and never hides jobs over that read", async () => {
     const note = /^Your fleet isn't active right now, so you can't take jobs or start trips\./;
-    const empty = "Job offers appear here once Terrax Media assigns your car.";
+    const empty = "No jobs yet. You'll get a notification when Terrax Media offers you one.";
     mockJobs([], ["fleet_not_active"]);
     const first = render(await DriverAssignmentsPage({}));
     expect(screen.getByText(note)).toBeVisible();
@@ -157,8 +160,10 @@ describe("DriverAssignmentsPage history availability", () => {
         : normal(path, options),
     );
     render(await DriverAssignmentsPage({}));
-    expect(screen.getByText("Retake the branding close-up.")).toBeVisible();
-    expect(screen.queryByText("Older revision reason")).toBeNull();
+    expect(
+      screen.getByText("Your photos weren't approved: Retake the branding close-up."),
+    ).toBeVisible();
+    expect(screen.queryByText(/Older revision reason/)).toBeNull();
     expect(mocks.get).toHaveBeenCalledWith(
       "/api/v1/driver/campaign-assignments/{assignment_id}/installation-evidence",
       { params: { path: { assignment_id: "owned-job" } } },
@@ -188,7 +193,14 @@ describe("DriverAssignmentsPage history availability", () => {
         searchParams: Promise.resolve({ assignment_id: "selected-job" }),
       }),
     );
-    expect(screen.getByText("Named selected campaign")).toBeInTheDocument();
+    // One past job: its own title, already open, and the way back to the rest.
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Past job");
+    expect(screen.getByText("Named selected campaign").closest("details")).toHaveAttribute("open");
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+    expect(screen.getByRole("link", { name: "All jobs" })).toHaveAttribute(
+      "href",
+      "/driver/assignments",
+    );
     expect(mocks.get).toHaveBeenCalledWith("/api/v1/driver/campaign-assignments/{assignment_id}", {
       params: { path: { assignment_id: "selected-job" } },
     });
@@ -198,15 +210,26 @@ describe("DriverAssignmentsPage history availability", () => {
     );
   });
 
-  it("shows unavailable when a notification's selected job cannot be read", async () => {
-    mocks.get.mockResolvedValue({ error: { code: "ASSIGNMENT_NOT_FOUND" } });
-    render(
-      await DriverAssignmentsPage({
-        searchParams: Promise.resolve({ assignment_id: "other-drivers-job" }),
-      }),
+  it("says a job a link names isn't on the account, and keeps the link when a read fails", async () => {
+    const linked = { searchParams: Promise.resolve({ assignment_id: "other-drivers-job" }) };
+    mocks.get.mockRejectedValue(
+      new ApiError(404, { code: "ASSIGNMENT_NOT_FOUND", message: "Not found" }),
     );
-    expect(screen.getByRole("alert")).toHaveTextContent("Your jobs can't be shown");
-    expect(screen.queryByText("No jobs yet")).not.toBeInTheDocument();
+    const missing = render(await DriverAssignmentsPage(linked));
+    expect(screen.getByText("This job isn't on your account.")).toBeVisible();
+    expect(screen.getByRole("link", { name: "See all jobs" })).toHaveAttribute(
+      "href",
+      "/driver/assignments",
+    );
+    missing.unmount();
+
+    mocks.get.mockRejectedValue(new ApiError(503, { code: "UNAVAILABLE", message: "down" }));
+    render(await DriverAssignmentsPage(linked));
+    expect(screen.getByRole("alert")).toHaveTextContent("Your jobs couldn't be loaded");
+    expect(screen.getByRole("link", { name: /try again/i })).toHaveAttribute(
+      "href",
+      "/driver/assignments?assignment_id=other-drivers-job",
+    );
   });
 
   it("shows a retry when current photo status cannot be checked", async () => {
@@ -219,12 +242,12 @@ describe("DriverAssignmentsPage history availability", () => {
       return normalRead(path);
     });
     render(await DriverAssignmentsPage({}));
-    expect(screen.getByText("Photo status is unavailable")).toBeVisible();
+    expect(screen.getByText("Your jobs couldn't be loaded")).toBeVisible();
     expect(screen.getByRole("link", { name: /try again/i })).toHaveAttribute(
       "href",
       "/driver/assignments",
     );
-    expect(screen.queryByText("No jobs yet")).not.toBeInTheDocument();
+    expect(screen.queryByText(/No jobs yet/)).not.toBeInTheDocument();
   });
 
   it("shows concise assignment states without operational explanations", async () => {
@@ -252,16 +275,22 @@ describe("DriverAssignmentsPage history availability", () => {
     render(await DriverAssignmentsPage({}));
 
     expect(screen.getByText("Accepted")).toBeVisible();
-    expect(screen.getByText("Running")).toBeVisible();
+    // The heading above already says a running job is current.
+    expect(screen.queryByText("Running")).toBeNull();
     // The photo rule is built in (REQ-208): every current job can send its photos.
-    expect(screen.getAllByText("Next, send 5 photos of the advert on your car.")).toHaveLength(2);
+    expect(
+      screen.getAllByText("Take one photo of each side of the car and a close-up of the advert."),
+    ).toHaveLength(2);
     expect(
       screen.queryByText(/can't be sent yet|Contact Terrax Media about the next step/),
     ).toBeNull();
     expect(screen.queryByText(/checks you're still ready/)).not.toBeInTheDocument();
     expect(screen.queryByText(/authority|PWA|independent admin/i)).not.toBeInTheDocument();
   });
-  it("sends a driver ready to drive to the Home tab, named as a tab, not a house", async () => {
+  it.each([
+    [null, "Start trip"],
+    [{ id: "trip" }, "View live trip"],
+  ])("sends a driver ready to drive to Track in Home's words (trip %o)", async (trip, name) => {
     const job = {
       id: "00000000-0000-4000-8000-000000000020",
       campaign_id: "00000000-0000-4000-8000-000000000021",
@@ -291,18 +320,14 @@ describe("DriverAssignmentsPage history availability", () => {
             ],
           },
         };
+      if (path === "/api/v1/driver/trips/current") return { data: { trip } };
       throw new Error(`Unexpected request: ${path}`);
     });
 
     render(await DriverAssignmentsPage({}));
 
-    expect(
-      screen.getByText("You’re ready to drive. Start your trip on the Home tab."),
-    ).toBeVisible();
-    expect(screen.getByRole("link", { name: "Go to the Home tab →" })).toHaveAttribute(
-      "href",
-      "/driver",
-    );
+    expect(screen.getByRole("link", { name })).toHaveAttribute("href", "/driver/track");
+    expect(screen.queryByText("Installation photos")).toBeNull();
   });
   it("lists the accepted terms in words without the fingerprint or raw JSON (D38c)", async () => {
     mockJobs([
@@ -328,9 +353,10 @@ describe("DriverAssignmentsPage history availability", () => {
 
     const { container } = render(await DriverAssignmentsPage({}));
 
+    expect(screen.getByText("₦61,500.00 a week")).toBeVisible();
     expect(
       screen.getByText(
-        "₦61,500.00 a week for 40 hours in the campaign area. Fewer hours pay a share. More hours pay nothing extra. Paid every week, usually on Monday, for the week that ended on Sunday.",
+        /40 hours in the campaign area\. Fewer hours pay a share\..*usually on Monday/,
       ),
     ).toBeVisible();
     expect(screen.queryByText("Full job terms")).not.toBeInTheDocument();
@@ -349,11 +375,11 @@ describe("DriverAssignmentsPage history availability", () => {
       campaign: { name: id },
       vehicle: { plate_number: "ABC-127" },
     });
-    mockJobs([job("own", "offered", null)]);
+    mockJobs([job("own", "accepted", null)]);
     const own = render(await DriverAssignmentsPage({}));
     expect(own.container).not.toHaveTextContent(/Paid to/);
     own.unmount();
-    mockJobs([job("fleet", "offered", "Sunrise Cabs")]);
+    mockJobs([job("fleet", "accepted", "Sunrise Cabs")]);
     render(await DriverAssignmentsPage({}));
     expect(screen.getByText("Paid to Sunrise Cabs. Ask them for your share.")).toBeVisible();
   });
@@ -363,7 +389,7 @@ describe("DriverAssignmentsPage history availability", () => {
       {
         id: "blank-rate-job",
         campaign_id: "blank-rate-campaign",
-        status: "offered",
+        status: "accepted",
         offered_at: "2026-09-01T09:00:00Z",
         offer_terms: {
           currency: "NGN",
@@ -402,9 +428,33 @@ describe("DriverAssignmentsPage history availability", () => {
     expect(container.querySelector("summary")).toHaveTextContent("Finished 3 Oct 2026, 10:00");
     expect(screen.queryByText("Finished", { exact: true })).not.toBeInTheDocument();
     expect(container.querySelector("summary")).not.toHaveTextContent("Dec 2026");
-    expect(
-      screen.getByText("Started 2 Oct 2026 – Finished 3 Oct 2026, 10:00."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Started 2 Oct 2026")).toBeInTheDocument();
+  });
+
+  it("shows the five newest past jobs, then all of them", async () => {
+    mockJobs(
+      Array.from({ length: 7 }, (_, index) => ({
+        id: `past-${index}`,
+        campaign_id: "campaign",
+        status: "finished",
+        offered_at: "2026-09-01T09:00:00Z",
+        offer_terms: null,
+        ends_at: `2026-10-0${index + 1}T09:00:00Z`,
+        campaign: { name: `Past ${index + 1}` },
+        vehicle: { plate_number: "ABC-123" },
+      })),
+    );
+    const names = () => screen.getAllByText(/^Past \d$/).map((name) => name.textContent);
+    const first = render(await DriverAssignmentsPage({}));
+    expect(names()).toEqual(["Past 7", "Past 6", "Past 5", "Past 4", "Past 3"]);
+    expect(screen.getByRole("link", { name: "Show all 7" })).toHaveAttribute(
+      "href",
+      "/driver/assignments?past=all#jobs-past",
+    );
+    first.unmount();
+    render(await DriverAssignmentsPage({ searchParams: Promise.resolve({ past: "all" }) }));
+    expect(names()).toHaveLength(7);
+    expect(screen.queryByRole("link", { name: /Show all/ })).toBeNull();
   });
 
   it("tells a driver their job was carried on, and what an offer says about extensions", async () => {
@@ -426,17 +476,24 @@ describe("DriverAssignmentsPage history availability", () => {
         car_design: { id: "old", creative_type: "image" },
         new_design: { id: "new", creative_type: "image" },
       }),
-      job({ id: "00000000-0000-4000-8000-000000000002", status: "offered" }),
+      job({
+        id: "00000000-0000-4000-8000-000000000002",
+        status: "offered",
+        offer_terms: {},
+        offer_terms_sha256: "f".repeat(64),
+      }),
     ]);
 
     render(await DriverAssignmentsPage({}));
 
     expect(screen.getByText(/This campaign now runs to 28 February/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Stop on 31 January, 18:00" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Stop on 31 January, 18:00 instead" }),
+    ).toBeInTheDocument();
     // A new design under way shows on the same card.
     expect(screen.getAllByText("The new design")).toHaveLength(2);
     // The agreed way to stop replaces leaving at once.
-    expect(screen.queryByText("Job options")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Stop this job" })).not.toBeInTheDocument();
     expect(
       screen.getAllByText(
         "If the campaign is extended, your job continues. You can choose to stop on your original date.",
@@ -509,6 +566,7 @@ describe("DriverAssignmentsPage history availability", () => {
         status: "offered",
         offered_at: "2026-09-01T09:00:00Z",
         expires_at: "2026-10-01T09:00:00Z",
+        offer_terms_sha256: "f".repeat(64),
         offer_terms: {
           currency: "NGN",
           campaign_window_start_at: "2026-10-01T08:00:00+00:00",
@@ -530,15 +588,16 @@ describe("DriverAssignmentsPage history availability", () => {
 
     render(await DriverAssignmentsPage({}));
 
+    expect(screen.getByText("₦61,500.00 a week")).toBeVisible();
     expect(
       screen.getByText(
-        "₦61,500.00 a week for 40 hours in the campaign area. Fewer hours pay a share. More hours pay nothing extra. Paid every week, usually on Monday, for the week that ended on Sunday.",
+        /40 hours in the campaign area\. Fewer hours pay a share\..*usually on Monday/,
       ),
     ).toBeVisible();
     expect(screen.getByText("Wuse II")).toBeVisible();
     expect(screen.getByText(/1 Oct 2026.*1 Dec 2026/)).toBeVisible();
     expect(screen.queryByText(/1 Jan 2027|1 Feb 2027/)).toBeNull();
-    expect(screen.queryByText(/Answer by|How pay works/)).not.toBeInTheDocument();
+    expect(screen.getByText("Answer by Thu 1 Oct, 10:00.")).toBeVisible();
     expect(screen.queryByText("Currency: NGN")).not.toBeInTheDocument();
     expect(screen.queryByText(/target · \d+ exclusion/)).not.toBeInTheDocument();
   });

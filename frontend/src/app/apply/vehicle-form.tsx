@@ -4,8 +4,9 @@ import { useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { FilePicker } from "@/components/ui/file-picker";
-import { Panel } from "@/components/ui/panel";
+import { FormMessage } from "@/components/ui/form-message";
 import { acceptedCarYear, CAR_YEAR_MESSAGE, MIN_CAR_YEAR } from "@/lib/apply/car-year";
+import { isPlateProblem, PLATE_NEEDED, SOMETHING_WENT_WRONG } from "@/lib/files/document-upload";
 import { onboardingResponseJson, uploadOnboardingFile } from "@/lib/files/onboarding-upload";
 import { CarChooser } from "./car-chooser";
 import { useUploadStates } from "./upload-states";
@@ -13,6 +14,8 @@ import { useDocumentUploads } from "@/lib/files/use-document-uploads";
 import type { ApplicationCar } from "./application-journey";
 
 const FILES = ["registration", "insurance", "photo"] as const;
+/** The part of the form a message belongs to; `send` is the answer to sending it all. */
+type Problem = { part: "car" | "plate" | "year" | "files" | "send"; message: string };
 
 /** `onSent` runs once the server has the car; the journey then shows the next step. */
 export function VehicleForm({
@@ -25,16 +28,20 @@ export function VehicleForm({
   onSent: () => void;
 }) {
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string>();
+  const [problem, setProblem] = useState<Problem>();
   const uploads = useUploadStates(FILES);
   const submissionRequestId = useRef(crypto.randomUUID());
   const fileUploads = useDocumentUploads();
   const generation = useRef(0);
 
   function changed(event?: FormEvent<HTMLFormElement>) {
-    if ((event?.target as HTMLInputElement | undefined)?.name === "vehicle_id") {
+    const input = event?.target as HTMLInputElement | undefined;
+    if (input?.name === "vehicle_id") {
       fileUploads.clear();
       uploads.reset();
+      // The plate we already have, still open to correction; a different car starts empty.
+      const plate = input.form?.elements.namedItem("plate_number") as HTMLInputElement;
+      plate.value = cars.find((car) => car.vehicle_id === input.value)?.plate_number ?? "";
     }
     generation.current += 1;
     submissionRequestId.current = crypto.randomUUID();
@@ -53,30 +60,36 @@ export function VehicleForm({
     const active = fileUploads.fence();
     const isCurrent = () => active() && selectedGeneration === generation.current;
     const formElement = event.currentTarget;
-    setPending(true);
-    setError(undefined);
     const form = new FormData(formElement);
+    const input = (name: string) => formElement.elements.namedItem(name) as HTMLInputElement;
+    // Checked from the top down; the first thing wrong says so beside itself and takes the focus.
+    const refuse = (part: Problem["part"], message: string, field: HTMLElement | null) => {
+      setProblem({ part, message });
+      field?.focus();
+    };
+    setProblem(undefined);
+    if (cars.length && !form.has("vehicle_id"))
+      return refuse(
+        "car",
+        "Choose the car you are updating.",
+        formElement.querySelector<HTMLInputElement>("[name=vehicle_id]"),
+      );
+    if (!String(form.get("plate_number") ?? "").trim())
+      return refuse("plate", PLATE_NEEDED, input("plate_number"));
+    const year = acceptedCarYear(String(form.get("year") ?? ""));
+    if (year === null) return refuse("year", CAR_YEAR_MESSAGE, input("year"));
+    const registration = input("registration").files?.[0];
+    const insurance = input("insurance").files?.[0];
+    const photo = input("vehicle_photo").files?.[0];
+    if (!registration || !insurance || !photo)
+      return refuse(
+        "files",
+        "Add all three files: the registration papers, the insurance certificate and a photo of the car.",
+        input(!registration ? "registration" : !insurance ? "insurance" : "vehicle_photo"),
+      );
+    setPending(true);
     const track = uploads.tracker(isCurrent);
     try {
-      if (cars.length && !form.has("vehicle_id"))
-        throw new Error("Choose the car you are updating.");
-      const year = acceptedCarYear(String(form.get("year") ?? ""));
-      if (year === null) throw new Error(CAR_YEAR_MESSAGE);
-      const registration = (formElement.elements.namedItem("registration") as HTMLInputElement)
-        .files?.[0];
-      const insurance = (formElement.elements.namedItem("insurance") as HTMLInputElement)
-        .files?.[0];
-      const photo = (formElement.elements.namedItem("vehicle_photo") as HTMLInputElement)
-        .files?.[0];
-      if (
-        !(registration instanceof File) ||
-        !(insurance instanceof File) ||
-        !(photo instanceof File)
-      ) {
-        throw new Error(
-          "Add all three files: the registration papers, the insurance certificate and a photo of the car.",
-        );
-      }
       const context = JSON.stringify([accessToken, String(form.get("vehicle_id") ?? "")]);
       const [registrationId, insuranceId, photoId] = await Promise.all([
         track(
@@ -133,9 +146,9 @@ export function VehicleForm({
       onSent();
     } catch (caught) {
       if (!isCurrent()) return;
-      setError(
-        caught instanceof Error ? caught.message : "Something went wrong. Please try again.",
-      );
+      const message = caught instanceof Error ? caught.message : SOMETHING_WENT_WRONG;
+      if (isPlateProblem(message)) refuse("plate", message, input("plate_number"));
+      else setProblem({ part: "send", message });
     } finally {
       if (fileUploads.alive()) {
         if (!isCurrent()) uploads.clearUploading();
@@ -144,57 +157,68 @@ export function VehicleForm({
     }
   }
 
+  const problemWith = (part: Problem["part"]) =>
+    problem?.part === part ? problem.message : undefined;
   return (
-    <Panel className="mt-5 p-6">
-      <h2 className="font-display text-2xl font-semibold">Your car</h2>
-      <p className="text-muted mt-2 mb-6 max-w-3xl text-sm">
-        If you change your car or its papers, we check it again before you can drive.
-      </p>
-      <form onSubmit={submit} onChange={changed} className="grid grid-cols-1 gap-4" noValidate>
-        <CarChooser cars={cars} />
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <Field label="Plate number" name="plate_number" required />
+    <>
+      <h2 className="sr-only">Your car</h2>
+      {cars.length ? (
+        <p className="text-muted mb-5 text-sm">
+          If you change your car or its papers, we check it again before you can drive.
+        </p>
+      ) : null}
+      <form onSubmit={submit} onChange={changed} className="grid grid-cols-1 gap-5" noValidate>
+        <CarChooser cars={cars} error={problemWith("car")} />
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <Field
+            label="Plate number"
+            name="plate_number"
+            defaultValue={cars.length === 1 ? cars[0]!.plate_number : undefined}
+            required
+            error={problemWith("plate")}
+          />
           <input type="hidden" name="plate_country_code" value="NG" />
-          <Field label="Year" name="year" type="number" min={MIN_CAR_YEAR} required />
+          <Field
+            label={`Year (${MIN_CAR_YEAR} or newer)`}
+            name="year"
+            type="number"
+            min={MIN_CAR_YEAR}
+            required
+            error={problemWith("year")}
+          />
           <Field label="Make (optional)" name="make" />
           <Field label="Model (optional)" name="model" />
           <Field label="Colour (optional)" name="color" />
         </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <FilePicker
-            label="Registration papers"
-            name="registration"
-            accept="application/pdf,image/jpeg,image/png,image/webp"
-            required
-            state={uploads.states.registration}
-            onFile={() => fileChanged("registration")}
-          />
-          <FilePicker
-            label="Insurance certificate"
-            name="insurance"
-            accept="application/pdf,image/jpeg,image/png,image/webp"
-            required
-            state={uploads.states.insurance}
-            onFile={() => fileChanged("insurance")}
-          />
-          <FilePicker
-            label="Photo of the car"
-            name="vehicle_photo"
-            accept="image/jpeg,image/png,image/webp"
-            required
-            state={uploads.states.photo}
-            onFile={() => fileChanged("photo")}
-          />
-        </div>
-        {error ? (
-          <p role="alert" className="text-coral text-sm">
-            {error}
-          </p>
-        ) : null}
+        <FilePicker
+          label="Registration papers"
+          name="registration"
+          accept="application/pdf,image/jpeg,image/png,image/webp"
+          required
+          state={uploads.states.registration}
+          onFile={() => fileChanged("registration")}
+        />
+        <FilePicker
+          label="Insurance certificate"
+          name="insurance"
+          accept="application/pdf,image/jpeg,image/png,image/webp"
+          required
+          state={uploads.states.insurance}
+          onFile={() => fileChanged("insurance")}
+        />
+        <FilePicker
+          label="Photo of the car"
+          name="vehicle_photo"
+          accept="image/jpeg,image/png,image/webp"
+          required
+          state={uploads.states.photo}
+          onFile={() => fileChanged("photo")}
+        />
+        <FormMessage>{problemWith("files") ?? problemWith("send")}</FormMessage>
         <Button type="submit" disabled={pending}>
           {pending ? "Sending…" : "Send my car"}
         </Button>
       </form>
-    </Panel>
+    </>
   );
 }

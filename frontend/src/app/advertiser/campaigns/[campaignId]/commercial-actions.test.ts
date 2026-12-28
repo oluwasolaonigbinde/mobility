@@ -52,7 +52,7 @@ describe("commercial advertiser feedback", () => {
 
   it("requires explicit confirmation for the exact quotation", async () => {
     await expect(acceptQuoteAction({}, quotationForm())).resolves.toEqual({
-      error: "Review the quotation and confirm that you accept these exact terms.",
+      error: "Tick the box to confirm you've reviewed the quotation.",
     });
     expect(mocks.post).not.toHaveBeenCalled();
     expect(mocks.refresh).not.toHaveBeenCalled();
@@ -62,7 +62,7 @@ describe("commercial advertiser feedback", () => {
     const acceptedTerms = { id: "accepted-terms", quotation_revision_id: REVISION_ID };
     mocks.post.mockResolvedValueOnce({ data: acceptedTerms });
     await expect(acceptQuoteAction({}, quotationForm({ confirmed: true }))).resolves.toMatchObject({
-      done: "Quotation accepted. Your accepted quotation is shown below.",
+      done: "Quotation accepted.",
       acceptedTerms,
     });
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
@@ -85,7 +85,7 @@ describe("commercial advertiser feedback", () => {
 
   it("says who posts the quotation after a request (D38a) and refreshes its status", async () => {
     await expect(requestQuoteAction({}, campaignForm())).resolves.toEqual({
-      done: "Quotation requested. Terrax Media will post it here for review.",
+      done: "Quotation requested. You'll get a notification when it's ready.",
     });
     expect(mocks.refresh).toHaveBeenCalledTimes(1);
   });

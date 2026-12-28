@@ -468,12 +468,6 @@ const server = createServer(async (request, response) => {
   if (request.method === "GET" && url.pathname === "/api/v1/driver/fraud-holds") {
     return send(response, 200, { items: [] });
   }
-  if (request.method === "GET" && url.pathname === "/api/v1/driver/earnings/summary") {
-    return send(response, 200, { totals_by_currency: [] });
-  }
-  if (request.method === "GET" && url.pathname === "/api/v1/driver/earnings/ledger") {
-    return send(response, 200, { items: [], total: 0, limit: 4, offset: 0 });
-  }
   if (request.method === "GET" && url.pathname === "/api/v1/notifications/unread-count") {
     return send(response, 200, { unread_count: 0 });
   }

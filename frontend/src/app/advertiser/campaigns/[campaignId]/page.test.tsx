@@ -89,9 +89,9 @@ it("asks a submitted campaign to add artwork before a quotation exists", async (
 });
 
 it.each([
-  ["budget", /paused for a budget check/],
-  ["operational", /checks an operational issue/],
-  ["unknown", /Your campaign is paused. Contact Terrax Media/],
+  ["budget", "Your campaign is paused for a budget check."],
+  ["operational", "Terrax Media has paused your campaign while it checks an operational issue."],
+  ["unknown", undefined],
 ])("shows fixed advertiser wording for a %s pause", async (kind, text) => {
   mocks.get.mockImplementation(async (path: string) =>
     path === "/api/v1/advertiser/campaigns/{campaign_id}"
@@ -99,17 +99,18 @@ it.each([
       : ready(path),
   );
   render(await Page(input));
-  expect(screen.getByText(text)).toBeVisible();
-  expect(document.body).not.toHaveTextContent(/extra charges|automatically resume/i);
+  if (text) expect(nextStep().getByText(text)).toBeVisible();
+  expect(nextStep().getByRole("link", { name: "Contact Terrax Media" })).toHaveAttribute(
+    "href",
+    "/advertiser/help",
+  );
+  expect(document.body).not.toHaveTextContent(/about the next steps|automatically resume/i);
 });
-it("leads with status and one next action, keeping quotation and changes closed", async () => {
+it("shows a running campaign with nothing to do, keeping quotation and changes closed", async () => {
   const { container } = render(await Page(input));
   expect(screen.getByRole("heading", { name: campaign.name })).toBeInTheDocument();
-  expect(screen.getByText("Your campaign is running.")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: /See results/ })).toHaveAttribute(
-    "href",
-    "/advertiser/campaigns/one/report",
-  );
+  expect(nextStep().getByText("Running")).toBeInTheDocument();
+  expect(nextStep().queryByRole("link")).toBeNull();
   expect(container.querySelector("#details")).not.toHaveAttribute("open");
   expect(container.querySelector("#manage")).not.toHaveAttribute("open");
   expect(document.body).not.toHaveTextContent(
@@ -125,22 +126,23 @@ it("keeps campaign visuals and safe controls when performance is unavailable", a
     return ready(path);
   });
   render(await Page(input));
-  expect(screen.getByRole("heading", { name: "Artwork" })).toBeInTheDocument();
+  expect(screen.getByText("Artwork and QR code")).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "On the road now" })).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: /See results/ })).toBeInTheDocument();
+  expect(screen.getByText("Change or cancel")).toBeInTheDocument();
   expect(document.body).not.toHaveTextContent("Sensitive detail");
 });
 it("shows the remaining budget without an as-at line", async () => {
   render(await Page(input));
-  expect(screen.getByRole("heading", { name: "Budget remaining" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Budget" })).toBeInTheDocument();
   expect(screen.queryByText(/^As at/)).toBeNull();
 });
-it("opens Manage to a cancellation request, never permanent cancellation", async () => {
+it("opens Change or cancel to a cancellation request, never permanent cancellation", async () => {
   const user = userEvent.setup();
   render(await Page(input));
-  await user.click(screen.getByText("Manage"));
+  await user.click(screen.getByText("Change or cancel"));
+  await user.click(screen.getByRole("button", { name: "Ask to cancel this campaign" }));
   expect(screen.getByRole("button", { name: "Ask Terrax Media to cancel" })).toBeEnabled();
-  expect(screen.getByRole("textbox", { name: "Why would you like to cancel?" })).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "Reason" })).toBeVisible();
   expect(mocks.get).toHaveBeenCalledWith("/api/v1/advertiser/complaints", {
     params: { query: { campaign_id: "one" } },
   });
@@ -163,7 +165,7 @@ it.each(["open", "answered"])(
     );
     const user = userEvent.setup();
     render(await Page(input));
-    await user.click(screen.getByText("Manage"));
+    await user.click(screen.getByText("Change or cancel"));
     expect(
       screen.getByText(
         "Cancellation requested. Your campaign continues until Terrax Media confirms.",
@@ -173,7 +175,7 @@ it.each(["open", "answered"])(
       "href",
       "/advertiser/help/thread",
     );
-    expect(screen.queryByRole("button", { name: "Ask Terrax Media to cancel" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ask to cancel this campaign" })).toBeNull();
   },
 );
 it("offers the form again once earlier requests are closed", async () => {
@@ -183,7 +185,7 @@ it("offers the form again once earlier requests are closed", async () => {
       : ready(path),
   );
   render(await Page(input));
-  expect(screen.getByRole("button", { name: "Ask Terrax Media to cancel" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Ask to cancel this campaign" })).toBeInTheDocument();
 });
 it("never offers a possibly duplicate request when the request list fails", async () => {
   mocks.get.mockImplementation(async (path: string) => {
@@ -193,7 +195,7 @@ it("never offers a possibly duplicate request when the request list fails", asyn
   });
   render(await Page(input));
   expect(screen.getByText(/^Your cancellation request couldn't be loaded\./)).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Ask Terrax Media to cancel" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Ask to cancel this campaign" })).toBeNull();
   expect(document.body).not.toHaveTextContent("Private failure");
 });
 it.each(["draft", "finished", "cancelled"])(
@@ -206,21 +208,26 @@ it.each(["draft", "finished", "cancelled"])(
     );
     render(await Page(input));
     expect(mocks.get).not.toHaveBeenCalledWith("/api/v1/advertiser/complaints", expect.anything());
-    expect(screen.queryByRole("button", { name: "Ask Terrax Media to cancel" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ask to cancel this campaign" })).toBeNull();
   },
 );
-it("keeps map, refresh and performance off a draft campaign", async () => {
-  mocks.get.mockImplementation(async (path: string) =>
-    path === "/api/v1/advertiser/campaigns/{campaign_id}"
-      ? { data: { ...campaign, status: "draft" } }
-      : ready(path),
-  );
-  render(await Page(input));
-  expect(screen.queryByRole("heading", { name: "On the road now" })).toBeNull();
-  expect(screen.queryByRole("link", { name: "Refresh" })).toBeNull();
-  expect(screen.queryByRole("link", { name: "See your campaign areas" })).toBeNull();
-});
-it.each(["finished", "cancelled"])(
+it.each(["draft", "pending_review", "approved", "cancelled"])(
+  "keeps map, refresh and performance off a %s campaign, and doesn't load them",
+  async (status) => {
+    mocks.get.mockImplementation(async (path: string) =>
+      path === "/api/v1/advertiser/campaigns/{campaign_id}"
+        ? { data: { ...campaign, status } }
+        : ready(path),
+    );
+    render(await Page(input));
+    expect(screen.queryByRole("heading", { name: "On the road now" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Refresh" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Campaign performance" })).toBeNull();
+    for (const [path] of mocks.get.mock.calls)
+      expect(path).not.toMatch(/live-positions$|daily-metrics$/);
+  },
+);
+it.each(["finished"])(
   "keeps a %s campaign's results but shows no live on-the-road view",
   async (status) => {
     mocks.get.mockImplementation(async (path: string) =>
@@ -248,26 +255,23 @@ it("shows the live on-the-road view while a campaign runs", async () => {
 
 it.each([
   [[], "No cars on the road right now"],
-  [[{ longitude: 7.49, latitude: 9.06 }], "1 car on the road · as of about 15 minutes ago"],
-  [
-    [
-      { longitude: 7.49, latitude: 9.06 },
-      { longitude: 7.5, latitude: 9.07 },
-    ],
-    "2 cars on the road · as of about 15 minutes ago",
-  ],
-])("counts the cars on the road from delayed live positions", async (positions, text) => {
+  [[{ longitude: 7.49, latitude: 9.06 }], "As of about 15 minutes ago"],
+])("says how old the dots on the map are, and names the areas", async (positions, text) => {
   mocks.get.mockImplementation(async (path: string) =>
     path.endsWith("/live-positions")
       ? { data: { campaign_id: "one", delay_minutes: 15, positions } }
-      : ready(path),
+      : path.endsWith("/zones")
+        ? {
+            data: {
+              items: ["Wuse", "Garki"].map((name) => ({ id: name, name, campaign_id: "one" })),
+              total: 2,
+            },
+          }
+        : ready(path),
   );
   render(await Page(input));
-  expect(screen.getByText(text)).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "See your campaign areas" })).toHaveAttribute(
-    "href",
-    "/advertiser/campaigns/one/map",
-  );
+  const map = within(screen.getByText("Wuse, Garki").parentElement!);
+  expect(map.getByText(text)).toBeInTheDocument();
 });
 it("says car positions couldn't be loaded when the live read fails", async () => {
   mocks.get.mockImplementation(async (path: string) => {
@@ -276,9 +280,11 @@ it("says car positions couldn't be loaded when the live read fails", async () =>
     return ready(path);
   });
   render(await Page(input));
-  expect(
-    screen.getByText("Car positions couldn't be loaded. Refresh to try again."),
-  ).toBeInTheDocument();
+  const line = screen.getByText(/^Car positions couldn't be loaded\./);
+  expect(within(line).getByRole("link", { name: "Try again" })).toHaveAttribute(
+    "href",
+    "/advertiser/campaigns/one",
+  );
   expect(document.body).not.toHaveTextContent("Private live failure");
 });
 it("offers a retry in the map panel when a running campaign's areas can't be read", async () => {
@@ -394,38 +400,39 @@ it.each(["draft", "rejected"])(
   async (status) => {
     readyCampaign(status, { quote_request: null });
     render(await Page(input));
-    const next = within(screen.getByRole("region", { name: "Next step" }));
-    expect(next.getByRole("link", { name: /Review and submit/ })).toHaveAttribute(
-      "href",
-      "/advertiser/campaigns/one?manage=review#manage",
-    );
+    expect(nextStep().queryByRole("link")).toBeNull();
+    expect(screen.getByRole("button", { name: "Submit for review" })).toBeVisible();
     expect(screen.queryByRole("link", { name: /Request a quotation/ })).toBeNull();
   },
 );
 it("points an approved campaign with no request to its quotation", async () => {
   readyCampaign("approved", { quote_request: null });
   render(await Page(input));
-  const next = within(screen.getByRole("region", { name: "Next step" }));
-  expect(
-    next.getByText("Your campaign is approved. Request your quotation to continue."),
-  ).toBeVisible();
-  expect(next.getByRole("link", { name: /Request a quotation/ })).toHaveAttribute(
+  expect(nextStep().getByText("Request your quotation to continue.")).toBeVisible();
+  expect(nextStep().getByRole("link", { name: /Request a quotation/ })).toHaveAttribute(
     "href",
-    "/advertiser/campaigns/one?details=quotation#quotation",
+    "#quotation",
   );
+  // Right under the hero, not inside a closed section.
+  expect(document.querySelector("#quotation")!.closest("details")).toBeNull();
+});
+it("moves the quotation in with the other details once it is paid", async () => {
+  readyCampaign("approved", { ...accepted, amount_owed: "0.00" });
+  render(await Page(input));
+  expect(document.querySelector("#quotation")!.closest("details")).toHaveAttribute("id", "details");
 });
 it("offers no quotation step while the campaign is in review", async () => {
   readyCampaign("pending_review", { quote_request: null });
   render(await Page(input));
-  const next = within(screen.getByRole("region", { name: "Next step" }));
-  expect(next.getByRole("link", { name: /View campaign details/ })).toBeVisible();
+  expect(
+    nextStep().getByText(
+      "Terrax Media is checking your campaign. You can’t change its details until they finish. You’ll get a notification.",
+    ),
+  ).toBeVisible();
+  expect(nextStep().queryByRole("link")).toBeNull();
+  // Nothing can be changed or cancelled during the review.
+  expect(screen.queryByText("Change or cancel")).toBeNull();
   expect(screen.queryByRole("link", { name: /Request a quotation|Pay invoice/ })).toBeNull();
-});
-it("keeps quotation errors visible by opening Details", async () => {
-  const { container } = render(
-    await Page({ ...input, searchParams: Promise.resolve({ commercial_error: "failed" }) }),
-  );
-  expect(container.querySelector("#details")).toHaveAttribute("open");
 });
 it("returns not found for an unowned campaign", async () => {
   mocks.get.mockRejectedValue(new ApiError(404, { code: "MISSING", message: "Missing" }));
@@ -458,7 +465,6 @@ it.each(["draft", "rejected"])(
         name: "Try again",
       }),
     ).toHaveAttribute("href", "/advertiser/campaigns/one");
-    expect(screen.queryByRole("link", { name: "Review and submit" })).toBeNull();
     expect(document.body).not.toHaveTextContent("Private area failure");
   },
 );
@@ -502,10 +508,10 @@ it.each([
   [
     "approved",
     false,
-    "Your campaign is approved. ₦600.00 is still to pay. Your campaign can’t start until it is paid in full.",
+    "₦600.00 is still to pay. Your campaign can’t start until it is paid in full.",
   ],
   ["active", true, "₦600.00 is still to pay. Cars can’t start new trips until it is paid."],
-  ["finished", false, "Your campaign has finished. ₦600.00 is still to pay."],
+  ["finished", false, "₦600.00 is still to pay."],
 ])("says what is owed on a %s campaign, with the way to pay", async (status, stopped, line) => {
   readyCampaign(status, {
     ...accepted,
@@ -536,9 +542,206 @@ it("asks nothing of a paid advertiser whose cars wait for Terrax Media", async (
 it("says Terrax Media is arranging the next steps only once nothing is owed", async () => {
   readyCampaign("approved", { ...accepted, amount_owed: "0.00" });
   render(await Page(input));
+  expect(nextStep().getByText("Terrax Media is arranging the next steps.")).toBeVisible();
+  expect(nextStep().queryByRole("link")).toBeNull();
+});
+
+it("shows until when a refund is given, with the way to an earlier start", async () => {
+  readyCampaign("approved", {
+    ...accepted,
+    amount_owed: "0.00",
+    printing_from: "2026-12-28T07:44:00Z",
+  });
+  render(await Page(input));
   expect(
-    nextStep().getByText("Your campaign is approved. Terrax Media is arranging the next steps."),
+    nextStep().getByText(
+      "Printing can start after 28 Dec 2026, 08:44. You can cancel for a refund until then.",
+    ),
   ).toBeVisible();
+  expect(nextStep().getByRole("link", { name: "Start production early" })).toHaveAttribute(
+    "href",
+    "/advertiser/campaigns/one?details=quotation#earlier-start",
+  );
+});
+
+it("gives the reason a campaign was sent back", async () => {
+  readyCampaign("rejected", {});
+  const answer = mocks.get.getMockImplementation()!;
+  mocks.get.mockImplementation(async (path: string) =>
+    path === "/api/v1/advertiser/campaigns/{campaign_id}/review-history"
+      ? {
+          data: {
+            items: [
+              {
+                id: "event",
+                new_status: "rejected",
+                rejection_reason: "Choose a smaller area.",
+                created_at: "2026-12-20T00:00:00Z",
+              },
+            ],
+          },
+        }
+      : answer(path),
+  );
+  render(await Page(input));
+  expect(
+    nextStep().getByText("Terrax Media asked for a change: Choose a smaller area."),
+  ).toBeVisible();
+  expect(nextStep().queryByText(/artwork needs a change/)).toBeNull();
+});
+
+it("says when both the campaign and its artwork were sent back", async () => {
+  readyCampaign("rejected", {});
+  const answer = mocks.get.getMockImplementation()!;
+  mocks.get.mockImplementation(async (path: string) =>
+    path === "/api/v1/advertiser/campaigns/{campaign_id}/review-history"
+      ? {
+          data: {
+            items: [
+              {
+                id: "event",
+                new_status: "rejected",
+                rejection_reason: "Choose a smaller area.",
+                created_at: "2026-12-20T00:00:00Z",
+              },
+            ],
+          },
+        }
+      : path.endsWith("/creatives")
+        ? { data: { items: [{ id: "a", status: "rejected", name: "Art", stored_file_id: null }] } }
+        : answer(path),
+  );
+  render(await Page(input));
+  expect(
+    nextStep().getByText(
+      "Terrax Media asked for a change: Choose a smaller area. Your artwork needs a change too.",
+    ),
+  ).toBeVisible();
+  expect(nextStep().getByRole("link", { name: "Replace your artwork" })).toBeVisible();
+});
+
+it.each([
+  ["draft", "draft", "Send your artwork"],
+  ["rejected", "rejected", "Replace your artwork"],
+])("points a %s campaign to its %s artwork, not to another upload", async (status, art, label) => {
+  readyCampaign(status, {});
+  const answer = mocks.get.getMockImplementation()!;
+  mocks.get.mockImplementation(async (path: string) =>
+    path.endsWith("/creatives")
+      ? { data: { items: [{ id: "art", status: art, name: "Art", stored_file_id: null }] } }
+      : answer(path),
+  );
+  render(await Page(input));
+  expect(nextStep().getByRole("link", { name: label })).toHaveAttribute("href", "#campaign-assets");
+});
+
+it.each([
+  [{ step: "priced" }, [], "See the price for your new design", "#change-design"],
+  [
+    { step: "awaiting_payment" },
+    ["design"],
+    "Pay for the new design",
+    "/advertiser/billing/one/invoices/design",
+  ],
+  // The campaign's own invoice comes first.
+  [
+    { step: "awaiting_payment" },
+    ["design", "own"],
+    "Pay invoice",
+    "/advertiser/billing/one/invoices/own",
+  ],
+])("says what a new design waits for on a running campaign", async (design, ids, label, href) => {
+  readyCampaign("active", {
+    ...accepted,
+    invoices: ids.map((id) => ({
+      ...owedInvoice,
+      id,
+      currency: "NGN",
+      design_change_id: id === "design" ? "change" : null,
+    })),
+  });
+  const answer = mocks.get.getMockImplementation()!;
+  mocks.get.mockImplementation(async (path: string) =>
+    path.endsWith("/design-changes")
+      ? {
+          data: {
+            items: [{ id: "change", creative_id: "new", quotation: null, ...design }],
+            replaceable_creative_ids: [],
+          },
+        }
+      : answer(path),
+  );
+  render(await Page(input));
+  expect(nextStep().getByRole("link", { name: label })).toHaveAttribute("href", href);
+});
+
+it.each([
+  ["approved", "Your new design was sent back."],
+  ["active", "Your new design was sent back."],
+  ["paused", "Contact Terrax Media about the next steps. Your new design was sent back."],
+])("asks for another design on a %s campaign when the last was sent back", async (status, line) => {
+  const sentBack = (replaceable: string[], commercial: object) => {
+    readyCampaign(status, { ...accepted, amount_owed: "0.00", ...commercial });
+    const answer = mocks.get.getMockImplementation()!;
+    mocks.get.mockImplementation(async (path: string) =>
+      path.endsWith("/design-changes")
+        ? {
+            data: {
+              items: [
+                {
+                  id: "change",
+                  creative_id: "new",
+                  quotation: null,
+                  step: "closed",
+                  closed_as: "sent_back",
+                },
+              ],
+              replaceable_creative_ids: replaceable,
+            },
+          }
+        : answer(path),
+    );
+  };
+  sentBack(["old"], {});
+  const first = render(await Page(input));
+  expect(nextStep().getByText(line)).toBeVisible();
+  expect(nextStep().getByRole("link")).toHaveTextContent("Send another design");
+  expect(nextStep().getByRole("link")).toHaveAttribute("href", "#change-design");
+  first.unmount();
+  // The campaign's own invoice comes first, and nothing is asked that can't be done.
+  sentBack(["old"], { invoices: [owedInvoice], amount_owed: "600.00" });
+  const owing = render(await Page(input));
+  expect(nextStep().getByRole("link")).toHaveTextContent("Pay invoice");
+  expect(nextStep().queryByText(/sent back/)).toBeNull();
+  owing.unmount();
+  sentBack([], {});
+  render(await Page(input));
+  expect(nextStep().queryByText(/sent back/)).toBeNull();
+  expect(nextStep().queryByRole("link", { name: "Send another design" })).toBeNull();
+});
+
+it("warns about extra charges only while a paid campaign can still have them", async () => {
+  const line = "We'll email you if extra charges take you past your agreed price.";
+  readyCampaign("active", { ...accepted, amount_owed: "0.00" });
+  const running = render(await Page(input));
+  expect(screen.getByText(line)).toBeInTheDocument();
+  running.unmount();
+  readyCampaign("cancelled", { ...accepted, amount_owed: "0.00" });
+  render(await Page(input));
+  expect(screen.queryByText(line)).toBeNull();
+});
+
+it("links to the campaign's invoices only when it has one", async () => {
+  readyCampaign("active", { ...accepted, invoices: [owedInvoice] });
+  const paid = render(await Page(input));
+  expect(screen.getByRole("link", { name: "Invoices" })).toHaveAttribute(
+    "href",
+    "/advertiser/billing#campaign-one",
+  );
+  paid.unmount();
+  readyCampaign("draft", {});
+  render(await Page(input));
+  expect(screen.queryByRole("link", { name: "Invoices" })).toBeNull();
 });
 
 it("says the invoice is on its way while the price is owed without one", async () => {
@@ -560,9 +763,8 @@ it.each([
 ])("says what goes back to the advertiser of a cancelled campaign (%j)", async (refund, line) => {
   readyCampaign("cancelled", { ...accepted, amount_owed: "0.00", refund });
   render(await Page(input));
-  expect(
-    nextStep().getByText(`This campaign has been cancelled.${line ? ` ${line}` : ""}`),
-  ).toBeVisible();
+  expect(nextStep().getByText("Cancelled")).toBeVisible();
+  if (line) expect(nextStep().getByText(line)).toBeVisible();
 });
 
 it("doesn't pass a running campaign off as paid when its money can't be read", async () => {
@@ -572,7 +774,5 @@ it("doesn't pass a running campaign off as paid when its money can't be read", a
     return ready(path);
   });
   render(await Page(input));
-  expect(
-    nextStep().getByText(/running\. We couldn’t check whether anything is left/),
-  ).toBeVisible();
+  expect(nextStep().getByText(/^We couldn’t check whether anything is left/)).toBeVisible();
 });

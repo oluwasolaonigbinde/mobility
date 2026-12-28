@@ -1,21 +1,23 @@
 import { useRef, useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import type { components } from "@web/lib/api/schema";
 import { COMPLAINT_MESSAGE_MAX_LENGTH } from "@web/lib/complaints/complaint-rules";
 import { CATEGORY_LABELS, PARTY_CATEGORIES } from "@web/lib/complaints/labels";
 import { Button } from "../../components/Button";
 import { ChoiceField } from "../../components/ChoiceField";
+import { Done } from "../../components/Done";
+import { Field } from "../../components/Field";
+import { FormMessage } from "../../components/FormMessage";
 import { AppText } from "../../components/Text";
 import { raiseComplaint, sendFollowUp, type ComplaintResult } from "../../help/help-data";
 import { expoRandom } from "../../platform/expo";
 import { useApiClients } from "../../runtime/hooks";
-import { colors, fonts, radius, text } from "../../theme/tokens";
 
 type ReferenceOptions = components["schemas"]["ComplaintReferenceOptions"];
 
 /**
  * The website's complaint forms (`components/complaints/forms.tsx`, driver side): the
- * same fields, labels, placeholders and limits, and the server actions' rules and
+ * same fields, labels and limits, and the server actions' rules and
  * wording through `help-data.ts`. One idempotency key per message: kept across
  * retries of the same send and renewed only after a success.
  */
@@ -41,47 +43,31 @@ function useIdempotentSend() {
 }
 
 function Feedback({ state }: { state: ComplaintResult }) {
-  return (
-    <View accessibilityLiveRegion="polite">
-      {state.error ? (
-        <AppText role="alert" style={styles.error}>
-          {state.error}
-        </AppText>
-      ) : null}
-      {state.done && !state.error ? <AppText style={styles.done}>✓ {state.done}</AppText> : null}
-    </View>
-  );
+  return state.error ? <FormMessage text={state.error} /> : <Done>{state.done}</Done>;
 }
 
 function MessageField({
   label,
-  placeholder,
   value,
   onChange,
   editable,
 }: {
   label: string;
-  placeholder: string;
   value: string;
   onChange: (value: string) => void;
   editable: boolean;
 }) {
   return (
-    <View style={styles.field}>
-      <AppText style={styles.label}>{label}</AppText>
-      <TextInput
-        accessibilityLabel={label}
-        placeholder={placeholder}
-        placeholderTextColor={colors.faint}
-        multiline
-        maxLength={COMPLAINT_MESSAGE_MAX_LENGTH}
-        value={value}
-        onChangeText={onChange}
-        editable={editable}
-        textAlignVertical="top"
-        style={styles.input}
-      />
-    </View>
+    <Field
+      label={label}
+      multiline
+      maxLength={COMPLAINT_MESSAGE_MAX_LENGTH}
+      value={value}
+      onChangeText={onChange}
+      editable={editable}
+      textAlignVertical="top"
+      style={styles.input}
+    />
   );
 }
 
@@ -123,37 +109,22 @@ export function RaiseComplaintForm({
         onChange={setCategory}
         disabled={pending}
       />
-      <View style={styles.field}>
+      {references === null ? (
+        <AppText variant="muted">Your jobs couldn&apos;t be loaded. Name the job in your message.</AppText>
+      ) : references.campaigns.length ? (
         <ChoiceField
           label="Which job is this about? (optional)"
-          choices={[{ value: "", label: "It’s about something else" }]}
-          groups={
-            references
-              ? [
-                  {
-                    label: "Jobs",
-                    choices: references.campaigns.map((option) => ({
-                      value: `campaign:${option.id}`,
-                      label: option.label,
-                    })),
-                  },
-                ]
-              : []
-          }
+          choices={[
+            { value: "", label: "No particular job" },
+            ...references.campaigns.map((option) => ({ value: `campaign:${option.id}`, label: option.label })),
+          ]}
           value={reference}
           onChange={setReference}
           disabled={pending}
         />
-        {references === null ? (
-          <AppText style={styles.hint}>
-            Your jobs couldn&apos;t be loaded, so you can&apos;t pick one right now. You can still describe it in
-            your message.
-          </AppText>
-        ) : null}
-      </View>
+      ) : null}
       <MessageField
         label="Tell us what happened"
-        placeholder="Say what went wrong and what you would like Terrax Media to do."
         value={message}
         onChange={setMessage}
         editable={!pending}
@@ -162,8 +133,8 @@ export function RaiseComplaintForm({
         title={pending ? "Sending…" : "Send message"}
         disabled={pending}
         onPress={() => void submit()}
-        style={styles.submit}
       />
+      <AppText variant="muted">Terrax Media replies here and you&apos;ll get a notification.</AppText>
       <Feedback state={state} />
     </View>
   );
@@ -187,8 +158,7 @@ export function ComplaintMessageForm({ complaintId, onSent }: { complaintId: str
   return (
     <View style={styles.messageForm}>
       <MessageField
-        label="Add a message"
-        placeholder="Add anything Customer Service should know."
+        label="Your reply"
         value={message}
         onChange={setMessage}
         editable={!pending}
@@ -197,7 +167,6 @@ export function ComplaintMessageForm({ complaintId, onSent }: { complaintId: str
         title={pending ? "Sending…" : "Send message"}
         disabled={pending}
         onPress={() => void submit()}
-        style={styles.submit}
       />
       <Feedback state={state} />
     </View>
@@ -207,22 +176,5 @@ export function ComplaintMessageForm({ complaintId, onSent }: { complaintId: str
 const styles = StyleSheet.create({
   form: { gap: 16 },
   messageForm: { gap: 12 },
-  field: { gap: 6 },
-  label: { fontSize: 13, lineHeight: 18, fontFamily: fonts.sans, color: colors.muted },
-  hint: { ...text.xs, fontFamily: fonts.sans, color: colors.muted },
-  input: {
-    minHeight: 112,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.edge,
-    backgroundColor: colors.raised,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    color: colors.ink,
-    fontFamily: fonts.sans,
-    ...text.sm,
-  },
-  submit: { alignSelf: "flex-start" },
-  error: { ...text.sm, fontFamily: fonts.sans, color: colors.coral },
-  done: { ...text.sm, fontFamily: fonts.sans, color: colors.green },
+  input: { minHeight: 112, paddingVertical: 10 },
 });

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const get = vi.hoisted(() => vi.fn());
@@ -132,14 +132,14 @@ it("lists approvals and changes to decide, longest waiting first, with the count
     "href",
     "/admin/campaigns/c2?tab=changes",
   );
-  expect(rows[0]).toHaveTextContent("Change");
+  expect(rows[0]).toHaveTextContent("Change request");
   // A change row shows its campaign's real dates.
   expect(rows[0]).toHaveTextContent("Sat 5 Sept – Mon 5 Oct");
   expect(within(rows[1]!).getByRole("link", { name: "Wuse Blitz" })).toHaveAttribute(
     "href",
     "/admin/campaigns/c1",
   );
-  expect(rows[1]).toHaveTextContent("Approval");
+  expect(rows[1]).toHaveTextContent("Campaign to approve");
 });
 
 it("pages To decide past the API's largest page", async () => {
@@ -210,7 +210,9 @@ it("leaves To decide out for a login that decides neither campaigns nor changes"
   caps.list = [];
   render(await page({ tab: "decide" }));
   expect(screen.queryByRole("link", { name: /To decide/ })).toBeNull();
-  expect(screen.getByRole("link", { name: "Campaigns" })).toHaveAttribute("aria-current", "page");
+  // One tab alone would go nowhere.
+  expect(screen.queryByRole("navigation", { name: "Campaigns" })).toBeNull();
+  expect(screen.getByRole("heading", { level: 1, name: "Campaigns" })).toBeVisible();
   expect(get).not.toHaveBeenCalledWith(
     "/api/v1/admin/campaign-change-requests/pending",
     expect.anything(),
@@ -244,19 +246,58 @@ it("shows cars on running jobs without wrapping the count, named on a phone row"
 it("says a failed read is unavailable, never an empty list", async () => {
   get.mockRejectedValue(new Error("offline"));
   render(await page({ status: "paused" }));
-  expect(screen.queryByText("No campaigns match.")).toBeNull();
-  expect(screen.getByText("Unavailable")).toBeVisible();
+  expect(screen.queryByText(/^No /)).toBeNull();
+  expect(screen.getByText("Couldn't load campaigns.")).toBeVisible();
 });
 
-it("names the dates on a phone row and tells an empty filter apart from none at all", async () => {
-  render(await page({ status: "active" }));
-  expect(screen.getByText("Runs", { selector: "span" })).toHaveClass("sm:hidden");
+it.each([
+  ["paused", "No paused campaigns."],
+  ["finished", "No ended campaigns."],
+  ["pending_review", "No campaigns in review."],
+  ["design_to_print", "No new designs to print."],
+  ["", "No campaigns yet."],
+])(
+  "says what is missing when the %s list is empty, and when nothing matches a search",
+  async (status, words) => {
+    get.mockResolvedValue({ data: { items: [], total: 0 } });
+    render(await page({ status }));
+    expect(screen.getByText(words)).toBeVisible();
+    cleanup();
+    render(await page({ status, q: "Wuse" }));
+    expect(screen.getByText('No match for "Wuse".')).toBeVisible();
+  },
+);
 
-  get.mockResolvedValue({ data: { items: [], total: 0 } });
-  render(await page({ status: "paused" }));
-  expect(screen.getByText("No campaigns match.")).toBeVisible();
-  render(await page());
-  expect(screen.getByText("No campaigns yet.")).toBeVisible();
+it.each(["", "active", "paused"])(
+  "shows Progress and Cars on jobs on the %s list, a zero included",
+  async (status) => {
+    get.mockResolvedValue({
+      data: {
+        items: [{ ...campaign, job_counts: { ...campaign.job_counts, running: 0 } }],
+        total: 1,
+      },
+    });
+    render(await page({ status }));
+    expect(screen.getByRole("columnheader", { name: "Progress" })).toBeVisible();
+    expect(screen.getByRole("cell", { name: "0 cars on jobs" })).toBeVisible();
+  },
+);
+
+it.each([
+  "draft",
+  "pending_review",
+  "approved",
+  "finished",
+  "cancelled",
+  "rejected",
+  "design_to_print",
+])("leaves Progress and Cars on jobs out of the %s list, where no car runs", async (status) => {
+  render(await page({ status }));
+  expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
+    "Campaign",
+    "Dates",
+    "Status",
+  ]);
 });
 
 it("lists cancellation requests in To decide, opening the campaign with the request", async () => {
@@ -296,7 +337,9 @@ it("lists cancellation requests in To decide, opening the campaign with the requ
     "/admin/campaigns/c3?request=m1",
   );
   expect(first).toHaveTextContent("Lagoon Fitness");
-  expect(first).toHaveTextContent("Cancellation");
+  expect(first).toHaveTextContent("Cancellation request");
+  // It has no dates: a dash fills the table's column and a phone row leaves it out.
+  expect(within(first).getByText("—")).toHaveClass("max-sm:hidden");
 });
 
 it("lists the campaigns with a new design to print, each opening its Artwork tab", async () => {

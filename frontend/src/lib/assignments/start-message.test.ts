@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { fittingLine, fittingStatus, jobBlocker } from "./start-message";
+import { fittingLines, jobBlocker } from "./start-message";
 
 it("words why a job waiting to start has not started, falling back to the server", () => {
   expect(jobBlocker({ ready: true })).toBe("Ready to start");
@@ -29,13 +29,14 @@ it("says a paused campaign is paused, and keeps not started for one still to sta
 
 it("names a new design to fit, with a time only for the car's first wrap", () => {
   const fitting = { fit_by: null, late: false, block: null, new_design: true };
-  expect(fittingLine(fitting, null)).toBe("Fit the new design");
-  expect(fittingLine({ ...fitting, block: "photos_rejected" }, null)).toBe(
-    "Fit the new design · Photos not approved, waiting for new ones",
-  );
+  expect(fittingLines(fitting, null)).toEqual(["Fit the new design"]);
+  expect(fittingLines({ ...fitting, block: "photos_rejected" }, null)).toEqual([
+    "Fit the new design",
+    "Photos not approved, waiting for new ones",
+  ]);
   const first = { ...fitting, fit_by: "2026-12-28T13:05:00Z" };
-  expect(fittingLine(first, null)).toBe("Fit the new design by Mon 28 Dec, 14:05");
-  expect(fittingLine({ ...first, new_design: false }, null)).toBe("Fit by Mon 28 Dec, 14:05");
+  expect(fittingLines(first, null)).toEqual(["Fit the new design by Mon 28 Dec, 14:05"]);
+  expect(fittingLines({ ...first, new_design: false }, null)).toEqual(["Fit by Mon 28 Dec, 14:05"]);
 });
 
 it.each([
@@ -53,8 +54,7 @@ it.each([
       block: "not_started",
       new_design: false,
     } as const;
-    expect(fittingLine(fitting, held)).toBe(`${words} · Fit by Mon 28 Dec, 14:05`);
-    expect(fittingStatus(fitting, held)).toBe(`Late · ${words} · Fit by Mon 28 Dec, 14:05`);
+    expect(fittingLines(fitting, held)).toEqual([words, "Fit by Mon 28 Dec, 14:05"]);
     expect(jobBlocker({ blocker_code: "CAMPAIGN_NOT_STARTED" }, held)).toBe(words);
     expect(jobBlocker({ ready: true }, held)).toBe("Ready to start");
   },

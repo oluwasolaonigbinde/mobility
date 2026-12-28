@@ -8,6 +8,17 @@ vi.mock("../../../users/actions", () => ({ updateStaffDepartmentsAction: mocks.a
 import { DepartmentsForm } from "./departments-form";
 
 const userId = "00000000-0000-4000-8000-00000000000b";
+// jsdom has no dialog methods; closing tells the dialog, as in a browser.
+beforeEach(() => {
+  const proto = HTMLDialogElement.prototype;
+  proto.showModal ??= function (this: HTMLDialogElement) {
+    this.setAttribute("open", "");
+  };
+  proto.close ??= function (this: HTMLDialogElement) {
+    this.removeAttribute("open");
+    this.dispatchEvent(new Event("close"));
+  };
+});
 beforeEach(() => vi.clearAllMocks());
 
 async function openConfirmation() {
@@ -23,9 +34,9 @@ async function openConfirmation() {
 
 it("states the consequence and asks for the acting password", async () => {
   await openConfirmation();
-  const dialog = screen.getByRole("alertdialog", { name: "Change Hauwa Sani's departments?" });
-  expect(dialog).toHaveAccessibleDescription(
-    "Finance → Compliance, Finance. They are signed out everywhere and sign in again with the new access.",
+  const dialog = screen.getByRole("dialog", { name: "Change Hauwa Sani's departments?" });
+  expect(dialog).toHaveTextContent(
+    "Now: Finance. New: Compliance, Finance. They are signed out and get the new access when they sign in again.",
   );
   expect(screen.getByLabelText(/Your password/)).toHaveAttribute("type", "password");
 });
@@ -42,7 +53,7 @@ it("shows a refused password in the dialog and keeps it open", async () => {
     current_password: "wrong",
   });
   expect(mocks.toast).not.toHaveBeenCalled();
-  expect(screen.getByRole("alertdialog")).toBeVisible();
+  expect(screen.getByRole("dialog")).toBeVisible();
 });
 
 it("confirms a change with a toast and refreshes the page", async () => {
@@ -51,10 +62,10 @@ it("confirms a change with a toast and refreshes the page", async () => {
   await user.type(screen.getByLabelText(/Your password/), "right password");
   await user.click(screen.getByRole("button", { name: "Change departments" }));
   await vi.waitFor(() =>
-    expect(mocks.toast).toHaveBeenCalledWith("Hauwa Sani's departments changed."),
+    expect(mocks.toast.mock.calls[0]?.[0]).toBe("Hauwa Sani's departments changed"),
   );
   expect(mocks.refresh).toHaveBeenCalled();
-  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 it("sends Super Admin alone even when other boxes stay ticked", async () => {

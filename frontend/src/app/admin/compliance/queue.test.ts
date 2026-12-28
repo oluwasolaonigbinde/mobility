@@ -32,8 +32,9 @@ it("dates each car waiting for review from when it started waiting", async () =>
     params: { query: { status: "pending", oldest_first: true, limit: 25, offset: 0 } },
   });
   expect(read?.items[0]).toMatchObject({
-    name: "Ada Obi",
-    what: "KJA-123 · Toyota Corolla",
+    name: "KJA-123",
+    what: "Toyota Corolla",
+    more: "Ada Obi",
     at: "2026-11-28T09:00:00Z",
     order: "2026-11-28T09:00:00Z",
   });

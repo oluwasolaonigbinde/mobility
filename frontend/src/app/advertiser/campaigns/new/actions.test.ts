@@ -180,6 +180,9 @@ it("retries attachments against the created campaign without creating another", 
   };
   const state = await createCampaignAction(input);
   expect(state.createdCampaignId).toBe(CAMPAIGN_ID);
+  expect(state.error).toBe(
+    `We couldn't confirm that "Wrap" was added. Check the campaign before trying again.`,
+  );
   mocks.post.mockResolvedValue({ data: { id: "creative" } });
   await createCampaignAction(input, state.createdCampaignId);
   expect(
@@ -323,5 +326,47 @@ it("keeps the request id after an idempotency conflict", async () => {
   expect(state).toEqual({
     error: "This campaign could not be saved. Start a new campaign.",
     campaignRequestId: REQUEST_ID,
+  });
+});
+
+it.each([
+  [
+    "CREATIVE_FILE_ALREADY_BOUND",
+    "This file is already used on a campaign. Upload a different one.",
+  ],
+  ["CREATIVE_FILE_NOT_CLEARED", "Your file isn't ready yet. Choose it again."],
+  ["CREATIVE_TYPE_MISMATCH", "The file type changed. Choose the file again."],
+  [
+    "CAMPAIGN_ARTWORK_LOCKED",
+    "This campaign's artwork is locked. Use Change the design on its page.",
+  ],
+])("says why artwork wasn't added: %s", async (code, reason) => {
+  mocks.post.mockReset();
+  mocks.post.mockRejectedValueOnce(new ApiError(409, { code, message: "internal words" }));
+  const state = await createCampaignAction(
+    {
+      basics: {
+        name: "Saved",
+        description: "",
+        start_at: "",
+        end_at: "",
+        budget_amount: "",
+        daily_budget_amount: "",
+      },
+      creatives: [
+        {
+          name: "Wrap",
+          creative_type: "image",
+          placement: "vehicle_exterior",
+          stored_file_id: "00000000-0000-4000-8000-000000000001",
+          original_filename: "wrap.png",
+        },
+      ],
+    },
+    CAMPAIGN_ID,
+  );
+  expect(state).toEqual({
+    error: `"Wrap" wasn't added. ${reason}`,
+    createdCampaignId: CAMPAIGN_ID,
   });
 });

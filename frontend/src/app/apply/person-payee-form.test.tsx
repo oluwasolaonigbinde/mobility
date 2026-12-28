@@ -78,7 +78,7 @@ describe("PersonPayeeForm", () => {
       target: { value: "Test Driver" },
     });
     fireEvent.click(screen.getByLabelText("I agree"));
-    fireEvent.change(screen.getByLabelText("Driver's licence"), {
+    fireEvent.change(screen.getByLabelText("Driving licence"), {
       target: {
         files: [new File(["licence"], "licence.png", { type: "image/png" })],
       },
@@ -120,7 +120,7 @@ describe("PersonPayeeForm", () => {
     fireEvent.change(screen.getByLabelText("NIN (11 digits)"), {
       target: { value: "12345678901" },
     });
-    for (const label of ["Driver's licence", "Photo of you"])
+    for (const label of ["Driving licence", "Photo of you"])
       fireEvent.change(screen.getByLabelText(label), {
         target: { files: [new File([label], "paper.png", { type: "image/png" })] },
       });
@@ -134,13 +134,53 @@ describe("PersonPayeeForm", () => {
     expect(Object.keys(body).filter((key) => /bank|account/.test(key))).toEqual([]);
   });
 
-  it("points out a NIN with a digit missing before anything is uploaded", async () => {
+  it("hides the NIN until its eye is pressed, and never asks the browser to save it", () => {
     render(<PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} onSent={vi.fn()} />);
-    fireEvent.change(screen.getByLabelText("NIN (11 digits)"), { target: { value: "1234567890" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send my details" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Your NIN has 11 digits. Type it again.",
+    const nin = screen.getByLabelText("NIN (11 digits)");
+    expect(nin).toHaveAttribute("type", "password");
+    expect(nin).toHaveAttribute("autocomplete", "off");
+    fireEvent.click(screen.getByRole("button", { name: "Show NIN" }));
+    expect(nin).toHaveAttribute("type", "text");
+    expect(screen.getByRole("button", { name: "Hide NIN" })).toBeInTheDocument();
+  });
+
+  it("says the first thing wrong, from the top down, and goes to it", async () => {
+    render(<PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} onSent={vi.fn()} />);
+    await screen.findByRole("option", { name: "GTBank" });
+    const send = () => fireEvent.click(screen.getByRole("button", { name: "Send my details" }));
+    const nin = screen.getByLabelText("NIN (11 digits)");
+    fireEvent.change(nin, { target: { value: "1234567890" } });
+    send();
+    expect(screen.getByRole("alert")).toHaveTextContent("Your NIN has 11 digits. Type it again.");
+    expect(nin).toHaveAccessibleDescription("Your NIN has 11 digits. Type it again.");
+    expect(nin).toHaveFocus();
+
+    fireEvent.change(nin, { target: { value: "12345678901" } });
+    send();
+    expect(screen.getByRole("alert")).toHaveTextContent(/^Choose your bank/);
+    expect(screen.getByLabelText("Bank")).toHaveFocus();
+    fireEvent.change(screen.getByLabelText("Bank"), { target: { value: "058" } });
+    send();
+    expect(screen.getByLabelText("Account number (10 digits)")).toHaveFocus();
+    fireEvent.change(screen.getByLabelText("Account number (10 digits)"), {
+      target: { value: "0123456789" },
+    });
+    fireEvent.change(await screen.findByLabelText("Name on bank account"), {
+      target: { value: "Test Driver" },
+    });
+
+    send();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Add your driving licence and a photo of you.",
     );
+    expect(screen.getByLabelText("Driving licence")).toHaveFocus();
+    for (const label of ["Driving licence", "Photo of you"])
+      fireEvent.change(screen.getByLabelText(label), {
+        target: { files: [new File([label], "paper.png", { type: "image/png" })] },
+      });
+    send();
+    expect(screen.getByRole("alert")).toHaveTextContent("Read and agree to the driver agreement.");
+    expect(screen.getByLabelText("I agree")).toHaveFocus();
     expect(
       vi.mocked(fetch).mock.calls.some(([url]) => /upload|person-payee/.test(String(url))),
     ).toBe(false);

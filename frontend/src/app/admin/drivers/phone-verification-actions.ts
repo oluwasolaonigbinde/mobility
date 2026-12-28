@@ -47,7 +47,7 @@ export async function recordPhoneVerificationAction(
           : "Couldn't record verification. Check the phone status before trying again.",
     };
   }
-  return { done: "Phone verified." };
+  return { done: "Phone verified" };
 }
 
 /** The same check from a staff dialog on the driver page. */

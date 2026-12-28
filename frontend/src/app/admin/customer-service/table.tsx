@@ -1,14 +1,15 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { DataTable, TableToolbar, type ToolbarFilter } from "@/components/staff/data-table";
+import { ListFoot } from "@/components/staff/list-foot";
 import { Empty, Unavailable } from "@/components/staff/states";
-import { Pagination } from "@/components/ui/pagination";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import { STAFF_TOPIC } from "@/lib/complaints/labels";
-import { readSourceCounts, sourceCount } from "@/lib/staff/counts";
+import { counted, readSourceCounts, sourceCount } from "@/lib/staff/counts";
 import { moneyFigure, shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
+import { noMatch } from "@/lib/staff/query";
 import { sumSources } from "@/lib/staff/workspaces";
 import { ContactView } from "./contact";
 import { EnquiryLine } from "./enquiries";
@@ -26,8 +27,6 @@ import {
 } from "./query";
 import { PAGE, closedOn, isOpenTask, readView, waitingSince, type InboxRow } from "./sources";
 import { RowStatus } from "./status";
-
-export type InboxCan = { handle: boolean; record: boolean; manage: boolean };
 
 const TYPE_WORD: Record<InboxRow["kind"], string> = {
   // A conversation may be a question or a request as well as a complaint (the company record
@@ -49,7 +48,7 @@ const EMPTY: Record<InboxView["type"], Record<InboxStatus, string>> = {
   all: { open: "Nothing open.", waiting: "Nothing waiting.", closed: "Nothing closed yet." },
   complaints: {
     open: "No open messages.",
-    waiting: "No messages waiting on Operations or the customer.",
+    waiting: "No messages waiting.",
     closed: "No closed messages.",
   },
   disputes: {
@@ -69,13 +68,8 @@ const EMPTY: Record<InboxView["type"], Record<InboxStatus, string>> = {
   },
 };
 
-/** A Type choice with its waiting count, when the count is known. */
-const counted = (label: string, count: number | undefined) =>
-  count === undefined ? label : `${label} (${count})`;
-
 /** What a view says when it has no rows. */
-const emptyWords = (view: InboxView) =>
-  view.q ? `No match for "${view.q}".` : EMPTY[view.type][view.status];
+const emptyWords = (view: InboxView) => (view.q ? noMatch(view.q) : EMPTY[view.type][view.status]);
 
 /** The Status dropdown, the same for every Type; Messages add From and Topic. */
 function filtersOf(view: InboxView): ToolbarFilter[] {
@@ -106,6 +100,7 @@ function filtersOf(view: InboxView): ToolbarFilter[] {
       name: "topic",
       label: "Topic",
       phone: "more",
+      narrow: true,
       value: view.topic ?? "",
       options: [
         { value: "", label: "All" },
@@ -115,55 +110,7 @@ function filtersOf(view: InboxView): ToolbarFilter[] {
   ];
 }
 
-/** Who it is from, linked to their record when they have one, and what they are. */
-function From({ item }: { item: InboxRow }) {
-  const name = (text: string, href: string | null | undefined) =>
-    href ? (
-      <Link href={href} className="staff-row-link font-medium">
-        {text}
-      </Link>
-    ) : (
-      <span className="font-medium">{text}</span>
-    );
-  const driver = (id: string) => `/admin/drivers/${id}`;
-  switch (item.kind) {
-    case "complaint": {
-      const row = item.row;
-      const href =
-        row.party === "driver"
-          ? row.driver_profile_id && driver(row.driver_profile_id)
-          : row.advertiser_organization_id && `/admin/companies/${row.advertiser_organization_id}`;
-      return (
-        <>
-          {name(row.party_name, href)}
-          <span className="staff-sub">{row.party === "driver" ? "Driver" : "Company"}</span>
-        </>
-      );
-    }
-    case "dispute":
-    case "contact":
-      return (
-        <>
-          {name(item.row.driver_name ?? "Driver", driver(item.row.driver_profile_id))}
-          <span className="staff-sub">Driver</span>
-        </>
-      );
-    case "enquiry":
-      return (
-        <>
-          {name(
-            item.row.company,
-            item.row.organization_id && `/admin/companies/${item.row.organization_id}`,
-          )}
-          <span className="staff-sub" data-feedback-private>
-            {item.row.contact_name}
-          </span>
-        </>
-      );
-  }
-}
-
-/** Who a row is from, for the View button's full name. */
+/** Who a row is from. */
 function whoOf(item: InboxRow): string {
   switch (item.kind) {
     case "complaint":
@@ -176,13 +123,66 @@ function whoOf(item: InboxRow): string {
   }
 }
 
-/** What it is about. */
-function About({ item }: { item: InboxRow }) {
+/** What a row opens: the conversation, the trip review or the enquiry; a contact is a pop-up. */
+function itemHref(view: InboxView, item: Exclude<InboxRow, { kind: "contact" }>): string {
+  switch (item.kind) {
+    case "complaint":
+      return viewHref(view, { open: item.row.id });
+    case "dispute":
+      return `/admin/compliance/trips/${item.row.fraud_flag_id}`;
+    case "enquiry":
+      return viewHref(view, { enquiry: item.row.id });
+  }
+}
+
+/** Who a complaint's side is, in the list's words. */
+const partyOf = (item: Extract<InboxRow, { kind: "complaint" }>) =>
+  item.row.party === "driver" ? "Driver" : "Company";
+
+/**
+ * Who it is from. The name opens the item itself, as the whole row does; what is opened links
+ * their record.
+ */
+function From({ item, view, canRecord }: { item: InboxRow; view: InboxView; canRecord: boolean }) {
+  if (item.kind === "contact")
+    return (
+      <ContactView
+        opener="name"
+        task={item.row}
+        canRecord={canRecord}
+        finished={!isOpenTask(item.row)}
+      />
+    );
+  return (
+    <>
+      <Link href={itemHref(view, item)} className="staff-row-link font-medium">
+        {whoOf(item)}
+      </Link>
+      {item.kind === "complaint" ? (
+        // On a phone it leads what the message is about.
+        <span className="max-sm:hidden">
+          <span className="staff-sub">{partyOf(item)}</span>
+        </span>
+      ) : item.kind === "enquiry" ? (
+        <span className="staff-sub" data-feedback-private>
+          {item.row.contact_name}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+/** What it is about. On a phone, which has no Type column, the type leads it. */
+function About({ item, typed }: { item: InboxRow; typed: boolean }) {
+  const phone = (words: string) => <span className="sm:hidden">{words}</span>;
   switch (item.kind) {
     case "complaint":
       return (
         <div className="grid min-w-0 gap-0.5">
-          <span>{STAFF_TOPIC[item.row.category]}</span>
+          <span>
+            {phone(`${partyOf(item)} message, `)}
+            {STAFF_TOPIC[item.row.category]}
+          </span>
           {item.row.preview ? (
             <span className="staff-inbox-preview">{item.row.preview}</span>
           ) : null}
@@ -191,12 +191,15 @@ function About({ item }: { item: InboxRow }) {
     case "dispute": {
       const row = item.row;
       const day = shortDay(row.trip_started_at);
+      const trip = day ? `Trip ${day}` : "Trip";
       const held = moneyFigure(row.held_amount);
       return (
         <div className="grid min-w-0 gap-0.5">
           <span>
-            {[day ? `Trip ${day}` : "Trip", row.campaign_name].filter(Boolean).join(" · ")}
+            {typed ? null : phone("Trip dispute, ")}
+            {row.campaign_name ?? trip}
           </span>
+          {row.campaign_name ? <span className="staff-sub">{trip}</span> : null}
           {held ? <span className="staff-sub staff-num">{held} held</span> : null}
         </div>
       );
@@ -205,20 +208,25 @@ function About({ item }: { item: InboxRow }) {
       return (
         <div className="grid min-w-0 gap-0.5">
           <span>
-            {/* A phone row has no column names: "Other" alone says nothing. */}
-            <span className="sm:hidden">Why: </span>
+            {/* "Other" alone says nothing. */}
+            {phone(typed ? "Reason: " : "Driver contact, ")}
             {contactPurpose(item.row.purpose)}
           </span>
           <span className="staff-sub staff-num">{item.row.masked_phone}</span>
         </div>
       );
     case "enquiry":
-      return <EnquiryLine row={item.row} />;
+      return (
+        <div className="grid min-w-0 gap-0.5">
+          {typed ? null : phone("Enquiry")}
+          <EnquiryLine row={item.row} />
+        </div>
+      );
   }
 }
 
-/** The one Inbox table: every kind of work in the same columns, View last. */
-export async function InboxTable({ view, can }: { view: InboxView; can: InboxCan }) {
+/** The one Inbox table: every kind of work in the same columns; the whole row opens its item. */
+export async function InboxTable({ view, can }: { view: InboxView; can: { record: boolean } }) {
   const [counts, page] = await Promise.all([
     readSourceCounts(),
     readView(createApiClient(await getSessionToken()), view),
@@ -234,7 +242,7 @@ export async function InboxTable({ view, can }: { view: InboxView; can: InboxCan
   const day = (item: InboxRow): ReactNode => {
     const value = shortDay(closed ? closedOn(item) : waitingSince(item));
     return value ? (
-      <span className="staff-num">
+      <span className="staff-num max-sm:text-muted max-sm:text-sm max-sm:font-normal">
         {/* A phone row has no column names: the day says what it is. */}
         <span className="sm:hidden">{dayWord} </span>
         {value}
@@ -243,26 +251,24 @@ export async function InboxTable({ view, can }: { view: InboxView; can: InboxCan
       NONE
     );
   };
-  const viewLink = (href: string, item: InboxRow) => (
-    <Link href={href} className="staff-btn staff-btn-secondary">
-      View <span className="sr-only">{whoOf(item)}</span>
-    </Link>
+  // A phone row leaves View out: the row and its arrow open the same thing.
+  const action = (item: InboxRow): ReactNode => (
+    <span className="max-sm:hidden">
+      {item.kind === "contact" ? (
+        // A finished call opens read only: why and what came of it.
+        <ContactView
+          opener="view"
+          task={item.row}
+          canRecord={can.record}
+          finished={!isOpenTask(item.row)}
+        />
+      ) : (
+        <Link href={itemHref(view, item)} className="staff-btn staff-btn-secondary">
+          View <span className="sr-only">{whoOf(item)}</span>
+        </Link>
+      )}
+    </span>
   );
-  const action = (item: InboxRow): ReactNode => {
-    switch (item.kind) {
-      case "complaint":
-        return viewLink(viewHref(view, { open: item.row.id }), item);
-      case "dispute":
-        return viewLink(`/admin/compliance/trips/${item.row.fraud_flag_id}`, item);
-      case "contact":
-        // A finished call opens read only: who, why and what came of it.
-        return (
-          <ContactView task={item.row} canRecord={can.record} finished={!isOpenTask(item.row)} />
-        );
-      case "enquiry":
-        return viewLink(viewHref(view, { enquiry: item.row.id }), item);
-    }
-  };
 
   const hidden: Record<string, string> = {};
   if (view.type === "complaints" && view.user) hidden.user = view.user;
@@ -281,6 +287,8 @@ export async function InboxTable({ view, can }: { view: InboxView; can: InboxCan
             name: "type",
             label: "Type",
             value: view.type === "all" ? "" : view.type,
+            // Messages have two filters more, and all of them fit one line.
+            narrow: view.type === "complaints",
             // One person's or company's conversations are messages only; Clear leaves them.
             options: scoped
               ? [{ value: "complaints", label: "Messages" }]
@@ -309,7 +317,7 @@ export async function InboxTable({ view, can }: { view: InboxView; can: InboxCan
       />
       <section className="staff-surface" aria-label={selected?.label ?? "Everything"}>
         {!page ? (
-          <Unavailable retryHref={viewHref(view)} />
+          <Unavailable what="the inbox" retryHref={viewHref(view)} />
         ) : (
           <DataTable<InboxRow>
             caption={selected?.label ?? "Everything for Customer Service"}
@@ -318,24 +326,45 @@ export async function InboxTable({ view, can }: { view: InboxView; can: InboxCan
             stack="rows"
             empty={<Empty>{emptyWords(view)}</Empty>}
             columns={[
-              { key: "from", header: "From", cell: (item) => <From item={item} /> },
-              { key: "type", header: "Type", cell: (item) => TYPE_WORD[item.kind] },
-              { key: "about", header: "About", cell: (item) => <About item={item} /> },
-              { key: "day", header: dayWord, cell: day },
+              {
+                key: "from",
+                header: "From",
+                cell: (item) => <From item={item} view={view} canRecord={can.record} />,
+              },
+              // One type chosen: the filter says it.
+              ...(selected
+                ? []
+                : [
+                    {
+                      key: "type",
+                      header: "Type",
+                      cell: (item: InboxRow) => (
+                        <span className="whitespace-nowrap max-sm:hidden">
+                          {TYPE_WORD[item.kind]}
+                        </span>
+                      ),
+                    },
+                  ]),
+              {
+                key: "about",
+                header: "About",
+                cell: (item) => <About item={item} typed={Boolean(selected)} />,
+              },
+              { key: "day", header: dayWord, phone: "amount", cell: day },
               { key: "status", header: "Status", cell: (item) => <RowStatus item={item} /> },
               { key: "action", header: "Action", align: "end", cell: action },
             ]}
           />
         )}
+        {page ? (
+          <ListFoot
+            total={page.total}
+            limit={PAGE}
+            offset={view.offset}
+            hrefFor={(offset) => viewHref(view, { offset })}
+          />
+        ) : null}
       </section>
-      {page ? (
-        <Pagination
-          total={page.total}
-          limit={PAGE}
-          offset={view.offset}
-          hrefFor={(offset) => viewHref(view, { offset })}
-        />
-      ) : null}
     </>
   );
 }

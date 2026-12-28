@@ -39,10 +39,11 @@ export function remainingBudget(c: BudgetCampaign, now = new Date()) {
     !Number.isFinite(now.getTime())
   )
     return { budget: null, remaining, currency: c.currency };
+  // A campaign that ended while it was paused keeps its pause, but it has finished (D159).
+  if (c.status === "finished") return { budget, remaining: 0n, currency: c.currency };
   if (c.status === "cancelled" || c.pause_kind === "budget")
     return { budget, remaining, currency: c.currency };
-  if (c.status === "finished") remaining = 0n;
-  else if (
+  if (
     ["draft", "pending_review", "approved", "rejected"].includes(c.status) ||
     (["active", "paused"].includes(c.status) && (!c.start_at || !c.end_at))
   )

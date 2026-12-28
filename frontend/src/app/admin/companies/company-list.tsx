@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { PortalIcon } from "@/components/brand/portal-icon";
 import { ActionDialog } from "@/components/staff/action-dialog";
+import { ListFoot } from "@/components/staff/list-foot";
 import { Chip } from "@/components/staff/chips";
+import { EmailText } from "@/components/staff/contact-links";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
 import { Empty, Unavailable } from "@/components/staff/states";
-import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -12,7 +12,7 @@ import { getSessionToken } from "@/lib/auth/session";
 import { formatMoney } from "@/lib/format";
 import { COMPANY_STATUS, companyStatus, inviteEnds } from "@/lib/staff/companies";
 import { NONE } from "@/lib/staff/none";
-import { offsetOf, oneOf, searchOf } from "@/lib/staff/query";
+import { noMatch, offsetOf, oneOf, searchOf } from "@/lib/staff/query";
 import { inviteDialog } from "./invite";
 import { companiesHref, LOGIN_FILTERS, SORTS, type CompaniesQuery } from "./query";
 
@@ -21,28 +21,13 @@ type Company = components["schemas"]["AdminOrganizationListItemRead"];
 const PAGE = 25;
 
 const companyLink = (row: Company) => (
-  <Link href={`/admin/companies/${row.id}`} className="staff-row-link" data-row-link="">
+  <Link href={`/admin/companies/${row.id}`} className="staff-row-link">
     {row.name}
-    <PortalIcon name="right" className="size-4 shrink-0 sm:hidden" />
   </Link>
 );
 
-/** An email may wrap before its "@" only, so it never pushes the company name narrow. */
-const email = (address: string) => {
-  const at = address.indexOf("@");
-  return at > 0 ? (
-    <>
-      {address.slice(0, at)}
-      <wbr />
-      {address.slice(at)}
-    </>
-  ) : (
-    address
-  );
-};
-
 /**
- * Every company in one table: its primary contact, its status word, its running campaigns,
+ * Every company in one table: its campaign contact, its status word, its running campaigns,
  * what it owes, and the invite it waits for. The menu's "needs an invite" number opens this
  * list filtered to exactly those companies.
  */
@@ -74,6 +59,7 @@ export async function CompanyList({
         q={q ?? ""}
         searchLabel="Search"
         placeholder="Company or contact"
+        autoApply
         filters={[
           {
             name: "login",
@@ -103,7 +89,10 @@ export async function CompanyList({
       />
       <section className="staff-surface" aria-label="Companies">
         {!page ? (
-          <Unavailable retryHref={companiesHref({ ...values, offset: String(offset) })} />
+          <Unavailable
+            what="companies"
+            retryHref={companiesHref({ ...values, offset: String(offset) })}
+          />
         ) : (
           <DataTable<Company>
             caption="Companies"
@@ -113,7 +102,7 @@ export async function CompanyList({
             empty={
               <Empty>
                 {q
-                  ? `No match for "${q}".`
+                  ? noMatch(q)
                   : login === "needs_invite"
                     ? "No company needs an invite."
                     : login
@@ -125,15 +114,19 @@ export async function CompanyList({
               { key: "company", header: "Company", cell: companyLink },
               {
                 key: "contact",
-                header: "Primary contact",
+                header: "Campaign contact",
                 cell: (row) =>
                   row.operational_contact_name || row.operational_contact_email ? (
                     <span className="grid">
                       <span>
-                        {row.operational_contact_name ?? email(row.operational_contact_email!)}
+                        {row.operational_contact_name ?? (
+                          <EmailText address={row.operational_contact_email!} />
+                        )}
                       </span>
                       {row.operational_contact_name && row.operational_contact_email ? (
-                        <span className="staff-sub">{email(row.operational_contact_email)}</span>
+                        <span className="staff-sub">
+                          <EmailText address={row.operational_contact_email} />
+                        </span>
                       ) : null}
                     </span>
                   ) : (
@@ -148,9 +141,11 @@ export async function CompanyList({
                   const status = companyStatus(row.login);
                   const ends = inviteEnds(row.login);
                   return (
-                    <span className="grid justify-items-start gap-1 max-sm:justify-items-end">
+                    <span
+                      className={`grid justify-items-start gap-1 max-sm:justify-items-end ${status.tone === "quiet" ? "max-sm:hidden" : ""}`}
+                    >
                       <Chip tone={status.tone}>{status.label}</Chip>
-                      {ends ? <span className="staff-sub">{ends}</span> : null}
+                      {ends ? <span className="staff-sub font-normal">{ends}</span> : null}
                     </span>
                   );
                 },
@@ -160,7 +155,8 @@ export async function CompanyList({
                 header: "Active campaigns",
                 align: "end",
                 cell: (row) => (
-                  <span className="staff-num">
+                  // A phone row says only what there is; the table keeps its zeros.
+                  <span className={`staff-num ${row.live_campaign_count ? "" : "max-sm:hidden"}`}>
                     {row.live_campaign_count}
                     <span className="sm:hidden">
                       {row.live_campaign_count === 1 ? " active campaign" : " active campaigns"}
@@ -172,16 +168,21 @@ export async function CompanyList({
                 key: "owing",
                 header: "Owing",
                 align: "end",
-                // Always the amount, ₦0.00 when nothing is owed, as on the company page.
+                // Always the amount, ₦0.00 when nothing is owed, as on the company page (left
+                // out on a phone). One amount a line when it owes in more than one currency.
                 cell: (row) => {
                   const owed = row.outstanding.filter((item) => Number(item.amount) > 0);
-                  return (
-                    <span className="staff-num staff-owing">
-                      {owed.length
-                        ? owed.map((item) => formatMoney(item.amount, item.currency)).join(" · ")
-                        : formatMoney("0", "NGN")}
-                      <span className="sm:hidden"> owing</span>
+                  return owed.length ? (
+                    <span className="staff-num">
+                      {owed.map((item) => (
+                        <span key={item.currency} className="block">
+                          {formatMoney(item.amount, item.currency)}
+                          <span className="sm:hidden"> owing</span>
+                        </span>
+                      ))}
                     </span>
+                  ) : (
+                    <span className="staff-num max-sm:hidden">{formatMoney("0", "NGN")}</span>
                   );
                 },
               },
@@ -213,15 +214,15 @@ export async function CompanyList({
             ]}
           />
         )}
+        {page ? (
+          <ListFoot
+            total={page.total}
+            limit={PAGE}
+            offset={offset}
+            hrefFor={(value) => companiesHref({ ...values, offset: String(value) })}
+          />
+        ) : null}
       </section>
-      {page ? (
-        <Pagination
-          total={page.total}
-          limit={PAGE}
-          offset={offset}
-          hrefFor={(value) => companiesHref({ ...values, offset: String(value) })}
-        />
-      ) : null}
     </>
   );
 }

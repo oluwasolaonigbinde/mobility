@@ -1,6 +1,6 @@
 /**
- * Driver account setup, ported from the website (`app/driver-account-setup/`), with
- * the rules and wording imported from `frontend/src/lib/auth/account-setup-rules.ts`.
+ * Driver account setup, ported from the website's /driver-account-setup, with the wording
+ * and password rules imported from `frontend/src/lib/auth/`.
  * The link from the approval email is pasted ("Paste the link from your email") or
  * handed over by an App Link; both go through the shared link parser
  * (`ACCOUNT_SETUP_LINK`). Only its token is kept, in memory, for as long as the screen
@@ -9,11 +9,14 @@
  */
 
 import { ApiError } from "@web/lib/api/errors";
+import { ACCOUNT_SETUP_COPY } from "@web/lib/auth/account-setup-rules";
 import {
-  ACCOUNT_SETUP_COPY,
-  ACCOUNT_SETUP_ERRORS,
-  accountSetupSchema,
-} from "@web/lib/auth/account-setup-rules";
+  NEW_PASSWORD_TOO_SHORT,
+  PASSWORD_RESET_COPY,
+  newPasswordRefusal,
+  passwordResetCompleteSchema,
+  type NewPasswordRefusal,
+} from "@web/lib/auth/password-rules";
 import type { ApiClient } from "../api/client";
 import { publicErrorMessage } from "../api/public-error";
 import { ACCOUNT_SETUP_LINK, type EmailLinkKind, type EmailLinkProblem, type EmailLinkResult } from "./link-parser";
@@ -29,8 +32,7 @@ export const SETUP_COPY = {
   wrongPage: "That isn't an account set-up link. Copy the set-up link from your Cardvert email.",
 } as const;
 
-export interface SetupCompleteState {
-  error?: string;
+export interface SetupCompleteState extends NewPasswordRefusal {
   /** The link is expired, used or refused: it is forgotten and a new one is needed. */
   linkSpent?: boolean;
   done?: string;
@@ -40,16 +42,21 @@ export async function completeAccountSetup(
   api: ApiClient,
   input: { token: string; newPassword: string; confirmPassword: string },
 ): Promise<SetupCompleteState> {
-  const parsed = accountSetupSchema.safeParse(input);
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? SETUP_COPY.checkFields };
+  const parsed = passwordResetCompleteSchema.safeParse(input);
+  if (!parsed.success) return newPasswordRefusal(parsed.error);
   try {
     await api.POST("/api/v1/auth/driver-account-setup/complete", {
       body: { token: parsed.data.token, new_password: parsed.data.newPassword },
     });
   } catch (error) {
+    if (error instanceof ApiError && error.code === "PASSWORD_TOO_SHORT") return NEW_PASSWORD_TOO_SHORT;
     return {
       ...(error instanceof ApiError && error.code === "DRIVER_ACCOUNT_SETUP_INVALID" ? { linkSpent: true } : {}),
-      error: publicErrorMessage(error, ACCOUNT_SETUP_ERRORS, SETUP_COPY.unavailable),
+      error: publicErrorMessage(
+        error,
+        { DRIVER_ACCOUNT_SETUP_INVALID: SETUP_COPY.linkInvalid },
+        PASSWORD_RESET_COPY.resetFailed,
+      ),
     };
   }
   return { done: SETUP_COPY.done };
@@ -83,7 +90,7 @@ export function onAccountSetupLink(listener: () => void): () => void {
 export interface SetupFlowState extends SetupCompleteState {
   /** True once a usable link is held; the token itself is never exposed. */
   hasLink: boolean;
-  /** The website's "This link is incomplete" page: the right link with no usable token. */
+  /** The website's "This link is incomplete": the right link with no usable token. */
   incomplete: boolean;
   pending: boolean;
 }

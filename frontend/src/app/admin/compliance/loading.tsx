@@ -1,5 +1,5 @@
-import { TableSkeleton } from "@/components/staff/states";
+import { ListSkeleton } from "@/components/staff/states";
 
 export default function Loading() {
-  return <TableSkeleton rows={6} />;
+  return <ListSkeleton />;
 }

@@ -36,8 +36,16 @@ const issued = (funded: string) =>
 const PRINTED = { printing_started_at: "2026-12-20T09:00:00Z" };
 const old = { id: "old", name: "Old wrap" };
 const show = (props: Partial<Props>) =>
-  render(<DesignChange campaignId="campaign" replaceable={[]} running {...props} />);
-const NOT_FINISHED = /Your current design change isn't finished yet/;
+  render(
+    <DesignChange
+      campaignId="campaign"
+      replaceable={[]}
+      severalDesigns={false}
+      running
+      {...props}
+    />,
+  );
+const NOT_FINISHED = "You can ask for another change once this one is finished.";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -69,18 +77,37 @@ it.each<[string, Change["step"], Props["invoice"], RegExp, boolean, boolean]>([
 ])(
   "says what happens next once a design is %s",
   (_what, step, invoice, sentence, withdraw, pay) => {
-    show({ change: change(step), invoice, replaceable: [old] });
+    show({ change: change(step), invoice, replaceable: [old], severalDesigns: true });
     expect(screen.getByText(sentence)).toBeVisible();
     expect(screen.queryByText(/To price|Priced/)).toBeNull();
     expect(screen.getByText(NOT_FINISHED)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Send new design" })).toBeNull();
     expect(Boolean(screen.queryByRole("button", { name: "Withdraw this request" }))).toBe(withdraw);
-    const link = screen.queryByRole("link", { name: "Pay for the new design →" });
+    const link = screen.queryByRole("link", { name: "Pay for the new design" });
     expect(link?.getAttribute("href") ?? null).toBe(
       pay ? "/advertiser/billing/campaign/invoices/invoice" : null,
     );
   },
 );
+
+it("says why a second design can't be changed yet only when there is one", () => {
+  show({ change: change("in_review") });
+  expect(screen.queryByText(NOT_FINISHED)).toBeNull();
+});
+
+it("asks before it withdraws a request, and can leave it as it is", async () => {
+  const user = userEvent.setup();
+  show({ change: change("priced") });
+  await user.click(screen.getByRole("button", { name: "Withdraw this request" }));
+  const dialog = screen.getByRole("alertdialog", { name: "Withdraw this request?" });
+  expect(dialog).toHaveTextContent("This new design won't be printed.");
+  await user.click(screen.getByRole("button", { name: "Keep request" }));
+  expect(mocks.withdraw).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Withdraw this request" }));
+  await user.click(screen.getByRole("button", { name: "Withdraw request" }));
+  await waitFor(() => expect(mocks.withdraw).toHaveBeenCalledOnce());
+  expect(mocks.withdraw.mock.calls[0]![1].get("change_id")).toBe("change");
+});
 
 it("shows the price with what accepting it means, and nothing about refunds", async () => {
   const user = userEvent.setup();
@@ -103,7 +130,7 @@ it("shows the price with what accepting it means, and nothing about refunds", as
     expect(screen.getByText(label)).toBeVisible();
   expect(
     screen.getByText(
-      "This price is for printing and fitting. Printing starts after your full payment arrives. Cars keep showing the old design until each one is changed. You can't withdraw after accepting.",
+      "Printing starts once you've paid in full. Cars keep the old design until each one is changed. You can't withdraw after accepting.",
     ),
   ).toBeVisible();
   expect(document.body).not.toHaveTextContent(/refund/i);
@@ -117,14 +144,24 @@ it("shows the price with what accepting it means, and nothing about refunds", as
   });
 });
 
+const openForm = (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(screen.getByRole("button", { name: "Change the design" }));
 const WRAP = new File(["x"], "New wrap.png", { type: "image/png" });
 it("sends the uploaded file once, naming the only design it can replace", async () => {
   const user = userEvent.setup();
   mocks.upload.mockResolvedValue({ storedFileId: "stored" });
   show({ replaceable: [old] });
+  expect(screen.queryByRole("button", { name: "Send new design" })).toBeNull();
+  await openForm(user);
   expect(screen.queryByRole("combobox")).toBeNull();
-  expect(screen.getByText("Use the QR code you already have.")).toBeVisible();
-  await user.upload(screen.getByLabelText(/Your new design/), WRAP);
+  expect(screen.getByText("Put your current QR code on the new design.")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Send new design" }));
+  expect(screen.getByRole("alert")).toHaveTextContent("Choose your new design first.");
+  expect(mocks.request).not.toHaveBeenCalled();
+  await user.upload(
+    screen.getByLabelText("Your new design (PNG, JPEG, WebP or PDF, up to 25 MB)"),
+    WRAP,
+  );
   await user.click(await screen.findByRole("button", { name: "Send new design" }));
   await waitFor(() => expect(mocks.request).toHaveBeenCalledOnce());
   expect(Object.fromEntries(mocks.request.mock.calls[0]![1])).toMatchObject({
@@ -141,32 +178,46 @@ it("asks which design it replaces when there are several, and keeps the answer o
   mocks.upload.mockResolvedValue({ storedFileId: "stored" });
   mocks.request.mockResolvedValue({ error: "Your design wasn't sent. Try again." });
   show({ replaceable: [old, { id: "door", name: "Door panel" }] });
+  await openForm(user);
   const which = screen.getByRole("combobox", { name: "Which design does it replace?" });
   expect(which).toHaveValue("");
   await user.selectOptions(which, "door");
-  await user.upload(screen.getByLabelText(/Your new design/), WRAP);
+  await user.upload(
+    screen.getByLabelText("Your new design (PNG, JPEG, WebP or PDF, up to 25 MB)"),
+    WRAP,
+  );
   await user.click(await screen.findByRole("button", { name: "Send new design" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Your design wasn't sent. Try again.");
   expect(which).toHaveValue("door");
 });
 
-it("can ask again after a closed or finished one", () => {
+it("opens the form for a link to this section", () => {
+  window.location.hash = "#change-design";
+  show({ replaceable: [old] });
+  expect(screen.getByRole("button", { name: "Send new design" })).toBeVisible();
+  window.location.hash = "";
+});
+
+it("can ask again after a closed or finished one", async () => {
+  const user = userEvent.setup();
   const { rerender } = show({
     change: change("closed", { closed_as: "sent_back", close_reason: "The logo is blurred" }),
     replaceable: [old],
   });
   expect(screen.getByText("The logo is blurred")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Send new design" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Send new design" })).toBeEnabled();
   rerender(
     <DesignChange
       campaignId="campaign"
       change={change("finished")}
       replaceable={[{ id: "new", name: "New" }]}
+      severalDesigns={false}
       running
     />,
   );
   expect(screen.getByText("Your new design has replaced the old one.")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Send new design" })).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Ask for another change" }));
+  expect(screen.getByRole("button", { name: "Send new design" })).toBeEnabled();
 });
 
 it.each<[Change["closed_as"], string]>([
@@ -196,7 +247,7 @@ it("points to Terrax Media when no design can be changed here", () => {
   );
 });
 
-const PAY = "Pay for the new design →";
+const PAY = "Pay for the new design";
 it.each<[string, Partial<Props>]>([
   ["cars are being changed", { change: change("changing_cars", PRINTED) }],
   ["it is finished", { change: change("finished", PRINTED), replaceable: [old] }],
@@ -228,6 +279,13 @@ it("offers nothing to do once the campaign has ended", () => {
   const { container, rerender } = show({ change: change("priced"), running: false });
   expect(screen.getByText(/so the new design won't be printed/)).toBeVisible();
   expect(screen.queryByRole("button")).toBeNull();
-  rerender(<DesignChange campaignId="campaign" replaceable={[old]} running={false} />);
+  rerender(
+    <DesignChange
+      campaignId="campaign"
+      replaceable={[old]}
+      severalDesigns={false}
+      running={false}
+    />,
+  );
   expect(container).toBeEmptyDOMElement();
 });

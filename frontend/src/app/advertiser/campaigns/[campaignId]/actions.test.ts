@@ -157,7 +157,7 @@ describe("submitCampaignForReviewAction", () => {
     );
 
     await expect(submitCampaignForReviewAction({}, submitForm())).resolves.toEqual({
-      error: "The campaign state changed. Refresh and try again.",
+      error: "The campaign's status changed. Refresh and try again.",
     });
   });
 
@@ -172,7 +172,7 @@ describe("submitCampaignForReviewAction", () => {
 
     await expect(submitCampaignForReviewAction({}, submitForm())).resolves.toEqual({
       error:
-        "Add start and end dates, a total budget and at least one target area before submitting for review.",
+        "Add start and end dates, a total budget and at least one main area before submitting for review.",
     });
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
@@ -216,7 +216,7 @@ describe("submitCreativeForReviewAction", () => {
     );
 
     await expect(submitCreativeForReviewAction({}, creativeSubmitForm())).resolves.toEqual({
-      error: "This artwork has changed. Refresh the page. Refresh and try again.",
+      error: "This artwork has changed. Refresh the page and try again.",
     });
   });
 });
@@ -303,9 +303,18 @@ describe("campaign change preview and confirmation", () => {
     form.set("source_sha256", "a".repeat(64));
     form.set("preview_sha256", "b".repeat(64));
     await expect(confirmCampaignChangeAction({}, form)).resolves.toMatchObject({
-      done: "Campaign change confirmed.",
+      done: "Change request recorded.",
       confirmedRequest: {},
     });
+    for (const [status, done] of [
+      ["applied", "Change applied."],
+      ["pending_admin", "Change sent to Terrax Media for review."],
+      ["pending_funding", "Change saved. It doesn't apply yet."],
+      ["rejected", "This change was not approved."],
+    ]) {
+      mocks.post.mockResolvedValueOnce({ data: { status } });
+      await expect(confirmCampaignChangeAction({}, form)).resolves.toMatchObject({ done });
+    }
     expect(mocks.post).toHaveBeenLastCalledWith(
       "/api/v1/advertiser/campaigns/{campaign_id}/change-requests",
       {

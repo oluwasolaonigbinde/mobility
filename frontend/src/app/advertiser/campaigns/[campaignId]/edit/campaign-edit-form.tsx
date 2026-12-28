@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
-import { Button } from "@/components/ui/button";
-import { Field } from "@/components/ui/field";
+import { Button, buttonClass } from "@/components/ui/button";
+import { Field, TextareaField } from "@/components/ui/field";
 import { updateCampaignDetailsAction, type CampaignEditState } from "../actions";
 
 export interface CampaignEditDefaults {
@@ -37,16 +37,13 @@ export function CampaignEditForm({
       {Object.entries(defaults).map(([field, value]) => (
         <input key={field} type="hidden" name={`original_${field}`} value={value} />
       ))}
-      <Field label="Campaign name" name="name" defaultValue={shown.name} required />
-      <label className="flex flex-col gap-1.5">
-        <span className="micro text-muted">Description</span>
-        <textarea
-          name="description"
-          rows={3}
-          defaultValue={shown.description}
-          className="border-edge bg-raised text-ink focus:border-amber rounded-lg border px-3.5 py-2.5 text-sm focus:outline-none"
-        />
-      </label>
+      <Field label="Campaign name *" name="name" defaultValue={shown.name} required />
+      <TextareaField
+        label="Description"
+        name="description"
+        rows={3}
+        defaultValue={shown.description}
+      />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field
           label="Starts, Nigeria time (WAT)"
@@ -69,7 +66,7 @@ export function CampaignEditForm({
           defaultValue={shown.budget_amount}
         />
         <Field
-          label={`Daily budget (${currency})`}
+          label={`Daily budget (${currency}), optional`}
           name="daily_budget_amount"
           inputMode="decimal"
           defaultValue={shown.daily_budget_amount}
@@ -84,14 +81,10 @@ export function CampaignEditForm({
         <Button type="submit" disabled={pending}>
           {pending ? "Saving…" : "Save changes"}
         </Button>
-        <Link href={`/advertiser/campaigns/${campaignId}`} className="text-muted text-sm underline">
+        <Link href={`/advertiser/campaigns/${campaignId}`} className={buttonClass("ghost")}>
           Cancel
         </Link>
       </div>
-      <p className="micro text-muted">
-        Saving keeps the campaign in its current status. Submit it for review from the campaign page
-        when it is ready.
-      </p>
     </form>
   );
 }

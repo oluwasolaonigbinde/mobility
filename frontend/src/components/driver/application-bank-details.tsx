@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { BankPicker } from "./bank-picker";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
+import { FormMessage } from "@/components/ui/form-message";
+import { bankDetailsProblem } from "@/lib/apply/application-rules";
 import { onboardingResponseJson } from "@/lib/files/onboarding-upload";
 
 type Check = {
@@ -14,20 +16,31 @@ type Check = {
 
 /** The checked account in a form that holds `ApplicationBankDetails`. */
 export function checkedBankDetails(form: FormData) {
-  if (!form.get("bank_check_receipt") || !form.get("account_name"))
-    throw new Error("Check your bank account name first.");
-  if (
-    form.get("bank_check_outcome") === "resolved" &&
-    form.get("account_name_confirmed") !== "true"
-  )
-    throw new Error("Confirm that the account name is yours.");
-  return {
-    account_name: String(form.get("account_name")),
-    account_number: String(form.get("account_number") ?? ""),
-    bank_code: String(form.get("bank_code") ?? ""),
-    bank_check_receipt: String(form.get("bank_check_receipt")),
+  const text = (name: string) => String(form.get(name) ?? "");
+  const details = {
+    account_name: text("account_name"),
+    account_number: text("account_number"),
+    bank_code: text("bank_code"),
+    bank_check_receipt: text("bank_check_receipt"),
     account_name_confirmed: form.get("account_name_confirmed") === "true",
   };
+  const problem = bankDetailsProblem({
+    ...details,
+    bank_check_outcome: text("bank_check_outcome"),
+  });
+  if (problem) throw new Error(problem);
+  return details;
+}
+
+/** The control a refused bank account needs next, so the form can go to it. */
+export function bankField(form: HTMLFormElement): HTMLElement | null {
+  const named = (name: string) => form.elements.namedItem(name) as HTMLInputElement | null;
+  const next = form.querySelector<HTMLElement>("[data-bank-next]");
+  const number = named("account_number");
+  if (!named("bank_code")?.value) return next ?? named("bank_code");
+  if (!/^\d{10}$/.test(number?.value ?? "")) return number;
+  const name = named("account_name");
+  return next ?? (name?.type === "text" ? name : number);
 }
 
 /** The bank account and its name check: an applicant's by their access token, and with
@@ -94,16 +107,16 @@ export function ApplicationBankDetails({ accessToken }: { accessToken: string | 
     };
   }, [bank, number, accessToken, attempt]);
   return (
-    <section className="grid gap-4" aria-label="Bank details" data-feedback-private>
-      <BankPicker
-        onBank={(code) => {
-          invalidate();
-          setBank(code);
-        }}
-      />
-      <label className="flex flex-col gap-1.5 text-sm">
-        Account number (10 digits)
-        <input
+    <section className="grid gap-5" aria-label="Bank details" data-feedback-private>
+      <div className="grid gap-5 sm:grid-cols-2 sm:items-end">
+        <BankPicker
+          onBank={(code) => {
+            invalidate();
+            setBank(code);
+          }}
+        />
+        <Field
+          label="Account number (10 digits)"
           name="account_number"
           type="text"
           inputMode="numeric"
@@ -116,28 +129,28 @@ export function ApplicationBankDetails({ accessToken }: { accessToken: string | 
           minLength={10}
           maxLength={10}
           required
-          className="border-edge bg-raised text-ink h-11 rounded-lg border px-3"
         />
-      </label>
+      </div>
       {pending ? (
         <p role="status" className="text-muted text-sm">
           Checking account name…
         </p>
       ) : null}
       {check?.outcome === "resolved" ? (
-        <div className="grid gap-2">
-          <p role="status" className="text-sm">
-            Account name: {check.account_name}.{" "}
-            {accessToken === null ? "Is this your company?" : "Is this you?"}
+        <div className="grid gap-2 text-sm">
+          <p role="status">
+            Account name <span className="block font-medium">{check.account_name}</span>
           </p>
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => setConfirmed(true)}
-            disabled={confirmed}
-          >
-            {confirmed ? "Confirmed" : accessToken === null ? "This is our account" : "This is me"}
-          </Button>
+          {confirmed ? (
+            // As tall as the button it replaces, so nothing below moves.
+            <p role="status" className="text-green flex h-11 items-center">
+              Confirmed
+            </p>
+          ) : (
+            <Button type="button" variant="ghost" data-bank-next onClick={() => setConfirmed(true)}>
+              {accessToken === null ? "This is our account" : "This is me"}
+            </Button>
+          )}
           <input type="hidden" name="account_name" value={check.account_name ?? ""} />
         </div>
       ) : null}
@@ -146,15 +159,23 @@ export function ApplicationBankDetails({ accessToken }: { accessToken: string | 
           <p className="text-muted text-sm">
             We can&apos;t check the name right now. Enter it as shown on your bank account.
           </p>
-          <Field name="account_name" label="Name on bank account" required autoComplete="off" />
+          <Field
+            type="text"
+            name="account_name"
+            label="Name on bank account"
+            required
+            autoComplete="off"
+          />
         </>
       ) : null}
       {error ? (
-        <p role="alert" className="text-coral text-sm">
-          {error}{" "}
+        <div>
+          <FormMessage>{error}</FormMessage>
           <Button
             type="button"
             variant="ghost"
+            className="mt-2"
+            data-bank-next
             onClick={() => {
               invalidate();
               setAttempt(attempt + 1);
@@ -162,11 +183,15 @@ export function ApplicationBankDetails({ accessToken }: { accessToken: string | 
           >
             Try again
           </Button>
-        </p>
+        </div>
       ) : null}
       <input type="hidden" name="bank_check_receipt" value={check?.bank_check_receipt ?? ""} />
       <input type="hidden" name="account_name_confirmed" value={String(confirmed)} />
-      <input type="hidden" name="bank_check_outcome" value={check?.outcome ?? ""} />
+      <input
+        type="hidden"
+        name="bank_check_outcome"
+        value={check?.outcome ?? (error ? "failed" : "")}
+      />
     </section>
   );
 }

@@ -1,86 +1,84 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
-const update = vi.hoisted(() => vi.fn());
-vi.mock("./actions", () => ({ updateUserStatusAction: update }));
+
+const mocks = vi.hoisted(() => ({ update: vi.fn(), refresh: vi.fn(), toast: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
+vi.mock("@/components/staff/toast", () => ({ useToast: () => mocks.toast }));
+vi.mock("./actions", () => ({ updateUserStatusAction: mocks.update }));
 import { UserStatusMenu } from "./user-status-menu";
 
+// jsdom has no dialog methods; closing tells the dialog, as in a browser.
 beforeEach(() => {
-  update.mockReset();
-  update.mockResolvedValue({});
+  const proto = HTMLDialogElement.prototype;
+  proto.showModal ??= function (this: HTMLDialogElement) {
+    this.setAttribute("open", "");
+  };
+  proto.close ??= function (this: HTMLDialogElement) {
+    this.removeAttribute("open");
+    this.dispatchEvent(new Event("close"));
+  };
 });
 
-it("keeps an invited staff account waiting for its invitation", () => {
-  render(<UserStatusMenu userId="staff" userLabel="New Staff" role="admin" status="invited" />);
-  expect(screen.getByText("Invite sent")).toBeVisible();
-  expect(screen.queryByRole("button")).toBeNull();
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.update.mockResolvedValue({});
 });
 
-it("requires a masked password to activate an administrator and clears it after submission", async () => {
+it("offers nothing for an invited login: it starts when its person signs in", () => {
+  const { container } = render(<UserStatusMenu userId="u1" name="New Staff" status="invited" />);
+  expect(container).toBeEmptyDOMElement();
+});
+
+it("says what suspending does before it does it, and Cancel changes nothing", async () => {
   const user = userEvent.setup();
-  render(<UserStatusMenu userId="target" userLabel="Ada Admin" role="admin" status="suspended" />);
+  render(<UserStatusMenu userId="u1" name="Hauwa Sani" status="active" />);
+  await user.click(screen.getByRole("button", { name: "Suspend" }));
+  const dialog = screen.getByRole("dialog", { name: "Suspend Hauwa Sani?" });
+  expect(dialog).toHaveTextContent(
+    "They are signed out now and can't sign in until you restore them.",
+  );
+  await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(mocks.update).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole("button", { name: "Suspend" }));
+  await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Suspend" }));
+  await vi.waitFor(() => expect(mocks.toast).toHaveBeenCalled());
+  expect(mocks.toast.mock.calls[0]![0]).toBe("Hauwa Sani suspended");
+  expect(mocks.update).toHaveBeenCalledWith({ userId: "u1", status: "suspended" });
+});
+
+it("restores only with the acting password, masked and forgotten afterwards", async () => {
+  const user = userEvent.setup();
+  render(<UserStatusMenu userId="u1" name="Ada Admin" status="suspended" />);
   await user.click(screen.getByRole("button", { name: "Restore" }));
-  expect(update).not.toHaveBeenCalled();
-  const proof = screen.getByLabelText("Your current password");
+  const dialog = within(screen.getByRole("dialog", { name: "Restore Ada Admin?" }));
+  await user.click(dialog.getByRole("button", { name: "Restore" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Enter your password.");
+  expect(mocks.update).not.toHaveBeenCalled();
+
+  const proof = dialog.getByLabelText("Your password");
   expect(proof).toHaveAttribute("type", "password");
-  expect(proof).toBeRequired();
   await user.type(proof, "acting-admin-password");
-  await user.click(screen.getByRole("button", { name: "Confirm reactivation" }));
-  expect(update).toHaveBeenCalledWith({
-    userId: "target",
+  await user.click(dialog.getByRole("button", { name: "Restore" }));
+  await vi.waitFor(() => expect(mocks.toast).toHaveBeenCalled());
+  expect(mocks.toast.mock.calls[0]![0]).toBe("Ada Admin restored");
+  expect(mocks.update).toHaveBeenCalledWith({
+    userId: "u1",
     status: "active",
     current_password: "acting-admin-password",
   });
-  expect(screen.queryByLabelText("Your current password")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("Your password")).toBeNull();
 });
 
-it("keeps ordinary driver reactivation free of elevation proof", async () => {
+it("keeps a refusal in the pop-up", async () => {
+  mocks.update.mockResolvedValue({ error: "Someone else must stay Super Admin first." });
   const user = userEvent.setup();
-  render(
-    <UserStatusMenu userId="driver" userLabel="Tunde Driver" role="driver" status="suspended" />,
-  );
-  await user.click(screen.getByRole("button", { name: "Restore" }));
-  expect(update).toHaveBeenCalledWith({ userId: "driver", status: "active" });
-});
-
-it("offers no activation for an invited driver applicant", () => {
-  render(
-    <UserStatusMenu userId="applicant" userLabel="New Driver" role="driver" status="invited" />,
-  );
-  expect(screen.queryByRole("button")).not.toBeInTheDocument();
-  expect(screen.getByText("Activated through driver account setup")).toBeInTheDocument();
-});
-
-it("names the account in an on-page suspension confirmation", async () => {
-  const user = userEvent.setup();
-  render(<UserStatusMenu userId="driver" userLabel="Tunde Driver" role="driver" status="active" />);
-
+  render(<UserStatusMenu userId="u1" name="Ada Admin" status="active" />);
   await user.click(screen.getByRole("button", { name: "Suspend" }));
-
-  expect(update).not.toHaveBeenCalled();
-  expect(screen.getByRole("alertdialog")).toHaveTextContent("Tunde Driver");
-  await user.click(screen.getByRole("button", { name: "Keep account active" }));
-  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-});
-
-it("takes the staff page's button style when one is given", () => {
-  render(
-    <UserStatusMenu
-      userId="staff"
-      userLabel="Hauwa Sani"
-      role="admin"
-      status="active"
-      buttonClassName="staff-btn staff-btn-danger"
-    />,
-  );
-  expect(screen.getByRole("button", { name: "Suspend" })).toHaveClass("staff-btn");
-});
-
-it("asks for an empty password in its own words, not the browser's", async () => {
-  const user = userEvent.setup();
-  render(<UserStatusMenu userId="target" userLabel="Ada Admin" role="admin" status="suspended" />);
-  await user.click(screen.getByRole("button", { name: "Restore" }));
-  await user.click(screen.getByRole("button", { name: "Confirm reactivation" }));
-  expect(screen.getByRole("alert")).toHaveTextContent("Enter your current password.");
-  expect(update).not.toHaveBeenCalled();
+  await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Suspend" }));
+  expect(await screen.findByText("Someone else must stay Super Admin first.")).toBeVisible();
+  expect(screen.getByRole("dialog", { name: "Suspend Ada Admin?" })).toBeVisible();
+  expect(mocks.toast).not.toHaveBeenCalled();
 });

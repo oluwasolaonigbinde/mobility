@@ -135,11 +135,14 @@ describe("Overview", () => {
 
   it("lists departments with their waiting work, linked to each list", async () => {
     render(await OverviewPage());
-    const table = screen.getByRole("table", { name: "Waiting work by department" });
-    const rows = within(table).getAllByRole("row").slice(1);
-    expect(
-      rows.map((row) => within(row).getAllByRole("cell")[0]!.querySelector("a")!.textContent),
-    ).toEqual(["Operations", "Compliance", "Finance", "Customer Service"]);
+    const list = screen.getByRole("list", { name: "Departments" });
+    const rows = Array.from(list.children) as HTMLElement[];
+    expect(rows.map((row) => row.querySelector("a")!.textContent)).toEqual([
+      "Operations",
+      "Compliance",
+      "Finance",
+      "Customer Service",
+    ]);
     const finance = rows[2]!;
     expect(within(finance).getByRole("link", { name: "Finance" })).toHaveAttribute(
       "href",
@@ -149,15 +152,11 @@ describe("Overview", () => {
       "href",
       "/admin/finance/payments?tab=quotations",
     );
-    // No Waiting or Oldest column: the department's own counts are the row.
-    expect(
-      within(table)
-        .getAllByRole("columnheader")
-        .map((cell) => cell.textContent),
-    ).toEqual(["Department"]);
+    // The department's own counts are the row, with no table around one column of names.
+    expect(screen.queryByRole("table")).toBeNull();
     expect(finance).not.toHaveTextContent("2 days");
     expect(rows[0]).toHaveTextContent("Nothing waiting");
-    expect(within(table).queryByText(/System health/)).toBeNull();
+    expect(within(list).queryByText(/System health/)).toBeNull();
   });
 
   it("shows a department's waiting count as Unavailable when a count is bad", async () => {
@@ -167,7 +166,7 @@ describe("Overview", () => {
       }),
     });
     render(await OverviewPage());
-    const finance = within(screen.getByRole("table")).getAllByRole("row")[3]!;
+    const finance = screen.getByRole("list", { name: "Departments" }).children[2];
     expect(finance).toHaveTextContent("Waiting count unavailable");
   });
 
@@ -180,12 +179,13 @@ describe("Overview", () => {
       "/admin/compliance?kind=trips&late=1",
     );
     // Job figures open the matching filter on Jobs.
-    expect(list.getByRole("link", { name: /not driving for 7\+ days/ })).toHaveAttribute(
+    expect(list.getByRole("link", { name: /not driving 7\+ days/ })).toHaveAttribute(
       "href",
       "/admin/jobs?status=not_driving",
     );
-    expect(list.getByText("Compliance · since Sat 21 Nov")).toBeVisible();
-    expect(list.getByText("1 car not driving for 7+ days")).toBeVisible();
+    expect(list.getByText("Compliance")).toBeVisible();
+    expect(list.getByText("Since Sat 21 Nov")).toBeVisible();
+    expect(list.getByText("1 car not driving 7+ days")).toBeVisible();
     expect(list.getByText("Operations")).toBeVisible();
     // Named as the refusal page names the owner.
     expect(list.getByText("Super Admin")).toBeVisible();
@@ -218,11 +218,14 @@ describe("Overview", () => {
         .getAllByRole("listitem")
         .map((stop) => stop.textContent),
     ).toEqual(["3In review", "2Approved", "14Active", "1Paused", "40Ended"]);
-    expect(within(campaigns).queryByRole("link", { name: /Ended/ })).toBeNull();
-    // In review opens Campaigns to decide on the Operations home: In review campaigns only.
+    // Every stage opens its own list, which reads the same rule as its count.
+    expect(within(campaigns).getByRole("link", { name: /40\s*Ended/ })).toHaveAttribute(
+      "href",
+      "/admin/campaigns?status=finished",
+    );
     expect(within(campaigns).getByRole("link", { name: /3\s*In review/ })).toHaveAttribute(
       "href",
-      "/admin/operations?source=campaigns",
+      "/admin/campaigns?status=pending_review",
     );
     const drivers = screen.getByRole("list", { name: "Drivers by stage" });
     expect(within(drivers).getByRole("link", { name: /9\s*Applied/ })).toHaveAttribute(
@@ -277,7 +280,7 @@ describe("Overview", () => {
     mocks.get.mockRejectedValue(new Error("offline"));
     render(await OverviewPage());
     expect(screen.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
-    expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load the overview.");
     expect(screen.queryByText("0")).toBeNull();
   });
 

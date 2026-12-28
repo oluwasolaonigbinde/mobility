@@ -33,6 +33,11 @@ it("preselects the only car", () => {
   expect(new FormData(form).get("vehicle_id")).toBe("car-1");
 });
 
+it("says beside the choice that one is needed", () => {
+  render(<CarChooser cars={cars} error="Choose the car you are updating." />);
+  expect(screen.getByRole("group")).toContainElement(screen.getByRole("alert"));
+});
+
 it("shows nothing when the applicant has no cars yet", () => {
   renderInForm([]);
   expect(screen.queryByRole("group")).toBeNull();

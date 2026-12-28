@@ -28,6 +28,8 @@ import { profileSchema } from "@/lib/driver/profile-views";
 
 export interface DriverActionState {
   error?: string;
+  /** Your details were saved. */
+  saved?: boolean;
 }
 
 function toState(error: unknown): DriverActionState {
@@ -452,5 +454,5 @@ export async function updateProfileAction(
     return toState(error);
   }
   revalidatePath("/driver/profile");
-  return {};
+  return { saved: true };
 }

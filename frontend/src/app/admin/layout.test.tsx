@@ -51,7 +51,7 @@ it("shows the no-workspace state and reads nothing for staff without a departmen
   mocks.guard.mockResolvedValue(staff([]));
   render(await AdminLayout({ children: <p>Hub content</p> }));
   expect(screen.queryByText("Hub content")).toBeNull();
-  expect(screen.getByText("No workspace yet")).toBeVisible();
+  expect(screen.getByText("You aren't in a department yet")).toBeVisible();
   await expect(counts()).resolves.toBeUndefined();
   expect(mocks.get).not.toHaveBeenCalled();
 });

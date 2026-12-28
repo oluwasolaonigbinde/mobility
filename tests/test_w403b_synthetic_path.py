@@ -25,6 +25,7 @@ from test_heatmaps import add_ping_batch
 
 from app.adapters.crypto import EnvelopeCryptoProvider
 from app.adapters.disbursement import FakeDisbursementAdapter
+from app.core import clock
 from app.models.campaign_report import CampaignReport
 from app.models.campaign_zone import CampaignZone, CampaignZoneType
 from app.models.disbursement import PayoutBatch, PayoutBatchLine
@@ -200,14 +201,16 @@ async def _freeze_payout_instruction(
         session.add(entry)
         await session.flush()
         batch_id = uuid4()
-        await pay_drivers(
-            session,
-            request_id=batch_id,
-            rows=await pay_rows(session, (calculation.driver_profile_id,)),
-            currency="NGN",
-            actor_user_id=admin.id,
-            adapter=FakeDisbursementAdapter(),
-        )
+        # Mid-week: on a Monday the trip's unreleased first pay holds the driver back.
+        with clock.use_clock(lambda: DAY_1 + timedelta(days=10)):
+            await pay_drivers(
+                session,
+                request_id=batch_id,
+                rows=await pay_rows(session, (calculation.driver_profile_id,)),
+                currency="NGN",
+                actor_user_id=admin.id,
+                adapter=FakeDisbursementAdapter(),
+            )
         [line] = await session.scalars(
             select(PayoutBatchLine).where(PayoutBatchLine.batch_id == batch_id)
         )

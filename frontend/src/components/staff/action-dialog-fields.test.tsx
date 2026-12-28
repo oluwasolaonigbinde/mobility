@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -113,6 +113,8 @@ it("keeps the dialog open on Escape while saving, and lets it close once done", 
   expect(cancel.defaultPrevented).toBe(true);
   finish({ error: "Refused." });
   expect(await within(dialog).findByRole("alert")).toHaveTextContent("Refused.");
+  // The refusal shows a moment before the dialog can be used again.
+  await waitFor(() => expect(within(dialog).getByRole("button", { name: "Save" })).toBeEnabled());
   const later = new Event("cancel", { cancelable: true });
   fireEvent(dialog, later);
   expect(later.defaultPrevented).toBe(false);
@@ -137,4 +139,60 @@ it("opens and closes by its open attribute where the browser has no modal dialog
   expect(await screen.findByText("Saved")).toBeVisible();
   expect(dialog).not.toHaveAttribute("open");
   expect(router.refresh).toHaveBeenCalled();
+});
+
+it("quotes a field named by a question, and drops the unit from any other", async () => {
+  open(
+    <>
+      <DialogField label="What needs to change">
+        <textarea name="what" required />
+      </DialogField>
+      <DialogField label="Driver pay limit (₦)">
+        <input name="limit" required />
+      </DialogField>
+      <DialogField label="VAT (₦)">
+        <input name="vat" required />
+      </DialogField>
+      <fieldset>
+        <legend>Why</legend>
+        <label>
+          <input type="radio" name="why" value="never" required />
+          Never arrived
+        </label>
+      </fieldset>
+    </>,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Record" }));
+  const box = within(screen.getByRole("dialog"));
+  const refusal = async () => {
+    await userEvent.click(box.getByRole("button", { name: "Save" }));
+    return box.getByRole("alert").textContent;
+  };
+  expect(await refusal()).toBe("Fill in 'What needs to change'.");
+  await userEvent.type(box.getByLabelText("What needs to change"), "The logo");
+  expect(await refusal()).toBe("Enter a driver pay limit.");
+  await userEvent.type(box.getByLabelText("Driver pay limit (₦)"), "5");
+  expect(await refusal()).toBe("Enter VAT.");
+  await userEvent.type(box.getByLabelText("VAT (₦)"), "5");
+  expect(await refusal()).toBe("Choose an answer to 'Why'.");
+});
+
+it("asks for a date by its label, never as a thing to enter", async () => {
+  open(
+    <>
+      <DialogField label="Offer expires">
+        <input name="expires_at" type="datetime-local" required />
+      </DialogField>
+      <DialogField label="Received on">
+        <input name="received_on" type="date" required />
+      </DialogField>
+    </>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Record" }));
+  const box = within(screen.getByRole("dialog"));
+  fireEvent.click(box.getByRole("button", { name: "Save" }));
+  expect(box.getByRole("alert")).toHaveTextContent("Choose a date and time for 'Offer expires'.");
+  fireEvent.change(box.getByLabelText("Offer expires"), { target: { value: "2027-01-05T10:00" } });
+  fireEvent.click(box.getByRole("button", { name: "Save" }));
+  expect(box.getByRole("alert")).toHaveTextContent("Choose a date for 'Received on'.");
 });

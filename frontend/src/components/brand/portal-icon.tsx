@@ -167,6 +167,7 @@ const paths = {
   rotate: <path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5" />,
   left: <path d="m15 5-7 7 7 7" />,
   right: <path d="m9 5 7 7-7 7" />,
+  down: <path d="m6 9 6 6 6-6" />,
   more: <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth="3" />,
   image: (
     <>
@@ -199,19 +200,5 @@ export function PortalIcon({
     >
       {paths[name]}
     </svg>
-  );
-}
-
-export function IconTile({
-  name,
-  tone = "green",
-}: {
-  name: PortalIconName;
-  tone?: "green" | "gold" | "coral";
-}) {
-  return (
-    <span className={`portal-icon-tile portal-icon-${tone}`}>
-      <PortalIcon name={name} className="size-6" />
-    </span>
   );
 }

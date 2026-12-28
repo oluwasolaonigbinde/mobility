@@ -75,6 +75,8 @@ function answer(answers: Record<string, unknown>) {
 
 beforeEach(() => resetHooks());
 
+const openForm = () => fireEvent.press(screen.getByRole("button", { name: "Send a message" }));
+
 async function choose(field: string, option: string) {
   await fireEvent.press(screen.getByRole("button", { name: field }));
   await fireEvent.press(screen.getByRole("radio", { name: option }));
@@ -86,17 +88,21 @@ describe("driver Help page", () => {
     await renderScreen(HelpTab);
     const row = await screen.findByRole("link", { name: /Trips and tracking/ });
     expect(screen.getAllByRole("header", { name: "Help" }).length).toBe(1);
-    expect(screen.getAllByRole("header", { name: "Get help" }).length).toBe(1);
+    expect(screen.getAllByRole("header", { name: "Your messages" }).length).toBe(1);
     expect(within(row).getByText("Terrax Media replied")).toBeTruthy();
-    expect(within(row).getByText(/3 Sep 2026, 10:00 WAT/)).toBeTruthy();
-    expect(screen.getByText("Terrax Media replied to one of your messages.")).toBeTruthy();
+    expect(within(row).getByText(/^3 Sept? 2026$/)).toBeTruthy();
     // Record identifiers are option values only, never visible text.
     expect(screen.queryByText(new RegExp(TRIP))).toBeNull();
+    // The form opens in place, and only when it is asked for.
+    expect(screen.queryByRole("button", { name: "What is it about?" })).toBeNull();
+    await openForm();
+    expect(screen.getAllByRole("header", { name: "Send a message" }).length).toBe(1);
+    expect(screen.queryByRole("button", { name: "Send a message" })).toBeNull();
+    expect(screen.getByText("Terrax Media replies here and you'll get a notification.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Which job is this about? (optional)" }));
     expect(screen.getByRole("radio", { name: "Lagos Launch" })).toBeTruthy();
-    // One group, the driver's jobs; no trips or payouts to choose from.
-    expect(screen.getByText("Jobs")).toBeTruthy();
-    expect(screen.queryByText("Payouts")).toBeNull();
+    expect(screen.getByRole("radio", { name: "No particular job" })).toBeTruthy();
+    // The driver's jobs only; no trips or payouts to choose from.
     expect(screen.queryByRole("radio", { name: options.trips[0]!.label })).toBeNull();
     expect(api.GET).toHaveBeenCalledWith(LIST);
   });
@@ -107,7 +113,7 @@ describe("driver Help page", () => {
     await fireEvent.press(await screen.findByRole("link", { name: /Trips and tracking/ }));
     expect(await screen.findByText("Corrected")).toBeTruthy();
     expect(api.GET).toHaveBeenCalledWith(DETAIL, { params: { path: { complaint_id: ID } } });
-    await fireEvent.press(screen.getByRole("link", { name: "← My messages and requests" }));
+    await fireEvent.press(screen.getByRole("link", { name: "Help" }));
     expect(await screen.findByRole("link", { name: /Trips and tracking/ })).toBeTruthy();
   });
 
@@ -115,13 +121,23 @@ describe("driver Help page", () => {
     answer({ [LIST]: { items: [], total: 0 }, [OPTIONS]: new Error("offline") });
     await renderScreen(HelpTab);
     expect(await screen.findByText("You haven't sent any messages.")).toBeTruthy();
-    expect(screen.getByText(/Your jobs couldn't be loaded/)).toBeTruthy();
+    expect(screen.getByText("Your jobs couldn't be loaded. Name the job in your message.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Which job/ })).toBeNull();
+  });
+
+  it("shows ten messages, and the rest on request", async () => {
+    answer({ [LIST]: { items: Array.from({ length: 12 }, (_, n) => ({ ...summary, id: `c${n}` })), total: 12 } });
+    await renderScreen(HelpTab);
+    await screen.findByRole("button", { name: "Show more" });
+    expect(screen.getAllByRole("link", { name: /Trips and tracking/ })).toHaveLength(10);
+    await fireEvent.press(screen.getByRole("button", { name: "Show more" }));
+    expect(screen.getAllByRole("link", { name: /Trips and tracking/ })).toHaveLength(12);
   });
 
   it("offers a retry when the list fails", async () => {
     answer({ [LIST]: undefined });
     await renderScreen(HelpTab);
-    expect(await screen.findByText("Your messages couldn't be loaded")).toBeTruthy();
+    expect(await screen.findByText("Your messages couldn't be loaded.")).toBeTruthy();
     answer({ [LIST]: { items: [], total: 0 } });
     await fireEvent.press(screen.getByRole("link", { name: "Try again" }));
     expect(await screen.findByText("You haven't sent any messages.")).toBeTruthy();
@@ -133,13 +149,13 @@ describe("driver Help page", () => {
     expect(await screen.findByText(/once your driver profile is set up/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Send message" })).toBeNull();
     expect(screen.getAllByRole("header", { name: "Help" }).length).toBe(1);
-    expect(screen.queryByRole("header", { name: "Get help" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Send a message" })).toBeNull();
   });
 
   it("shows nothing to read while signed out", async () => {
     setSession({ status: "lapsed", lapseReason: "expired" });
     await renderScreen(HelpTab);
-    expect(screen.getByText("Your messages couldn't be loaded")).toBeTruthy();
+    expect(screen.getByText("Your messages couldn't be loaded.")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Try again" })).toBeNull();
     expect(api.GET).not.toHaveBeenCalled();
   });
@@ -191,11 +207,11 @@ describe("driver Help page", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("links Phone setup to the native Phone check", async () => {
+  it("opens the native Phone check from its row", async () => {
     answer({});
     await renderScreen(HelpTab);
-    await fireEvent.press(await screen.findByRole("button", { name: "Phone setup" }));
-    await fireEvent.press(screen.getByRole("link", { name: "Check this phone" }));
+    expect(await screen.findByRole("header", { name: "How you're paid" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("link", { name: /^Phone settings check/ }));
     expect(await screen.findByText("route:PhoneCheck")).toBeTruthy();
   });
 });
@@ -206,6 +222,7 @@ describe("raising a request", () => {
     api.POST.mockResolvedValue({ data: { id: ID } });
     await renderScreen(HelpTab);
     await screen.findByRole("link", { name: /Trips and tracking/ });
+    await openForm();
     await fireEvent.press(screen.getByRole("button", { name: "What is it about?" }));
     expect(screen.queryByRole("radio", { name: "Billing or invoices" })).toBeNull();
     await fireEvent.press(screen.getByRole("radio", { name: "Pay or payouts" }));
@@ -228,6 +245,7 @@ describe("raising a request", () => {
     answer({});
     await renderScreen(HelpTab);
     await screen.findByRole("link", { name: /Trips and tracking/ });
+    await openForm();
     await fireEvent.press(screen.getByRole("button", { name: "Send message" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Choose what you need help with");
     await choose("What is it about?", "Something else");
@@ -298,7 +316,7 @@ describe("raise and follow-up rules (the website's actions)", () => {
     });
     api.POST.mockRejectedValueOnce(apiError(409, "COMPLAINT_MESSAGE_LIMIT"));
     expect(await sendFollowUp(api as never, input)).toEqual({
-      error: "This conversation is full. Please send a new message instead.",
+      error: "This conversation is full. Send a new message from Help.",
     });
     api.POST.mockRejectedValueOnce(apiError(404, "COMPLAINT_NOT_FOUND"));
     expect(await sendFollowUp(api as never, input)).toEqual({ error: "This conversation couldn't be found." });
@@ -316,23 +334,24 @@ describe("driver conversation", () => {
     answer({});
     await openConversation();
     const thread = await screen.findByLabelText("Conversation");
-    expect(within(thread).getByText(/^You ·/)).toBeTruthy();
-    expect(within(thread).getByText(/Terrax Media · 3 Sep 2026, 10:00 WAT/)).toBeTruthy();
+    expect(within(thread).getByText("You")).toBeTruthy();
+    expect(within(thread).getByText("Terrax Media")).toBeTruthy();
+    expect(within(thread).getByText(/^3 Sept? 2026, 10:00$/)).toBeTruthy();
     expect(screen.getByText(/^Trip on 3 Sep 2026/)).toBeTruthy();
-    expect(screen.getByText(/reply below and it will reopen/)).toBeTruthy();
-    expect(screen.getByText("Conversation resolved")).toBeTruthy();
+    expect(screen.getByText("This is resolved. Reply if you still need help and it will reopen.")).toBeTruthy();
+    expect(screen.getByText("Resolved")).toBeTruthy();
     expect(screen.queryByText(ID)).toBeNull();
   });
 
   it("handles a missing complaint and a failed read with a retry", async () => {
     answer({ [DETAIL]: apiError(404, "COMPLAINT_NOT_FOUND") });
     await openConversation();
-    expect(await screen.findByText("Conversation not found")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("link", { name: "← My messages and requests" }));
+    expect(await screen.findByText("This conversation isn't on your account.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("link", { name: "Help" }));
 
     answer({ [DETAIL]: new Error("offline") });
     await fireEvent.press(await screen.findByRole("link", { name: /Trips and tracking/ }));
-    expect(await screen.findByText("This conversation couldn't be loaded")).toBeTruthy();
+    expect(await screen.findByText("This conversation couldn't be loaded.")).toBeTruthy();
     answer({});
     await fireEvent.press(screen.getByRole("link", { name: "Try again" }));
     expect(await screen.findByText("Corrected")).toBeTruthy();
@@ -343,12 +362,12 @@ describe("driver conversation", () => {
     api.POST.mockResolvedValue({ data: {} });
     await openConversation();
     await screen.findByText("Corrected");
-    await fireEvent.changeText(screen.getByLabelText("Add a message"), "First");
+    await fireEvent.changeText(screen.getByLabelText("Your reply"), "First");
     await fireEvent.press(screen.getByRole("button", { name: "Send message" }));
-    expect(await screen.findByText("✓ Sent. Customer Service will reply here.")).toBeTruthy();
-    expect(screen.getByLabelText("Add a message").props.value).toBe("");
+    expect(await screen.findByText("Sent. Customer Service will reply here.")).toBeTruthy();
+    expect(screen.getByLabelText("Your reply").props.value).toBe("");
     await waitFor(() => expect(api.GET.mock.calls.filter(([path]) => path === DETAIL)).toHaveLength(2));
-    await fireEvent.changeText(screen.getByLabelText("Add a message"), "Second");
+    await fireEvent.changeText(screen.getByLabelText("Your reply"), "Second");
     await fireEvent.press(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() => expect(api.POST).toHaveBeenCalledTimes(2));
     const [first, second] = api.POST.mock.calls.map((call) => call[1].body.client_request_id);

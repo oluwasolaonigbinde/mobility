@@ -66,5 +66,9 @@ it("hides the empty tracker panel for conflicting live jobs without an active tr
   });
   render(await Track());
   expect(screen.getByRole("alert")).toHaveTextContent("Two jobs are live");
+  expect(screen.getByRole("link", { name: "Contact Terrax Media" })).toHaveAttribute(
+    "href",
+    "/driver/help",
+  );
   expect(screen.queryByText("Trip tracker")).not.toBeInTheDocument();
 });

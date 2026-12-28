@@ -20,6 +20,7 @@ const base: DriverState = {
   phoneCheckOpen: false,
   paintingDue: false,
   applied: false,
+  canJoinFleet: false,
   workBlocked: false,
 };
 
@@ -46,6 +47,15 @@ describe("driverActions", () => {
     expect(driverActions(ops, { ...applied, onboardingStatus: "pending" }).more).not.toContain(
       "add_car",
     );
+  });
+
+  it("offers Add to a fleet only while there is one to join, never to someone not approved", () => {
+    const ops = holding("drivers.manage");
+    const single = { ...base, canJoinFleet: true };
+    expect(driverActions(ops, base).more).not.toContain("add_to_fleet");
+    expect(driverActions(ops, single).more).toContain("add_to_fleet");
+    expect(driverActions(holding("bank.manage"), single).more).toEqual([]);
+    expect(driverActions(ops, { ...single, onboardingStatus: "rejected" }).more).toEqual([]);
   });
 
   it("does not offer Review to someone who cannot decide that stage", () => {

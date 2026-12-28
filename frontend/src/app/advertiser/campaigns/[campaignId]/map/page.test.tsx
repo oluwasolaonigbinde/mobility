@@ -26,7 +26,7 @@ const avoid = { id: "avoid", campaign_id: campaignId, name: "Avoid here", zone_t
 const report = {
   campaign_id: campaignId,
   areas: [],
-  completeness: "Current campaign results",
+  completeness: "Some days hidden.",
   uncertainty: "Estimated views",
 };
 const page = () => CampaignMapPage({ params: Promise.resolve({ campaignId }) });
@@ -44,13 +44,15 @@ beforeEach(() => {
 });
 it("draws every saved area on the map, then lists results by area", async () => {
   const { container } = render(await page());
-  expect(screen.getByRole("heading", { level: 1, name: "Map" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { level: 1, name: "Abuja" })).toBeInTheDocument();
   expect(screen.getByText("Saved areas")).toBeInTheDocument();
   expect(mocks.editor).toHaveBeenCalledWith(
     expect.objectContaining({ campaignId, zones: [area, avoid], editable: false }),
   );
-  expect(screen.getByText(/Area results aren’t available/)).toBeInTheDocument();
-  expect(screen.getByText("Full weeks only.")).toBeInTheDocument();
+  expect(screen.getByText("No results by area yet.")).toBeInTheDocument();
+  expect(
+    screen.getByText("Full weeks only. Views are estimates. Some days hidden."),
+  ).toBeInTheDocument();
   const zoneReads = mocks.get.mock.calls.filter(
     (call) => call[0] === "/api/v1/advertiser/campaigns/{campaign_id}/zones",
   );
@@ -58,7 +60,16 @@ it("draws every saved area on the map, then lists results by area", async () => 
   expect(zoneReads.every((call) => call[1].params.query.zone_type === undefined)).toBe(true);
   expect(container).not.toHaveTextContent(/rank|heatmap|disclosure|synthetic|basemap|calibration/i);
 });
-it.each(["draft", "rejected", "pending_review", "active"])(
+it.each(["draft", "rejected", "pending_review", "approved"])(
+  "neither reads nor shows results for a %s campaign, which hasn't run",
+  async (status) => {
+    campaignWith(status);
+    render(await page());
+    expect(mocks.read).not.toHaveBeenCalled();
+    expect(screen.queryByText("Results by area")).toBeNull();
+  },
+);
+it.each(["draft", "rejected", "pending_review", "active", "finished"])(
   "lets the advertiser change areas only while a %s campaign can be edited",
   async (status) => {
     campaignWith(status);
@@ -68,9 +79,12 @@ it.each(["draft", "rejected", "pending_review", "active"])(
       expect(screen.getByText("Editing enabled")).toBeVisible();
     } else {
       expect(screen.queryByText(/Draw the areas/)).toBeNull();
-      expect(
-        screen.getByText("These are the areas for your advert and the places cars should avoid."),
-      ).toBeVisible();
+      const contact = screen.queryByRole("link", { name: "Contact Terrax Media" });
+      if (status === "finished") expect(contact).toBeNull();
+      else
+        expect(contact!.closest("p")).toHaveTextContent(
+          "Contact Terrax Media if you need to change these areas.",
+        );
       expect(screen.getByText("Saved areas")).toBeVisible();
     }
   },
@@ -113,13 +127,14 @@ it("treats a missing campaign as not found", async () => {
   mocks.get.mockRejectedValue(new ApiError(404, { code: "NOT_FOUND", message: "missing" }));
   await expect(page()).rejects.toThrow("not-found");
 });
-it("is not found when the campaign cannot be read, and passes other failures on", async () => {
-  mocks.get.mockRejectedValue(
-    new ApiError(404, { code: "NOT_FOUND", message: "Campaign was not found" }),
+it("says the campaign couldn't be loaded, inside the portal, when the read fails", async () => {
+  mocks.get.mockRejectedValue(new ApiError(503, { code: "DOWN", message: "private" }));
+  render(await page());
+  expect(screen.getByText(/^This campaign couldn't be loaded\./)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Try again" })).toHaveAttribute(
+    "href",
+    `/advertiser/campaigns/${campaignId}/map`,
   );
-  await expect(page()).rejects.toThrow("not-found");
-  mocks.get.mockRejectedValue(new Error("network"));
-  await expect(page()).rejects.toThrow("network");
 });
 it("is not found when the results belong to another campaign", async () => {
   mocks.read.mockResolvedValue({ data: { ...report, campaign_id: "another" } });

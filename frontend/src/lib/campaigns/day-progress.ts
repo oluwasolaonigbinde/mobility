@@ -19,7 +19,7 @@ export function campaignDay(
   status: string,
   now = new Date(),
 ): string | null {
-  if (!["active", "paused", "finished", "completed"].includes(status)) return null;
+  if (!["active", "paused"].includes(status)) return null;
   if (!start || !end || !Number.isFinite(now.getTime())) return null;
   const progress = campaignDayProgress(start, end, now);
   if (!progress) return null;

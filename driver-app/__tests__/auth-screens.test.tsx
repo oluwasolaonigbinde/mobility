@@ -32,15 +32,14 @@ beforeEach(() => {
 afterEach(() => openURL.mockRestore());
 
 describe("Sign in (web login/page.tsx + login-form.tsx)", () => {
-  it("shows the web heading, form, application link and footer", async () => {
+  it("shows the web heading, form and application link", async () => {
     await renderScreen(SignInScreen, "SignIn");
     expect(screen.getByRole("header", { name: "Sign in" })).toBeTruthy();
     expect(screen.getByText("Welcome to Cardvert")).toBeTruthy();
-    expect(screen.getByText("Cardvert by Terrax Media")).toBeTruthy();
     expect(screen.getByLabelText("Email")).toBeTruthy();
     expect(screen.getByLabelText("Password")).toBeTruthy();
-    expect(screen.getByText("Terrax Media · Abuja")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("link", { name: "Start an application →" }));
+    expect(screen.getByText("New to Cardvert?")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("link", { name: "Apply to drive" }));
     expect(await screen.findByText("route:Apply")).toBeTruthy();
     expect(openURL).not.toHaveBeenCalled();
     expect(screen.queryByText(/demo|synthetic/i)).toBeNull();
@@ -135,18 +134,43 @@ describe("Forgot password (web forgot-password/page.tsx)", () => {
     publicApi.POST.mockResolvedValue({ data: {} });
     await renderScreen(ForgotPasswordScreen, "ForgotPassword");
     await fireEvent.changeText(screen.getByLabelText("Email"), "Ada@Example.com ");
-    await fireEvent.press(screen.getByRole("button", { name: "Send reset instructions" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Email me a link" }));
     expect(await screen.findByRole("status")).toHaveTextContent(generic);
     expect(screen.queryByRole("alert")).toBeNull();
+    // Nothing left to send twice.
+    expect(screen.queryByRole("button", { name: "Email me a link" })).toBeNull();
+    expect(screen.queryByText(/Enter your email/)).toBeNull();
     expect(publicApi.POST).toHaveBeenCalledWith("/api/v1/auth/password-reset/request", {
       body: { email: "ada@example.com" },
     });
+    await fireEvent.press(screen.getByRole("button", { name: "Use a different email" }));
+    expect(screen.getByLabelText("Email").props.value).toBe("");
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("goes on to paste the link once it is sent", async () => {
+    publicApi.POST.mockResolvedValue({ data: {} });
+    await renderScreen(ForgotPasswordScreen, "ForgotPassword");
+    await fireEvent.changeText(screen.getByLabelText("Email"), "ada@example.com");
+    await fireEvent.press(screen.getByRole("button", { name: "Email me a link" }));
+    await fireEvent.press(await screen.findByRole("button", { name: RESET_COPY.pasteAction }));
+    expect(await screen.findByText("route:ResetPassword")).toBeTruthy();
+  });
+
+  it("gives a mail link when resets are off", async () => {
+    publicApi.POST.mockRejectedValue(new ApiError(503, { code: "EMAIL_NOT_CONFIGURED", message: "off" }));
+    await renderScreen(ForgotPasswordScreen, "ForgotPassword");
+    await fireEvent.changeText(screen.getByLabelText("Email"), "ada@example.com");
+    await fireEvent.press(screen.getByRole("button", { name: "Email me a link" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(RESET_COPY.requestNotConfigured);
+    await fireEvent.press(screen.getByText("Terrax Media"));
+    expect(openURL).toHaveBeenCalledWith("mailto:terraxmediacompany@gmail.com");
   });
 
   it("shows a validation refusal and keeps the entered email", async () => {
     await renderScreen(ForgotPasswordScreen, "ForgotPassword");
     await fireEvent.changeText(screen.getByLabelText("Email"), "not-an-email");
-    await fireEvent.press(screen.getByRole("button", { name: "Send reset instructions" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Email me a link" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(RESET_COPY.emailInvalid);
     expect(screen.getByLabelText("Email").props.value).toBe("not-an-email");
     expect(screen.queryByRole("status")).toBeNull();
@@ -157,7 +181,7 @@ describe("Forgot password (web forgot-password/page.tsx)", () => {
     publicApi.POST.mockRejectedValue(new ApiError(429, { code: "PASSWORD_RESET_RATE_LIMITED", message: "slow down" }));
     await renderScreen(ForgotPasswordScreen, "ForgotPassword");
     await fireEvent.changeText(screen.getByLabelText("Email"), "ada@example.com");
-    await fireEvent.press(screen.getByRole("button", { name: "Send reset instructions" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Email me a link" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(RESET_COPY.requestRateLimited);
   });
 });
@@ -188,7 +212,7 @@ describe("Reset password (web reset-password, pasted link)", () => {
 
   it("offers a new link for an incomplete one", async () => {
     await pasteLink(`${SITE}/reset-password#token=`);
-    await fireEvent.press(await screen.findByRole("link", { name: "Request a new link" }));
+    await fireEvent.press(await screen.findByRole("link", { name: "Get a new link" }));
     expect(await screen.findByText("route:ForgotPassword")).toBeTruthy();
   });
 
@@ -201,13 +225,13 @@ describe("Reset password (web reset-password, pasted link)", () => {
     expect(screen.queryByText(link)).toBeNull();
     await fireEvent.changeText(screen.getByLabelText("New password"), "a-new-long-password");
     await fireEvent.changeText(screen.getByLabelText("Confirm new password"), "a-new-long-password");
-    await fireEvent.press(screen.getByRole("button", { name: "Reset password" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Set password" }));
     expect(await screen.findByText(RESET_COPY.resetDone)).toBeTruthy();
     expect(publicApi.POST).toHaveBeenCalledWith("/api/v1/auth/password-reset/complete", {
       body: { token: "reset-token", new_password: "a-new-long-password" },
     });
-    expect(screen.queryByRole("button", { name: "Reset password" })).toBeNull();
-    await fireEvent.press(screen.getByRole("link", { name: "Continue to sign in" }));
+    expect(screen.queryByRole("button", { name: "Set password" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByText("route:SignIn")).toBeTruthy();
   });
 
@@ -216,9 +240,9 @@ describe("Reset password (web reset-password, pasted link)", () => {
     await pasteLink();
     await fireEvent.changeText(await screen.findByLabelText("New password"), "a-new-long-password");
     await fireEvent.changeText(screen.getByLabelText("Confirm new password"), "a-new-long-password");
-    await fireEvent.press(screen.getByRole("button", { name: "Reset password" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Set password" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(RESET_COPY.linkInvalid);
-    await fireEvent.press(screen.getByRole("link", { name: "Send a new link" }));
+    await fireEvent.press(screen.getByRole("link", { name: "Get a new link" }));
     expect(await screen.findByText("route:ForgotPassword")).toBeTruthy();
   });
 
@@ -226,10 +250,10 @@ describe("Reset password (web reset-password, pasted link)", () => {
     await pasteLink();
     await fireEvent.changeText(await screen.findByLabelText("New password"), "a-new-long-password");
     await fireEvent.changeText(screen.getByLabelText("Confirm new password"), "different-password");
-    await fireEvent.press(screen.getByRole("button", { name: "Reset password" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Set password" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(RESET_COPY.passwordsDiffer);
-    expect(screen.queryByRole("link", { name: "Send a new link" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Reset password" }).props.accessibilityState).toMatchObject({ disabled: false });
+    expect(screen.queryByRole("link", { name: "Get a new link" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Set password" }).props.accessibilityState).toMatchObject({ disabled: false });
     expect(publicApi.POST).not.toHaveBeenCalled();
   });
 });
@@ -248,18 +272,20 @@ describe("Change password (web driver/change-password)", () => {
   it("also lets a driver change their password voluntarily, with Back to Profile", async () => {
     setSession({ status: "active" });
     await renderScreen(ChangePasswordScreen, "ChangePassword");
-    expect(screen.getByText("Choose a password you don’t use anywhere else.")).toBeTruthy();
+    expect(screen.getByText("At least 12 characters")).toBeTruthy();
     await fireEvent.press(screen.getByRole("link", { name: "Back to Profile" }));
     expect(await screen.findByText("route:Portal/Profile")).toBeTruthy();
     expect(openURL).not.toHaveBeenCalled();
   });
 
-  it("goes Home after a voluntary change, as the website redirects there (stage 4)", async () => {
+  it("says a voluntary change worked and stays, as the website does", async () => {
     setSession({ status: "active" });
     actions.changePassword.mockResolvedValueOnce({ status: "changed" });
     await renderScreen(ChangePasswordScreen, "ChangePassword");
-    await fireEvent.press(screen.getByRole("button", { name: "Update password" }));
-    expect(await screen.findByText("route:Portal/Home")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Change password" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Your password is changed.");
+    expect(screen.queryByLabelText("New password")).toBeNull();
+    expect(screen.getByRole("link", { name: "Back to Profile" })).toBeTruthy();
   });
 
   it("sends the three fields and shows the web's errors", async () => {
@@ -271,16 +297,16 @@ describe("Change password (web driver/change-password)", () => {
     await fireEvent.changeText(screen.getByLabelText("Current password"), "old-password");
     await fireEvent.changeText(screen.getByLabelText("New password"), "a-new-long-password");
     await fireEvent.changeText(screen.getByLabelText("Confirm new password"), "a-new-long-password");
-    await fireEvent.press(screen.getByRole("button", { name: "Update password" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Change password" }));
     expect(actions.changePassword).toHaveBeenCalledWith({
       currentPassword: "old-password",
       newPassword: "a-new-long-password",
       confirmPassword: "a-new-long-password",
     });
     expect(await screen.findByText(SESSION_COPY.currentPasswordWrong)).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Update password" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Change password" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(SESSION_COPY.changeTooManyAttempts);
-    await fireEvent.press(screen.getByRole("button", { name: "Update password" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Change password" }));
     await waitFor(() => expect(screen.getByLabelText("Current password").props.value).toBe(""));
     expect(screen.queryByRole("alert")).toBeNull();
   });
@@ -288,8 +314,8 @@ describe("Change password (web driver/change-password)", () => {
   it("shows the pending label", async () => {
     actions.changePassword.mockReturnValue(new Promise(() => undefined));
     await renderScreen(ChangePasswordScreen, "ChangePassword");
-    await fireEvent.press(screen.getByRole("button", { name: "Update password" }));
-    expect(screen.getByRole("button", { name: "Updating password…" }).props.accessibilityState).toMatchObject({ disabled: true });
+    await fireEvent.press(screen.getByRole("button", { name: "Change password" }));
+    expect(screen.getByRole("button", { name: "Changing password…" }).props.accessibilityState).toMatchObject({ disabled: true });
   });
 });
 

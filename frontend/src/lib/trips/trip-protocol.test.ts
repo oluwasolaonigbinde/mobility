@@ -143,7 +143,7 @@ it("names the codes that change what a client does next, and their approved copy
     "VEHICLE_NOT_ACTIVE",
     "DRIVER_PERSON_PAYEE_NOT_APPROVED",
   ]);
-  expect(SERVER_UNREACHABLE_MESSAGE).toBe("Could not reach the server. Please try again.");
+  expect(SERVER_UNREACHABLE_MESSAGE).toBe("Could not reach the server. Try again.");
   // D221: worded so it also reads right while a renewal is already being checked.
   expect(START_REFUSALS.DRIVER_PERSON_PAYEE_NOT_APPROVED).toBe(
     "Your documents aren't currently approved for work. Check Profile.",

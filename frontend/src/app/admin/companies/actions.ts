@@ -1,18 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { unstable_rethrow } from "next/navigation";
 import { z } from "zod";
 import type { ActionResult } from "@/components/staff/action-dialog";
 import { createApiClient } from "@/lib/api/client";
-import { ApiError } from "@/lib/api/errors";
-import { STALE, formProblem } from "@/lib/api/form-problem";
-import { publicActionError } from "@/lib/api/public-action-error";
+import { formProblem, STALE, UNCONFIRMED } from "@/lib/api/form-problem";
+import { sendRefusal } from "@/lib/api/public-action-error";
 import { getSessionToken } from "@/lib/auth/session";
 import { COMPANY_FIELDS } from "./fields";
 
-const UNREACHABLE = "Couldn't reach the server. Try again.";
-const UNCONFIRMED = "Couldn't confirm it was saved. Reload the page before trying again.";
 const LOGIN_EXISTS = "That email already has a login. Use another email.";
 
 const REFUSALS = {
@@ -29,10 +25,7 @@ const REFUSALS = {
   TRY_AGAIN_SOON: "This is busy. Try again in a moment.",
 };
 
-function refusal(error: unknown) {
-  unstable_rethrow(error);
-  return error instanceof ApiError ? publicActionError(error, REFUSALS, UNCONFIRMED) : UNREACHABLE;
-}
+const refusal = (error: unknown) => sendRefusal(error, REFUSALS);
 
 function refresh(organizationId?: string) {
   revalidatePath("/admin/companies", "layout");
@@ -80,7 +73,7 @@ export async function addCompanyAction(form: FormData): Promise<ActionResult> {
   refresh();
   return {
     done: invited
-      ? `${parsed.data.name} added · invite sent`
+      ? `${parsed.data.name} added. Invite sent.`
       : `${parsed.data.name} added. Email isn't connected, so the invite wasn't sent.`,
     link: { href: `/admin/companies/${id}`, label: "Open company" },
   };
@@ -117,7 +110,7 @@ export async function addFromEnquiryAction(form: FormData): Promise<ActionResult
   return {
     done:
       invited === true
-        ? `${parsed.data.company} added · invite sent`
+        ? `${parsed.data.company} added. Invite sent.`
         : invited === false
           ? `${parsed.data.company} added. Email isn't connected, so the invite wasn't sent.`
           : `${parsed.data.company} added`,
@@ -185,6 +178,9 @@ export async function editCompanyAction(form: FormData): Promise<ActionResult> {
   for (const field of COMPANY_FIELDS) {
     if (!form.has(field.name)) continue;
     const value = String(form.get(field.name) ?? "").trim();
+    // Picked from the list, so anything but a two-letter code (the server's rule) came from an
+    // old page.
+    if (field.kind === "country" && value && !/^\p{L}{2}$/u.test(value)) return { error: STALE };
     if (value.length > field.max)
       return { error: `Keep the ${field.label.toLowerCase()} under ${field.max} characters.` };
     if (field.kind === "email" && value && !z.string().email().safeParse(value).success)

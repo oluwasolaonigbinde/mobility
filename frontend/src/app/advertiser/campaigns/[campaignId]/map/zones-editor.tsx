@@ -18,6 +18,8 @@ import { geometryBounds, type ZoneGeometry } from "@/lib/zones/geometry";
 import { formatCount } from "@/lib/format";
 import { Panel } from "@/components/ui/panel";
 import { Button } from "@/components/ui/button";
+import { Done } from "@/components/ui/done";
+import { Field } from "@/components/ui/field";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
 import { StatusChip } from "@/components/ui/status-chip";
 import { createZoneAction, updateZoneAction, deleteZoneAction } from "./actions";
@@ -26,11 +28,8 @@ import { cx } from "@/lib/cx";
 type Zone = components["schemas"]["CampaignZoneRead"];
 type ZoneType = components["schemas"]["CampaignZoneType"];
 
-const ZONE_TYPE_META: Record<
-  ZoneType,
-  { label: string; tone: "amber" | "cyan" | "coral"; hint: string }
-> = {
-  target: { label: "Main area", tone: "amber", hint: "Where you'd like drivers to focus" },
+const ZONE_TYPE_META: Record<ZoneType, { label: string; tone: "green" | "coral"; hint: string }> = {
+  target: { label: "Main area", tone: "green", hint: "Where you'd like drivers to focus" },
   exclusion: { label: "Avoid", tone: "coral", hint: "Cars should avoid this area" },
 };
 
@@ -51,12 +50,16 @@ export function ZonesEditor({
   campaignId,
   zones: initialZones,
   editable,
+  onZonesChange,
 }: {
   campaignId: string;
   zones: Zone[];
   editable: boolean;
+  /** Told of every change, by whoever shows this editor again later. */
+  onZonesChange?: (zones: Zone[]) => void;
 }) {
   const [zones, setZones] = useState(initialZones);
+  useEffect(() => onZonesChange?.(zones), [zones, onZonesChange]);
   const [unknownOutcome, setUnknownOutcome] = useState(false);
   const mounted = useRef(false);
   useEffect(() => {
@@ -82,6 +85,7 @@ export function ZonesEditor({
     input.scrollIntoView?.({ block: "center" });
   }, []);
   const [error, setError] = useState<string | undefined>();
+  const [done, setDone] = useState<string | undefined>();
   const [saving, startTransition] = useTransition();
 
   // --- map lifecycle -------------------------------------------------------
@@ -217,6 +221,7 @@ export function ZonesEditor({
   function startDrawing() {
     if (unknownOutcome || saving) return;
     setError(undefined);
+    setDone(undefined);
     setPendingGeometry(null);
     setDrawing(true);
     drawRef.current?.setMode("polygon");
@@ -262,6 +267,7 @@ export function ZonesEditor({
         );
         setPendingGeometry(null);
         drawRef.current?.clear();
+        setDone("Area saved.");
       }
     });
   }
@@ -285,6 +291,7 @@ export function ZonesEditor({
       } else {
         setZones((current) => current.map((item) => (item.id === zone.id ? result.zone! : item)));
         setEditingId(null);
+        setDone("Area saved.");
       }
     });
   }
@@ -299,13 +306,17 @@ export function ZonesEditor({
     if (unknownOutcome || saving) return;
     setConfirmingZone(null);
     setError(undefined);
+    setDone(undefined);
     startTransition(async () => {
       const result = await deleteZoneAction({ campaignId, zoneId: zone.id });
       if (!mounted.current) return;
       if (result.error) {
         setError(result.error);
         setUnknownOutcome(Boolean(result.unknownOutcome));
-      } else setZones((current) => current.filter((item) => item.id !== zone.id));
+      } else {
+        setZones((current) => current.filter((item) => item.id !== zone.id));
+        setDone("Area deleted.");
+      }
     });
   }
 
@@ -332,9 +343,6 @@ export function ZonesEditor({
 
   return (
     <div>
-      <p className="text-muted mb-3 text-sm">
-        {editable ? "Draw your campaign areas on the map." : "Your saved campaign areas."}
-      </p>
       {unknownOutcome ? (
         <p role="alert" className="mb-4 text-sm">
           Your last area change couldn’t be confirmed.{" "}
@@ -350,79 +358,67 @@ export function ZonesEditor({
       <div className="grid gap-4 lg:grid-cols-3">
         {/* Map */}
         <Panel className="relative overflow-hidden lg:col-span-2">
-          <div ref={containerRef} className="h-[520px] w-full" data-testid="zones-map" />
-          {editable ? (
-            <div className="absolute top-3 left-3 z-10 flex gap-2">
-              {!drawing && !pendingGeometry ? (
-                <Button
-                  type="button"
-                  disabled={unknownOutcome || saving}
-                  onClick={startDrawing}
-                  className="!h-9 !px-4 !text-xs"
-                >
-                  Draw area
-                </Button>
-              ) : drawing ? (
-                <>
-                  <span className="micro bg-bg/85 text-amber rounded-lg px-3 py-2 backdrop-blur">
-                    Click to add points · click the first point to close
-                  </span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={cancelDrawing}
-                    className="!h-9 !px-3 !text-xs"
-                  >
-                    Cancel
-                  </Button>
-                </>
-              ) : null}
+          <div className="relative">
+            <div
+              ref={containerRef}
+              className="h-[380px] w-full sm:h-[520px]"
+              data-testid="zones-map"
+            />
+            {editable && !drawing && !pendingGeometry ? (
+              <Button
+                type="button"
+                disabled={unknownOutcome || saving}
+                onClick={startDrawing}
+                className="absolute top-3 left-3 z-10"
+              >
+                Draw area
+              </Button>
+            ) : null}
+            {/* Legend */}
+            <div className="micro bg-bg/85 absolute bottom-10 left-3 z-10 flex gap-3 rounded-lg px-3 py-2 backdrop-blur">
+              {(Object.keys(ZONE_TYPE_META) as ZoneType[]).map((t) => (
+                <span key={t} className="flex items-center gap-1.5">
+                  <span
+                    className="inline-block size-2.5 rounded-sm"
+                    style={{ background: ZONE_COLOR_VARS[t] }}
+                    aria-hidden
+                  />
+                  {ZONE_TYPE_META[t].label}
+                </span>
+              ))}
+            </div>
+          </div>
+          {/* Under the map on a phone, where it would cover the zoom buttons. */}
+          {drawing ? (
+            <div className="sm:bg-bg/90 flex items-center justify-between gap-3 p-3 sm:absolute sm:top-3 sm:left-3 sm:z-10 sm:rounded-lg sm:p-2 sm:pl-3">
+              <p className="text-sm">Tap to add points. Tap the first point to finish.</p>
+              <Button type="button" variant="ghost" onClick={cancelDrawing}>
+                Cancel
+              </Button>
             </div>
           ) : null}
-          {/* Legend */}
-          <div className="micro bg-bg/85 absolute bottom-3 left-3 z-10 flex gap-3 rounded-lg px-3 py-2 backdrop-blur">
-            {(Object.keys(ZONE_TYPE_META) as ZoneType[]).map((t) => (
-              <span key={t} className="flex items-center gap-1.5">
-                <span
-                  className="inline-block size-2.5 rounded-sm"
-                  style={{ background: ZONE_COLOR_VARS[t] }}
-                  aria-hidden
-                />
-                {ZONE_TYPE_META[t].label}
-              </span>
-            ))}
-          </div>
         </Panel>
 
         {/* Side panel */}
         <div className="flex flex-col gap-4">
           {editable && pendingGeometry ? (
             <Panel className="border-amber/40 p-5">
-              <h2 className="micro text-amber mb-3">New area</h2>
+              <h2 className="mb-3 font-semibold">New area</h2>
               <form action={saveNewZone} className="flex flex-col gap-3">
-                <input
+                <Field
                   ref={nameNewArea}
+                  label="Area name"
                   name="name"
                   required
-                  placeholder="Area name, e.g. Wuse II"
-                  className="border-edge bg-raised text-ink placeholder:text-faint focus:border-amber h-10 rounded-lg border px-3 text-sm focus:outline-none"
+                  placeholder="e.g. Wuse II"
                 />
                 {typeFields()}
                 <div className="flex gap-2">
-                  <Button
-                    type="submit"
-                    disabled={saving || unknownOutcome}
-                    className="!h-10 flex-1 !text-xs"
-                  >
+                  <Button type="submit" disabled={saving || unknownOutcome} className="flex-1">
                     {saving ? "Saving…" : "Save area"}
                   </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={cancelDrawing}
-                    className="!h-10 !text-xs"
-                  >
-                    Discard
+                  <Button type="button" variant="ghost" onClick={cancelDrawing}>
+                    Cancel
                   </Button>
                 </div>
               </form>
@@ -436,6 +432,8 @@ export function ZonesEditor({
             >
               {error}
             </p>
+          ) : done ? (
+            <Done>{done}</Done>
           ) : null}
 
           <ConfirmationDialog
@@ -444,9 +442,9 @@ export function ZonesEditor({
               if (!open) setConfirmingZone(null);
             }}
             title={`Delete ${confirmingZone?.name ?? "area"}?`}
-            description="This area cannot be restored."
+            description="You can't undo this."
             cancelLabel="Keep area"
-            confirmLabel="Confirm deletion"
+            confirmLabel="Delete area"
             onConfirm={() => {
               if (confirmingZone) confirmRemoveZone(confirmingZone);
             }}
@@ -455,9 +453,7 @@ export function ZonesEditor({
           />
 
           <Panel className="overflow-hidden">
-            <div className="border-edge border-b px-5 py-3.5">
-              <h2 className="micro text-muted">Areas · {zones.length}</h2>
-            </div>
+            <h2 className="border-edge border-b px-5 py-3.5 text-base font-semibold">Areas</h2>
             {zones.length === 0 ? (
               <p className="text-muted px-5 py-8 text-center text-sm">
                 {editable
@@ -476,73 +472,66 @@ export function ZonesEditor({
                         action={(fd) => saveZoneEdit(zone, fd)}
                         className="flex flex-col gap-2.5"
                       >
-                        <input
-                          name="name"
-                          defaultValue={zone.name}
-                          required
-                          className="border-edge bg-raised text-ink focus:border-amber h-9 rounded-lg border px-3 text-sm focus:outline-none"
-                        />
+                        <Field label="Area name" name="name" defaultValue={zone.name} required />
                         {typeFields(zone)}
                         <div className="flex gap-2">
                           <Button
                             type="submit"
                             disabled={saving || unknownOutcome}
-                            className="!h-8 flex-1 !text-xs"
+                            className="flex-1"
                           >
-                            Save
+                            {saving ? "Saving…" : "Save"}
                           </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            onClick={() => setEditingId(null)}
-                            className="!h-8 !text-xs"
-                          >
+                          <Button type="button" variant="ghost" onClick={() => setEditingId(null)}>
                             Cancel
                           </Button>
                         </div>
                       </form>
                     ) : (
-                      <div className="flex items-center justify-between gap-3">
+                      <>
                         <button
                           type="button"
                           onClick={() => {
                             setSelectedId(zone.id);
                             zoomToZone(zone);
                           }}
-                          className="min-w-0 text-left"
+                          className="min-h-11 w-full text-left text-base font-medium [overflow-wrap:anywhere]"
                         >
-                          <span className="block truncate text-sm font-medium">{zone.name}</span>
-                          <span className="micro text-faint mt-0.5 block">
-                            {formatCount(Number(zone.area_sq_m) / 1e6)} km²
-                          </span>
+                          {zone.name}
                         </button>
-                        <div className="flex shrink-0 items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-3">
                           <StatusChip tone={ZONE_TYPE_META[zone.zone_type].tone}>
                             {ZONE_TYPE_META[zone.zone_type].label}
                           </StatusChip>
-                          {editable ? (
-                            <>
-                              <button
-                                type="button"
-                                disabled={unknownOutcome || saving}
-                                onClick={() => setEditingId(zone.id)}
-                                className="micro text-muted hover:text-ink"
-                              >
-                                Edit
-                              </button>
-                              <button
-                                type="button"
-                                disabled={unknownOutcome || saving}
-                                onClick={(event) => removeZone(zone, event.currentTarget)}
-                                className="micro text-muted hover:text-coral"
-                                aria-label={`Delete ${zone.name}`}
-                              >
-                                ✕
-                              </button>
-                            </>
-                          ) : null}
+                          <span className="text-muted text-sm">
+                            {formatCount(Number(zone.area_sq_m) / 1e6)} km²
+                          </span>
                         </div>
-                      </div>
+                        {editable ? (
+                          <div className="mt-3 flex gap-2">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              disabled={unknownOutcome || saving}
+                              onClick={() => {
+                                setDone(undefined);
+                                setEditingId(zone.id);
+                              }}
+                            >
+                              Edit
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="danger"
+                              disabled={unknownOutcome || saving}
+                              onClick={(event) => removeZone(zone, event.currentTarget)}
+                              aria-label={`Delete ${zone.name}`}
+                            >
+                              Delete
+                            </Button>
+                          </div>
+                        ) : null}
+                      </>
                     )}
                   </li>
                 ))}

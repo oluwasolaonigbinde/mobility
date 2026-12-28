@@ -10,6 +10,9 @@ export function searchOf(value: string | undefined): string | undefined {
   return value?.trim().slice(0, 120) || undefined;
 }
 
+/** What a search that found nothing says, on every staff list. */
+export const noMatch = (q: string) => `No match for "${q}".`;
+
 /** `path` with only the values given (empty, undefined and 0 are left out). */
 export function hrefWith(
   path: string,

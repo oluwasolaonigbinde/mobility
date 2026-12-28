@@ -81,7 +81,7 @@ export function explainComplaintError(error: unknown, notFound: string): Complai
   }
   if (error.status === 404) return { error: notFound };
   if (error.code === "COMPLAINT_MESSAGE_LIMIT") {
-    return { error: "This conversation is full. Please send a new message instead." };
+    return { error: "This conversation is full. Send a new message from Help." };
   }
   if (error.status === 409) {
     return { error: "This was already sent with different details. Refresh the page to see it." };

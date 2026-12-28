@@ -21,9 +21,18 @@ const HEADING = "font-display text-xl font-semibold";
 export default async function FleetPage() {
   const [read, pay] = await Promise.all([readFleet(), readFleetPay()]);
   if (!read.available)
-    return <DataUnavailable what="Your fleet" reason={read.reason} retryHref="/fleet" />;
+    return (
+      <DataUnavailable
+        page="Your fleet"
+        what="Your fleet"
+        reason={read.reason}
+        retryHref="/fleet"
+      />
+    );
   const fleet = read.data;
   const toSend = fleet.bank_account === "not_sent" || fleet.bank_account === "refused";
+  // Fixing the account comes before inviting drivers: one main button at a time.
+  const bankFirst = toSend || fleet.payment_returned;
   return (
     <div className="grid gap-6">
       <h1 className="font-display text-3xl font-semibold wrap-anywhere">{fleet.name}</h1>
@@ -55,7 +64,7 @@ export default async function FleetPage() {
         <Panel className="p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
             <h2 className={`${HEADING} sm:flex sm:min-h-11 sm:items-center`}>Drivers</h2>
-            {fleet.join_code ? <JoiningLink code={fleet.join_code} /> : null}
+            {fleet.join_code ? <JoiningLink code={fleet.join_code} quiet={bankFirst} /> : null}
           </div>
           {fleet.drivers.length ? (
             <ul className="divide-edge mt-2 divide-y">
@@ -64,16 +73,18 @@ export default async function FleetPage() {
                 return (
                   <li
                     key={driver.driver_profile_id}
-                    className="flex min-h-14 items-center gap-4 py-3"
+                    className="flex min-h-14 items-center gap-4 py-3 sm:grid sm:grid-cols-[1fr_1fr_8rem]"
                   >
-                    <div className="min-w-0 flex-1 sm:grid sm:grid-cols-2 sm:items-center sm:gap-4">
+                    <div className="min-w-0 flex-1 sm:contents">
                       <p className="font-medium wrap-anywhere">{driver.full_name}</p>
                       <p className="text-muted text-sm">
                         {[driver.plate, driver.car].filter(Boolean).join(", ") || "No car yet"}
                       </p>
                     </div>
                     {driver.status === "active" ? null : (
-                      <StatusChip tone={standing.tone}>{standing.label}</StatusChip>
+                      <span className="shrink-0 sm:justify-self-end">
+                        <StatusChip tone={standing.tone}>{standing.label}</StatusChip>
+                      </span>
                     )}
                   </li>
                 );
@@ -121,9 +132,9 @@ function Pay({ pay }: { pay: ReturnType<typeof presentFleetPay> }) {
                     key={driver.key}
                     className="sm:grid sm:grid-cols-2 sm:items-baseline sm:gap-4"
                   >
-                    <p className="flex flex-wrap justify-between gap-x-4 sm:block">
+                    <p>
                       <span className="wrap-anywhere">{driver.name}</span>
-                      <span className="text-muted text-sm sm:block">
+                      <span className="text-muted block text-sm">
                         {driver.hours} in the campaign area
                       </span>
                     </p>

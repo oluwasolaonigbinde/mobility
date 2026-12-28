@@ -282,7 +282,10 @@ def _freed_headroom_then_correction(db_sessionmaker, monkeypatch):
         )
         session.add(calculation)
         await session.flush()
-        assert await ensure_ledger_entry(session, calculation) is not None
+        entry = await ensure_ledger_entry(session, calculation)
+        # Released later: pay already due its check holds the driver back on a Monday.
+        await lift_guards(session, EarningsLedgerEntry)
+        entry.release_at = datetime.now(LAGOS_TZ) + timedelta(days=30)
         await session.commit()
 
     async def run(step):

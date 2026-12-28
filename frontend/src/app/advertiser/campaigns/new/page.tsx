@@ -5,6 +5,8 @@ import { getSessionToken } from "@/lib/auth/session";
 import { ApiError } from "@/lib/api/errors";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { BackLink } from "@/components/ui/back-link";
+import { buttonClass } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 
 import { requireRole } from "@/lib/auth/current-user";
@@ -30,12 +32,17 @@ export default async function NewCampaignPage({
   let areasEditable = true;
   let initialZones: components["schemas"]["CampaignZoneRead"][] = [];
   const api = createApiClient(await getSessionToken());
+  const back = <BackLink href="/advertiser/campaigns">All campaigns</BackLink>;
   const recoveryUnavailable = () => (
-    <DataUnavailable
-      what="Your saved draft"
-      reason="protocol"
-      retryHref={`/advertiser/campaigns/new?${campaignId ? "campaignId" : "requestId"}=${campaignId ?? requestId}`}
-    />
+    <div className="mx-auto max-w-4xl">
+      {back}
+      <PageHeader title="New campaign" />
+      <DataUnavailable
+        what="Your saved draft"
+        reason="protocol"
+        retryHref={`/advertiser/campaigns/new?${campaignId ? "campaignId" : "requestId"}=${campaignId ?? requestId}`}
+      />
+    </div>
   );
   const recoveryId = campaignId ?? requestId;
   if (recoveryId !== undefined) {
@@ -53,11 +60,15 @@ export default async function NewCampaignPage({
     if (["finished", "cancelled"].includes(data.status)) {
       return (
         <div className="mx-auto max-w-3xl">
+          {back}
           <PageHeader title={data.name} />
           <Panel className="p-6">
             <p>This campaign {data.status === "cancelled" ? "was cancelled" : "has finished"}.</p>
-            <Link href={`/advertiser/campaigns/${recoveryId}`} className="brand-action mt-5">
-              View campaign →
+            <Link
+              href={`/advertiser/campaigns/${recoveryId}`}
+              className={buttonClass("primary", "mt-5")}
+            >
+              View campaign
             </Link>
           </Panel>
         </div>
@@ -65,18 +76,18 @@ export default async function NewCampaignPage({
     }
     const changeDesign = () => (
       <div className="mx-auto max-w-3xl">
+        {back}
         <PageHeader title={data.name} />
         <Panel className="p-6">
-          <h2 className="font-display text-xl font-semibold">Change the design</h2>
-          <p className="text-muted mt-3">
-            Production has started, so this campaign&apos;s artwork is locked. You can still send a
-            new design. Terrax Media checks it, then sends you a price for printing and fitting.
+          <p>
+            Production has started, so this artwork is locked. You can send a new design, and Terrax
+            Media will send you a price for it.
           </p>
           <Link
             href={`/advertiser/campaigns/${recoveryId}#change-design`}
-            className="brand-action mt-5"
+            className={buttonClass("primary", "mt-5")}
           >
-            Send a new design →
+            Change the design
           </Link>
         </Panel>
       </div>
@@ -125,13 +136,6 @@ export default async function NewCampaignPage({
               ? `Finish ${existingCampaign.name}`
               : `Add artwork to ${existingCampaign.name}`
             : "New campaign"
-        }
-        eyebrow={
-          existingCampaign
-            ? areasEditable
-              ? "Your draft is saved. Choose its areas and artwork."
-              : "Your campaign is saved. Add its artwork."
-            : "Start with the basics, then choose your areas and artwork"
         }
       />
       <CampaignWizard

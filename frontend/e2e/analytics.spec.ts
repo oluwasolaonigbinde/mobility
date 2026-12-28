@@ -27,17 +27,19 @@ test("report keeps issued CSV and PDF downloads for the golden campaign", async 
   await page.waitForURL(/\/report$/);
 
   // S9 / D118 replaces the measurement screen with immutable report files.
-  await expect(page.getByRole("heading", { name: "Download a report" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create a report" })).toBeVisible();
   await expect(page.getByText(/integrity check/i)).not.toBeVisible();
-  await expect(page.getByRole("link", { name: "Download CSV" }).first()).toBeVisible();
-  await expect(page.getByRole("link", { name: "Download PDF" }).first()).toBeVisible();
-  await expect(page.getByText(/The PDF has charts and pictures of your advert/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Spreadsheet (CSV)" }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: /^PDF, / }).first()).toBeVisible();
+  await expect(
+    page.getByText(/we only show a result when at least three cars drove/),
+  ).toBeVisible();
 });
 
 test("coverage history shows the golden campaign's protected area results", async ({ page }) => {
   await loginAsAdvertiser(page);
   await openSeededCampaign(page);
-  await page.getByRole("link", { name: "See your campaign areas" }).click();
+  await page.getByRole("link", { name: "Map", exact: true }).click();
   await page.waitForURL(/\/map$/);
 
   const campaignId = new URL(page.url()).pathname.split("/").at(-2);
@@ -78,6 +80,7 @@ test("coverage history shows the golden campaign's protected area results", asyn
 test("advertiser can request a chosen period for one or all campaigns", async ({ page }) => {
   await loginAsAdvertiser(page);
   await page.goto("/advertiser/reports");
+  await page.getByRole("button", { name: "Create a report" }).click();
   const campaign = page.getByLabel("Campaign", { exact: true });
   const periodEnd = await page.getByLabel("To", { exact: true }).inputValue();
   const periodStart = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(

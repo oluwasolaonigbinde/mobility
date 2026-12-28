@@ -32,9 +32,12 @@ export function DriverAgreement({
       <AppText style={styles.agreementTitle}>Driver agreement</AppText>
       <View style={styles.points}>
         {DRIVER_AGREEMENT_POINTS.map((point) => (
-          <AppText key={point} variant="small">
-            • {point}
-          </AppText>
+          <View key={point} style={styles.point}>
+            <AppText variant="small">•</AppText>
+            <AppText variant="small" style={styles.pointText}>
+              {point}
+            </AppText>
+          </View>
         ))}
       </View>
       <TextLink title="Read the full agreement" onPress={() => setReading(true)} textStyle={styles.link} />
@@ -60,8 +63,8 @@ export function DriverAgreement({
 
 /**
  * The website's `/apply/agreement/[version]` page. Only a version the website has is
- * shown; any other shows the website's "Page not found". The page's "Apply to drive"
- * link back is "Back" here, since the agreement opens over the form it came from.
+ * shown; any other shows the website's "Page not found". "Back" is the app's own: the
+ * agreement opens over the form it came from.
  */
 export function FullAgreement({ version, onClose }: { version: string; onClose: () => void }) {
   const insets = useSafeAreaInsets();
@@ -78,7 +81,7 @@ export function FullAgreement({ version, onClose }: { version: string; onClose: 
             Driver agreement
           </AppText>
           <AppText variant="muted" style={styles.version}>
-            Terrax Media · Version {version}
+            Version {version}
           </AppText>
           {sections.map((section) => (
             <View key={section.title} style={styles.section}>
@@ -93,7 +96,7 @@ export function FullAgreement({ version, onClose }: { version: string; onClose: 
             Page not found
           </AppText>
           <AppText variant="muted" style={styles.version}>
-            This page doesn&apos;t exist — or you don&apos;t have access to it.
+            This page doesn&apos;t exist, or you don&apos;t have access to it.
           </AppText>
         </>
       )}
@@ -102,17 +105,19 @@ export function FullAgreement({ version, onClose }: { version: string; onClose: 
 }
 
 const styles = StyleSheet.create({
-  agreement: { borderWidth: 1, borderColor: colors.edge, borderRadius: 12, padding: 16 },
+  agreement: { borderTopWidth: 1, borderColor: colors.edge, paddingTop: 20 },
   agreementTitle: { ...text.base, fontFamily: fonts.sansSemibold, color: colors.ink },
   points: { marginVertical: 12, gap: 8 },
-  link: { color: colors.cyan, textDecorationLine: "underline" },
-  agree: { marginTop: 16, flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44 },
+  point: { flexDirection: "row", gap: 8 },
+  pointText: { flex: 1 },
+  link: { color: colors.green, textDecorationLine: "underline" },
+  agree: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44 },
   box: {
     width: 20,
     height: 20,
     borderRadius: 4,
     borderWidth: 1,
-    borderColor: colors.edge,
+    borderColor: colors.edgeStrong,
     alignItems: "center",
     justifyContent: "center",
   },

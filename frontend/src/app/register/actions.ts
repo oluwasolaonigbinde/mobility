@@ -10,14 +10,14 @@ import { env } from "@/lib/env";
 
 const line = (missing: string, max: number) => z.string().trim().min(1, missing).max(max);
 const schema = z.object({
-  company_name: line("Enter your company name", 255),
-  contact_name: line("Enter your name", 255),
-  email: z.string().trim().toLowerCase().email("Enter a valid email address").max(254),
+  company_name: line("Enter your company name.", 255),
+  contact_name: line("Enter your name.", 255),
+  email: z.string().trim().toLowerCase().email("Enter a valid email address.").max(254),
   phone: z
     .string()
     .trim()
     .max(32)
-    .regex(/^\+?([ ()./-]*[0-9]){7,15}$/, "Enter a phone number we can call"),
+    .regex(/^\+?([ ()./-]*[0-9]){7,15}$/, "Enter a phone number we can call."),
 });
 
 const FIELDS = ["company_name", "contact_name", "email", "phone"] as const;
@@ -28,7 +28,7 @@ export interface RegisterCompanyState {
   sentTo?: string;
   error?: string;
   fieldErrors?: Partial<Record<RegisterField, string>>;
-  /** What was typed, kept after a refusal so the form doesn't clear. */
+  /** What was typed, for a refusal and for registering again from a different email. */
   values?: Partial<Record<RegisterField, string>>;
 }
 
@@ -74,14 +74,13 @@ export async function registerCompanyAction(
       error: publicActionError(
         error,
         {
-          EMAIL_NOT_CONFIGURED:
-            "Registration isn't available right now. Please contact Terrax Media.",
-          RATE_LIMITED: "Too many tries. Please try again in an hour.",
+          EMAIL_NOT_CONFIGURED: "Registration isn't available right now. Contact Terrax Media.",
+          RATE_LIMITED: "Too many attempts. Try again in an hour.",
           VALIDATION_ERROR: "Check your details and try again.",
         },
-        "We couldn't register your company right now. Please try again later.",
+        "We couldn't send your registration. Try again later.",
       ),
     };
   }
-  return { sentTo: parsed.data.email };
+  return { sentTo: parsed.data.email, values: { ...values, email: "" } };
 }
