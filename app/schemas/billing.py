@@ -12,6 +12,7 @@ from app.models.billing import (
     ReceiptReversalKind,
 )
 from app.schemas.campaign_assignments import HoldUp
+from app.schemas.campaigns import MIN_GUARANTEED_CARS
 
 
 class ORMRead(BaseModel):
@@ -66,9 +67,6 @@ class CompanyProfileUpdate(BaseModel):
 class QuoteRequestCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     request_details: dict[str, Any] = Field(default_factory=dict)
-    guarantee: bool = Field(
-        default=False, description="Guarantee the number of cars and days, at double the price"
-    )
 
 
 class AdvertiserQuoteRequestRead(ORMRead):
@@ -91,6 +89,8 @@ class OpenQuoteRequestRead(BaseModel):
     campaign_name: str
     design_change_id: UUID | None = Field(description="Set when the price is for a new design")
     organization_name: str
+    cars_wanted: int | None
+    guarantee_wanted: bool
     requested_at: datetime
 
 
@@ -104,7 +104,7 @@ class QuotationGuarantee(BaseModel):
     fewer than three cars drove, so no smaller number can be promised."""
 
     model_config = ConfigDict(extra="forbid")
-    cars: int = Field(ge=3)
+    cars: int = Field(ge=MIN_GUARANTEED_CARS)
     days: int = Field(ge=1)
 
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { moneyMinor } from "@/lib/advertiser/budget-display";
+import { MIN_GUARANTEED_CARS } from "@/lib/campaigns/guarantee";
 
 /**
  * Campaign form validation — shared by the client wizard (instant feedback)
@@ -20,6 +21,18 @@ const optionalMoney = z
   .transform((v) => (v === "" ? undefined : v))
   .pipe(moneyString.optional());
 
+/** The server takes no more cars than this. */
+const MAX_CARS = 100_000;
+
+const optionalCars = z
+  .string()
+  .trim()
+  .refine(
+    (v) => v === "" || (/^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= MAX_CARS),
+    "Enter a whole number of cars",
+  )
+  .transform((v) => (v === "" ? undefined : Number(v)));
+
 /** The browser's datetime-local shape: a Lagos wall-clock time without a zone. */
 const DATETIME_LOCAL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/;
 
@@ -35,6 +48,8 @@ const optionalDatetime = z
       .optional(),
   );
 
+export const GUARANTEE_NEEDS_CARS = `A guarantee needs at least ${MIN_GUARANTEED_CARS} cars.`;
+
 export const campaignBasicsSchema = z
   .object({
     name: z.string().trim().min(1, "Campaign name is required").max(255, "Name is too long"),
@@ -48,6 +63,8 @@ export const campaignBasicsSchema = z
     end_at: optionalDatetime,
     budget_amount: optionalMoney,
     daily_budget_amount: optionalMoney,
+    cars_wanted: optionalCars,
+    guarantee_wanted: z.boolean(),
   })
   .superRefine((data, ctx) => {
     if (data.start_at && data.end_at && Date.parse(data.start_at) >= Date.parse(data.end_at)) {
@@ -64,6 +81,13 @@ export const campaignBasicsSchema = z
         code: "custom",
         path: ["daily_budget_amount"],
         message: "The daily budget cannot exceed the total budget.",
+      });
+    }
+    if (data.guarantee_wanted && data.cars_wanted && data.cars_wanted < MIN_GUARANTEED_CARS) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["cars_wanted"],
+        message: GUARANTEE_NEEDS_CARS,
       });
     }
   });

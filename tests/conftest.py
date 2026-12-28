@@ -29,6 +29,7 @@ from app.db.base import Base
 from app.db.session import get_session
 from app.main import create_app
 from app.models.audit import AuditEvent
+from app.models.billing import CommercialQuoteRequest
 from app.models.campaign import (
     Campaign,
     CampaignCreative,
@@ -84,8 +85,10 @@ from app.models.user import User, UserRole, UserStatus
 from app.models.vehicle import Vehicle, VehicleStatus, VehicleType
 from app.seeds.demo_authority import DEMO_WEEKLY_AMOUNT_NAIRA
 from app.services import payout_selection
+from app.services.billing.quotes import request_quotation_on_approval
 from app.services.campaign_zones import geometry_expression
 from app.services.payout_eligibility import PAYOUT_V5
+from app.services.payout_rule_serialization import acquire_campaign_terms_lock
 from app.services.users import normalize_email
 from app.services.vehicles import normalize_plate_number
 
@@ -559,6 +562,8 @@ def create_test_campaign(
     end_at=None,
     budget_amount=None,
     daily_budget_amount=None,
+    cars_wanted: int | None = 5,
+    guarantee_wanted: bool = False,
     currency: str = "NGN",
     metadata: dict | None = None,
 ) -> Campaign:
@@ -574,6 +579,8 @@ def create_test_campaign(
                 end_at=end_at,
                 budget_amount=budget_amount,
                 daily_budget_amount=daily_budget_amount,
+                cars_wanted=cars_wanted,
+                guarantee_wanted=guarantee_wanted,
                 currency=currency,
                 campaign_metadata=metadata or {},
             )
@@ -581,6 +588,40 @@ def create_test_campaign(
             await session.commit()
             await session.refresh(campaign)
             return campaign
+
+    return asyncio.run(create())
+
+
+async def quotation_request(
+    session: AsyncSession, *, campaign_id: UUID, actor_user_id: UUID
+) -> CommercialQuoteRequest:
+    """The request approval makes (D241), also for a campaign the test created approved."""
+    await acquire_campaign_terms_lock(session, campaign_id)
+    campaign = await session.get_one(Campaign, campaign_id, with_for_update=True)
+    made = select(CommercialQuoteRequest).where(
+        CommercialQuoteRequest.campaign_id == campaign_id,
+        CommercialQuoteRequest.design_change_id.is_(None),
+    )
+    if await session.scalar(made) is None:
+        assert await request_quotation_on_approval(
+            session,
+            campaign=campaign,
+            submitted_by_user_id=actor_user_id,
+            approved_by_user_id=actor_user_id,
+        )
+    return (await session.scalars(made)).one()
+
+
+def create_quotation_request(
+    db_sessionmaker: async_sessionmaker[AsyncSession], *, campaign_id: UUID, actor_user_id: UUID
+) -> UUID:
+    async def create() -> UUID:
+        async with db_sessionmaker() as session:
+            request = await quotation_request(
+                session, campaign_id=campaign_id, actor_user_id=actor_user_id
+            )
+            await session.commit()
+            return request.id
 
     return asyncio.run(create())
 

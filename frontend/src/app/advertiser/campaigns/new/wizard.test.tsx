@@ -93,7 +93,7 @@ it("saves a draft before areas, then offers design and review without auto-submi
     }),
     undefined,
     expect.any(String),
-    true,
+    "details",
   );
   expect(window.location.search).toBe(`?campaignId=${id}&step=areas`);
   expect(screen.queryByLabelText("Campaign name *")).toBeNull();
@@ -105,18 +105,26 @@ it("saves a draft before areas, then offers design and review without auto-submi
   expect(step()).toBe("4 Review");
   expect(screen.getByText("Dates")).toBeVisible();
   // What is missing is said; what was optional is left out.
-  expect(screen.getAllByText("Not added yet")).toHaveLength(3);
+  expect(screen.getAllByText("Not added yet")).toHaveLength(4);
   expect(screen.queryByText("Description", { selector: "dt" })).toBeNull();
   expect(screen.queryByText("Draft")).toBeNull();
   expect(screen.getByText("3 Nov 2026 to 10 Nov 2026")).toBeVisible();
   expect(screen.queryByText(/Existing campaign/)).not.toBeInTheDocument();
   expect(mocks.create).toHaveBeenCalledTimes(1);
   expect(container.querySelector("form form")).toBeNull();
+  // It can't be submitted yet: the page says what is left.
+  expect(screen.queryByRole("button", { name: "Submit for review" })).toBeNull();
+  expect(
+    screen.getByText(
+      /add a total budget, the number of cars and an area for your advert\. Save the draft/,
+    ),
+  ).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Save draft" }));
   await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(2));
   expect(mocks.create.mock.calls[1]![1]).toBe(id);
   // The untouched artwork form is not sent.
   expect(mocks.create.mock.calls[1]![0].creatives).toEqual([]);
+  expect(mocks.create.mock.calls[1]![3]).toBe("artwork");
 });
 it("writes the recovery UUID before dispatch, freezes the payload and reuses both on an unknown retry", async () => {
   const requestId = "00000000-0000-4000-8000-00000000000b";
@@ -431,4 +439,71 @@ it("never shows a browser's own words when an upload fails", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent(
     /^The upload couldn't be finished\. Select the file again to retry\.$/,
   );
+});
+
+const complete = {
+  name: "Ready",
+  start_at: "2026-11-03T00:00",
+  end_at: "2026-11-10T00:00",
+  budget_amount: "100000",
+  daily_budget_amount: "",
+  cars_wanted: "5",
+  guarantee_wanted: true,
+};
+const target = { id: "a", name: "Wuse II", zone_type: "target" } as never;
+
+it("submits a complete campaign from the last step, or only saves it", async () => {
+  window.history.replaceState(null, "", `/advertiser/campaigns/new?campaignId=${id}&step=review`);
+  const user = userEvent.setup();
+  mocks.create.mockResolvedValue({
+    error: "Your campaign wasn't submitted. An artwork file isn't ready yet.",
+    createdCampaignId: id,
+    saved: true,
+  });
+  render(
+    <CampaignWizard
+      currency="NGN"
+      existingCampaign={{ id, name: "Ready", basics: complete }}
+      initialZones={[target]}
+    />,
+  );
+  expect(screen.getByText("Cars").nextElementSibling).toHaveTextContent("5");
+  expect(screen.getByText("Guarantee").nextElementSibling).toHaveTextContent(
+    "Number of cars and days",
+  );
+  expect(screen.getByRole("button", { name: "Save draft" })).toBeVisible();
+  await user.dblClick(screen.getByRole("button", { name: "Submit for review" }));
+  expect(mocks.create).toHaveBeenCalledTimes(1);
+  expect(mocks.create.mock.calls[0]![3]).toBe("submit");
+  // All of it is saved, so nothing here can send it a second time.
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Your draft is saved. Your campaign wasn't submitted. An artwork file isn't ready yet.",
+  );
+  expect(screen.queryByRole("button", { name: /Submit|Save draft|Back/ })).toBeNull();
+  expect(screen.getByRole("link", { name: "Open the campaign" })).toHaveAttribute(
+    "href",
+    `/advertiser/campaigns/${id}`,
+  );
+});
+
+it("asks for the cars and an optional guarantee with the other details", async () => {
+  const user = userEvent.setup();
+  render(<CampaignWizard currency="NGN" />);
+  await user.type(screen.getByLabelText("Campaign name *"), "Launch");
+  await user.type(screen.getByLabelText("Number of cars"), "2");
+  await user.click(
+    screen.getByRole("checkbox", {
+      name: "Guarantee the number of cars and days. At least 3 cars. This doubles the price.",
+    }),
+  );
+  await user.click(screen.getByRole("button", { name: "Save and continue" }));
+  expect(await screen.findByText("A guarantee needs at least 3 cars.")).toBeVisible();
+  expect(mocks.create).not.toHaveBeenCalled();
+  await user.type(screen.getByLabelText("Number of cars"), "0");
+  await user.click(screen.getByRole("button", { name: "Save and continue" }));
+  await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+  expect(mocks.create.mock.calls[0]![0].basics).toMatchObject({
+    cars_wanted: "20",
+    guarantee_wanted: true,
+  });
 });

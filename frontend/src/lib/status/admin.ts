@@ -309,6 +309,7 @@ const otherActions: Record<string, string> = {
   "campaign_report.rerun": "Campaign report prepared again",
   "commercial.quotation_revision.recorded": "Quotation updated",
   "commercial.quote_request.created": "Quotation requested",
+  "commercial.quote_request.recorded_external": "Quotation moved outside Cardvert",
   "creative.website_updated": "Artwork website link updated",
   "driver.contact.phone_verification.requested": "Phone number verification requested",
   "driver.contact.phone_version.recorded": "Driver phone number updated",

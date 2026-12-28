@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -95,6 +96,7 @@ class Campaign(Base):
             "start_at IS NULL OR end_at IS NULL OR start_at < end_at",
             name="ck_campaigns_date_range",
         ),
+        CheckConstraint("cars_wanted >= 1", name="ck_campaigns_cars_wanted_positive"),
         Index("ix_campaigns_organization_status", "organization_id", "status"),
         Index("ix_campaigns_start_end", "start_at", "end_at"),
     )
@@ -121,6 +123,11 @@ class Campaign(Base):
     end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     budget_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     daily_budget_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    # What the advertiser asks a quotation for (D241); the quotation says what they get.
+    cars_wanted: Mapped[int | None] = mapped_column(Integer)
+    guarantee_wanted: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
+    )
     currency: Mapped[str] = mapped_column(String(3), server_default=text("'NGN'"), nullable=False)
     campaign_metadata: Mapped[dict[str, Any]] = mapped_column(
         "metadata",

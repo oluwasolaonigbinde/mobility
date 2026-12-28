@@ -7,6 +7,7 @@ from conftest import (
     create_test_campaign,
     create_test_organization,
     create_test_user,
+    quotation_request,
 )
 from invoice_helpers import issue_test_invoice, pay, pay_and_start
 from sqlalchemy import func, select
@@ -15,7 +16,6 @@ from app.core.errors import AppError
 from app.models.billing import (
     AcceptanceMethod,
     BudgetCampaignTransition,
-    QuoteRequestSource,
     ReceiptReversalKind,
 )
 from app.models.campaign import Campaign, CampaignStatus
@@ -28,7 +28,6 @@ from app.services.billing.budget import (
 from app.services.billing.quotes import (
     accept_quotation_revision,
     record_quotation_revision,
-    request_custom_quote,
 )
 from app.services.billing.receipts import (
     reverse_payment_receipt,
@@ -39,13 +38,7 @@ async def accepted_terms(
     session, *, campaign, admin, owner, line_items=None, tax_rate="0", quote_reference="BUDGET-Q1"
 ):
     await approve_campaign_for_quotation(session, campaign.id)
-    request = await request_custom_quote(
-        session,
-        campaign_id=campaign.id,
-        actor_user_id=owner.id,
-        source=QuoteRequestSource.IN_PLATFORM,
-        request_details={},
-    )
+    request = await quotation_request(session, campaign_id=campaign.id, actor_user_id=owner.id)
     revision = await record_quotation_revision(
         session,
         quote_request_id=request.id,

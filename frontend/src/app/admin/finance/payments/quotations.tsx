@@ -4,7 +4,7 @@ import { Empty, Unavailable } from "@/components/staff/states";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
-import { companyLine, shortDay } from "@/lib/staff/format";
+import { askedFor, companyLine, shortDay } from "@/lib/staff/format";
 import { offsetOf } from "@/lib/staff/query";
 import { CampaignCell } from "./campaign-cell";
 import { paymentsHref, type PaymentQuery } from "./query";
@@ -53,6 +53,13 @@ export async function Quotations({ query }: { query: PaymentQuery }) {
                   companyLine(row.campaign_name, row.organization_name) ?? (
                     <span className="max-sm:hidden">{row.organization_name}</span>
                   ),
+              },
+              {
+                key: "asked",
+                header: "Asked for",
+                // A new design is priced on its own, whatever the campaign asked for.
+                cell: (row) =>
+                  row.design_change_id ? null : askedFor(row.cars_wanted, row.guarantee_wanted),
               },
               {
                 key: "requested",

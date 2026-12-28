@@ -143,7 +143,12 @@ def notification_feed_response(
         ),
         NotificationType.CAMPAIGN_APPROVED.value: (
             "Campaign approved",
-            "Your campaign has been approved.",
+            "Your campaign has been approved."
+            + (
+                " We're preparing your quotation."
+                if notice.payload.get("quotation_requested")
+                else ""
+            ),
         ),
         NotificationType.CAMPAIGN_REJECTED.value: (
             "Campaign needs changes",

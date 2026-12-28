@@ -24,7 +24,7 @@ SERVICE_ROOT = Path(__file__).parents[1] / "app" / "services"
 
 MIGRATED_CALL_SITES: dict[str, tuple[str, ...]] = {
     "billing.quotes": (
-        "request_custom_quote",
+        "record_external_quote_request",
         "record_quotation_revision",
         "accept_quotation_revision",
     ),
@@ -168,9 +168,11 @@ def test_named_admin_branches_authorize_before_protected_domain_access() -> None
     # D220: the request takes the campaign's terms lock first, like acceptance and
     # cancellation, then authorizes, then locks and reads the campaign.
     assert (
-        _first_call_line(functions["request_custom_quote"], {"acquire_campaign_terms_lock"})
-        < _first_call_line(functions["request_custom_quote"], {"require_active_admin"})
-        < _first_call_line(functions["request_custom_quote"], {"scalar"})
+        _first_call_line(
+            functions["record_external_quote_request"], {"acquire_campaign_terms_lock"}
+        )
+        < _first_call_line(functions["record_external_quote_request"], {"require_active_admin"})
+        < _first_call_line(functions["record_external_quote_request"], {"_campaign"})
     )
     assert (
         _first_call_line(functions["accept_quotation_revision"], {"acquire_campaign_terms_lock"})

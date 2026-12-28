@@ -8,6 +8,7 @@ import { ApiError } from "@/lib/api/errors";
 import { publicActionError } from "@/lib/api/public-action-error";
 import { getSessionToken } from "@/lib/auth/session";
 import {
+  GUARANTEE_NEEDS_CARS,
   campaignWizardSchema,
   toApiDatetime,
   type CampaignWizardInput,
@@ -25,13 +26,21 @@ export interface CreateCampaignState {
   createdCampaignId?: string;
   /** Stable authority used to converge a retry when the create response is unknown. */
   campaignRequestId?: string;
+  /** Everything is saved and only sending it failed: nothing here may be saved again. */
+  saved?: boolean;
 }
+
+/**
+ * How far to go: only save the draft's details, then its artwork too, then submit it for
+ * review. It is submitted only once every artwork is saved.
+ */
+export type WizardFinish = "details" | "artwork" | "submit";
 
 export async function createCampaignAction(
   input: CampaignWizardInput,
   existingCampaignId?: string,
   campaignRequestId?: string,
-  saveDraftOnly = false,
+  finish: WizardFinish = "artwork",
 ): Promise<CreateCampaignState> {
   if (existingCampaignId !== undefined && !z.uuid().safeParse(existingCampaignId).success) {
     return { error: "Something went wrong saving your campaign. Try again." };
@@ -63,6 +72,8 @@ export async function createCampaignAction(
           end_at: toApiDatetime(basics.end_at) ?? null,
           budget_amount: basics.budget_amount ?? null,
           daily_budget_amount: basics.daily_budget_amount ?? null,
+          cars_wanted: basics.cars_wanted ?? null,
+          guarantee_wanted: basics.guarantee_wanted,
         },
       });
       if (!data) {
@@ -85,6 +96,7 @@ export async function createCampaignAction(
             "This campaign could not be saved. Start a new campaign.",
           INVALID_CAMPAIGN_BUDGET: "The daily budget cannot exceed the total budget.",
           INVALID_CAMPAIGN_DATES: "The campaign start must be before its end.",
+          INVALID_CAMPAIGN_GUARANTEE: GUARANTEE_NEEDS_CARS,
         },
         "Something went wrong saving your campaign. Try again.",
       );
@@ -96,7 +108,7 @@ export async function createCampaignAction(
     }
   }
 
-  if (saveDraftOnly) {
+  if (finish === "details") {
     revalidatePath("/advertiser/campaigns");
     return { createdCampaignId: campaignId };
   }
@@ -133,6 +145,33 @@ export async function createCampaignAction(
             ? `We couldn't confirm that "${creative.name}" was added. ${UNKNOWN}`
             : `"${creative.name}" wasn't added. ${reason}`,
         createdCampaignId: campaignId,
+      };
+    }
+  }
+
+  if (finish === "submit") {
+    try {
+      await api.POST("/api/v1/advertiser/campaigns/{campaign_id}/submit", {
+        params: { path: { campaign_id: campaignId } },
+      });
+    } catch (error) {
+      unstable_rethrow(error);
+      const reason = publicActionError(
+        error,
+        {
+          CAMPAIGN_INCOMPLETE_FOR_REVIEW: "Something is still missing. Open it to see what.",
+          CAMPAIGN_REVIEW_STATE_CONFLICT: "Its status has changed. Open it to see where it is.",
+          CREATIVE_FILE_NOT_CLEARED: "An artwork file isn't ready yet. Try again from its page.",
+        },
+        UNKNOWN,
+      );
+      return {
+        error:
+          reason === UNKNOWN
+            ? `We couldn't confirm that your campaign was submitted. ${UNKNOWN}`
+            : `Your campaign wasn't submitted. ${reason}`,
+        createdCampaignId: campaignId,
+        saved: true,
       };
     }
   }

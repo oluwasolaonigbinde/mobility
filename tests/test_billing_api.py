@@ -7,6 +7,7 @@ from uuid import UUID
 import pytest
 from conftest import (
     auth_headers,
+    create_quotation_request,
     create_test_campaign,
     create_test_organization,
     create_test_user,
@@ -125,14 +126,11 @@ def test_commercial_api_journey_is_tenant_scoped_and_uses_canonical_cash(
     )
     assert approved.status_code == 200, approved.text
 
-    request = db_client.post(
-        f"/api/v1/advertiser/campaigns/{campaign.id}/quote-request",
-        headers=owner_headers,
-        json={"request_details": {"notes": "Soon"}},
-    )
-    assert request.status_code == 201, request.text
-    assert "requested_by_user_id" not in request.json()
-    quote_request_id = request.json()["id"]
+    asked = db_client.get(
+        f"/api/v1/advertiser/campaigns/{campaign.id}/commercial", headers=owner_headers
+    ).json()["quote_request"]
+    assert "requested_by_user_id" not in asked
+    quote_request_id = asked["id"]
 
     revision = db_client.post(
         f"/api/v1/admin/quote-requests/{quote_request_id}/revisions",
@@ -367,13 +365,11 @@ def test_payment_webhook_commits_then_enqueues_and_duplicate_reenqueues(
     admin, owner, organization, campaign = _fixture(db_sessionmaker, "webhook")
     admin_headers = auth_headers(db_client, admin.email)
     owner_headers = auth_headers(db_client, owner.email)
-    request = db_client.post(
-        f"/api/v1/advertiser/campaigns/{campaign.id}/quote-request",
-        headers=owner_headers,
-        json={"request_details": {}},
+    request_id = create_quotation_request(
+        db_sessionmaker, campaign_id=campaign.id, actor_user_id=owner.id
     )
     revision = db_client.post(
-        f"/api/v1/admin/quote-requests/{request.json()['id']}/revisions",
+        f"/api/v1/admin/quote-requests/{request_id}/revisions",
         headers=admin_headers,
         json={
             "quote_reference": "API-WEBHOOK-Q",
@@ -604,7 +600,6 @@ def test_duplicate_quote_reference_returns_conflict_without_losing_saved_revisio
         budget_amount="1000.00",
     )
     admin_headers = auth_headers(db_client, admin.email)
-    owner_headers = auth_headers(db_client, owner.email)
     body = {
         "quote_reference": "DUPLICATE-Q",
         "currency": "NGN",
@@ -616,13 +611,10 @@ def test_duplicate_quote_reference_returns_conflict_without_losing_saved_revisio
     }
     paths = []
     for campaign in (first_campaign, second_campaign):
-        requested = db_client.post(
-            f"/api/v1/advertiser/campaigns/{campaign.id}/quote-request",
-            headers=owner_headers,
-            json={"request_details": {"notes": "Soon"}},
+        request_id = create_quotation_request(
+            db_sessionmaker, campaign_id=campaign.id, actor_user_id=owner.id
         )
-        assert requested.status_code == 201, requested.text
-        paths.append(f"/api/v1/admin/quote-requests/{requested.json()['id']}/revisions")
+        paths.append(f"/api/v1/admin/quote-requests/{request_id}/revisions")
     assert db_client.post(paths[0], headers=admin_headers, json=body).status_code == 201
     duplicate = db_client.post(paths[1], headers=admin_headers, json=body)
     assert duplicate.status_code == 409, duplicate.text

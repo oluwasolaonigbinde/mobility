@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import (
@@ -35,6 +35,15 @@ def ensure_timezone_aware(value: datetime | None) -> datetime | None:
     return value.astimezone(UTC)
 
 
+# A guarantee covers at least three cars (D238), so nobody can ask for a smaller one.
+MIN_GUARANTEED_CARS = 3
+CarsWanted = Annotated[int, Field(ge=1, le=100_000)]
+
+
+def guarantee_needs_more_cars(cars_wanted: int | None, guarantee_wanted: bool | None) -> bool:
+    return bool(guarantee_wanted) and cars_wanted is not None and cars_wanted < MIN_GUARANTEED_CARS
+
+
 class DecimalStringMixin(BaseModel):
     @field_serializer("budget_amount", "daily_budget_amount", check_fields=False)
     def serialize_decimal(self, value: Decimal | None) -> str | None:
@@ -54,6 +63,10 @@ class CampaignCreate(BaseModel):
     end_at: datetime | None = None
     budget_amount: Decimal | None = Field(default=None, ge=Decimal("0"))
     daily_budget_amount: Decimal | None = Field(default=None, ge=Decimal("0"))
+    cars_wanted: CarsWanted | None = None
+    guarantee_wanted: bool = Field(
+        default=False, description="Guarantee the number of cars and days, at double the price"
+    )
     currency: str | None = Field(default=None, min_length=3, max_length=3)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
@@ -89,6 +102,8 @@ class CampaignCreate(BaseModel):
             raise ValueError("Daily budget must not exceed total budget")
         if self.start_at is not None and self.end_at is not None and self.start_at >= self.end_at:
             raise ValueError("The start date must be before the end date")
+        if guarantee_needs_more_cars(self.cars_wanted, self.guarantee_wanted):
+            raise ValueError("A guarantee needs at least 3 cars")
         return self
 
 
@@ -102,6 +117,8 @@ class CampaignUpdate(BaseModel):
     end_at: datetime | None = None
     budget_amount: Decimal | None = Field(default=None, ge=Decimal("0"))
     daily_budget_amount: Decimal | None = Field(default=None, ge=Decimal("0"))
+    cars_wanted: CarsWanted | None = None
+    guarantee_wanted: bool | None = None
     currency: str | None = Field(default=None, min_length=3, max_length=3)
     metadata: dict[str, Any] | None = None
 
@@ -154,6 +171,8 @@ class CampaignRead(CampaignLifecycleReadMixin, DecimalStringMixin):
     end_at: datetime | None
     budget_amount: Decimal | None
     daily_budget_amount: Decimal | None
+    cars_wanted: int | None
+    guarantee_wanted: bool
     currency: str
     metadata: dict[str, Any] = Field(default_factory=dict)
     created_at: datetime

@@ -201,7 +201,10 @@ export default async function CampaignDetailPage({
   const stillToPay = owed > 0 ? `${formatMoney(owed, campaign.currency)} is still to pay.` : "";
   const invoiceHref = (id: string) => `/advertiser/billing/${campaignId}/invoices/${id}`;
   const payInvoice = invoice && { label: "Pay invoice", href: invoiceHref(invoice.id) };
-  const unsent = creativeItems.filter((item) => ["draft", "rejected"].includes(item.status));
+  // Submitting the campaign sends its draft artwork too; one sent back needs replacing.
+  const unsent = creativeItems.filter(
+    (item) => item.status === "rejected" || (item.status === "draft" && !editable),
+  );
   const sendArtwork = unsent.length
     ? {
         label: unsent.some((item) => item.status === "rejected")
@@ -240,7 +243,7 @@ export default async function CampaignDetailPage({
     waitsFor = "We couldn’t load the next step.";
   };
   if (editable) {
-    if (!campaign.start_at || !campaign.end_at || !campaign.budget_amount)
+    if (!campaign.start_at || !campaign.end_at || !campaign.budget_amount || !campaign.cars_wanted)
       next = { label: "Add campaign details", href: `${base}/edit` };
     else if (areas.available && areas.data.total === 0)
       next = { label: "Choose your area", href: `${base}/map` };
@@ -259,12 +262,8 @@ export default async function CampaignDetailPage({
     else if (!money.terms && money.revisions?.length) {
       next = { label: "Review your quotation", href: "#quotation" };
       waitsFor = "Review your quotation to continue.";
-    } else if (!money.terms && money.quote_request)
-      waitsFor = "Terrax Media is preparing your quotation.";
-    else if (!money.terms) {
-      next = { label: "Request a quotation", href: "#quotation" };
-      waitsFor = "Request your quotation to continue.";
-    } else if (!artworkLocked && sendArtwork) {
+    } else if (!money.terms) waitsFor = "Terrax Media is preparing your quotation.";
+    else if (!artworkLocked && sendArtwork) {
       next = sendArtwork;
       waitsFor = `${sendArtwork.label} to continue.`;
     } else if (payInvoice) next = payInvoice;

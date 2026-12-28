@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { GUARANTEE_NEEDS_CARS } from "@/lib/campaigns/schema";
 import { ApiError } from "@/lib/api/errors";
 
 const mocks = vi.hoisted(() => ({
@@ -52,6 +53,8 @@ describe("updateCampaignDetailsAction", () => {
     end_at: "2026-10-31T18:00",
     budget_amount: "500000.00",
     daily_budget_amount: "",
+    cars_wanted: "5",
+    guarantee_wanted: "",
   };
 
   function editForm(changes: Partial<typeof ORIGINAL>, campaignId = CAMPAIGN_ID): FormData {
@@ -83,6 +86,15 @@ describe("updateCampaignDetailsAction", () => {
     expect(mocks.redirect).toHaveBeenCalledWith(`/advertiser/campaigns/${CAMPAIGN_ID}`);
   });
 
+  it("sends the cars and the guarantee the advertiser changed", async () => {
+    await updateCampaignDetailsAction({}, editForm({ cars_wanted: "8", guarantee_wanted: "on" }));
+
+    expect(mocks.patch).toHaveBeenCalledWith("/api/v1/advertiser/campaigns/{campaign_id}", {
+      params: { path: { campaign_id: CAMPAIGN_ID } },
+      body: { cars_wanted: 8, guarantee_wanted: true },
+    });
+  });
+
   it("refuses an unchanged form without calling the API", async () => {
     await expect(updateCampaignDetailsAction({}, editForm({}))).resolves.toEqual({
       error: "Change at least one detail before saving.",
@@ -95,6 +107,7 @@ describe("updateCampaignDetailsAction", () => {
     [{ start_at: "2026-10-02T09:00Z" }, "Enter a valid date and time"],
     [{ name: "  " }, "Campaign name is required"],
     [{ end_at: "2026-09-01T09:00" }, "End must be after start"],
+    [{ cars_wanted: "2", guarantee_wanted: "on" }, GUARANTEE_NEEDS_CARS],
   ])("validates %o before sending", async (changes, message) => {
     // The submitted values come back with the error so the form keeps the edits.
     await expect(updateCampaignDetailsAction({}, editForm(changes))).resolves.toEqual({
@@ -172,7 +185,7 @@ describe("submitCampaignForReviewAction", () => {
 
     await expect(submitCampaignForReviewAction({}, submitForm())).resolves.toEqual({
       error:
-        "Add start and end dates, a total budget and at least one main area before submitting for review.",
+        "Add start and end dates, a total budget, the number of cars and at least one main area before submitting for review.",
     });
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });

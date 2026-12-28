@@ -1,16 +1,13 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { components } from "@/lib/api/schema";
 
 vi.mock("./commercial-actions", () => ({
   acceptExpeditedWaiverAction: vi.fn(),
   acceptQuoteAction: vi.fn(),
-  requestQuoteAction: vi.fn(),
 }));
 
 import { CommercialPanel } from "./commercial-panel";
-import { requestQuoteAction } from "./commercial-actions";
 
 type Commercial = components["schemas"]["AdvertiserCampaignCommercialRead"];
 
@@ -97,15 +94,14 @@ describe("CommercialPanel copy", () => {
         />,
       );
       expect(
-        screen.getByText("You can request a quotation once Terrax Media approves your campaign."),
+        screen.getByText("Terrax Media sends your quotation after approving your campaign."),
       ).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Request a quotation" })).toBeNull();
       expect(screen.queryByRole("button", { name: "Accept quotation" })).toBeNull();
     },
   );
 
   it.each(["cancelled", "finished"])(
-    "shows a waiting quotation on a %s campaign without Accept or a new request",
+    "shows a waiting quotation on a %s campaign without Accept",
     (status) => {
       render(
         <CommercialPanel
@@ -118,7 +114,6 @@ describe("CommercialPanel copy", () => {
       expect(screen.getByText("Not accepted")).toBeInTheDocument();
       expect(document.body).not.toHaveTextContent("Pay the full price before printing starts.");
       expect(screen.queryByRole("button", { name: "Accept quotation" })).toBeNull();
-      expect(screen.queryByRole("button", { name: "Request a quotation" })).toBeNull();
       expect(document.body).not.toHaveTextContent(/approves your campaign|For you to accept/);
     },
   );
@@ -142,20 +137,6 @@ describe("CommercialPanel copy", () => {
         screen.getByText("This campaign is closed, so this quotation request is closed too."),
       ).toBeInTheDocument();
       expect(document.body).not.toHaveTextContent(/will prepare a quotation/);
-    },
-  );
-
-  it.each(["approved", "active", "paused"])(
-    "offers the quotation request on an open %s campaign",
-    (status) => {
-      render(
-        <CommercialPanel
-          campaignId={CAMPAIGN_ID}
-          campaignStatus={status}
-          commercial={commercial()}
-        />,
-      );
-      expect(screen.getByRole("button", { name: "Request a quotation" })).toBeInTheDocument();
     },
   );
 
@@ -187,63 +168,6 @@ describe("CommercialPanel copy", () => {
     expect(screen.getByText("₦107,000.00")).toBeInTheDocument();
   });
 
-  it("keeps visible request success through the authoritative commercial refresh", async () => {
-    const user = userEvent.setup();
-    vi.mocked(requestQuoteAction).mockResolvedValueOnce({
-      done: "Quotation requested. You'll get a notification when it's ready.",
-    });
-    const view = render(
-      <CommercialPanel
-        campaignId={CAMPAIGN_ID}
-        campaignStatus="approved"
-        commercial={commercial()}
-      />,
-    );
-    await user.type(screen.getByLabelText("Notes (optional)"), "Four vehicle placement");
-    await user.click(screen.getByRole("button", { name: "Request a quotation" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Quotation requested");
-
-    view.rerender(
-      <CommercialPanel
-        campaignId={CAMPAIGN_ID}
-        campaignStatus="approved"
-        commercial={commercial({
-          quote_request: { id: "q1", request_details: {} } as Commercial["quote_request"],
-        })}
-      />,
-    );
-    expect(screen.getByRole("status")).toHaveTextContent("Quotation requested");
-    const submitted = vi.mocked(requestQuoteAction).mock.calls[0]?.[1];
-    expect(submitted).toBeInstanceOf(FormData);
-    expect(submitted?.get("campaign_id")).toBe(CAMPAIGN_ID);
-    expect(submitted?.get("notes")).toBe("Four vehicle placement");
-  });
-
-  it("keeps the typed notes when the quotation request is refused", async () => {
-    vi.mocked(requestQuoteAction).mockClear();
-    const user = userEvent.setup();
-    vi.mocked(requestQuoteAction).mockResolvedValueOnce({
-      error: "We couldn't send your request. Try again.",
-    });
-    render(
-      <CommercialPanel
-        campaignId={CAMPAIGN_ID}
-        campaignStatus="approved"
-        commercial={commercial()}
-      />,
-    );
-    const notes = screen.getByLabelText("Notes (optional)");
-    await user.type(notes, "Six vehicles from March");
-    await user.click(screen.getByRole("button", { name: "Request a quotation" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "We couldn't send your request. Try again.",
-    );
-    expect(notes).toHaveValue("Six vehicles from March");
-    expect(requestQuoteAction).toHaveBeenCalledTimes(1);
-    // Without its script the form must still post to the action, never fall back to a GET.
-    expect(notes.closest("form")).toHaveAttribute("action");
-  });
-
   it("tells the advertiser what happens after a quotation request", () => {
     render(
       <CommercialPanel
@@ -269,14 +193,14 @@ describe("CommercialPanel copy", () => {
         commercial={commercial({
           quote_request: {
             id: "q1",
-            request_details: { guarantee: true },
+            request_details: { cars: 5, guarantee: true },
           } as unknown as Commercial["quote_request"],
         })}
       />,
     );
     expect(screen.getByText("Terrax Media is preparing your quotation.")).toBeInTheDocument();
     expect(
-      screen.getByText("You asked us to guarantee the number of cars and days."),
+      screen.getByText("You asked for 5 cars, with the number of cars and days guaranteed."),
     ).toBeInTheDocument();
   });
 
@@ -407,7 +331,10 @@ describe("CommercialPanel copy", () => {
 describe("CommercialPanel guarantee", () => {
   const guarantee = { cars: 10, days: 20 };
   const asked = (guarantee: boolean) =>
-    ({ id: "q1", request_details: { guarantee } }) as unknown as Commercial["quote_request"];
+    ({
+      id: "q1",
+      request_details: { cars: 1, guarantee },
+    }) as unknown as Commercial["quote_request"];
   const contact = () => screen.queryByRole("link", { name: "Contact Terrax Media" });
   const guaranteed = (over = {}) => revision({ production_scope: { guarantee }, ...over });
   const count = {
@@ -427,29 +354,15 @@ describe("CommercialPanel guarantee", () => {
       />,
     );
 
-  it("asks for guaranteed cars and days with a tick that says what it costs", async () => {
-    vi.mocked(requestQuoteAction).mockClear();
-    vi.mocked(requestQuoteAction).mockResolvedValue({ error: "Try again." });
-    const user = userEvent.setup();
-    show({ commercial: commercial() });
-    const tick = screen.getByRole("checkbox", {
-      name: "Guarantee the number of cars and days. At least 3 cars. This doubles the price.",
-    });
-    expect(tick).not.toBeChecked();
-    expect(screen.getByRole("textbox", { name: "Notes (optional)" })).toHaveAccessibleDescription(
-      "How many cars and days, and any dates to work around",
-    );
-    await user.click(tick);
-    await user.click(screen.getByRole("button", { name: "Request a quotation" }));
-    expect(vi.mocked(requestQuoteAction).mock.calls[0]?.[1].get("guarantee")).toBe("on");
-    await screen.findByRole("alert");
-    expect(tick).toBeChecked();
-  });
-
   it.each([true, false])("says after the request whether a guarantee was asked for", (yes) => {
     show({ commercial: commercial({ quote_request: asked(yes) }) });
-    const said = screen.queryByText("You asked us to guarantee the number of cars and days.");
-    expect(Boolean(said)).toBe(yes);
+    expect(
+      screen.getByText(
+        yes
+          ? "You asked for 1 car, with the number of cars and days guaranteed."
+          : "You asked for 1 car.",
+      ),
+    ).toBeVisible();
   });
 
   it("offers no quotation whose guaranteed days no longer fit", () => {

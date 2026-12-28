@@ -2872,23 +2872,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/advertiser/campaigns/{campaign_id}/quote-request": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Advertiser Request Quote */
-        post: operations["advertiser_request_quote_api_v1_advertiser_campaigns__campaign_id__quote_request_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/advertiser/campaigns/{campaign_id}/report": {
         parameters: {
             query?: never;
@@ -3350,7 +3333,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Finish registering a company */
+        /** Finish registering a company and sign its owner in */
         post: operations["company_registration_complete_api_v1_auth_company_registration_complete_post"];
         delete?: never;
         options?: never;
@@ -5065,6 +5048,8 @@ export interface components {
             assignment_count: number;
             /** Budget Amount */
             budget_amount: string | null;
+            /** Cars Wanted */
+            cars_wanted: number | null;
             /**
              * Created At
              * Format: date-time
@@ -5078,6 +5063,8 @@ export interface components {
             description: string | null;
             /** End At */
             end_at: string | null;
+            /** Guarantee Wanted */
+            guarantee_wanted: boolean;
             /**
              * Id
              * Format: uuid
@@ -5153,6 +5140,8 @@ export interface components {
         AdminCampaignRead: {
             /** Budget Amount */
             budget_amount: string | null;
+            /** Cars Wanted */
+            cars_wanted: number | null;
             /**
              * Created At
              * Format: date-time
@@ -5166,6 +5155,8 @@ export interface components {
             description: string | null;
             /** End At */
             end_at: string | null;
+            /** Guarantee Wanted */
+            guarantee_wanted: boolean;
             /**
              * Id
              * Format: uuid
@@ -5202,6 +5193,8 @@ export interface components {
         AdminCampaignRecordRead: {
             /** Budget Amount */
             budget_amount: string | null;
+            /** Cars Wanted */
+            cars_wanted: number | null;
             /**
              * Created At
              * Format: date-time
@@ -5215,6 +5208,8 @@ export interface components {
             description: string | null;
             /** End At */
             end_at: string | null;
+            /** Guarantee Wanted */
+            guarantee_wanted: boolean;
             /**
              * Id
              * Format: uuid
@@ -6475,6 +6470,8 @@ export interface components {
         AdvertiserCampaignRead: {
             /** Budget Amount */
             budget_amount: string | null;
+            /** Cars Wanted */
+            cars_wanted: number | null;
             /**
              * Created At
              * Format: date-time
@@ -6488,6 +6485,8 @@ export interface components {
             description: string | null;
             /** End At */
             end_at: string | null;
+            /** Guarantee Wanted */
+            guarantee_wanted: boolean;
             /**
              * Id
              * Format: uuid
@@ -7894,6 +7893,8 @@ export interface components {
         CampaignCreate: {
             /** Budget Amount */
             budget_amount?: number | string | null;
+            /** Cars Wanted */
+            cars_wanted?: number | null;
             /** Client Request Id */
             client_request_id?: string | null;
             /** Currency */
@@ -7904,6 +7905,12 @@ export interface components {
             description?: string | null;
             /** End At */
             end_at?: string | null;
+            /**
+             * Guarantee Wanted
+             * @description Guarantee the number of cars and days, at double the price
+             * @default false
+             */
+            guarantee_wanted: boolean;
             /** Metadata */
             metadata?: {
                 [key: string]: unknown;
@@ -8033,6 +8040,8 @@ export interface components {
             assignment_count: number;
             /** Budget Amount */
             budget_amount: string | null;
+            /** Cars Wanted */
+            cars_wanted: number | null;
             /**
              * Created At
              * Format: date-time
@@ -8046,6 +8055,8 @@ export interface components {
             description: string | null;
             /** End At */
             end_at: string | null;
+            /** Guarantee Wanted */
+            guarantee_wanted: boolean;
             /**
              * Id
              * Format: uuid
@@ -8464,6 +8475,8 @@ export interface components {
         CampaignUpdate: {
             /** Budget Amount */
             budget_amount?: number | string | null;
+            /** Cars Wanted */
+            cars_wanted?: number | null;
             /** Currency */
             currency?: string | null;
             /** Daily Budget Amount */
@@ -8472,6 +8485,8 @@ export interface components {
             description?: string | null;
             /** End At */
             end_at?: string | null;
+            /** Guarantee Wanted */
+            guarantee_wanted?: boolean | null;
             /** Metadata */
             metadata?: {
                 [key: string]: unknown;
@@ -12278,11 +12293,15 @@ export interface components {
             campaign_id: string;
             /** Campaign Name */
             campaign_name: string;
+            /** Cars Wanted */
+            cars_wanted: number | null;
             /**
              * Design Change Id
              * @description Set when the price is for a new design
              */
             design_change_id: string | null;
+            /** Guarantee Wanted */
+            guarantee_wanted: boolean;
             /**
              * Id
              * Format: uuid
@@ -13267,12 +13286,6 @@ export interface components {
         };
         /** QuoteRequestCreate */
         QuoteRequestCreate: {
-            /**
-             * Guarantee
-             * @description Guarantee the number of cars and days, at double the price
-             * @default false
-             */
-            guarantee: boolean;
             /** Request Details */
             request_details?: {
                 [key: string]: unknown;
@@ -21105,41 +21118,6 @@ export interface operations {
             };
         };
     };
-    advertiser_request_quote_api_v1_advertiser_campaigns__campaign_id__quote_request_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                campaign_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["QuoteRequestCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdvertiserQuoteRequestRead"];
-                };
-            };
-            /** @description Request validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
     advertiser_get_campaign_report_api_v1_advertiser_campaigns__campaign_id__report_get: {
         parameters: {
             query?: never;
@@ -22228,7 +22206,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PasswordResetResponse"];
+                    "application/json": components["schemas"]["LoginResponse"];
                 };
             };
             /** @description Request validation failed */

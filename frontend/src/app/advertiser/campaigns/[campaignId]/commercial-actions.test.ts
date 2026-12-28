@@ -3,6 +3,8 @@ import { ApiError } from "@/lib/api/errors";
 
 const mocks = vi.hoisted(() => ({
   post: vi.fn(),
+  get: vi.fn(),
+  redirect: vi.fn(),
   revalidatePath: vi.fn(),
   refresh: vi.fn(),
 }));
@@ -11,14 +13,16 @@ vi.mock("next/cache", () => ({
   revalidatePath: mocks.revalidatePath,
   refresh: mocks.refresh,
 }));
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  redirect: mocks.redirect,
+}));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: vi.fn(async () => "token") }));
-vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ POST: mocks.post }) }));
+vi.mock("@/lib/api/client", () => ({
+  createApiClient: () => ({ POST: mocks.post, GET: mocks.get }),
+}));
 
-import {
-  acceptQuoteAction,
-  requestQuoteAction,
-  acceptExpeditedWaiverAction,
-} from "./commercial-actions";
+import { acceptQuoteAction, acceptExpeditedWaiverAction } from "./commercial-actions";
 
 const CAMPAIGN_ID = "00000000-0000-4000-8000-000000000001";
 const REVISION_ID = "00000000-0000-4000-8000-000000000002";
@@ -58,6 +62,44 @@ describe("commercial advertiser feedback", () => {
     expect(mocks.refresh).not.toHaveBeenCalled();
   });
 
+  const invoice = (over = {}) => ({
+    id: "invoice-1",
+    commercial_terms_id: "accepted-terms",
+    status: "issued",
+    payment_status: "unpaid",
+    effective_obligation_amount: "107500.00",
+    funded_amount: "0.00",
+    ...over,
+  });
+
+  it("opens the invoice the acceptance issued, so paying comes next (D241)", async () => {
+    mocks.post.mockResolvedValueOnce({ data: { id: "accepted-terms" } });
+    mocks.get.mockResolvedValueOnce({
+      data: { invoices: [invoice({ id: "other", commercial_terms_id: "other" }), invoice()] },
+    });
+    await acceptQuoteAction({}, quotationForm({ confirmed: true }));
+    expect(mocks.redirect).toHaveBeenCalledWith(
+      `/advertiser/billing/${CAMPAIGN_ID}/invoices/invoice-1`,
+    );
+  });
+
+  it.each([
+    [
+      "nothing is left to pay",
+      async () => ({ data: { invoices: [invoice({ payment_status: "paid" })] } }),
+    ],
+    ["no invoice was issued", async () => ({ data: { invoices: [] } })],
+    ["the invoice can't be read", async () => Promise.reject(new Error("private detail"))],
+  ])("says the quotation is accepted when %s", async (_label, read) => {
+    mocks.post.mockResolvedValueOnce({ data: { id: "accepted-terms" } });
+    mocks.get.mockImplementationOnce(read);
+    expect(await acceptQuoteAction({}, quotationForm({ confirmed: true }))).toMatchObject({
+      done: "Quotation accepted.",
+    });
+    expect(mocks.redirect).not.toHaveBeenCalled();
+    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+  });
+
   it("refreshes preparation facts while retaining the accepted receipt and visible feedback", async () => {
     const acceptedTerms = { id: "accepted-terms", quotation_revision_id: REVISION_ID };
     mocks.post.mockResolvedValueOnce({ data: acceptedTerms });
@@ -81,13 +123,6 @@ describe("commercial advertiser feedback", () => {
     });
     expect(mocks.refresh).not.toHaveBeenCalled();
     expect(JSON.stringify(result)).not.toContain("private backend detail");
-  });
-
-  it("says who posts the quotation after a request (D38a) and refreshes its status", async () => {
-    await expect(requestQuoteAction({}, campaignForm())).resolves.toEqual({
-      done: "Quotation requested. You'll get a notification when it's ready.",
-    });
-    expect(mocks.refresh).toHaveBeenCalledTimes(1);
   });
 
   it("maps known failures and never returns raw backend text", async () => {
@@ -121,8 +156,8 @@ describe("commercial advertiser feedback", () => {
     mocks.post.mockRejectedValueOnce(
       new ApiError(500, { code: "PRIVATE_FAILURE", message: "raw database detail" }),
     );
-    const unknown = await requestQuoteAction({}, campaignForm());
-    expect(unknown).toEqual({ error: "Could not request a quotation. Try again." });
+    const unknown = await acceptQuoteAction({}, quotationForm({ confirmed: true }));
+    expect(unknown).toEqual({ error: "Could not accept the quotation. Try again." });
     expect(mocks.refresh).not.toHaveBeenCalled();
     expect(JSON.stringify(unknown)).not.toContain("database detail");
   });
@@ -173,19 +208,3 @@ it.each([true, false])(
     expect(mocks.refresh).not.toHaveBeenCalled();
   },
 );
-
-it.each([
-  ["on", true],
-  [null, false],
-])("sends whether the advertiser wants a guarantee: %s", async (tick, guarantee) => {
-  vi.resetAllMocks();
-  mocks.post.mockResolvedValue({ data: {} });
-  const form = campaignForm();
-  form.set("notes", " Timing ");
-  if (tick) form.set("guarantee", tick);
-  await requestQuoteAction({}, form);
-  expect(mocks.post.mock.calls[0]?.[1].body).toEqual({
-    request_details: { notes: "Timing" },
-    guarantee,
-  });
-});

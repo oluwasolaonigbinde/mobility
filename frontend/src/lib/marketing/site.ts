@@ -50,7 +50,7 @@ export const META_DESCRIPTION =
 /** Product entry points. Brands and fleet owners register their company and drivers
  * apply, all directly (REQ-406, REQ-409); the enquiry form is for questions. */
 export const ROUTES = {
-  registerCompany: "/register",
+  registerCompany: "/register/company",
   driverApplication: "/apply",
   registerFleet: "/register/fleet",
   signIn: "/login",

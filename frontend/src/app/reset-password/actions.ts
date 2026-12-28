@@ -1,8 +1,10 @@
 "use server";
 
-import { unstable_rethrow } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 
 import { ACCOUNT_SETUP_COPY } from "@/lib/auth/account-setup-rules";
+import { roleHome } from "@/lib/auth/current-user";
+import { setSessionCookie } from "@/lib/auth/session";
 import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import { publicActionError } from "@/lib/api/public-action-error";
@@ -42,6 +44,7 @@ const FLOWS = {
     dead: "COMPANY_REGISTRATION_INVALID",
     deadText: PASSWORD_RESET_COPY.linkInvalid,
     failed: "We couldn't finish your registration. Try again.",
+    // Only when the session couldn't be kept: registering signs the person in.
     done: "You're registered. Sign in with your new password.",
   },
   driver: {
@@ -54,7 +57,7 @@ const FLOWS = {
 } as const;
 export type PasswordLinkPurpose = keyof typeof FLOWS;
 
-/** Sets the password an emailed link is for, without signing anyone in. */
+/** Sets the password an emailed link is for. Only finishing a registration signs anyone in (D241). */
 export async function setLinkPasswordAction(
   purpose: PasswordLinkPurpose,
   _previous: PasswordLinkState,
@@ -67,10 +70,15 @@ export async function setLinkPasswordAction(
     confirmPassword: formData.get("confirm_password"),
   });
   if (!parsed.success) return newPasswordRefusal(parsed.error);
+  let home: string | undefined;
   try {
-    await createApiClient().POST(flow.path, {
+    const { data } = await createApiClient().POST(flow.path, {
       body: { token: parsed.data.token, new_password: parsed.data.newPassword },
     });
+    if (data && "access_token" in data) {
+      await setSessionCookie(data.access_token, data.expires_in);
+      home = roleHome(data.user.role);
+    }
   } catch (error) {
     unstable_rethrow(error);
     if (error instanceof ApiError && error.code === "PASSWORD_TOO_SHORT")
@@ -80,5 +88,6 @@ export async function setLinkPasswordAction(
       error: publicActionError(error, { [flow.dead]: flow.deadText }, flow.failed),
     };
   }
+  if (home) redirect(home);
   return { done: flow.done };
 }

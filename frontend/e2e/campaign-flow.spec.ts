@@ -420,11 +420,12 @@ test("a campaign goes from submission through approval to Operations' production
     await page.getByRole("link", { name: "New campaign", exact: true }).click();
     await page.waitForURL("**/advertiser/campaigns/new");
 
-    // Step 1 — basics. D38(d): review needs dates, a total budget and a target area.
+    // Step 1 — basics. D38(d): review needs dates, a total budget, the cars and a target area.
     await page.getByLabel("Campaign name *").fill(name);
     await page.getByLabel("Starts, Nigeria time (WAT)").fill("2027-01-10T09:00");
     await page.getByLabel("Ends, Nigeria time (WAT)").fill("2027-02-10T18:00");
     await page.getByLabel(/Total budget/).fill("1500000");
+    await page.getByLabel(/^Number of cars/).fill("5");
     await page.getByRole("button", { name: "Save and continue" }).click();
 
     // Saving Basics creates one recoverable draft before Areas (REQ-209).
@@ -463,8 +464,9 @@ test("a campaign goes from submission through approval to Operations' production
     await expect(page.getByRole("button", { name: /launch|schedule|activate/i })).not.toBeVisible();
     // D220: the quotation comes only after Terrax Media approves the campaign.
     await openCampaignSection(page, "details");
-    await expect(page.getByText(/request a quotation once Terrax Media approves/)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Request a quotation" })).not.toBeVisible();
+    await expect(
+      page.getByText("Terrax Media sends your quotation after approving your campaign."),
+    ).toBeVisible();
 
     // Zone drawing is covered by the zones editor tests; add the target area through the API.
     const session = (await page.context().cookies()).find(
@@ -543,6 +545,8 @@ test("a campaign goes from submission through approval to Operations' production
     await expect(
       page.getByRole("region", { name: "Next step" }).getByText("Approved", { exact: true }),
     ).toBeVisible();
+    // D241: approval asked for the quotation, with the cars the advertiser wanted.
+    await expect(page.locator("#quotation").getByText("You asked for 5 cars.")).toBeVisible();
     await openCampaignSection(page, "details");
     const updates = page.getByRole("heading", { name: "Campaign updates" }).locator("..");
     await expect(updates.getByText("In review", { exact: true })).toBeVisible();

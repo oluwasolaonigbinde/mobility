@@ -230,9 +230,9 @@ Next.js server.
   `/auth/register-fleet` give every email the same answer and create only a
   pending `company_registrations` row and its email (no link for a known user).
   `POST /auth/company-registration/complete` creates the active user and their
-  company or fleet and deletes the row in one transaction. The link is stored
-  as a hash, lasts 7 days and is replaced by registering again after 10
-  minutes; opening it writes nothing.
+  company or fleet, deletes the row in one transaction and signs them in. The
+  link is stored as a hash and lasts 7 days; registering again after 10 minutes
+  replaces it.
 - **Fleet owners (D235).** `FleetDriverRead`, after the details are sent, and
   `FleetPayRead` are all they see: no papers, reasons, trips or routes.
 - **Staff departments (D181).** A staff login (role `admin`) holds departments
@@ -395,9 +395,9 @@ feature is missing, add a row.
   authority, gateway, settlements, budget) is the only code that computes what
   an advertiser owes. Reports read billing facts; they never compute them.
 - **Terms.** Every campaign gets a custom quotation (Q1); accepting it freezes
-  immutable `commercial_terms` (lines, production scope). Requesting, recording
-  and accepting a quotation need an approved, active or paused campaign that
-  has not finished (`campaign_lifecycle.ensure_campaign_open_for_quotation`,
+  immutable `commercial_terms` (lines, production scope). Approval adds the
+  quote request (D241). Adding, recording and accepting one need an
+  approved, active or paused, unfinished campaign (`campaign_lifecycle.ensure_campaign_open_for_quotation`,
   also in `quotes.open_quote_request_clause`, D220), under the
   campaign's terms lock that cancellation also takes.
 - **Paid in full first (D239).** Nothing starts until confirmed payments cover

@@ -7,6 +7,7 @@ from conftest import (
     create_test_campaign,
     create_test_organization,
     create_test_user,
+    quotation_request,
 )
 from invoice_helpers import issue_test_invoice
 from sqlalchemy import select
@@ -14,7 +15,6 @@ from sqlalchemy import select
 from app.core.errors import AppError
 from app.models.billing import (
     AcceptanceMethod,
-    QuoteRequestSource,
     ReceiptLifecycleEvent,
     ReceiptLifecycleStatus,
     ReceiptMethod,
@@ -24,7 +24,6 @@ from app.models.user import UserRole
 from app.services.billing.quotes import (
     accept_quotation_revision,
     record_quotation_revision,
-    request_custom_quote,
 )
 from app.services.billing.receipts import (
     allocate_payment_receipt,
@@ -50,13 +49,7 @@ async def _accepted_terms(
     """Accepted terms on the campaign, approved first (D220); ``issued=True``
     also issues its invoice so money can be recorded."""
     await approve_campaign_for_quotation(session, campaign.id)
-    request = await request_custom_quote(
-        session,
-        campaign_id=campaign.id,
-        actor_user_id=owner.id,
-        source=QuoteRequestSource.IN_PLATFORM,
-        request_details={},
-    )
+    request = await quotation_request(session, campaign_id=campaign.id, actor_user_id=owner.id)
     revision = await record_quotation_revision(
         session,
         quote_request_id=request.id,

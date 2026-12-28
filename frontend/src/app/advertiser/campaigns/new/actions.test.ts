@@ -35,12 +35,14 @@ describe("createCampaignAction", () => {
           end_at: "",
           budget_amount: "100000.00",
           daily_budget_amount: "",
+          cars_wanted: "",
+          guarantee_wanted: false,
         },
         creatives: [],
       },
       undefined,
       REQUEST_ID,
-      true,
+      "details",
     );
     expect(result).toEqual({ createdCampaignId: CAMPAIGN_ID });
     expect(mocks.post).toHaveBeenCalledTimes(1);
@@ -59,6 +61,8 @@ describe("createCampaignAction", () => {
           end_at: "",
           budget_amount: "",
           daily_budget_amount: "",
+          cars_wanted: "",
+          guarantee_wanted: false,
         },
         creatives: [],
       },
@@ -76,6 +80,8 @@ describe("createCampaignAction", () => {
         end_at: null,
         budget_amount: null,
         daily_budget_amount: null,
+        cars_wanted: null,
+        guarantee_wanted: false,
       },
     });
     expect(mocks.revalidatePath).toHaveBeenCalledWith("/advertiser/campaigns");
@@ -99,6 +105,8 @@ describe("createCampaignAction", () => {
           end_at: "",
           budget_amount: "",
           daily_budget_amount: "",
+          cars_wanted: "",
+          guarantee_wanted: false,
         },
         creatives: [],
       },
@@ -122,6 +130,8 @@ describe("createCampaignAction", () => {
           end_at: "",
           budget_amount: "",
           daily_budget_amount: "",
+          cars_wanted: "",
+          guarantee_wanted: false,
         },
         creatives: [
           {
@@ -167,6 +177,8 @@ it("retries attachments against the created campaign without creating another", 
       end_at: "",
       budget_amount: "",
       daily_budget_amount: "",
+      cars_wanted: "",
+      guarantee_wanted: false,
     },
     creatives: [
       {
@@ -202,6 +214,8 @@ it("retries an unknown campaign result with the same request authority", async (
       end_at: "",
       budget_amount: "500000.19",
       daily_budget_amount: "25000.07",
+      cars_wanted: "",
+      guarantee_wanted: false,
     },
     creatives: [],
   };
@@ -234,6 +248,8 @@ it("never exposes backend text for a campaign failure", async () => {
         end_at: "",
         budget_amount: "",
         daily_budget_amount: "",
+        cars_wanted: "",
+        guarantee_wanted: false,
       },
       creatives: [],
     },
@@ -255,6 +271,8 @@ it("rejects an invalid recovery target before any API mutation", async () => {
         end_at: "",
         budget_amount: "",
         daily_budget_amount: "",
+        cars_wanted: "",
+        guarantee_wanted: false,
       },
       creatives: [],
     },
@@ -272,19 +290,21 @@ it("returns a definite refusal without the request id so the wizard can be edite
     end_at: "",
     budget_amount: "100000",
     daily_budget_amount: "50000",
+    cars_wanted: "",
+    guarantee_wanted: false,
   };
   mocks.post.mockReset();
   mocks.post.mockRejectedValueOnce(
     new ApiError(400, { code: "INVALID_CAMPAIGN_BUDGET", message: "Daily budget too high" }),
   );
   expect(
-    await createCampaignAction({ basics, creatives: [] }, undefined, REQUEST_ID, true),
+    await createCampaignAction({ basics, creatives: [] }, undefined, REQUEST_ID, "details"),
   ).toEqual({ error: "The daily budget cannot exceed the total budget." });
   mocks.post.mockRejectedValueOnce(
     new ApiError(400, { code: "INVALID_CAMPAIGN_DATES", message: "Start after end" }),
   );
   expect(
-    await createCampaignAction({ basics, creatives: [] }, undefined, REQUEST_ID, true),
+    await createCampaignAction({ basics, creatives: [] }, undefined, REQUEST_ID, "details"),
   ).toEqual({ error: "The campaign start must be before its end." });
   mocks.post.mockRejectedValueOnce(
     new ApiError(422, { code: "VALIDATION_ERROR", message: "body.name" }),
@@ -293,7 +313,7 @@ it("returns a definite refusal without the request id so the wizard can be edite
     { basics, creatives: [] },
     undefined,
     REQUEST_ID,
-    true,
+    "details",
   );
   expect(unprocessable.campaignRequestId).toBeUndefined();
   expect(unprocessable.error).toBeTruthy();
@@ -316,12 +336,14 @@ it("keeps the request id after an idempotency conflict", async () => {
         end_at: "",
         budget_amount: "",
         daily_budget_amount: "",
+        cars_wanted: "",
+        guarantee_wanted: false,
       },
       creatives: [],
     },
     undefined,
     REQUEST_ID,
-    true,
+    "details",
   );
   expect(state).toEqual({
     error: "This campaign could not be saved. Start a new campaign.",
@@ -352,6 +374,8 @@ it.each([
         end_at: "",
         budget_amount: "",
         daily_budget_amount: "",
+        cars_wanted: "",
+        guarantee_wanted: false,
       },
       creatives: [
         {
@@ -368,5 +392,86 @@ it.each([
   expect(state).toEqual({
     error: `"Wrap" wasn't added. ${reason}`,
     createdCampaignId: CAMPAIGN_ID,
+  });
+});
+
+describe("submitting from the last step", () => {
+  const SUBMIT = "/api/v1/advertiser/campaigns/{campaign_id}/submit";
+  const input = {
+    basics: {
+      name: "Ready",
+      description: "",
+      start_at: "",
+      end_at: "",
+      budget_amount: "100000",
+      daily_budget_amount: "",
+      cars_wanted: " 5 ",
+      guarantee_wanted: true,
+    },
+    creatives: [
+      {
+        name: "Wrap",
+        creative_type: "image" as const,
+        placement: "vehicle_exterior" as const,
+        stored_file_id: "00000000-0000-4000-8000-000000000001",
+        original_filename: "wrap.png",
+      },
+    ],
+  };
+  const paths = () => mocks.post.mock.calls.map(([path]) => path);
+  const submit = () => createCampaignAction(input, CAMPAIGN_ID, REQUEST_ID, "submit");
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.post.mockReset().mockResolvedValue({ data: { id: CAMPAIGN_ID } });
+  });
+
+  it("saves the artwork first, then submits the campaign once", async () => {
+    await submit();
+    expect(paths()).toEqual(["/api/v1/advertiser/campaigns/{campaign_id}/creatives", SUBMIT]);
+    expect(mocks.redirect).toHaveBeenCalledWith(`/advertiser/campaigns/${CAMPAIGN_ID}`);
+  });
+
+  it("never submits when an artwork wasn't saved, or when only saving", async () => {
+    mocks.post.mockRejectedValueOnce(new TypeError("fetch failed"));
+    const state = await submit();
+    expect(state.saved).toBeUndefined();
+    expect(state.error).toMatch(/^We couldn't confirm that "Wrap" was added\./);
+    await createCampaignAction(input, CAMPAIGN_ID, REQUEST_ID, "artwork");
+    expect(paths()).not.toContain(SUBMIT);
+  });
+
+  it.each([
+    [
+      new ApiError(409, { code: "CREATIVE_FILE_NOT_CLEARED", message: "x" }),
+      "Your campaign wasn't submitted. An artwork file isn't ready yet. Try again from its page.",
+    ],
+    [
+      new TypeError("fetch failed"),
+      "We couldn't confirm that your campaign was submitted. Check the campaign before trying again.",
+    ],
+  ])("says everything is saved when only submitting failed", async (failure, error) => {
+    mocks.post.mockResolvedValueOnce({ data: {} }).mockRejectedValueOnce(failure);
+    expect(await submit()).toEqual({ error, createdCampaignId: CAMPAIGN_ID, saved: true });
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("sends the cars and the guarantee with a new campaign, and refuses too few", async () => {
+    await createCampaignAction(input, undefined, REQUEST_ID, "details");
+    expect(mocks.post.mock.calls[0]![1].body).toMatchObject({
+      cars_wanted: 5,
+      guarantee_wanted: true,
+    });
+    mocks.post.mockClear();
+    const withCars = (cars_wanted: string) =>
+      createCampaignAction(
+        { ...input, basics: { ...input.basics, cars_wanted } },
+        undefined,
+        REQUEST_ID,
+        "details",
+      );
+    expect(await withCars("2")).toEqual({ error: "A guarantee needs at least 3 cars." });
+    for (const wrong of ["0", "2.5", "many", "100001"])
+      expect(await withCars(wrong)).toEqual({ error: "Enter a whole number of cars" });
+    expect(mocks.post).not.toHaveBeenCalled();
   });
 });

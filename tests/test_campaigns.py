@@ -664,6 +664,7 @@ def test_campaign_review_lifecycle_binds_immutable_submission_history_and_audits
         "advertiser.campaign.updated",
         "advertiser.campaign.submitted_for_review",
         "admin.campaign.approved",
+        "commercial.quote_request.created",
     ]
 
 

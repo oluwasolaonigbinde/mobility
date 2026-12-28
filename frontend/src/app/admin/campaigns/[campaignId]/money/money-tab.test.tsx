@@ -100,7 +100,7 @@ const invoice = (over: Record<string, unknown> = {}) => ({
 const commercial = (over: Record<string, unknown> = {}) => ({
   quote_request: {
     id: "qr-1",
-    request_details: { notes: "Ten cars on the island" },
+    request_details: { cars: 10, guarantee: false },
     requested_at: "2026-11-20T09:00:00Z",
   },
   revisions: [],
@@ -196,7 +196,7 @@ describe("Money tab: the next step", () => {
     expect(section("Quotation").getByRole("button", { name: "Write quotation" })).toBe(buttons[0]);
     expect(buttons[0]).toHaveClass("staff-btn-primary");
     expect(section("Quotation").getByText("Requested")).toBeVisible();
-    expect(section("Quotation").getByText("Ten cars on the island")).toBeVisible();
+    expect(section("Quotation").getByText("10 cars")).toBeVisible();
     fireEvent.click(buttons[0]!);
     const dialog = within(screen.getByRole("dialog", { name: "Quotation for Marula Kitchens" }));
     expect(dialog.getByLabelText("Quotation reference")).toHaveValue("TX-4B8E2C55");
@@ -222,13 +222,11 @@ describe("Money tab: the next step", () => {
   });
 
   it("prefills the guarantee from the request and shows what the advertiser would pay", async () => {
-    const asked = { notes: "", guarantee: true };
+    const asked = { cars: 5, guarantee: true };
     await open({
       commercialOver: { quote_request: { id: "qr-1", request_details: asked } },
     });
-    expect(
-      section("Quotation").getByText("Guaranteed cars and days, at double price"),
-    ).toBeVisible();
+    expect(section("Quotation").getByText("5 cars, guaranteed")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Write quotation" }));
     const dialog = within(screen.getByRole("dialog"));
     const tick = dialog.getByRole("checkbox", {
@@ -674,7 +672,7 @@ describe("Money tab: the next step", () => {
     expect(screen.queryByText("Guaranteed now")).toBeNull();
   });
 
-  it("shows the advertiser's note in the quotation form, and when a new one is needed", async () => {
+  it("shows what the advertiser asked for in the quotation form, and when a new one is needed", async () => {
     await open({ commercialOver: { revisions: [quote] } });
     expect(screen.queryByText(/can't accept this quotation/)).toBeNull();
     cleanup();
@@ -682,7 +680,7 @@ describe("Money tab: the next step", () => {
     expect(screen.getByText(/can't accept this quotation any more.*send a new one/)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Revise quotation" }));
     expect(screen.getByRole("dialog", { name: /^Quotation for/ })).toHaveTextContent(
-      "Advertiser's note: Ten cars on the island",
+      "The advertiser asked for 10 cars.",
     );
   });
 

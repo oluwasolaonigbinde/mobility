@@ -24,6 +24,7 @@ from conftest import (
     fetch_activation_events,
     fetch_audit_events,
     fetch_user_by_email,
+    quotation_request,
 )
 from database_guards import lift_guards
 from invoice_helpers import pay_and_start
@@ -42,7 +43,6 @@ from app.models.audit import AuditEvent
 from app.models.billing import (
     AcceptanceMethod,
     CampaignLiabilityReservation,
-    QuoteRequestSource,
 )
 from app.models.campaign import (
     Campaign,
@@ -69,7 +69,6 @@ from app.services.billing.authority import (
 from app.services.billing.quotes import (
     accept_quotation_revision,
     record_quotation_revision,
-    request_custom_quote,
 )
 from app.services.payout_rule_serialization import campaign_terms_lock_key
 
@@ -2771,12 +2770,8 @@ def test_admin_activation_then_driver_trip_uses_real_synthetic_authorities(
 
     async def install_activation_authorities() -> None:
         async with db_sessionmaker() as session:
-            quote = await request_custom_quote(
-                session,
-                campaign_id=campaign.id,
-                actor_user_id=advertiser.id,
-                source=QuoteRequestSource.IN_PLATFORM,
-                request_details={"synthetic_test": True},
+            quote = await quotation_request(
+                session, campaign_id=campaign.id, actor_user_id=advertiser.id
             )
             revision = await record_quotation_revision(
                 session,

@@ -35,6 +35,16 @@ def _static(subject: str, body: str) -> Callable[[dict[str, Any]], RenderedEmail
     return render
 
 
+def _campaign_approved(payload: dict[str, Any]) -> RenderedEmail:
+    body = (
+        "Your campaign has been approved. We're preparing your quotation and will email you "
+        "when it's ready."
+        if payload.get("quotation_requested")
+        else "Your campaign has been approved."
+    )
+    return _static("Campaign approved", body)(payload)
+
+
 def _password_reset(payload: dict[str, Any]) -> RenderedEmail:
     action = payload.get("reset_action")
     if not isinstance(action, str) or not action:
@@ -192,10 +202,7 @@ _TEMPLATES: dict[NotificationType, Callable[[dict[str, Any]], RenderedEmail]] = 
     NotificationType.COMPANY_REGISTRATION: _company_registration,
     NotificationType.DRIVER_ONBOARDING_ACCESS_REQUESTED: _driver_onboarding_access,
     NotificationType.DRIVER_ACCOUNT_SETUP_REQUESTED: _driver_account_setup,
-    NotificationType.CAMPAIGN_APPROVED: _static(
-        "Campaign approved",
-        "Your campaign has been approved. Sign in to request your quotation.",
-    ),
+    NotificationType.CAMPAIGN_APPROVED: _campaign_approved,
     NotificationType.CAMPAIGN_REJECTED: _static(
         "Campaign needs changes",
         "Your campaign needs changes. Sign in to read the reason, update it and resubmit.",

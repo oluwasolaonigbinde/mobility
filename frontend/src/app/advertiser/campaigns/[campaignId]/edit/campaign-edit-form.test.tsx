@@ -14,6 +14,8 @@ const defaults = {
   end_at: "",
   budget_amount: "500000.00",
   daily_budget_amount: "",
+  cars_wanted: "5",
+  guarantee_wanted: "",
 };
 
 describe("CampaignEditForm", () => {

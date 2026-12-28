@@ -53,7 +53,7 @@ test("every call to action resolves", async ({ page }) => {
     } else if (href.startsWith("mailto:")) {
       expect(href.startsWith(`mailto:${EMAIL}`)).toBe(true);
     } else {
-      expect(["/apply", "/login", "/register", "/register/fleet"]).toContain(href);
+      expect(["/apply", "/login", "/register/company", "/register/fleet"]).toContain(href);
     }
   }
 });
@@ -84,7 +84,7 @@ test("the mobile menu exposes both acquisition actions", async ({ page }) => {
     "/apply",
   );
   await menu.getByRole("link", { name: "Register your company" }).click();
-  await expect(page).toHaveURL(/\/register$/);
+  await expect(page).toHaveURL(/\/register\/company$/);
   await expect(page.getByLabel("Company name")).toBeVisible();
 });
 
@@ -153,7 +153,7 @@ test("brand and driver paths resolve to their distinct entry points", async ({ p
 
   await expect(
     page.locator("#for-brands").getByRole("link", { name: "Register your company" }),
-  ).toHaveAttribute("href", "/register");
+  ).toHaveAttribute("href", "/register/company");
   await expect(
     page.locator("#for-drivers").getByRole("link", { name: "Apply to drive" }),
   ).toHaveAttribute("href", "/apply");

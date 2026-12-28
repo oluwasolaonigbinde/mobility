@@ -440,19 +440,19 @@ async def _register_company(
 
 @router.post(
     "/company-registration/complete",
-    response_model=PasswordResetResponse,
-    summary="Finish registering a company",
+    response_model=LoginResponse,
+    summary="Finish registering a company and sign its owner in",
 )
 async def company_registration_complete(
     payload: PasswordResetComplete,
     session: SessionDependency,
     settings: SettingsDependency,
-) -> PasswordResetResponse:
-    await complete_company_registration(
+) -> LoginResponse:
+    user = await complete_company_registration(
         session, token=payload.token, new_password=payload.new_password, settings=settings
     )
     await session.commit()
-    return PasswordResetResponse(message="Your company is registered. Sign in with your password.")
+    return login_response(issue_session(user, settings))
 
 
 @router.post(

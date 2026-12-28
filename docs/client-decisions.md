@@ -258,10 +258,18 @@ owning department acts (D183).
 
 ### Pricing and quotations
 
+**Registering and booking follow GetSeen (client, 23 December 2026, and owner,
+28 December 2026; D241, REQ-432):** GetSeen is www.trygetseen.com. A person
+first chooses to advertise, drive or register a fleet. A booking says how many
+cars the advertiser wants and whether to guarantee them; one press sends the
+campaign and its artwork for review; approving it asks Finance for the
+quotation; accepting the quotation opens the invoice to pay.
+
 **Advertisers register themselves (client, 23 December 2026; D224, D228,
 REQ-406):** A visitor gives a company name, their name, email and phone, and
 chooses a password from an emailed link that lasts 7 days. Only then do the
-company and its login exist. No staff approval step: staff already review every
+company and its login exist, and the person is signed in (D241). No staff
+approval step: staff already review every
 campaign, artwork and quotation, and still write the quotations. Staff can still
 add a company and send an invite. Previously only staff could create an
 advertiser account.
@@ -273,7 +281,7 @@ advertiser chooses a guarantee. The guarantee doubles the whole price before
 VAT and shows as its own line. Finance sets the cars, at least 3, and the days,
 no more than the quotation's own or the days the campaign has left; if fewer are
 left before the quotation is accepted, the page says so and the advertiser asks
-for a new one. The
+Terrax Media for a new one. The
 price of a new design covers printing and fitting only, so it carries no
 guarantee and says nothing about one. The promise is a total: 10 cars for 20
 days is 200 car-days, and a car counts once for each day it drove. If fewer
@@ -292,16 +300,18 @@ staff quotation waits for the client's price list ([REQ-416](requests.md)).
 package catalogue. Quote lines, terms and revisions are data, and each accepted
 campaign keeps an unchangeable copy of its quotation (Q1, D18). Prices such as
 the service fee, printing, installation, permits and design are entered per
-campaign by Terrax. An advertiser's open quote request shows in the staff
-Work queue and links to the campaign's money section, which shows the
-advertiser's note (Owner, 18 Nov 2026; D167 / REQ-331). A quotation can be
-requested (also by staff for the company), recorded and accepted only once
+campaign by Terrax. Approving a campaign asks for its quotation (D241). The
+request shows in the staff Work queue and links to the campaign's money
+section, which shows the cars and guarantee the advertiser asked for (Owner, 18
+Nov 2026; D167 / REQ-331). Staff can also record an agreement made outside
+Cardvert. A quotation is recorded and accepted only once
 Terrax has approved the campaign, and only while it is approved, running or
 paused and has not finished; the staff queue of quotations to send follows the
 same rule. Invoices and payments come only from an accepted quotation, so they
 too follow approval (Owner, 13 Dec 2026; D220 / REQ-394).
 
 **History:**
+- **2026-12-28** — Client and owner (D241 / REQ-432): approving a campaign asks for its quotation, and choosing a password signs the person in. Previously the advertiser pressed "Request a quotation" after approval, ticked the guarantee there and could add a note, found the invoice in Billing after accepting, and signed in after registering.
 - **2026-12-25** — Client (D238 / REQ-412): a quotation promises cars and days only when the advertiser buys the guarantee, at double price. Previously a quotation named a number of cars without saying whether it was a promise. Built in `25658610`.
 - **2026-12-13** — Owner (D220 / REQ-394): quotations follow staff approval of the campaign. Previously an advertiser could request, accept and pay a quotation while the campaign was a draft or awaiting review, and a waiting quotation could still be accepted on a cancelled or finished campaign. Built in `307b7d07`.
 - **2026-11-18** — Owner (D167 / REQ-331): open quote requests appear in the staff Work queue. Previously they showed only on the admin billing page, and the advertiser's note was not displayed there.
@@ -584,9 +594,12 @@ campaign's end left waiting stays as not applied. Operations
 can reject a change that is waiting for funding. A cancelled job keeps its full reserved amount until each of its trips has its pay posted or a final outcome of no pay, then only what they earned;
 the rest is free for other work on the campaign.
 
-**Order of a campaign (Owner, 13 Dec 2026; D220 / REQ-394):** the advertiser
-sends the campaign for review, Terrax approves it, and only then is the
-quotation requested, accepted and paid.
+**Order of a campaign (Owner, 13 and 28 Dec 2026; D220 / REQ-394, D241 /
+REQ-432):** the advertiser sends the campaign and its draft artwork for review
+in one press, Terrax approves the campaign, that asks Finance for the
+quotation, and only then is it accepted and paid. Review needs start and end
+dates, a total budget, the number of cars and at least one main area; artwork
+can follow.
 
 **Previous rule (ended 20 October 2026; retained history):** Advertisers create a draft and submit it for admin approval
 (Q6). A campaign can be submitted only with start and end dates, a total budget
@@ -602,6 +615,7 @@ preview of those inputs (D71, REQ-140). Completed and cancelled campaigns no
 longer offer a new custom-quotation request (D71, REQ-142).
 
 **History:**
+- **2026-12-28** — Client and owner (D241 / REQ-432): one press sends the campaign with its draft artwork, and review needs the number of cars. Previously each artwork was sent on its own and a campaign did not say how many cars it wanted.
 - **2026-12-03** — Client, via owner (REQ-346 round 3, D183): funding applies waiting changes, Operations can reject one, and a cancelled job frees what it did not earn. Previously a funded change waited for an Operations reviewer to apply it, a change waiting for funding could not be rejected, and a cancelled job kept its whole reservation for the life of the campaign. Built in `e7627c9e`.
 - **2026-12-02** — Client, via owner (REQ-346 round 2, D182): a campaign change waiting for funding is counted for Finance and can be applied, once funded, by any Operations reviewer; a change on a cancelled campaign is refused; artwork and changes on cancelled or ended campaigns leave the queues. Previously only the original reviewer could apply a funded change and those items stayed queued. Built in `fe9fc1e3`.
 - **2026-11-04** - REQ-278 readable proposal dates/new-draft review and REQ-282 configured area-map styles with a usable schematic fallback are Built in `d98e72b9`.
@@ -674,7 +688,9 @@ records a refund from the campaign's Money tab in one step.
 ### Artwork
 
 **Current rule:** Advertisers upload artwork in Cardvert; an admin approves or
-rejects it before production or launch (Q18, D7). After production starts, a
+rejects it before production or launch (Q18, D7). Draft artwork goes to review
+with its campaign; artwork added later or replacing one sent back is sent on
+its own (D241). After production starts, a
 [new design](#campaign-lifecycle-and-changes) is the only change (D236).
 Owner follow-up under REQ-180 lets an assigned driver preview the exact,
 still-approved artwork of their car while an offer or current job remains live,

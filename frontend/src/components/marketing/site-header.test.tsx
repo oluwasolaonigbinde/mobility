@@ -11,7 +11,7 @@ describe("Terrax marketing header", () => {
     expect(screen.getByRole("link", { name: "Apply to drive" })).toHaveAttribute("href", "/apply");
     expect(screen.getByRole("link", { name: "Register your company" })).toHaveAttribute(
       "href",
-      "/register",
+      "/register/company",
     );
     await user.click(screen.getByRole("button", { name: /open menu/i }));
     const menu = document.getElementById("primary-menu")!;

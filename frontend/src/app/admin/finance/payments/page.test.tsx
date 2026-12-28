@@ -87,6 +87,8 @@ describe("Advertiser payments", () => {
           campaign_name: "Marula Kitchens",
           organization_name: "Marula Foods",
           requested_at: "2026-11-28T09:00:00Z",
+          cars_wanted: 5,
+          guarantee_wanted: true,
           design_change_id: null,
         },
         {
@@ -95,6 +97,8 @@ describe("Advertiser payments", () => {
           campaign_name: "Eko Rides",
           organization_name: "Eko Foods",
           requested_at: "2026-11-29T09:00:00Z",
+          cars_wanted: null,
+          guarantee_wanted: false,
           design_change_id: "d1",
         },
       ]);
@@ -115,7 +119,10 @@ describe("Advertiser payments", () => {
       within(table)
         .getAllByRole("columnheader")
         .map((th) => th.textContent),
-    ).toEqual(["Campaign", "Company", "Requested"]);
+    ).toEqual(["Campaign", "Company", "Asked for", "Requested"]);
+    expect(within(table).getByRole("row", { name: /Marula/ })).toHaveTextContent(
+      "5 cars, guaranteed",
+    );
     // Only a new design says what the price is for.
     expect(within(table).getByRole("row", { name: /Marula/ })).not.toHaveTextContent("New design");
     expect(within(table).getByRole("row", { name: /Eko Rides/ })).toHaveTextContent("New design");

@@ -83,6 +83,12 @@ export function companyLine(campaign: string, company: string | null | undefined
   return company && !campaign.toLowerCase().startsWith(company.toLowerCase()) ? company : undefined;
 }
 
+/** "5 cars, guaranteed": what the advertiser asked Finance to price. */
+export function askedFor(cars: number | null, guaranteed: boolean): string | undefined {
+  if (!cars) return undefined;
+  return `${plural(cars, "car", "cars")}${guaranteed ? ", guaranteed" : ""}`;
+}
+
 /** "1 suspicious trip" / "3 suspicious trips". */
 export function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
