@@ -18,7 +18,7 @@ concurrency:
 
 env:
   ENVIRONMENT: test
-  NEXT_TELEMETRY_DISABLED: "1" # nothing reaches the network while the clock is moved
+  NEXT_TELEMETRY_DISABLED: "1" # no Next.js telemetry while the clock is moved
 
 jobs:
   backend:
