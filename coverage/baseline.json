@@ -6,12 +6,12 @@
   },
   "critical": {
     "backend": {
-      "branch_covered": 7436,
-      "branch_percent": 87.8337,
-      "branch_total": 8466,
-      "line_covered": 35343,
-      "line_percent": 96.2107,
-      "line_total": 36735,
+      "branch_covered": 7441,
+      "branch_percent": 87.8512,
+      "branch_total": 8470,
+      "line_covered": 35374,
+      "line_percent": 96.2165,
+      "line_total": 36765,
       "paths": [
         "app/__init__.py",
         "app/adapters/banks.py",
@@ -359,8 +359,8 @@
       ]
     },
     "frontend": {
-      "branch_covered": 12108,
-      "branch_percent": 90.8055,
+      "branch_covered": 12109,
+      "branch_percent": 90.813,
       "branch_total": 13334,
       "line_covered": 11390,
       "line_percent": 95.5377,
@@ -916,12 +916,12 @@
   },
   "eligible_inventory_sha256": "65dcbe5b100623eede646030f93e156dd715ed71d28b9eb2fdb8c73a184e93d3",
   "global": {
-    "branch_covered": 19544,
-    "branch_percent": 89.6514,
-    "branch_total": 21800,
-    "line_covered": 46733,
-    "line_percent": 96.0458,
-    "line_total": 48657
+    "branch_covered": 19550,
+    "branch_percent": 89.6624,
+    "branch_total": 21804,
+    "line_covered": 46764,
+    "line_percent": 96.0503,
+    "line_total": 48687
   },
   "policy_sha256": "eb581ab9abe0f9a4b4a7f8c249de642d5a6ea7a5429ca5cc3847da216ca80f8a",
   "refresh": {
@@ -937,7 +937,7 @@
     "previous_baseline_sha256": "ead841c78ec4c952b77cbf08ed269dfa1951a242239c2d5d125b922adbb50713",
     "reason": "REQ-429: shared screen parts, fleet page, Driver payouts and driver's Home"
   },
-  "source_parent_sha": "8c428bb9e144bfab60bf49d317ccf72acf027471",
-  "source_sha256": "4997030b87b0a5de1050e74e056adbdc72df91902259885ac635f19137f92180",
+  "source_parent_sha": "e8fde9d7754ec6c803138a955e8b79c220957638",
+  "source_sha256": "b9307cc40f2cfcc2796fe05c2d05658c437cbfd5eeab72dfc6200e5567c0907f",
   "version": 3
 }
