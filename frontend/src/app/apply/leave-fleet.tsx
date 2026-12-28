@@ -37,11 +37,11 @@ export function LeaveFleet({
     }
   }
   return (
-    <div className="mt-3 text-sm">
+    <div className="text-sm">
       <button
         ref={button}
         type="button"
-        className="text-green underline"
+        className="text-green min-h-11 text-left underline"
         onClick={() => {
           setError(undefined);
           setAsking(true);
@@ -49,9 +49,6 @@ export function LeaveFleet({
       >
         I don’t drive for {fleetName}
       </button>
-      <p className="text-muted mt-1">
-        Then you’re paid yourself, and we’ll ask for your bank details.
-      </p>
       <ConfirmationDialog
         {...leaveFleetQuestion(fleetName)}
         open={asking}

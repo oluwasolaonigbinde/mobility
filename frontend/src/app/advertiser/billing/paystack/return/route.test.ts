@@ -29,9 +29,7 @@ describe("Paystack return route", () => {
 
       expect(destination.pathname).toBe("/advertiser/billing");
       expect(destination.searchParams.get("payment")).toBe("error");
-      expect(destination.searchParams.get("message")).toBe(
-        "We couldn't find this payment. Check your invoices.",
-      );
+      expect(destination.searchParams.get("code")).toBe("payment_not_found");
       expect(mocks.post).not.toHaveBeenCalled();
     },
   );
@@ -47,7 +45,7 @@ describe("Paystack return route", () => {
     const destination = new URL(response.headers.get("location")!);
 
     expect(destination.searchParams.get("payment")).toBe(expected);
-    expect(destination.searchParams.has("message")).toBe(false);
+    expect(destination.searchParams.has("code")).toBe(false);
     expect(mocks.post).toHaveBeenCalledWith(
       "/api/v1/advertiser/payment-checkouts/{reference}/verify",
       { params: { path: { reference: REFERENCE } } },
@@ -63,18 +61,16 @@ describe("Paystack return route", () => {
     const destination = new URL(response.headers.get("location")!);
 
     expect(destination.searchParams.get("payment")).toBe("pending");
-    expect(destination.searchParams.has("message")).toBe(false);
+    expect(destination.searchParams.has("code")).toBe(false);
   });
 
-  it("reports a safe retry message when verification is unavailable", async () => {
+  it("reports an unconfirmed payment when verification is unavailable", async () => {
     mocks.post.mockRejectedValueOnce(new Error("private upstream detail"));
 
     const response = await GET(request(`reference=${REFERENCE}`));
     const destination = new URL(response.headers.get("location")!);
 
     expect(destination.searchParams.get("payment")).toBe("error");
-    expect(destination.searchParams.get("message")).toBe(
-      "We couldn't confirm this payment yet. Check back shortly.",
-    );
+    expect(destination.searchParams.get("code")).toBe("payment_unconfirmed");
   });
 });

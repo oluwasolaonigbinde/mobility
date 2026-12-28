@@ -59,7 +59,7 @@ function props(overrides = {}) {
 }
 it("shows current image, upload date, approval and the actual artwork on the van", async () => {
   const { container } = render(await CampaignAssets(props()));
-  expect(screen.getByRole("link", { name: "Replace artwork" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "Add another artwork" })).toHaveAttribute(
     "href",
     "/advertiser/campaigns/new?campaignId=campaign",
   );
@@ -70,8 +70,9 @@ it("shows current image, upload date, approval and the actual artwork on the van
   expect(artworkURL.origin).toBe(window.location.origin);
   expect(artworkURL.pathname).toBe("/api/advertiser/artwork/file");
   expect(container.querySelector("svg image[href='/api/advertiser/artwork/file']")).not.toBeNull();
-  expect(screen.getAllByText(/Uploaded 20 Oct 2026/).length).toBeGreaterThan(0);
-  expect(screen.getAllByText(/Approved/).length).toBeGreaterThan(0);
+  // Every fact about an artwork is said once.
+  expect(screen.getByText("Uploaded 20 Oct 2026")).toBeInTheDocument();
+  expect(screen.getByText("Approved")).toBeInTheDocument();
 });
 it("shows a linked artwork's website, QR code and download without any scan number", async () => {
   const base = props();
@@ -102,31 +103,59 @@ it("uses an honest PDF file tile and neutral preview without a renderer or error
     mime_type: "application/pdf",
   } as typeof creative;
   const { container } = render(await CampaignAssets(props({ items: [pdf] })));
-  expect(screen.getByRole("link", { name: "Open artwork" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "Open artwork, Campaign wrap.pdf" })).toHaveAttribute(
     "href",
     "/api/advertiser/artwork/file",
   );
-  expect(screen.getAllByText("Actual uploaded file.pdf").length).toBeGreaterThan(0);
-  expect(screen.getByText("Preview shows image files")).toBeInTheDocument();
+  expect(screen.getByText("Actual uploaded file.pdf")).toBeInTheDocument();
+  expect(screen.getByText("A PDF can't be shown on the car.")).toBeInTheDocument();
+  expect(container.querySelector(".van-preview")).toBeNull();
   expect(container.querySelector("svg image[href='/api/advertiser/artwork/file']")).toBeNull();
   expect(container.querySelector("canvas")).toBeNull();
   expect(document.body).not.toHaveTextContent(/unavailable|couldn't|failed/i);
 });
+it.each([
+  ["can still be changed", {}, true],
+  ["is being printed", { locked: true }, false],
+  ["belongs to a campaign that is over", { canWrite: false }, false],
+])("says the fit is still checked only while the artwork %s", async (_when, change, said) => {
+  render(await CampaignAssets(props(change)));
+  expect(screen.queryAllByText("Terrax Media checks the fit before printing.")).toHaveLength(
+    said ? 1 : 0,
+  );
+});
+it("leaves the van out while there is no file it can show", async () => {
+  const waiting = { ...creative, scan_status: "pending" } as typeof creative;
+  const { container } = render(await CampaignAssets(props({ items: [waiting] })));
+  expect(screen.getByText("Your artwork preview is not available yet.")).toBeInTheDocument();
+  expect(container.querySelector(".van-preview")).toBeNull();
+});
+it("offers an upload to a campaign without artwork, and nothing once it has ended", async () => {
+  const { unmount } = render(await CampaignAssets(props({ items: [] })));
+  expect(screen.getByRole("link", { name: "Upload artwork" })).toBeInTheDocument();
+  unmount();
+  render(await CampaignAssets(props({ items: [], canWrite: false })));
+  expect(screen.getByText("No artwork yet.")).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Upload artwork" })).toBeNull();
+});
+it("hides the website of an ended campaign that never had one", async () => {
+  render(await CampaignAssets(props({ canWrite: false })));
+  expect(screen.queryByRole("region", { name: "Website and QR code" })).toBeNull();
+});
 it("offers Change the design, and no replacing or ordinary upload, after production", async () => {
   render(await CampaignAssets(props({ locked: true })));
-  expect(screen.getByRole("heading", { name: "Change the design" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Send new design" })).toBeDisabled();
-  expect(screen.queryByRole("link", { name: "Replace artwork" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Change the design" })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Add another artwork" })).toBeNull();
   expect(screen.queryByLabelText("Replace artwork file")).toBeNull();
 });
 it("keeps Change the design off a campaign before production", async () => {
   render(await CampaignAssets(props()));
-  expect(screen.queryByRole("heading", { name: "Change the design" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Change the design" })).toBeNull();
 });
 it("says so when the design changes couldn't be loaded", async () => {
   render(await CampaignAssets(props({ locked: true, designs: undefined })));
   expect(screen.getByText(/^Your new design couldn't be loaded\./)).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Send new design" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Change the design" })).toBeNull();
 });
 
 const change = (over: Partial<components["schemas"]["DesignChangeRead"]> = {}) => ({
@@ -164,8 +193,7 @@ it("shows the old design as current until printing starts, then the new one", as
 it("gives a new design no website box: it keeps the QR code of the old one", async () => {
   const input = withChange();
   render(await CampaignAssets(input));
-  expect(screen.getByText(/· New design ·/)).toBeInTheDocument();
-  expect(screen.getByText("Use the QR code you already have.")).toBeInTheDocument();
+  expect(screen.getByText("New design")).toBeInTheDocument();
   const get = input.api.GET as unknown as ReturnType<typeof vi.fn>;
   const websites = get.mock.calls.filter(([path]) => String(path).endsWith("/website"));
   expect(websites).toHaveLength(1);
@@ -179,7 +207,7 @@ it("leaves out the design of a closed request", async () => {
 it("does not infer production state from a failed authority read", async () => {
   render(await CampaignAssets(props({ changeAvailable: false })));
   expect(screen.getByText(/Artwork changes couldn't be checked/)).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "Replace artwork" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Add another artwork" })).toBeNull();
   expect(screen.queryByRole("link", { name: "Ask Terrax Media to change it" })).toBeNull();
 });
 it("preserves the actual rejection reason, or a truthful reason-read failure", async () => {
@@ -191,8 +219,8 @@ it("preserves the actual rejection reason, or a truthful reason-read failure", a
       }),
     ),
   );
-  expect(screen.getAllByText("Use a higher resolution design.").length).toBeGreaterThan(0);
-  expect(screen.getAllByText("Changes requested").length).toBeGreaterThan(0);
+  expect(screen.getByText("Use a higher resolution design.")).toBeInTheDocument();
+  expect(screen.getByText("Changes requested")).toBeInTheDocument();
 });
 it("gives every additional artwork its own private thumbnail and actual upload date", async () => {
   const second = {

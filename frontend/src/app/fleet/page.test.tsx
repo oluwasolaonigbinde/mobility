@@ -18,6 +18,8 @@ import { FLEET_AGREEMENT } from "@/lib/fleet/agreement";
 import { newJoiningLinkAction, sendBankAccountAction } from "./actions";
 import FleetBankAccountPage from "./bank-account/page";
 import FleetLayout from "./layout";
+import FleetNotFound from "./not-found";
+import MissingFleetPage from "./[...missing]/page";
 import FleetPage from "./page";
 
 const fleet = {
@@ -222,12 +224,28 @@ it("says so when the fleet can't be read", async () => {
   mocks.get.mockRejectedValue(new ApiError(503, { code: "DOWN", message: "raw" }));
   const { unmount } = render(await FleetPage());
   expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute("href", "/fleet");
+  expect(screen.getByRole("heading", { level: 1, name: "Your fleet" })).toBeVisible();
   unmount();
   render(await FleetBankAccountPage());
+  expect(screen.getByRole("heading", { level: 1, name: "Bank account" })).toBeVisible();
   expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
     "href",
     "/fleet/bank-account",
   );
+});
+
+it.each([
+  [{}, true],
+  [{ payment_returned: true }, false],
+  [{ bank_account: "refused" }, false],
+])("has one main button: %o", async (over, copyIsMain) => {
+  have(over);
+  render(await FleetPage());
+  const main = [...screen.getAllByRole("button"), ...screen.queryAllByRole("link")].filter((item) =>
+    item.classList.contains("bg-amber"),
+  );
+  expect(main).toHaveLength(1);
+  expect(main[0] === screen.getByRole("button", { name: "Copy joining link" })).toBe(copyIsMain);
 });
 
 it("copies the joining link, or says how to", async () => {
@@ -239,7 +257,9 @@ it("copies the joining link, or says how to", async () => {
   expect(await screen.findByText("Link copied.")).toBeVisible();
   expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/apply?fleet=abc123`);
   fireEvent.click(screen.getByRole("button", { name: "Copy joining link" }));
-  expect(await screen.findByText(/We couldn't copy it/)).toBeVisible();
+  expect(
+    await screen.findByText("We couldn't copy it. Select the link and copy it."),
+  ).toBeVisible();
   expect(screen.getByText(/\/apply\?fleet=abc123$/)).toBeVisible();
 });
 
@@ -256,13 +276,14 @@ it("replaces the joining link only after a yes", async () => {
   expect(mocks.refresh).toHaveBeenCalledWith("/fleet", "layout");
 });
 
-async function fillAccount() {
+async function fillAccount({ confirm = true } = {}) {
   await screen.findByRole("option", { name: "GTBank" });
   fireEvent.change(screen.getByLabelText("Bank"), { target: { value: "058" } });
   fireEvent.change(screen.getByLabelText("Account number (10 digits)"), {
     target: { value: "0123456789" },
   });
-  fireEvent.click(await screen.findByRole("button", { name: "This is our account" }));
+  const mine = await screen.findByRole("button", { name: "This is our account" });
+  if (confirm) fireEvent.click(mine);
 }
 
 it("sends the first bank details and the agreement together", async () => {
@@ -270,13 +291,39 @@ it("sends the first bank details and the agreement together", async () => {
   render(await FleetBankAccountPage());
   const agreement = within(screen.getByRole("region", { name: "Fleet agreement" }));
   for (const { text } of FLEET_AGREEMENT) expect(agreement.getByText(text)).toBeVisible();
-  await fillAccount();
-  fireEvent.click(screen.getByRole("button", { name: "Send bank details" }));
-  expect(await screen.findByText("Read and agree to the fleet agreement.")).toBeVisible();
+  expect(
+    screen.getByText("Once we've checked your bank account, you can invite your drivers."),
+  ).toBeVisible();
+  // What is missing is said in the order of the page: the bank, then the agreement.
+  const send = () => fireEvent.click(screen.getByRole("button", { name: "Send bank details" }));
+  send();
+  // Each message stands under its own part, and the cursor goes there.
+  const under = (message: string, part: Element) =>
+    expect(part.nextElementSibling).toBe(screen.getByText(message));
+  const bank = screen.getByRole("region", { name: "Bank details" });
+  under("Choose your bank and enter your 10-digit account number.", bank);
+  await screen.findByRole("option", { name: "GTBank" });
+  send();
+  expect(screen.getByLabelText("Bank")).toHaveFocus();
+  await fillAccount({ confirm: false });
+  send();
+  under("Confirm the account name.", bank);
+  const confirm = screen.getByRole("button", { name: "This is our account" });
+  expect(confirm).toHaveFocus();
+  fireEvent.click(confirm);
+  send();
+  under(
+    "Read and agree to the fleet agreement.",
+    screen.getByRole("region", { name: "Fleet agreement" }),
+  );
+  expect(agreement.getByRole("checkbox", { name: "I agree" })).toHaveFocus();
   expect(mocks.post).not.toHaveBeenCalled();
   fireEvent.click(agreement.getByRole("checkbox", { name: "I agree" }));
-  fireEvent.click(screen.getByRole("button", { name: "Send bank details" }));
-  expect(await screen.findByText(/we'll check them/)).toBeVisible();
+  send();
+  // One line is left: the old instruction and the form are gone.
+  expect(await screen.findByText("Thanks. We're checking your bank account.")).toBeVisible();
+  expect(screen.queryByText(/invite your drivers/)).toBeNull();
+  expect(screen.queryByLabelText("Bank")).toBeNull();
   expect(mocks.post).toHaveBeenCalledWith("/api/v1/fleet/bank-account", {
     body: { ...details, agreement_version: "1" },
   });
@@ -297,6 +344,22 @@ it("changes the account later without the agreement", async () => {
   await waitFor(() =>
     expect(mocks.post).toHaveBeenLastCalledWith("/api/v1/fleet/bank-account", { body: details }),
   );
+  expect(await screen.findByText("Thanks. We're checking your bank account.")).toBeVisible();
+  expect(screen.queryByText("Use a different account")).toBeNull();
+});
+
+it("says on the bank page what a first check leads to", async () => {
+  have({ status: "pending", bank_account: "waiting" });
+  render(await FleetBankAccountPage());
+  expect(
+    screen.getByText("We're checking your bank account. Then you can invite your drivers."),
+  ).toBeVisible();
+});
+
+it("keeps the fleet's own not-found page for a wrong address", async () => {
+  expect(() => MissingFleetPage()).toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
+  render(<FleetNotFound />);
+  expect(screen.getByRole("heading", { name: "Page not found" })).toBeVisible();
 });
 
 it("keeps a failed request in plain words", async () => {

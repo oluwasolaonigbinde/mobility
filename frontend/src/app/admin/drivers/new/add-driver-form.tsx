@@ -3,17 +3,21 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { UsualAreasField } from "@/components/driver/usual-areas-field";
-import { DialogField, type ActionResult } from "@/components/staff/action-dialog";
+import { DialogField, fieldProblem, type ActionResult } from "@/components/staff/action-dialog";
 import { useToast } from "@/components/staff/toast";
+import { UNCONFIRMED } from "@/lib/api/form-problem";
 import { addDriverAction } from "../../fleet-actions";
 
 /** Name, email, phone and usual areas: the driver finishes the rest through Apply. */
 export function AddDriverForm() {
   const [error, setError] = useState<string>();
+  /** A field left out: said under it, where the page moves to. */
+  const [missing, setMissing] = useState<{ name: string; message: string }>();
   const [pending, start] = useTransition();
   const sending = useRef(false);
   const router = useRouter();
   const toast = useToast();
+  const of = (name: string) => (missing?.name === name ? missing.message : undefined);
   return (
     <form
       className="grid gap-5"
@@ -21,7 +25,11 @@ export function AddDriverForm() {
       onSubmit={(event) => {
         event.preventDefault();
         if (sending.current) return;
-        const data = new FormData(event.currentTarget);
+        const form = event.currentTarget;
+        const data = new FormData(form);
+        const problem = fieldProblem(form) ?? noArea(form, data);
+        setMissing(problem);
+        if (problem) return setError(undefined);
         sending.current = true;
         start(async () => {
           try {
@@ -29,7 +37,7 @@ export function AddDriverForm() {
             try {
               result = await addDriverAction(data);
             } catch {
-              result = { error: "Couldn't reach the server. Try again." };
+              result = { error: UNCONFIRMED };
             }
             if (result.error) {
               setError(result.error);
@@ -44,18 +52,18 @@ export function AddDriverForm() {
         });
       }}
     >
+      <DialogField label="Full name" error={of("full_name")}>
+        <input name="full_name" required maxLength={255} autoComplete="off" />
+      </DialogField>
       <div className="staff-two">
-        <DialogField label="Full name">
-          <input name="full_name" required maxLength={255} autoComplete="off" />
-        </DialogField>
-        <DialogField label="Email">
+        <DialogField label="Email" error={of("email")}>
           <input name="email" type="email" required autoComplete="off" />
         </DialogField>
+        <DialogField label="Phone (optional)" error={of("phone")}>
+          <input name="phone" type="tel" maxLength={32} autoComplete="off" />
+        </DialogField>
       </div>
-      <DialogField label="Phone">
-        <input name="phone" type="tel" maxLength={32} autoComplete="off" />
-      </DialogField>
-      <UsualAreasField staff />
+      <UsualAreasField staff error={of("usual_areas")} />
       {error ? (
         <p role="alert" className="staff-dialog-error mt-0">
           {error}
@@ -70,4 +78,11 @@ export function AddDriverForm() {
       </button>
     </form>
   );
+}
+
+/** Tick boxes can't be required one by one: at least one of them has to be ticked. */
+function noArea(form: HTMLFormElement, data: FormData) {
+  if (data.has("usual_areas")) return undefined;
+  form.querySelector<HTMLInputElement>('[name="usual_areas"]')?.focus();
+  return { name: "usual_areas", message: "Choose at least one area." };
 }

@@ -22,7 +22,7 @@ async function change(
   try {
     await request(createApiClient(await getSessionToken()));
   } catch (error) {
-    return { error: publicActionError(error, REFUSALS, "That didn't work. Please try again.") };
+    return { error: publicActionError(error, REFUSALS) };
   }
   revalidatePath("/fleet", "layout");
   return {};

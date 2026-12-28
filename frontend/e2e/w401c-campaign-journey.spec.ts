@@ -1,4 +1,5 @@
 import { devices, expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { endTrip } from "./support/end-trip";
 
 const iphone13Device = devices["iPhone 13"];
 const iphone13 = {
@@ -110,12 +111,12 @@ test.describe("W4-01C governed campaign journey", () => {
     test.skip(testInfo.project.name !== "mobile-chrome", "one Android-profile journey is enough");
     await installSession(context, "w401c-ready");
     await installForegroundPwaCapabilities(page);
-    page.on("dialog", (dialog) => dialog.accept());
 
     await page.goto("/driver/profile");
-    await expect(page.getByRole("heading", { name: "Your history" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Your car" })).toBeVisible();
     await expect(page.getByText("SYN-001", { exact: true })).toBeVisible();
-    await expect(page.getByText("Approved", { exact: true })).toBeVisible();
+    // A car that can work has no chip; one that can't says why.
+    await expect(page.getByText(/^Approval expired$|^Being reviewed$/)).toHaveCount(0);
     await page.goto("/driver");
     await expect(page.getByRole("heading", { name: "Synthetic Lagos Campaign" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Start trip", exact: true })).toBeEnabled();
@@ -127,7 +128,7 @@ test.describe("W4-01C governed campaign journey", () => {
     await expect(page.getByRole("button", { name: "End trip", exact: true })).toBeEnabled();
     await expect(page.getByTestId("tracking-health")).toContainText("Tracking");
 
-    await page.getByRole("button", { name: "End trip", exact: true }).click();
+    await endTrip(page);
     await expect(page.getByRole("button", { name: "Start trip", exact: true })).toBeVisible();
   });
 
@@ -149,10 +150,8 @@ test.describe("W4-01C governed campaign journey", () => {
 
       await page.goto("/apply");
       await expect(page.getByRole("navigation", { name: "Application steps" })).toBeVisible();
-      await expect(page.getByRole("heading", { name: "Start an application" })).toBeVisible();
-      await expect(
-        page.getByRole("link", { name: "Already have a driver account? Sign in" }),
-      ).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Apply to drive" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
     });
   });
 });

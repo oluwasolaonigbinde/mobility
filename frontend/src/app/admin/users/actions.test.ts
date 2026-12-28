@@ -5,13 +5,8 @@ const mocks = vi.hoisted(() => ({
   patch: vi.fn(),
   get: vi.fn(),
   client: vi.fn(),
-  redirect: vi.fn(),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("next/navigation", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("next/navigation")>()),
-  redirect: mocks.redirect,
-}));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: vi.fn(async () => "token") }));
 vi.mock("next/headers", () => ({
   headers: async () => new Headers({ "x-client-ip": "203.0.113.9" }),
@@ -21,6 +16,7 @@ vi.mock("@/lib/env", () => ({
 }));
 vi.mock("@/lib/api/client", () => ({ createRelayedApiClient: mocks.client }));
 import { ApiError } from "@/lib/api/errors";
+import { UNCONFIRMED } from "@/lib/api/form-problem";
 import {
   createUserAction,
   setTemporaryPasswordAction,
@@ -51,7 +47,7 @@ function form(role = "admin", proof?: string, departments = ["finance"]) {
 
 // Each password step-up sends the visitor's address, so failures count against them alone.
 it.each([
-  ["creating a staff login", () => createUserAction({}, form("admin", "proof"))],
+  ["creating a staff login", () => createUserAction(form("admin", "proof"))],
   [
     "changing a login's status",
     () =>
@@ -85,14 +81,14 @@ it.each([
 });
 
 it("requires the acting administrator's password before creating an administrator", async () => {
-  expect(await createUserAction({}, form())).toEqual({
-    error: "Enter your current password.",
+  expect(await createUserAction(form())).toEqual({
+    error: "Enter your password.",
   });
   expect(mocks.post).not.toHaveBeenCalled();
 });
 
 it("forwards the exact proof only for administrator creation", async () => {
-  await createUserAction({}, form("admin", " proof with spaces "));
+  await createUserAction(form("admin", " proof with spaces "));
   expect(mocks.post).toHaveBeenLastCalledWith("/api/v1/admin/users", {
     body: expect.objectContaining({ role: "admin", current_password: " proof with spaces " }),
   });
@@ -113,26 +109,39 @@ it("forwards reactivation proof without putting it in returned state", async () 
 
 it("makes only staff logins, whatever role a form sends", async () => {
   // Drivers are added through Add driver, which starts their application.
-  await createUserAction({}, form("driver", "proof"));
+  await createUserAction(form("driver", "proof"));
   expect(mocks.post.mock.calls.at(-1)?.[1].body).toMatchObject({ role: "admin" });
   expect(mocks.post.mock.calls.at(-1)?.[1].body).not.toHaveProperty("license_number");
 });
 
 it("requires a department for staff and sends Super Admin on its own", async () => {
-  expect(await createUserAction({}, form("admin", "proof", []))).toEqual({
+  expect(await createUserAction(form("admin", "proof", []))).toEqual({
     error: "Choose at least one department.",
   });
   expect(mocks.post).not.toHaveBeenCalled();
-  await createUserAction({}, form("admin", "proof", ["finance", "super_admin"]));
+  const added = await createUserAction(form("admin", "proof", ["finance", "super_admin"]));
   expect(mocks.post.mock.calls.at(-1)?.[1].body.staff_departments).toEqual(["super_admin"]);
-  expect(mocks.redirect).toHaveBeenLastCalledWith("/admin/administration/staff/new-user");
+  expect(added).toEqual({
+    done: "New User added",
+    next: "/admin/administration/staff/new-user",
+  });
+});
+
+it("says to look for the new login when the answer was lost, never to try again", async () => {
+  const lost = {
+    error: "We couldn't confirm the login was added. Look for them in Staff before trying again.",
+  };
+  mocks.post.mockRejectedValueOnce(new Error("offline"));
+  expect(await createUserAction(form("admin", "proof"))).toEqual(lost);
+  mocks.post.mockResolvedValueOnce({ data: undefined });
+  expect(await createUserAction(form("admin", "proof"))).toEqual(lost);
 });
 
 it("names a refused staff change in plain words", async () => {
   mocks.post.mockRejectedValueOnce(
     new ApiError(409, { code: "DUPLICATE_EMAIL", message: "duplicate" }),
   );
-  expect(await createUserAction({}, form("admin", "proof"))).toEqual({
+  expect(await createUserAction(form("admin", "proof"))).toEqual({
     error: "That email already has a login.",
   });
   mocks.patch.mockRejectedValueOnce(
@@ -159,7 +168,7 @@ describe("changing a staff login's departments", () => {
         departments: ["finance"],
         current_password: "",
       }),
-    ).toEqual({ error: "Enter your password to confirm." });
+    ).toEqual({ error: "Enter your password." });
     expect(mocks.patch).not.toHaveBeenCalled();
   });
 
@@ -192,7 +201,7 @@ describe("changing a staff login's departments", () => {
     ).toEqual({ error: message });
   });
 
-  it("reports an unreachable server", async () => {
+  it("never says a change was refused when its answer was lost", async () => {
     mocks.patch.mockRejectedValueOnce(new Error("offline"));
     expect(
       await updateStaffDepartmentsAction({
@@ -200,7 +209,7 @@ describe("changing a staff login's departments", () => {
         departments: ["operations"],
         current_password: "pw",
       }),
-    ).toEqual({ error: "Could not reach the server." });
+    ).toEqual({ error: UNCONFIRMED });
   });
 });
 
@@ -221,7 +230,7 @@ describe("setTemporaryPasswordAction", () => {
       error: "Use a password of at least 12 characters.",
     });
     expect(await setTemporaryPasswordAction({ ...input, current_password: "" })).toEqual({
-      error: "Enter your password to confirm.",
+      error: "Enter your password.",
     });
     expect(mocks.post).not.toHaveBeenCalled();
   });
@@ -236,8 +245,6 @@ describe("setTemporaryPasswordAction", () => {
       expect(await setTemporaryPasswordAction(input)).toEqual({ error: message });
     }
     mocks.post.mockRejectedValueOnce(new Error("offline"));
-    expect(await setTemporaryPasswordAction(input)).toEqual({
-      error: "Could not reach the server.",
-    });
+    expect(await setTemporaryPasswordAction(input)).toEqual({ error: UNCONFIRMED });
   });
 });

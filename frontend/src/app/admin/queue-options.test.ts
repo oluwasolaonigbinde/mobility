@@ -1,71 +1,35 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn(), token: vi.fn() }));
+const mocks = vi.hoisted(() => ({ GET: vi.fn(), token: vi.fn() }));
 vi.mock("@/lib/api/client", () => ({
   createApiClient: (token: string) => {
     mocks.token(token);
-    return { GET: mocks.GET, POST: mocks.POST };
+    return { GET: mocks.GET };
   },
 }));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "operator-token" }));
 
-import { searchOperatorOptions } from "./queue-options";
+import { UNREACHABLE } from "@/lib/api/form-problem";
+import { findCorrectableDrivers } from "./queue-options";
 
-const DRIVER = "22222222-2222-4222-8222-222222222222";
-const UNAVAILABLE = { items: [], total: 0, error: "Selection list is unavailable. Try again." };
+const FAILED = { items: [], total: 0, error: UNREACHABLE };
 
-describe("searchOperatorOptions", () => {
+describe("findCorrectableDrivers", () => {
   beforeEach(() => vi.resetAllMocks());
-  it("can find a suspended driver's hub without allowing them to receive a job", async () => {
-    mocks.GET.mockResolvedValue({
-      data: {
-        items: [
-          {
-            id: DRIVER,
-            full_name: "Ada",
-            email: "ada@example.test",
-            usual_areas: ["kubwa"],
-            onboarding_status: "suspended",
-          },
-        ],
-        total: 1,
-      },
-    });
-    expect(
-      (await searchOperatorOptions({ kind: "driver_any", q: "Ada", offset: 0 })).items[0]
-        ?.unavailable,
-    ).toBeUndefined();
-    expect(
-      (await searchOperatorOptions({ kind: "driver", q: "Ada", offset: 0 })).items[0]?.unavailable,
-    ).toBe("Driver: Suspended");
-  });
 
   it("rejects malformed searches before reading any list", async () => {
-    expect(await searchOperatorOptions({ kind: "driver", q: "x".repeat(121), offset: 0 })).toEqual({
-      items: [],
-      total: 0,
-      error: "Select a valid search.",
-    });
-    expect(
-      await searchOperatorOptions({ kind: "vehicle", q: "", offset: 0, parentId: "not-a-uuid" }),
-    ).toEqual({ items: [], total: 0, error: "Select a valid search." });
-    expect(await searchOperatorOptions({ kind: "driver_correctable", q: "", offset: -25 })).toEqual(
-      {
-        items: [],
-        total: 0,
-        error: "Select a valid search.",
-      },
-    );
+    expect(await findCorrectableDrivers({ q: "x".repeat(121), offset: 0 })).toEqual(FAILED);
+    expect(await findCorrectableDrivers({ q: "", offset: -25 })).toEqual(FAILED);
     expect(mocks.GET).not.toHaveBeenCalled();
   });
 
-  it("lists only the drivers the server says a correction can apply to, none greyed", async () => {
+  it("lists only the drivers the server says a correction can apply to", async () => {
     mocks.GET.mockResolvedValue({
       data: {
         total: 60,
         items: [
           {
-            id: DRIVER,
+            id: "d1",
             full_name: "Ada",
             email: "ada@example.test",
             usual_areas: ["kubwa"],
@@ -74,155 +38,25 @@ describe("searchOperatorOptions", () => {
         ],
       },
     });
-    const result = await searchOperatorOptions({ kind: "driver_correctable", q: "a", offset: 25 });
+    expect(await findCorrectableDrivers({ q: "a", offset: 25 })).toEqual({
+      total: 60,
+      items: [{ id: "d1", name: "Ada", email: "ada@example.test" }],
+    });
     expect(mocks.token).toHaveBeenCalledWith("operator-token");
     expect(mocks.GET).toHaveBeenCalledExactlyOnceWith("/api/v1/admin/drivers", {
       params: { query: { q: "a", limit: 25, offset: 25, correctable: true } },
     });
-    expect(result).toEqual({
-      total: 60,
-      items: [
-        { id: DRIVER, label: "Ada", detail: "ada@example.test · Kubwa", unavailable: undefined },
-      ],
-    });
   });
 
-  it("lists drivers with their usual areas and blocks drivers that are not active", async () => {
-    mocks.GET.mockResolvedValue({
-      data: {
-        total: 2,
-        items: [
-          {
-            id: DRIVER,
-            full_name: "Ada Active",
-            email: "ada@example.test",
-            usual_areas: ["jabi", "wuse_ii"],
-            onboarding_status: "active",
-          },
-          {
-            id: "44444444-4444-4444-8444-444444444444",
-            full_name: "Pending Pat",
-            email: "pat@example.test",
-            usual_areas: [],
-            onboarding_status: "pending",
-          },
-          {
-            id: "55555555-5555-4555-8555-555555555555",
-            full_name: "Renewing Ray",
-            email: "ray@example.test",
-            usual_areas: ["kubwa"],
-            onboarding_status: "active",
-            stage: "needs_renewal",
-          },
-        ],
-      },
-    });
-    const result = await searchOperatorOptions({ kind: "driver", q: "a", offset: 0 });
-    expect(mocks.GET).toHaveBeenCalledWith("/api/v1/admin/drivers", {
-      params: { query: { q: "a", limit: 25, offset: 0 } },
-    });
-    expect(result.items).toEqual([
-      {
-        id: DRIVER,
-        label: "Ada Active",
-        detail: "ada@example.test · Jabi, Wuse II",
-        unavailable: undefined,
-      },
-      {
-        id: "44444444-4444-4444-8444-444444444444",
-        label: "Pending Pat",
-        detail: "pat@example.test · No usual areas",
-        unavailable: "Driver: Applicant",
-      },
-      {
-        id: "55555555-5555-4555-8555-555555555555",
-        label: "Renewing Ray",
-        detail: "ray@example.test · Kubwa",
-        unavailable: "Driver: Needs renewal",
-      },
-    ]);
-  });
-
-  it("requires a driver before listing vehicles and allows only cars that can work (D221)", async () => {
-    expect(await searchOperatorOptions({ kind: "vehicle", q: "", offset: 0 })).toEqual({
-      items: [],
-      total: 0,
-      error: "Select a driver first.",
-    });
-    expect(mocks.GET).not.toHaveBeenCalled();
-    mocks.GET.mockResolvedValue({
-      data: {
-        total: 4,
-        items: [
-          {
-            id: "v1",
-            plate_number: "CAR-001",
-            make: "Toyota",
-            model: "Corolla",
-            status: "active",
-            vehicle_type: "car",
-            work_ready: true,
-          },
-          {
-            id: "v2",
-            plate_number: "BIKE-002",
-            make: null,
-            model: "Okada",
-            status: "active",
-            vehicle_type: "motorcycle",
-            work_ready: false,
-          },
-          {
-            id: "v3",
-            plate_number: "CAR-003",
-            make: "Honda",
-            model: null,
-            status: "suspended",
-            vehicle_type: "car",
-            work_ready: false,
-          },
-          {
-            // Active, but its approval passed its end date before the expiry sweep ran.
-            id: "v4",
-            plate_number: "CAR-004",
-            make: "Kia",
-            model: null,
-            status: "active",
-            vehicle_type: "car",
-            work_ready: false,
-          },
-        ],
-      },
-    });
-    const result = await searchOperatorOptions({
-      kind: "vehicle",
-      q: "CAR",
-      offset: 0,
-      parentId: DRIVER,
-    });
-    expect(mocks.GET).toHaveBeenCalledWith("/api/v1/admin/vehicles", {
-      params: { query: { q: "CAR", limit: 25, offset: 0, driver_profile_id: DRIVER } },
-    });
-    expect(result.items.map((i) => [i.label, i.detail, i.unavailable])).toEqual([
-      ["CAR-001", "Toyota · Corolla · Active", undefined],
-      ["BIKE-002", "Okada · Active", "An active approved car is required"],
-      ["CAR-003", "Honda · Suspended", "An active approved car is required"],
-      ["CAR-004", "Kia · Active", "An active approved car is required"],
-    ]);
-  });
-
-  it.each([
-    ["driver", undefined],
-    ["vehicle", DRIVER],
-  ] as const)("reports %s lists without a response body as unavailable", async (kind, parentId) => {
+  it("reports a list without a response body as a failed read, never as no drivers", async () => {
     mocks.GET.mockResolvedValue({ data: undefined });
-    expect(await searchOperatorOptions({ kind, q: "", offset: 0, parentId })).toEqual(UNAVAILABLE);
+    expect(await findCorrectableDrivers({ q: "", offset: 0 })).toEqual(FAILED);
   });
 
   it("does not expose upstream failure details", async () => {
     mocks.GET.mockRejectedValue(new Error("internal host db-01 refused"));
-    const result = await searchOperatorOptions({ kind: "driver", q: "", offset: 0 });
-    expect(result).toEqual(UNAVAILABLE);
+    const result = await findCorrectableDrivers({ q: "", offset: 0 });
+    expect(result).toEqual(FAILED);
     expect(JSON.stringify(result)).not.toMatch(/db-01/);
   });
 });

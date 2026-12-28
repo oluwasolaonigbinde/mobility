@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { endTrip } from "./support/end-trip";
 
 const correlationId = "w403b-abuja-pilot-001";
 test.use({ trace: "retain-on-failure" });
@@ -101,7 +102,6 @@ test("W4-03B Abuja PWA records only synthetic screen-on GPS evidence", async ({
   test.skip(testInfo.project.name !== "mobile-chrome", "one Android-profile proof is enough");
   await installSession(context);
   await installAbujaForegroundCapabilities(page);
-  page.on("dialog", (dialog) => dialog.accept());
   const blockedAssessments: string[] = [];
   page.on("console", (message) => {
     if (message.text().startsWith("TRACKING_START_BLOCKED=")) {
@@ -123,7 +123,7 @@ test("W4-03B Abuja PWA records only synthetic screen-on GPS evidence", async ({
     console.log(`W403B_START_CAPABILITY_ASSESSMENTS=${JSON.stringify(blockedAssessments)}`);
     throw error;
   }
-  await page.getByRole("button", { name: "End trip" }).click();
+  await endTrip(page);
   await expect(page.getByRole("button", { name: "Start trip" })).toBeVisible();
 
   await expect

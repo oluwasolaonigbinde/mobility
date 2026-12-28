@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const get = vi.hoisted(() => vi.fn());
@@ -114,7 +114,7 @@ describe("AdvertiserBillingPage", () => {
       ],
     );
     render(await AdvertiserBillingPage({}));
-    expect(screen.queryByRole("button", { name: "Pay invoice online" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Pay online" })).not.toBeInTheDocument();
     expect(screen.queryByText(/Paystack/)).not.toBeInTheDocument();
     expect(
       screen.getAllByText("Pay by bank transfer using the details on your invoice."),
@@ -124,15 +124,17 @@ describe("AdvertiserBillingPage", () => {
     get.mockReset();
     role.mockResolvedValue({
       user: { role: "advertiser" },
-      advertiser_organization: { membership_role: "advertiser" },
+      advertiser_organization: { membership_role: "advertiser", name: "Marula Kitchens" },
     });
   });
 
   it("tells a new design's invoice apart from the campaign's", async () => {
     mockBilling([], [invoice({ id: "one", design_change_id: "design-1" }), invoice({ id: "two" })]);
     render(await AdvertiserBillingPage({}));
-    expect(screen.getAllByText("Invoice INV-2026-0007 · New design")).toHaveLength(1);
-    expect(screen.getAllByText("Invoice INV-2026-0007")).toHaveLength(1);
+    const toPay = screen.getByRole("region", { name: "To pay" });
+    expect(within(toPay).getByText("New design for Lunch Routes")).toBeInTheDocument();
+    expect(within(toPay).getByText("Lunch Routes")).toBeInTheDocument();
+    expect(within(toPay).getAllByText("Invoice INV-2026-0007")).toHaveLength(2);
   });
   it("asks to talk first, with no way to pay, when a design won't be printed", async () => {
     mockBilling([], [invoice({ design_change_id: "design-1", design_wont_print: true })]);
@@ -178,19 +180,19 @@ describe("AdvertiserBillingPage", () => {
     ).toEqual(["To pay", "Payments", "Invoice history"]);
     const toPay = screen.getByRole("region", { name: "To pay" });
     expect(within(toPay).getByText("Invoice INV-2026-0007")).toBeInTheDocument();
-    expect(within(toPay).getByText("Part paid")).toBeInTheDocument();
     expect(within(toPay).getByText("Lunch Routes")).toBeInTheDocument();
     expect(within(toPay).getByText("₦150,000.00 left to pay")).toBeInTheDocument();
     expect(within(toPay).getByText("of ₦250,000.00")).toBeInTheDocument();
-    expect(within(toPay).getByText("₦100,000.00 paid so far")).toBeInTheDocument();
-    expect(within(toPay).getByRole("button", { name: "Pay invoice online" })).toBeInTheDocument();
+    expect(within(toPay).getByRole("button", { name: "Pay online" })).toBeInTheDocument();
     expect(within(toPay).getAllByText(/Pay by card or bank transfer/)).toHaveLength(1);
-    const payForm = within(toPay)
-      .getByRole("button", { name: "Pay invoice online" })
-      .closest("form")!;
+    const payForm = within(toPay).getByRole("button", { name: "Pay online" }).closest("form")!;
     expect(within(payForm).queryByText(/Pay by card or bank transfer/)).not.toBeInTheDocument();
     const invoiceHistory = screen.getByRole("region", { name: "Invoice history" });
-    expect(within(invoiceHistory).getByRole("link", { name: "Lunch Routes" })).toBeInTheDocument();
+    expect(within(invoiceHistory).getByRole("link", { name: /^Lunch Routes/ })).toHaveAttribute(
+      "href",
+      "/advertiser/billing/campaign-1/invoices/00000000-0000-0000-0000-000000000041",
+    );
+    expect(invoiceHistory.querySelector("li")).toHaveAttribute("id", "campaign-campaign-1");
     expect(within(invoiceHistory).queryByRole("button")).not.toBeInTheDocument();
     expect(screen.queryByText(/Persisted invoices|lineage/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Manual bank transfer remains available/)).not.toBeInTheDocument();
@@ -243,21 +245,19 @@ describe("AdvertiserBillingPage", () => {
     render(await AdvertiserBillingPage({}));
 
     const payments = screen.getByRole("region", { name: "Payments" });
-    expect(within(payments).getAllByText("Recorded – being checked")).toHaveLength(2);
-    expect(within(payments).getByText("Confirmed")).toBeInTheDocument();
+    expect(within(payments).getAllByText("Being checked")).toHaveLength(2);
+    expect(within(payments).queryByText("Confirmed")).toBeNull();
     expect(within(payments).getByText("Reversed")).toBeInTheDocument();
+    expect(within(payments).getByText("₦150,000.00 towards Lunch Routes")).toBeInTheDocument();
     expect(
-      within(payments).getByText("Paid towards: Lunch Routes · ₦150,000.00"),
+      within(payments).getByText("₦7,500.00 towards New design for Lunch Routes"),
     ).toBeInTheDocument();
     expect(
-      within(payments).getByText("Paid towards: Lunch Routes · New design · ₦7,500.00"),
-    ).toBeInTheDocument();
-    expect(
-      within(payments).getByText("Paid towards: a campaign's accepted quotation · ₦100,000.00"),
+      within(payments).getByText("₦100,000.00 towards a campaign's accepted quotation"),
     ).toBeInTheDocument();
     expect(within(payments).getAllByText("Not yet added to a campaign.")).toHaveLength(2);
     expect(
-      within(payments).getByText("Reversed – this payment no longer counts towards any campaign."),
+      within(payments).getByText("This payment no longer counts towards any campaign."),
     ).toBeInTheDocument();
     expect(within(payments).getAllByText("₦250,000.00")).toHaveLength(4);
     expect(screen.getByText("Nothing to pay right now.")).toBeInTheDocument();
@@ -270,7 +270,40 @@ describe("AdvertiserBillingPage", () => {
     render(await AdvertiserBillingPage({}));
 
     expect(screen.getByText("Nothing to pay right now.")).toBeInTheDocument();
-    expect(screen.getByText("No payments have been recorded yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Payments" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Invoice history" })).toBeNull();
+  });
+
+  it("names a payment by what it paid for, with the payer only when it is someone else", async () => {
+    const paid = (id: string, payer: string) => ({
+      receipt: { ...receipt(id, `TRF-${id}`), payer_name: payer },
+      current_status: "confirmed",
+      allocations: [allocation(`a-${id}`, TERMS_ID, "250000.00")],
+      events: [],
+    });
+    mockBilling([paid("r1", "Marula kitchens "), paid("r2", "Ada Obi")], [invoice({})]);
+    render(await AdvertiserBillingPage({}));
+    const payments = screen.getByRole("region", { name: "Payments" });
+    expect(within(payments).getAllByText("Lunch Routes")).toHaveLength(2);
+    expect(within(payments).queryByText(/Marula/)).toBeNull();
+    expect(within(payments).getByText("Paid by Ada Obi")).toBeInTheDocument();
+    expect(within(payments).queryByText(/towards/)).toBeNull();
+  });
+
+  it("shows five payments until the rest are asked for", async () => {
+    mockBilling(
+      Array.from({ length: 7 }, (_, n) => ({
+        receipt: receipt(`r${n}`, `TRF-${n}`),
+        current_status: "confirmed",
+        allocations: [],
+        events: [],
+      })),
+    );
+    render(await AdvertiserBillingPage({}));
+    const payments = screen.getByRole("region", { name: "Payments" });
+    expect(within(payments).getAllByRole("listitem")).toHaveLength(5);
+    fireEvent.click(within(payments).getByRole("button", { name: "Show all" }));
+    expect(within(payments).getAllByRole("listitem")).toHaveLength(7);
     expect(screen.getByText("No invoices yet.")).toBeInTheDocument();
   });
 
@@ -286,32 +319,56 @@ describe("AdvertiserBillingPage", () => {
       }),
     );
     expect(screen.queryByText("Send money elsewhere")).not.toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Your payment hasn't been confirmed yet.");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Check below whether your payment has arrived before trying again.",
+    );
   });
   it.each([
     ["confirmed", "Payment confirmed", "We're adding your payment to the invoice."],
-    ["failed", "Paystack did not complete the payment", "Your payment hasn't been confirmed yet."],
-    ["pending", "Payment confirmation is still pending", "Your payment hasn't been confirmed yet."],
+    ["failed", "Your payment didn't go through", "You can try again below."],
+    [
+      "pending",
+      "We're waiting for your payment to be confirmed",
+      "It can take a few minutes. If you didn't finish paying, press Pay online again.",
+    ],
+    [
+      "pending",
+      "We're waiting for your payment to be confirmed",
+      "A payment for this invoice is still in progress. Try again in a few minutes.",
+      "in_progress",
+    ],
     [
       "error",
-      "Online payment could not be opened",
-      "Online payment could not be opened. Check your payment status before trying again.",
+      "Online payment couldn't be opened",
+      "Check below whether your payment has arrived before trying again.",
+      "checkout_unavailable",
     ],
-  ])("explains a %s Paystack return in plain language", async (payment, heading, message) => {
-    mockBilling([]);
+    [
+      "error",
+      "Online payment couldn't be opened",
+      "This invoice can't be paid online. Choose one below.",
+      "invalid_invoice",
+    ],
+    ["error", "We couldn't find this payment", "Check your invoices.", "payment_not_found"],
+    ["error", "We couldn't confirm your payment yet", "Check back shortly.", "payment_unconfirmed"],
+  ])(
+    "explains a %s Paystack return in plain language",
+    async (payment, heading, message, code?: string) => {
+      mockBilling([]);
 
-    render(
-      await AdvertiserBillingPage({
-        searchParams: Promise.resolve({
-          payment,
-          ...(payment === "error" ? { code: "checkout_unavailable" } : {}),
+      render(
+        await AdvertiserBillingPage({
+          searchParams: Promise.resolve({
+            payment,
+            code,
+          }),
         }),
-      }),
-    );
+      );
 
-    expect(screen.getByRole("status")).toHaveTextContent(heading);
-    expect(screen.getByRole("status")).toHaveTextContent(message);
-  });
+      expect(screen.getByRole("status")).toHaveTextContent(heading);
+      expect(screen.getByRole("status")).toHaveTextContent(message);
+    },
+  );
 });
 
 describe("AdvertiserBillingPage money rules", () => {
@@ -353,7 +410,7 @@ describe("AdvertiserBillingPage money rules", () => {
     get.mockReset();
     role.mockResolvedValue({
       user: { role: "advertiser" },
-      advertiser_organization: { membership_role: "advertiser" },
+      advertiser_organization: { membership_role: "advertiser", name: "Marula Kitchens" },
     });
   });
 
@@ -373,9 +430,9 @@ describe("AdvertiserBillingPage money rules", () => {
       mockPages([{ items: [campaign(1, status)], total: 1 }], (id) => [owed(id)], false);
       render(await AdvertiserBillingPage({}));
       expect(screen.getByText("Nothing to pay right now.")).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Pay invoice online" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Pay online" })).toBeNull();
       const history = screen.getByRole("region", { name: "Invoice history" });
-      expect(within(history).getByRole("link", { name: "Campaign 1" })).toBeInTheDocument();
+      expect(within(history).getByRole("link", { name: /^Campaign 1/ })).toBeInTheDocument();
     },
   );
 
@@ -385,7 +442,7 @@ describe("AdvertiserBillingPage money rules", () => {
     const toPay = screen.getByRole("region", { name: "To pay" });
     expect(within(toPay).getByText("Campaign 1")).toBeVisible();
     expect(within(toPay).getByText("₦150,000.00 left to pay")).toBeVisible();
-    expect(within(toPay).getByRole("button", { name: "Pay invoice online" })).toBeVisible();
+    expect(within(toPay).getByRole("button", { name: "Pay online" })).toBeVisible();
   });
 
   it("excludes a cancelled campaign with no balance even if it accepts payments", async () => {
@@ -394,7 +451,7 @@ describe("AdvertiserBillingPage money rules", () => {
     ]);
     render(await AdvertiserBillingPage({}));
     expect(screen.getByText("Nothing to pay right now.")).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Pay invoice online" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Pay online" })).toBeNull();
   });
 
   it("reads every campaign page, so a payable campaign on page 2 is shown", async () => {
@@ -408,7 +465,7 @@ describe("AdvertiserBillingPage money rules", () => {
     render(await AdvertiserBillingPage({}));
     const toPay = screen.getByRole("region", { name: "To pay" });
     expect(within(toPay).getByText("Campaign 101")).toBeInTheDocument();
-    expect(within(toPay).getByRole("button", { name: "Pay invoice online" })).toBeInTheDocument();
+    expect(within(toPay).getByRole("button", { name: "Pay online" })).toBeInTheDocument();
   });
 
   it.each([
@@ -428,7 +485,7 @@ describe("AdvertiserBillingPage money rules", () => {
     render(await AdvertiserBillingPage({}));
     const toPay = screen.getByRole("region", { name: "To pay" });
     expect(within(toPay).getByText("Invoice INV-USD")).toBeInTheDocument();
-    expect(within(toPay).getAllByRole("button", { name: "Pay invoice online" })).toHaveLength(1);
+    expect(within(toPay).getAllByRole("button", { name: "Pay online" })).toHaveLength(1);
     expect(within(toPay).getAllByText(/Pay by card or bank transfer/)).toHaveLength(1);
   });
 
@@ -437,7 +494,7 @@ describe("AdvertiserBillingPage money rules", () => {
     render(await AdvertiserBillingPage({}));
     const toPay = screen.getByRole("region", { name: "To pay" });
     expect(within(toPay).getByText("Campaign 1")).toBeInTheDocument();
-    expect(within(toPay).queryByRole("button", { name: "Pay invoice online" })).toBeNull();
+    expect(within(toPay).queryByRole("button", { name: "Pay online" })).toBeNull();
     expect(within(toPay).queryByText(/Paystack/)).toBeNull();
   });
 });

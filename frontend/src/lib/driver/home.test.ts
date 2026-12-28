@@ -54,6 +54,7 @@ function work(
     visualAssignment: null,
     extension: null,
     needsUsualAreas: false,
+    otherOffers: 0,
     ...rest,
   };
 }
@@ -70,6 +71,19 @@ describe("Home's first card", () => {
       start: true,
       phoneSetup: true,
     });
+  });
+
+  it("says an offer waits beside the job, and still offers Start", () => {
+    expect(presentHomeWork(work({}, { otherOffers: 1 }))).toMatchObject({
+      start: true,
+      offer: {
+        title: "You have a job offer",
+        action: { label: "See offer", href: "/driver/assignments" },
+      },
+    });
+    expect(presentHomeWork(work(onTrip, { otherOffers: 2 })).offer?.title).toBe(
+      "You have 2 job offers",
+    );
   });
 
   it("asks for installation photos before a trip, on the job they belong to", () => {
@@ -109,7 +123,7 @@ describe("Home's first card", () => {
       heading: "Abuja Pilot",
       text: [],
       alert: currentJobError,
-      action: { label: "Contact support" },
+      action: { label: "Contact Terrax Media" },
     });
     expect(
       presentHomeWork(work({ activation: { state: "unavailable" } }, { currentJobError })).heading,

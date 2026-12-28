@@ -1,72 +1,117 @@
 import { expect, it } from "vitest";
 import {
+  answerBy,
+  canAcceptOffer,
   canLeaveJob,
   designChoices,
-  installationPhotoTask,
+  groupAssignments,
   jobCardState,
   jobDatesLine,
   jobDesigns,
   jobExtension,
-  pastJobDates,
+  jobPay,
+  jobsNote,
+  pastJob,
 } from "./assignments";
+import { START_TRIP, VIEW_LIVE_TRIP } from "./campaign-journey";
 
 type Input = Parameters<typeof jobCardState>[0];
+
+const TAKE = "Take one photo of each side of the car and a close-up of the advert.";
+const REFUSED = "Your photos weren't approved. Take new ones.";
 
 const card = (status: string, evidence?: string, over: Partial<Input> = {}) =>
   jobCardState({
     a: { id: "job", status } as Input["a"],
-    policy: { required_views: ["front", "back"] } as unknown as Input["policy"],
     evidence: evidence ? ({ status: evidence } as Input["evidence"]) : undefined,
     now: 0,
     ...over,
   });
 
 it.each([
-  ["offered", undefined, "A new job for you. Take a look and decide."],
-  ["accepted", undefined, "Next, send 2 photos of the advert on your car."],
-  ["accepted", "pending_review", "Terrax Media is checking your photos."],
+  ["offered", undefined, null, null],
+  ["completed", undefined, null, null],
+  ["accepted", undefined, null, TAKE],
+  ["accepted", "pending_review", "Terrax Media is checking your photos.", null],
+  ["accepted", "rejected", null, REFUSED],
   [
     "accepted",
-    "rejected",
-    "Your photos weren’t approved. Send clear new photos of the advert on your car.",
+    "approved",
+    "Your photos are approved. Terrax Media will confirm when to start.",
+    null,
   ],
-  ["accepted", "approved", "Your photos are approved. Terrax Media will confirm when to start."],
-  ["completed", undefined, "Open Home to check your next step."],
-])("tells the driver what comes next on a job: %s, photos %s", (status, evidence, sentence) => {
-  expect(card(status, evidence)).toEqual({ sentence, readyToDrive: false });
+  ["active", "expired", null, `New photos are due. ${TAKE}`],
+])("tells the driver what comes next on a job: %s, photos %s", (status, evidence, says, photos) => {
+  expect(card(status, evidence)).toEqual({
+    sentence: says,
+    photos: photos ? { line: photos, afterFitting: false } : null,
+    drive: null,
+  });
+});
+
+it("gives the reason photos were refused, once and as a sentence", () => {
+  const line = (rejection_reason: string) =>
+    card("accepted", undefined, {
+      evidence: { status: "rejected", rejection_reason } as Input["evidence"],
+    }).photos?.line;
+  expect(line("The plate can't be read")).toBe(
+    "Your photos weren't approved: The plate can't be read.",
+  );
+  expect(line("Too dark. ")).toBe("Your photos weren't approved: Too dark.");
 });
 
 const fitting = (state: string, fit_by: string | null = null, evidence?: string) =>
   card("accepted", evidence, {
     a: { id: "job", status: "accepted", fitting: { state, fit_by } } as Input["a"],
-  }).sentence;
+  });
 
-it("says when the wrap will be fitted, then asks for the photos", () => {
-  expect(fitting("waiting", "2026-12-28T13:05:00Z")).toBe(
-    "Your wrap will be fitted by Mon 28 Dec, 14:05. We’ll contact you to arrange it. After the fitting, send 2 photos of the advert on your car.",
-  );
-  expect(fitting("late")).toBe(
-    "Your fitting is late. We’ll contact you. After the fitting, send 2 photos of the advert on your car.",
-  );
+it("says when the wrap will be fitted, and asks for the photos after it", () => {
+  expect(fitting("waiting", "2026-12-28T13:05:00Z")).toEqual({
+    sentence: "Your wrap will be fitted by Mon 28 Dec, 14:05. We’ll contact you to arrange it.",
+    photos: { line: TAKE, afterFitting: true },
+    drive: null,
+  });
+  expect(fitting("late").sentence).toBe("Your fitting is late. We’ll contact you.");
 });
 
 it("gives no time and no reason about the advertiser while the campaign isn't ready", () => {
-  expect(fitting("not_ready")).toBe(
-    "We’ll fit your wrap once the campaign is ready. After the fitting, send 2 photos of the advert on your car.",
-  );
+  expect(fitting("not_ready").sentence).toBe("We’ll fit your wrap once the campaign is ready.");
 });
 
 it("keeps the photo decision first when photos were not approved", () => {
-  expect(fitting("waiting", "2026-12-28T13:05:00Z", "rejected")).toBe(
-    "Your photos weren’t approved. Send clear new photos of the advert on your car.",
-  );
+  expect(fitting("waiting", "2026-12-28T13:05:00Z", "rejected")).toMatchObject({
+    sentence: null,
+    photos: { line: REFUSED, afterFitting: false },
+  });
 });
 
-it("sends the driver to Home once the running job may be driven", () => {
+it("leads to Track once the running job may be driven, with nothing left to say", () => {
   expect(card("active", "approved", { activeId: "job", photoStatus: "ready" })).toEqual({
-    sentence: "You’re ready to drive. Start your trip on the Home tab.",
-    readyToDrive: true,
+    sentence: null,
+    photos: null,
+    drive: START_TRIP,
   });
+});
+
+it("leads to the trip that is running, also while no new one could start", () => {
+  const onTrip = { activeId: "job", onTrip: true };
+  for (const photoStatus of ["ready", "installation_required"])
+    expect(card("active", "approved", { ...onTrip, photoStatus }).drive).toEqual(VIEW_LIVE_TRIP);
+  expect(
+    card("active", "approved", { ...onTrip, photoStatus: "ready", tripsPaused: true }).drive,
+  ).toEqual(VIEW_LIVE_TRIP);
+  expect(card("accepted", "approved", onTrip).drive).toBeNull();
+});
+
+it("says a trip can't start before new photos are approved", () => {
+  const due = { activeId: "job", photoStatus: "installation_required" };
+  const blocked = "You can't start a trip until Terrax Media approves new photos.";
+  expect(card("active", "approved", due)).toEqual({
+    sentence: null,
+    photos: { line: `${blocked} ${TAKE}`, afterFitting: false },
+    drive: null,
+  });
+  expect(card("active", "rejected", due).photos?.line).toBe(`${REFUSED} ${blocked}`);
 });
 
 const running = {
@@ -89,8 +134,9 @@ it("gives the new end, and the day the driver can still stop on, in Nigeria time
   expect(jobExtension({ ...running, stop_option: option })).toEqual({
     jobId: "job",
     message:
-      "This campaign now runs to 28 February, 18:00, so your job does too, at the same weekly pay. You can stop on 31 January, 18:00 instead.",
+      "This campaign now runs to 28 February, 18:00, so your job does too, at the same weekly pay.",
     stop: {
+      button: "Stop on 31 January, 18:00 instead",
       label: "Stop on 31 January, 18:00",
       until: "You can choose this until Fri 15 Jan, 09:00.",
       confirm:
@@ -102,8 +148,8 @@ it("gives the new end, and the day the driver can still stop on, in Nigeria time
 
 it("offers Stop now once the agreed date has passed", () => {
   const view = jobExtension({ ...running, stop_option: { ...option, stops_at: null } });
-  expect(view?.message).toContain("You can stop now instead.");
   expect(view?.stop).toMatchObject({
+    button: "Stop now instead",
     label: "Stop now",
     confirm:
       "Your job will end now. You earn nothing from it after that. You can't undo this, and Terrax Media can't offer you this campaign again.",
@@ -118,7 +164,7 @@ it("doesn't claim the campaign's end for a job a later extension left behind", (
     stop_option: option,
   });
   expect(view?.message).toMatch(
-    /^Your job now runs to 28 February, 18:00, at the same weekly pay\./,
+    /^Your job now runs to 28 February, 18:00, at the same weekly pay\.$/,
   );
 });
 
@@ -142,22 +188,78 @@ it("gives midnight as a time, so the day before is the last one, and the end of 
   );
 });
 
-it("says in the list of past jobs that the driver chose to stop", () => {
-  const past = {
-    status: "finished",
-    ends_at: "2027-01-05T13:05:00Z",
-    activated_at: "2026-12-01T08:00:00Z",
-    stopped: true,
-  } as unknown as Parameters<typeof pastJobDates>[0];
-  expect(pastJobDates(past).summary).toBe("Finished 5 Jan 2027, 14:05 · You chose to stop");
-  expect(pastJobDates({ ...past, stopped: false }).summary).toBe("Finished 5 Jan 2027, 14:05");
+const past = {
+  status: "finished",
+  ends_at: "2027-01-05T13:05:00Z",
+  activated_at: "2026-12-01T08:00:00Z",
+  vehicle: { plate_number: "ABC-123DE" },
+  stopped: true,
+} as unknown as Parameters<typeof pastJob>[0];
+
+it("gives a past job's end on its row and the rest when it is opened", () => {
+  expect(pastJob(past)).toEqual({
+    ended: true,
+    row: "Finished 5 Jan 2027, 14:05",
+    facts: ["Started 1 Dec 2026", "Car ABC-123DE", "You chose to stop"],
+  });
+  expect(pastJob({ ...past, stopped: false }).facts).not.toContain("You chose to stop");
 });
 
 it("gives a past job's end with its time, unless it is the end of the day", () => {
-  const ended = (ends_at: string) =>
-    pastJobDates({ status: "finished", ends_at } as Parameters<typeof pastJobDates>[0]).summary;
+  const ended = (ends_at: string) => pastJob({ ...past, ends_at }).row;
   expect(ended("2027-01-10T23:00:00Z")).toBe("Finished 11 Jan 2027, 00:00");
   expect(ended("2027-01-10T22:59:59Z")).toBe("Finished 10 Jan 2027");
+});
+
+it("lists past jobs with the newest end first", () => {
+  const older = { ...past, id: "older", ends_at: "2026-11-05T13:05:00Z" };
+  const newer = { ...past, id: "newer" };
+  expect(groupAssignments([older, newer]).past.map((a) => a.id)).toEqual(["newer", "older"]);
+});
+
+it("gives the weekly pay and its rule, with the pay day only before the job starts", () => {
+  const terms = {
+    currency: "NGN",
+    payout: { formula_version: "payout_v5", weekly_amount_naira: "61500.00" },
+  };
+  const pay = (status: string, offer_terms: unknown = terms) =>
+    jobPay({ status, offer_terms } as Parameters<typeof jobPay>[0]);
+  const rule = expect.stringMatching(/40 hours/);
+  expect(pay("active")).toEqual({ amount: "₦61,500.00 a week", rule });
+  expect(pay("active").rule).not.toMatch(/Paid every week/);
+  expect(pay("offered").rule).toMatch(/40 hours.*Paid every week/);
+  expect(pay("finished")).toEqual({ amount: "₦61,500.00 a week", rule: null });
+  expect(pay("offered", null)).toEqual({ amount: "Pay terms unavailable", rule: null });
+});
+
+it("only lets an offer with its full terms be accepted, and says until when", () => {
+  const offer = {
+    status: "offered",
+    offer_terms: {},
+    offer_terms_sha256: "x",
+    expires_at: "2026-12-28T13:05:00Z",
+  } as unknown as Parameters<typeof canAcceptOffer>[0] & Parameters<typeof answerBy>[0];
+  expect(canAcceptOffer(offer)).toBe(true);
+  expect(canAcceptOffer({ ...offer, offer_terms_sha256: null })).toBe(false);
+  expect(answerBy(offer)).toBe("Answer by Mon 28 Dec, 14:05.");
+  expect(answerBy({ ...offer, status: "accepted" })).toBeNull();
+});
+
+it("tells a driver without jobs why none can come, and only the fleet's part beside jobs", () => {
+  const licence = ["licence_expired"] as unknown as Parameters<typeof jobsNote>[0]["work_blocks"];
+  expect(jobsNote({ onboarding_status: "active", work_blocks: [] }, false)).toBeNull();
+  expect(jobsNote({ onboarding_status: "suspended", work_blocks: [] }, false)).toEqual({
+    text: "Your account is suspended, so you can't take jobs.",
+    link: null,
+  });
+  expect(jobsNote({ onboarding_status: "active", work_blocks: licence }, false)).toMatchObject({
+    link: "See your documents",
+  });
+  const bank: typeof licence = ["bank_details_missing"];
+  expect(jobsNote({ onboarding_status: "active", work_blocks: bank }, false)).toMatchObject({
+    link: "Add bank details",
+  });
+  expect(jobsNote({ onboarding_status: "active", work_blocks: licence }, true)).toBeNull();
 });
 
 it("offers leaving at once only on a running job with no agreed way to stop", () => {
@@ -181,23 +283,18 @@ it("shows a job's own dates, not the ones it was first offered with", () => {
 
 const OLD = { id: "old", creative_type: "image" as const };
 const NEW = { id: "new", creative_type: "pdf" as const };
-const fit =
-  "Your car is getting a new design. We’ll contact you to arrange the fitting. After the fitting, send 2 photos of";
+const COMING = "Your car is getting a new design. We’ll contact you to arrange the fitting.";
 
 it.each([
   [
     "accepted",
     "approved",
-    `Your photos are approved. Terrax Media will confirm when to start. ${fit} the new design.`,
+    `Your photos are approved. Terrax Media will confirm when to start. ${COMING}`,
   ],
-  ["active", "expired", `Next, send 2 photos of the advert on your car. ${fit} the new design.`],
+  ["active", "expired", COMING],
   ["active", "pending_review", "Terrax Media is checking your photos."],
-  [
-    "active",
-    "rejected",
-    "Your photos weren’t approved. Send clear new photos of the advert on your car.",
-  ],
-  ["offered", undefined, "A new job for you. Take a look and decide."],
+  ["active", "rejected", null],
+  ["offered", undefined, null],
 ])("says a new design is coming on a job: %s, photos %s", (status, evidence, sentence) => {
   const a = { id: "job", status, car_design: OLD, new_design: NEW } as Input["a"];
   expect(card(status, evidence, { a }).sentence).toBe(sentence);
@@ -221,31 +318,34 @@ it.each([
     car_design: OLD,
     new_design: NEW,
   } as Input["a"];
-  expect(card("accepted", undefined, { a }).sentence).toBe(
-    `${sentence} After the fitting, send 2 photos of the advert on your car.`,
-  );
+  expect(card("accepted", undefined, { a })).toMatchObject({
+    sentence,
+    photos: { afterFitting: true },
+  });
 });
 
 it("keeps the car driving with the old design until the new one is fitted", () => {
   const a = { id: "job", status: "active", car_design: OLD, new_design: NEW } as Input["a"];
   expect(card("active", "approved", { a, activeId: "job", photoStatus: "ready" })).toEqual({
-    sentence: `You’re ready to drive. Start your trip on the Home tab. ${fit} the new design.`,
-    readyToDrive: true,
+    sentence: COMING,
+    photos: { line: TAKE, afterFitting: true },
+    drive: START_TRIP,
   });
 });
 
-it.each([
-  ["pending_review", "Terrax Media is checking your photos."],
-  ["rejected", "Your photos weren’t approved. Send clear new photos of the advert on your car."],
-])("lets a car drive on its earlier photos while newer ones are %s", (status, sentence) => {
+it("lets a car drive on its earlier photos while newer ones are checked or refused", () => {
   const a = { id: "job", status: "active", car_design: OLD, new_design: NEW } as Input["a"];
-  expect(card("active", status, { a, activeId: "job", photoStatus: "ready" })).toEqual({
-    sentence: `${sentence} You can still drive and earn. Start your trip on the Home tab.`,
-    readyToDrive: true,
+  const over = { a, activeId: "job", photoStatus: "ready" };
+  expect(card("active", "pending_review", over)).toEqual({
+    sentence: "Terrax Media is checking your photos. You can still drive and earn.",
+    photos: null,
+    drive: START_TRIP,
   });
-  expect(
-    card("active", status, { a, activeId: "job", photoStatus: "installation_required" }),
-  ).toEqual({ sentence, readyToDrive: false });
+  expect(card("active", "rejected", over)).toEqual({
+    sentence: null,
+    photos: { line: `${REFUSED} You can still drive and earn.`, afterFitting: false },
+    drive: START_TRIP,
+  });
 });
 
 it("offers a design to choose only while one replaces the other", () => {
@@ -280,33 +380,22 @@ it.each([
   ["approved", true, true],
   ["pending_review", true, false],
   ["rejected", true, true],
-])(
-  "asks for photos when %s and a new design is %s: %s",
-  (latestEvidenceStatus, newDesign, asks) => {
-    const task = installationPhotoTask({
-      status: "active",
-      latestEvidenceStatus,
-      newDesign,
-      now: 0,
-    });
-    expect(task.showUpload).toBe(asks);
-    if (asks && latestEvidenceStatus === "approved")
-      expect(task.prompt).toBe(
-        "When the new design is on your car, take one photo of each side of the car.",
-      );
-  },
-);
+])("asks for photos when %s and a new design is %s: %s", (evidence, coming, asks) => {
+  const a = { id: "job", status: "active", car_design: OLD, new_design: coming ? NEW : null };
+  expect(Boolean(card("active", evidence, { a: a as Input["a"] }).photos)).toBe(asks);
+});
 
-it("never says a driver is ready while new trips are paused, and gives no reason", () => {
+it("never offers a trip while new trips are paused, and gives no reason", () => {
   const paused = { activeId: "job", photoStatus: "ready", tripsPaused: true };
   expect(card("active", "approved", paused)).toEqual({
     sentence: "New trips are paused for now. This page will show when you can drive again.",
-    readyToDrive: false,
+    photos: null,
+    drive: null,
   });
   const checking = card("active", "pending_review", paused);
-  expect(checking.readyToDrive).toBe(false);
+  expect(checking.drive).toBeNull();
   expect(checking.sentence).toMatch(
     /New trips are paused for now\. This page will show when you can drive again\.$/,
   );
-  expect(checking.sentence).not.toMatch(/drive and earn|Home tab/);
+  expect(checking.sentence).not.toMatch(/drive and earn/);
 });

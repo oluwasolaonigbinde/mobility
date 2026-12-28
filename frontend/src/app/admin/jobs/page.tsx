@@ -1,25 +1,22 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ActionDialog } from "@/components/staff/action-dialog";
-import { Chip, type ChipTone } from "@/components/staff/chips";
+import { Chip } from "@/components/staff/chips";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
-import { NewDesignMark } from "@/components/staff/new-design-mark";
+import { ListFoot } from "@/components/staff/list-foot";
+import { NewDesignMark, newDesignNote } from "@/components/staff/new-design-mark";
 import { Empty, Unavailable } from "@/components/staff/states";
-import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
-import { earlyEndLine } from "@/lib/assignments/job-end";
-import {
-  fittingLine,
-  jobBlocker,
-  TRIPS_STOPPED,
-  tripsStoppedBy,
-} from "@/lib/assignments/start-message";
+import { earlyEndLines } from "@/lib/assignments/job-end";
+import { fittingLines, jobBlocker, tripsStoppedBy } from "@/lib/assignments/start-message";
 import { getSessionToken } from "@/lib/auth/session";
 import { requireStaff } from "@/lib/staff/access";
-import { countFigure, shortDay, waitingFor } from "@/lib/staff/format";
+import { countFigure, shortDay } from "@/lib/staff/format";
+import { isIdle, JOB_STATES, jobLook, lastDrove, type JobLook } from "@/lib/staff/job-states";
 import { NONE } from "@/lib/staff/none";
+import { noMatch } from "@/lib/staff/query";
 import { startJobAction } from "../assignments/actions";
 import { JobCancelDialog } from "../assignments/job-cancel-dialog";
 
@@ -43,7 +40,7 @@ const LISTS = {
     counted: true,
   },
   to_fit: {
-    label: "To fit",
+    label: JOB_STATES.toFit.label,
     query: { attention: "jobs_to_fit" },
     empty: "No jobs are waiting to be fitted.",
     counted: true,
@@ -56,9 +53,9 @@ const LISTS = {
   },
   running: { label: "Running", query: { scope: "running" }, empty: "No jobs running." },
   not_driving: {
-    label: "Not driving 7+ days",
+    label: JOB_STATES.idle.label,
     query: { attention: "inactive_car" },
-    empty: "Every car on a running job is driving.",
+    empty: "No car on a running campaign has gone 7 days without driving.",
     counted: true,
   },
   car_approval_expired: {
@@ -72,11 +69,10 @@ type List = keyof typeof LISTS;
 const isList = (value: string | undefined): value is List =>
   value !== undefined && Object.hasOwn(LISTS, value);
 
-/** What a row says: its state, one line about it, and the next step (never the same words). */
+/** What a row says: its state, a line for each fact about it, and the next step. */
 interface RowState {
-  chip: string;
-  tone?: ChipTone;
-  line?: string;
+  chip: JobLook;
+  lines: (string | undefined)[];
   action?: "withdraw" | "start" | "remove";
 }
 
@@ -84,70 +80,36 @@ function rowState(job: Job, list: List, readiness: Readiness | undefined, now: D
   if (list === "car_approval_expired") {
     const ended = shortDay(job.car_approval_valid_until);
     return {
-      chip: "Car approval expired",
-      tone: "red",
-      line: ended ? `Ended ${ended}` : undefined,
+      chip: { label: "Car approval expired", tone: "red" },
+      lines: [ended && `Ended ${ended}`],
       action: "remove",
     };
   }
-  if (job.fitting?.fit_by) {
-    const { late } = job.fitting;
-    return {
-      chip: late ? "Late" : "To fit",
-      tone: late ? "red" : "gold",
-      line: fittingLine(job.fitting, job.held_up_by),
-    };
-  }
-  const flag = job.activity_flags?.find(
-    (item) => item.flag_type === "inactivity" && item.status === "open",
-  );
-  // A job on a paused campaign says so first (D187), keeping its own second line.
-  const paused = job.status === "active" && job.campaign?.status === "paused";
-  const stopped = tripsStoppedBy(job);
-  if (list === "not_driving" || (job.status === "active" && flag)) {
-    const drove = waitingFor(flag?.last_verified_activity_at, now);
-    return {
-      chip: paused ? "Campaign paused" : stopped ? TRIPS_STOPPED : "Not driving",
-      tone: stopped ? "red" : "gold",
-      line: [
-        stopped,
-        drove ? `Last drove ${drove.toLowerCase()} ago` : "Not driven since the job started",
-      ]
-        .filter(Boolean)
-        .join(" · "),
-      action: "remove",
-    };
-  }
+  // A paused campaign (D187) and stopped trips lead the chip, keeping their own lines.
+  const look = jobLook(job);
+  if (job.fitting?.fit_by) return { chip: look, lines: fittingLines(job.fitting, job.held_up_by) };
+  const chip = list === "not_driving" && look === JOB_STATES.active ? JOB_STATES.idle : look;
+  if (list === "not_driving" || isIdle(job))
+    return { chip, lines: [tripsStoppedBy(job), lastDrove(job, now)], action: "remove" };
   if (job.status === "offered") {
     const expires = shortDay(job.expires_at);
-    return {
-      chip: "Offer sent",
-      line: expires ? `Expires ${expires}` : undefined,
-      action: "withdraw",
-    };
+    return { chip, lines: [expires && `Expires ${expires}`], action: "withdraw" };
   }
   if (job.status === "accepted") {
-    if (!readiness)
-      return { chip: "Accepted", tone: "gold", line: "Couldn't check if it can start" };
-    if (!readiness.ready)
-      return { chip: "Accepted", tone: "gold", line: jobBlocker(readiness, job.held_up_by) };
+    if (!readiness) return { chip, lines: ["Couldn't check if it can start"] };
+    if (!readiness.ready) return { chip, lines: [jobBlocker(readiness, job.held_up_by)] };
     const approved = shortDay(job.photos_approved_at);
     return {
-      chip: "Accepted",
-      tone: "gold",
-      line: approved ? `Photos approved ${approved}` : "Photos approved",
+      chip,
+      lines: [approved ? `Photos approved ${approved}` : "Photos approved"],
       action: "start",
     };
   }
   if (job.status === "active") {
     const since = shortDay(job.activated_at);
-    if (stopped) return { chip: TRIPS_STOPPED, tone: "red", line: stopped };
-    const line = since ? `Since ${since}` : undefined;
-    return paused
-      ? { chip: "Campaign paused", tone: "gold", line }
-      : { chip: "Running", tone: "green", line };
+    return { chip, lines: [tripsStoppedBy(job) ?? (since && `Since ${since}`)] };
   }
-  return { chip: "Ended" };
+  return { chip, lines: [] };
 }
 
 export default async function JobsPage({
@@ -265,7 +227,7 @@ export default async function JobsPage({
       />
       <section className="staff-surface" aria-label={LISTS[list].label}>
         {!page ? (
-          <Unavailable retryHref={query(offset)} />
+          <Unavailable what="jobs" retryHref={query(offset)} />
         ) : (
           <>
             <DataTable<Job>
@@ -273,7 +235,7 @@ export default async function JobsPage({
               rows={page.items}
               rowKey={(job) => job.id}
               stack="rows"
-              empty={<Empty>{q ? "No jobs match." : LISTS[list].empty}</Empty>}
+              empty={<Empty>{q ? noMatch(q) : LISTS[list].empty}</Empty>}
               columns={[
                 {
                   key: "driver",
@@ -311,18 +273,19 @@ export default async function JobsPage({
                   header: "Status",
                   phone: "amount",
                   cell: (job) => {
-                    const state = rowState(job, list, readiness.get(job.id), now);
-                    const early = earlyEndLine(job);
+                    const { chip } = rowState(job, list, readiness.get(job.id), now);
                     return (
-                      <>
-                        <Chip tone={state.tone}>{state.chip}</Chip>
-                        {state.line ? <span className="staff-sub">{state.line}</span> : null}
-                        {early ? <span className="staff-sub">{early}</span> : null}
-                        {/* A first wrap's own line already names the design to fit. */}
-                        {job.fitting?.fit_by ? null : <NewDesignMark fitting={job.fitting} />}
-                      </>
+                      <span className="staff-chips">
+                        <Chip tone={chip.tone}>{chip.label}</Chip>
+                        <NewDesignMark fitting={job.fitting} />
+                      </span>
                     );
                   },
+                  notes: (job) => [
+                    ...rowState(job, list, readiness.get(job.id), now).lines,
+                    ...earlyEndLines(job),
+                    newDesignNote(job.fitting),
+                  ],
                 },
                 {
                   key: "action",
@@ -332,9 +295,7 @@ export default async function JobsPage({
                 },
               ]}
             />
-            <div className="px-4 pb-4 sm:px-6">
-              <Pagination total={page.total} limit={PAGE} offset={offset} hrefFor={query} />
-            </div>
+            <ListFoot total={page.total} limit={PAGE} offset={offset} hrefFor={query} />
           </>
         )}
       </section>

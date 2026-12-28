@@ -4,28 +4,41 @@ import { PortalIcon } from "@/components/brand/portal-icon";
 import { departmentPhrase, type Department } from "@/lib/staff/workspaces";
 import { RefusalMark } from "./back-trail-recorder";
 
+type Home = { href: string; label: string };
+
+const GoHome = ({ home }: { home?: Home }) =>
+  home ? (
+    <Link href={home.href} className="staff-link">
+      Go to {home.label}
+      <PortalIcon name="arrow" className="size-4" />
+    </Link>
+  ) : null;
+
 /** Shown instead of a page the signed-in person's departments do not cover. */
 export function BelongsTo({
   departments,
   home,
 }: {
   departments: readonly Department[];
-  home?: { href: string; label: string };
+  home?: Home;
 }) {
   return (
     <section className="staff-surface staff-state staff-state-page" aria-labelledby="belongs-to">
-      <span className="staff-state-icon" aria-hidden="true">
-        <PortalIcon name="shield" className="size-6" />
-      </span>
       <h2 id="belongs-to">This belongs to {departmentPhrase(departments)}</h2>
       {/* Back never returns anyone to this page. */}
       <RefusalMark />
-      {home ? (
-        <Link href={home.href} className="staff-link">
-          Go to {home.label}
-          <PortalIcon name="arrow" className="size-4" />
-        </Link>
-      ) : null}
+      <GoHome home={home} />
+    </section>
+  );
+}
+
+/** A staff address that names nothing: a wrong or old link. */
+export function PageNotFound({ home }: { home?: Home }) {
+  return (
+    <section className="staff-surface staff-state staff-state-page" aria-labelledby="not-found">
+      <h1 id="not-found">Page not found</h1>
+      <RefusalMark />
+      <GoHome home={home} />
     </section>
   );
 }
@@ -34,21 +47,18 @@ export function BelongsTo({
 export function NoWorkspace() {
   return (
     <section className="staff-surface staff-state staff-state-page" aria-labelledby="no-workspace">
-      <span className="staff-state-icon" aria-hidden="true">
-        <PortalIcon name="people" className="size-6" />
-      </span>
-      <h2 id="no-workspace">No workspace yet</h2>
-      <p>A Super Admin adds you to a department.</p>
+      <h2 id="no-workspace">You aren&apos;t in a department yet</h2>
+      <p>Ask a Super Admin to add you.</p>
     </section>
   );
 }
 
-/** A read that failed: never shown as zero or empty. */
-export function Unavailable({ retryHref, children }: { retryHref?: string; children?: ReactNode }) {
+/** A read that failed, by its name ("campaigns"): never shown as zero or empty. */
+export function Unavailable({ what, retryHref }: { what: string; retryHref?: string }) {
   return (
     <div role="alert" className="staff-state" data-tone="error">
       <p className="staff-unavailable">
-        <span>{children ?? "Unavailable"}</span>
+        <span>Couldn&apos;t load {what}.</span>
         {retryHref ? (
           <Link href={retryHref} className="staff-link" prefetch={false}>
             <PortalIcon name="refresh" className="size-4" />
@@ -90,6 +100,17 @@ export function FiguresSkeleton({ count = 6 }: { count?: number }) {
         </div>
       ))}
     </div>
+  );
+}
+
+/** A list page: title, its filters or tabs, then the table. */
+export function ListSkeleton({ rows = 6 }: { rows?: number }) {
+  return (
+    <>
+      <div className="staff-skeleton mb-6 h-9 w-48" />
+      <div className="staff-skeleton mb-6 h-10 w-full max-w-md" />
+      <TableSkeleton rows={rows} />
+    </>
   );
 }
 

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Providers } from "@/app/providers";
@@ -65,6 +65,8 @@ describe("NotificationCenter", () => {
             items: [
               {
                 ...notice("campaign"),
+                title: "PalmPay Wuse Blitz · Report ready",
+                body: "Your weekly report for PalmPay Wuse Blitz is ready",
                 campaign_name: "PalmPay Wuse Blitz",
                 action_url: "/advertiser/campaigns/123",
               },
@@ -78,8 +80,10 @@ describe("NotificationCenter", () => {
     );
     renderCentre();
     fireEvent.click(screen.getByRole("button", { name: /notifications/i }));
-    const link = await screen.findByRole("link", { name: /^Notice campaign/ });
+    const link = await screen.findByRole("link", { name: /^Report ready/ });
     expect(link).toHaveAttribute("href", "/advertiser/campaigns/123");
+    // The campaign is named once, by the sentence.
+    expect(within(link).getAllByText(/PalmPay Wuse Blitz/)).toHaveLength(1);
     fireEvent.click(link);
     expect(screen.queryByRole("region", { name: "Notifications" })).not.toBeInTheDocument();
     // A notice that was opened has been read.

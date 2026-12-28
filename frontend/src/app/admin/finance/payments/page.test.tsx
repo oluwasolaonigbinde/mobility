@@ -115,8 +115,9 @@ describe("Advertiser payments", () => {
       within(table)
         .getAllByRole("columnheader")
         .map((th) => th.textContent),
-    ).toEqual(["Campaign", "Company", "For", "Requested"]);
-    expect(within(table).getByRole("row", { name: /Marula/ })).toHaveTextContent("FoodsCampaign");
+    ).toEqual(["Campaign", "Company", "Requested"]);
+    // Only a new design says what the price is for.
+    expect(within(table).getByRole("row", { name: /Marula/ })).not.toHaveTextContent("New design");
     expect(within(table).getByRole("row", { name: /Eko Rides/ })).toHaveTextContent("New design");
   });
 
@@ -162,13 +163,17 @@ describe("Advertiser payments", () => {
     expect(row).toHaveTextContent("₦2,400,000.00");
     expect(row).not.toHaveTextContent("₦2,500,000.00");
     expect(row).toHaveTextContent("₦1,000,000.00");
-    // Company and campaign share one two-line cell.
+    // The campaign, with its company beneath when the name doesn't already say it.
     expect(
       within(screen.getByRole("table", { name: "Invoices" }))
         .getAllByRole("columnheader")
         .map((cell) => cell.textContent),
-    ).toEqual(["Invoice", "Company and campaign", "For", "Issued", "Total", "Paid", "Status"]);
-    expect(row).toHaveTextContent("Marula FoodsMarula Kitchens");
+    ).toEqual(["Invoice", "Campaign", "Issued", "Total", "Paid", "Status"]);
+    expect(row).toHaveTextContent("Marula KitchensMarula Foods");
+    // A phone has no Paid column, so the total says what was paid of it.
+    expect(within(row).getAllByRole("cell")[3]).toHaveTextContent(
+      "₦1,000,000.00 of ₦2,400,000.00 paid",
+    );
     // The number opens that invoice's own pop-up on the campaign's Money tab.
     expect(screen.getByRole("link", { name: "TXM-2026-000010" })).toHaveAttribute(
       "href",
@@ -197,26 +202,86 @@ describe("Advertiser payments", () => {
     });
   });
 
+  it("says a phone's paid amount only when the total and status don't", async () => {
+    const invoice = (id: string, state: string, paid: string) => ({
+      id,
+      invoice_number: id,
+      organization_name: "Marula Kitchens",
+      campaign_id: "c1",
+      campaign_name: "Marula Kitchens — Garki",
+      currency: "NGN",
+      amount_after_notes: "500.00",
+      issued_at: "2026-11-30T09:00:00Z",
+      paid_amount: paid,
+      state,
+      design_change_id: id === "D" ? "d1" : null,
+    });
+    replies["/invoices"] = () =>
+      list([
+        invoice("A", "paid", "500.00"),
+        invoice("B", "owing", "0.00"),
+        // Money still on a cancelled invoice may be owed back: never hidden.
+        invoice("C", "cancelled", "500.00"),
+        invoice("D", "paid", "700.00"),
+      ]);
+    await open({ tab: "invoices" });
+    const totals = screen
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => within(row).getAllByRole("cell")[3]!.textContent);
+    expect(totals).toEqual([
+      "₦500.00",
+      "₦500.00",
+      "₦500.00 of ₦500.00 paid",
+      "₦700.00 of ₦500.00 paid",
+    ]);
+    const cells = within(screen.getByRole("row", { name: /^A/ })).getAllByRole("cell");
+    // The company is not repeated, and a paid invoice is in plain words.
+    expect(cells[1]).toHaveTextContent(/^Marula Kitchens — Garki$/);
+    expect(within(cells[5]!).getByText("Paid")).toHaveAttribute("data-tone", "quiet");
+    expect(screen.getByRole("row", { name: /^D/ })).toHaveTextContent("GarkiNew design");
+  });
+
+  it.each([
+    ["owing", "No owing invoices."],
+    ["paid", "No paid invoices."],
+    ["cancelled", "No cancelled invoices."],
+    ["design_not_printed", "No paid designs waiting."],
+  ])("says which invoices there are none of (%s)", async (state, text) => {
+    await open({ tab: "invoices", state });
+    expect(screen.getByText(text)).toBeVisible();
+  });
+
+  it("applies a filter as it is chosen", async () => {
+    const submit = vi
+      .spyOn(HTMLFormElement.prototype, "requestSubmit")
+      .mockImplementation(() => {});
+    for (const [tab, name] of [
+      ["invoices", "Status"],
+      ["received", "Month"],
+      ["funding", "Show"],
+    ] as const) {
+      submit.mockClear();
+      await open({ tab });
+      fireEvent.change(screen.getByRole("combobox", { name }), {
+        target: { value: { invoices: "owing", received: "last", funding: "budget-paused" }[tab] },
+      });
+      expect(submit).toHaveBeenCalledOnce();
+      cleanup();
+    }
+    submit.mockRestore();
+  });
+
   it("lists naira invoices only when opened from Owed by advertisers, and says so", async () => {
     await open({ tab: "invoices", state: "owing", currency: "NGN" });
     expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/invoices", {
       params: { query: { state: "owing", currency: "NGN", limit: 25, offset: 0 } },
     });
     expect(screen.getByRole("combobox", { name: "Currency" })).toHaveValue("NGN");
-    expect(
-      screen.getByText("Naira invoices only: the ones Owed by advertisers adds up."),
-    ).toBeVisible();
     expect(screen.getByRole("link", { name: "Clear" })).toHaveAttribute(
       "href",
       "/admin/finance/payments?tab=invoices",
     );
-    cleanup();
-    // With another status or a search the list is no longer the figure's invoices.
-    await open({ tab: "invoices", state: "paid", currency: "NGN" });
-    expect(screen.getByText("Naira invoices only.")).toBeVisible();
-    cleanup();
-    await open({ tab: "invoices", state: "owing", currency: "NGN", q: "Marula" });
-    expect(screen.getByText("Naira invoices only.")).toBeVisible();
     cleanup();
     // Without it, every currency is listed and the filter is not offered.
     await open({ tab: "invoices", state: "owing", currency: "USD" });
@@ -224,7 +289,6 @@ describe("Advertiser payments", () => {
       params: { query: { state: "owing", limit: 25, offset: 0 } },
     });
     expect(screen.queryByRole("combobox", { name: "Currency" })).toBeNull();
-    expect(screen.queryByText(/Naira invoices only/)).toBeNull();
   });
 
   it("searches with nothing found", async () => {
@@ -252,6 +316,9 @@ describe("Advertiser payments", () => {
     await open({ tab: "invoices", show: "to-issue" });
     expect(screen.getByRole("combobox", { name: "Show" })).toHaveValue("to-issue");
     expect(screen.getByText("No invoices to issue.")).toBeVisible();
+    // The server can't search this list, so its one filter stands alone.
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Search" })).toBeNull();
   });
 
   it("issues an invoice in one step from To issue", async () => {
@@ -260,23 +327,27 @@ describe("Advertiser payments", () => {
     expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/money-queues", {
       params: { query: { queue: "to_invoice", limit: 25, offset: 0 } },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Issue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Issue invoice" }));
     const dialog = within(screen.getByRole("dialog", { name: "Issue invoice for ₦2,500,000.00?" }));
-    expect(dialog.getByText("Marula Kitchens · Marula Foods")).toBeVisible();
+    expect(dialog.getByText("Marula Kitchens for Marula Foods")).toBeVisible();
   });
 
   it("says one line and offers no Issue while Terrax's details are missing", async () => {
     replies["/money-queues"] = () => list([queued()], { issuing_available: false });
     await open({ tab: "invoices", show: "to-issue" });
-    expect(screen.getByText("Terrax's invoice details are missing.")).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Issue" })).toBeNull();
+    expect(
+      screen.getByText(
+        "Invoices can't be issued yet: Terrax Media's invoice details are missing. Tell the developer.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Issue invoice" })).toBeNull();
   });
 
   it("offers no Issue to a login that can't issue", async () => {
     mocks.capabilities = [];
     replies["/money-queues"] = () => list([queued()], { issuing_available: true });
     await open({ tab: "invoices", show: "to-issue" });
-    expect(screen.queryByRole("button", { name: "Issue" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Issue invoice" })).toBeNull();
     expect(screen.getByText("Marula Kitchens")).toBeVisible();
   });
 
@@ -320,8 +391,11 @@ describe("Advertiser payments", () => {
     // The campaign opens its Money tab with this payment marked at the top of Payments.
     const [own, design] = screen.getAllByRole("link", { name: "Marula Kitchens" });
     expect(own).toHaveAttribute("href", "/admin/campaigns/c1?tab=money&payment=r1#money-payments");
-    expect(own!.parentElement).toHaveTextContent(/^Marula Kitchens$/);
-    expect(design!.parentElement).toHaveTextContent(/^Marula Kitchens · New design$/);
+    const campaigns = own!.closest("td")!;
+    expect(campaigns).toHaveTextContent(/^Marula KitchensMarula KitchensNew design$/);
+    // Pressing the row opens its first campaign.
+    expect(campaigns.querySelector("a.staff-row-link")).toBe(own);
+    expect(design).toHaveAttribute("href", own!.getAttribute("href"));
     // Counted the day it arrived: no second date.
     expect(screen.queryByText(/Recorded/)).toBeNull();
     // Received is a plain list: no Show filter, no number on its tab.
@@ -351,9 +425,12 @@ describe("Advertiser payments", () => {
     expect(row).toHaveTextContent("Recorded Tue 1 Dec");
   });
 
-  it("says no payments in the month", async () => {
+  it("says which month has no payments", async () => {
     await open({ tab: "received", month: "last" });
-    expect(screen.getByText("No payments in this month.")).toBeVisible();
+    expect(screen.getByText("No payments last month.")).toBeVisible();
+    cleanup();
+    await open({ tab: "received", month: "this" });
+    expect(screen.getByText("No payments this month.")).toBeVisible();
   });
 
   it("opens a counted tab on exactly the rows its count holds, and the whole list at zero", async () => {
@@ -426,19 +503,23 @@ describe("Advertiser payments", () => {
         },
       ]);
     await open({ tab: "funding" });
-    const chips = within(screen.getByRole("navigation", { name: "Funding work" }));
-    expect(chips.getAllByRole("link").map((link) => link.textContent)).toEqual([
-      "Funding to approve1",
-      "Paused by budget1",
-      "Changes waiting for funding",
+    const show = screen.getByRole("combobox", { name: "Show" });
+    expect(
+      within(show)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual([
+      "Funding to approve (1)",
+      "Paused by budget (1)",
+      "Changes waiting for funding (0)",
     ]);
     // With no kind chosen, the first with rows opens.
-    expect(chips.getByRole("link", { name: /Funding to approve/ })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    expect(show).toHaveValue("to-fund");
+    const headers = () => screen.getAllByRole("columnheader").map((th) => th.textContent);
+    // The day's column is named by what happened that day.
+    expect(headers()).toEqual(["Campaign", "Details", "Since", "Amount"]);
     const row = screen.getByRole("row", { name: /Marula Kitchens/ });
-    // The chip names the kind once; the row says only what follows it.
+    // The filter names the kind once; the row says only what follows it.
     expect(within(row).getAllByRole("cell")[1]).toHaveTextContent(/^Marula Foods$/);
     expect(row).not.toHaveTextContent("Funding to approve");
     expect(row).toHaveTextContent("₦300,000.00");
@@ -454,6 +535,8 @@ describe("Advertiser payments", () => {
     const paused = screen.getByRole("row", { name: /Ikeja Push/ });
     expect(paused).toHaveTextContent("Zenith");
     expect(paused).not.toHaveTextContent("Paused by budget");
+    // No row has an amount, so there is no column of dashes.
+    expect(headers()).toEqual(["Campaign", "Details", "Paused"]);
     cleanup();
     await open({ tab: "funding", show: "changes-funding" });
     expect(screen.getByText("No change is waiting for funding.")).toBeVisible();
@@ -461,11 +544,7 @@ describe("Advertiser payments", () => {
     // Nothing waits in the first kind: the tab opens the next one that has rows.
     mocks.counts = { to_fund: 0, budget_paused: 2, changes_funding: 0 };
     await open({ tab: "funding" });
-    expect(
-      within(screen.getByRole("navigation", { name: "Funding work" })).getByRole("link", {
-        name: /Paused by budget/,
-      }),
-    ).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("combobox", { name: "Show" })).toHaveValue("budget-paused");
   });
 
   it("pages a funding kind beyond one page", async () => {
@@ -563,7 +642,7 @@ describe("Advertiser payments", () => {
       list([queued({ since: null, amount: null })], { issuing_available: true });
     await open({ tab: "invoices", show: "to-issue" });
     expect(screen.getByRole("row", { name: /Marula Kitchens/ })).toHaveTextContent("—");
-    fireEvent.click(screen.getByRole("button", { name: "Issue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Issue invoice" }));
     expect(screen.getByRole("dialog", { name: "Issue invoice for this campaign?" })).toBeVisible();
   });
 

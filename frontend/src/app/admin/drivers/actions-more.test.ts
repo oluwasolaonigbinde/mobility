@@ -61,7 +61,7 @@ it("says when a restored driver still can't take jobs, and why (D221)", async ()
   expect(
     await driverStatusAction(form({ driver_id: DRIVER, status: "active", name: "Ada Obi" })),
   ).toEqual({
-    done: "Ada Obi restored. Can't take jobs yet: Licence expired · No approved car",
+    done: "Ada Obi restored. Can't take jobs yet: Licence expired, No approved car",
   });
 });
 
@@ -72,7 +72,9 @@ it("treats a malformed status form as a stale page and an offline server as unre
   mocks.patch.mockRejectedValueOnce(new TypeError("fetch failed"));
   expect(
     await driverStatusAction(form({ driver_id: DRIVER, status: "active", name: "Ada Obi" })),
-  ).toEqual({ error: "Couldn't reach the server. Try again." });
+  ).toEqual({
+    error: "We couldn't confirm this was saved. Refresh the page to check before trying again.",
+  });
   expect(mocks.revalidatePath).not.toHaveBeenCalled();
 });
 

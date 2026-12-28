@@ -1,13 +1,15 @@
 import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import type { District } from "@web/lib/driver/usual-areas";
+import { areaNames, USUAL_AREAS_LABEL, type District } from "@web/lib/driver/usual-areas";
 import { Button } from "../../components/Button";
+import { Done } from "../../components/Done";
 import { UsualAreasField } from "../../components/driver/UsualAreasField";
 import { Field } from "../../components/Field";
+import { FormMessage } from "../../components/FormMessage";
 import { AppText } from "../../components/Text";
+import { TextLink } from "../../components/TextLink";
 import { saveProfile } from "../../profile/profile-data";
 import { useApiClients } from "../../runtime/hooks";
-import { colors, text } from "../../theme/tokens";
 
 /**
  * The website's `profile/profile-form.tsx` and `updateProfileAction`: licence number
@@ -26,12 +28,17 @@ export function ProfileDetailsForm({
   const [areas, setAreas] = useState(defaults.usual_areas);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
+  /** Until the next edit. */
+  const [saved, setSaved] = useState(false);
+  // A driver with no area can't be offered a job, so the boxes are there at once.
+  const [choosing, setChoosing] = useState(!defaults.usual_areas.length);
   const sending = useRef(false);
 
   async function submit() {
     if (sending.current) return;
     sending.current = true;
     setPending(true);
+    setSaved(false);
     try {
       const failed = await saveProfile(api, {
         license_number: licence,
@@ -39,7 +46,10 @@ export function ProfileDetailsForm({
         country_code: defaults.country_code || "NG",
       });
       setError(failed);
-      if (!failed) onSaved();
+      if (!failed) {
+        setSaved(true);
+        onSaved();
+      }
     } finally {
       sending.current = false;
       setPending(false);
@@ -51,28 +61,48 @@ export function ProfileDetailsForm({
       <Field
         label="Licence number"
         value={licence}
-        onChangeText={setLicence}
-        placeholder="e.g. ABJ-DL-042931"
+        onChangeText={(value) => {
+          setSaved(false);
+          setLicence(value);
+        }}
         autoComplete="off"
         autoCorrect={false}
       />
-      <UsualAreasField chosen={areas} onChange={setAreas} />
-      {error ? (
-        <AppText role="alert" style={styles.error}>
-          {error}
-        </AppText>
-      ) : null}
+      {choosing ? (
+        <UsualAreasField
+          chosen={areas}
+          onChange={(next) => {
+            setSaved(false);
+            setAreas(next);
+          }}
+        />
+      ) : (
+        <View style={styles.areas}>
+          <View style={styles.areaNames}>
+            <AppText variant="label">{USUAL_AREAS_LABEL}</AppText>
+            <AppText variant="small">{areaNames(areas)}</AppText>
+          </View>
+          <TextLink
+            title="Change"
+            role="button"
+            accessibilityLabel="Change usual areas"
+            onPress={() => setChoosing(true)}
+          />
+        </View>
+      )}
+      <FormMessage text={error} />
       <Button
         title={pending ? "Saving…" : "Save details"}
-        size="large"
         disabled={pending}
         onPress={() => void submit()}
       />
+      <Done>{saved ? "Saved" : null}</Done>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   form: { gap: 16 },
-  error: { ...text.xs, color: colors.coral },
+  areas: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
+  areaNames: { flexShrink: 1, gap: 4 },
 });

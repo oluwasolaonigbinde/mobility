@@ -81,6 +81,15 @@ export const weekdayFmt = new Intl.DateTimeFormat("en-GB", {
   month: "short",
 });
 
+const yearFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Lagos", year: "numeric" });
+
+/** "Sun 3 Jan", with its year when that isn't this one ("Sun 3 Jan 2027"). */
+export function formatDay(iso: string, now: Date = new Date()): string {
+  const at = new Date(iso);
+  const year = yearFmt.format(at);
+  return `${weekdayFmt.format(at)}${year === yearFmt.format(now) ? "" : ` ${year}`}`;
+}
+
 const clockFmt = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Africa/Lagos",
   hourCycle: "h23",
@@ -92,6 +101,11 @@ const clockFmt = new Intl.DateTimeFormat("en-GB", {
 export function formatDayTime(iso: string): string {
   const at = new Date(iso);
   return `${weekdayFmt.format(at)}, ${clockFmt.format(at)}`;
+}
+
+/** "Sun 27 Dec, 09:33" for something that happened, with its year when that isn't this one. */
+export function formatWhen(iso: string, now?: Date): string {
+  return `${formatDay(iso, now)}, ${clockFmt.format(new Date(iso))}`;
 }
 
 /** ", 00:00" in Nigeria time, or nothing for the last minute of a day. */
@@ -112,8 +126,8 @@ export function formatDateRange(
   start: string | null | undefined,
   end: string | null | undefined,
 ): string {
-  if (!start && !end) return "No window set";
-  return `${formatDate(start)} → ${formatDate(end)}`;
+  if (!start && !end) return "No dates yet";
+  return `${formatDate(start)} to ${formatDate(end)}`;
 }
 
 export function formatKm(meters: string | number | null | undefined): string {

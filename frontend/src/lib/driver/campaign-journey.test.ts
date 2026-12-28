@@ -100,7 +100,7 @@ describe("driver campaign journey authority projection", () => {
       action: { label: "Send bank details", href: "/driver/profile#documents" },
     });
     expect(workBlockLine(["bank_details_missing", "no_approved_car"])).toBe(
-      "You can't take jobs right now: we need your bank details and you have no approved car. Send them in Profile.",
+      "You can't take jobs right now: we need your bank details and you have no approved car.",
     );
   });
 
@@ -155,7 +155,7 @@ describe("driver campaign journey authority projection", () => {
     expect(nextStep(projectDriverCampaignJourney(facts))).toMatchObject({
       state: "blocked",
       title,
-      action: { label: "Contact support" },
+      action: { label: "Contact Terrax Media" },
     });
   });
 
@@ -198,7 +198,7 @@ describe("driver campaign journey authority projection", () => {
     expect(journey.canStart).toBe(false);
     expect(nextStep(journey)).toMatchObject({
       id: "offer",
-      action: { label: "Contact support" },
+      action: { label: "Contact Terrax Media" },
     });
   });
 
@@ -259,7 +259,7 @@ describe("driver campaign journey authority projection", () => {
       id: "activation",
       state: "degraded",
       title: "There's a problem with your job",
-      action: { label: "Contact support" },
+      action: { label: "Contact Terrax Media" },
     });
   });
 

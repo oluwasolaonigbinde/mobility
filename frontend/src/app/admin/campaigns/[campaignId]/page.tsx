@@ -11,8 +11,9 @@ import {
 import { ActivityList } from "@/components/staff/activity-list";
 import { Chip, type ChipTone } from "@/components/staff/chips";
 import { CAMPAIGN_STATUS } from "@/lib/staff/campaign-status";
-import { DataTable, type Column } from "@/components/staff/data-table";
-import { NewDesignMark } from "@/components/staff/new-design-mark";
+import { DataTable, TableToolbar, type Column } from "@/components/staff/data-table";
+import { ListFoot } from "@/components/staff/list-foot";
+import { NewDesignMark, newDesignNote } from "@/components/staff/new-design-mark";
 import { RecordHeader } from "@/components/staff/record-header";
 import { NamedActions } from "@/lib/staff/named-actions";
 import { Facts, Panel } from "@/components/staff/review-layout";
@@ -20,14 +21,9 @@ import { RouteLine, type Stop } from "@/components/staff/route-line";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { Pagination } from "@/components/ui/pagination";
 import { FilterChips, ViewTabs } from "@/components/ui/tabs";
-import { earlyEndLine } from "@/lib/assignments/job-end";
+import { earlyEndLines } from "@/lib/assignments/job-end";
 import { HeldUpNote } from "@/components/staff/held-up-note";
-import {
-  fittingStatus,
-  jobBlocker,
-  TRIPS_STOPPED,
-  tripsStoppedBy,
-} from "@/lib/assignments/start-message";
+import { fittingLines, jobBlocker, tripsStoppedBy } from "@/lib/assignments/start-message";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
@@ -35,18 +31,22 @@ import type { components } from "@/lib/api/schema";
 import { getSessionToken } from "@/lib/auth/session";
 import { campaignDay } from "@/lib/campaigns/day-progress";
 import { campaignClosed, isCancellableCampaign } from "@/lib/campaigns/cancellation";
-import { formatCount, formatDateRange, formatDateTime } from "@/lib/format";
+import { refundIfCancelled } from "@/lib/staff/cancellation-refund";
+import { formatCount, formatWhen } from "@/lib/format";
 import { requireStaff, type StaffAccess } from "@/lib/staff/access";
 import { readActivity } from "@/lib/staff/activity";
 import {
   changeDeadline,
+  changeTitle,
   isCovered,
   isFreeExtension,
   isOwnDateChange,
   shorterDates,
   whoActsNext,
 } from "@/lib/staff/campaign-changes";
-import { companyLine, moneyFigure, plural, shortDay } from "@/lib/staff/format";
+import { dayRange, moneyFigure, plural, shortDay } from "@/lib/staff/format";
+import { isIdle, jobLook, lastDrove } from "@/lib/staff/job-states";
+import { NONE } from "@/lib/staff/none";
 import { campaignActions, type CampaignAction } from "@/lib/staff/record-actions";
 import { quotedGuarantee } from "@/lib/campaigns/guarantee";
 import { newestFirst, reportKind } from "@/lib/campaigns/reports";
@@ -99,25 +99,16 @@ const TABS = [
   { id: "cars", label: "Cars" },
   { id: "artwork", label: "Artwork" },
   { id: "changes", label: "Changes" },
-  { id: "results", label: "Results" },
+  { id: "reports", label: "Reports" },
   { id: "money", label: "Money" },
   { id: "activity", label: "Activity" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
-const JOB: Record<string, { label: string; tone?: ChipTone }> = {
-  offered: { label: "Offered", tone: "gold" },
-  accepted: { label: "Accepted", tone: "gold" },
-  active: { label: "Running", tone: "green" },
-  declined: { label: "Declined" },
-  expired: { label: "Expired" },
-  cancelled: { label: "Cancelled" },
-  finished: { label: "Ended" },
-};
 const ARTWORK: Record<string, { label: string; tone?: ChipTone }> = {
   draft: { label: "Draft" },
   pending_review: { label: "In review", tone: "gold" },
-  approved: { label: "Approved", tone: "green" },
+  approved: { label: "Approved", tone: "quiet" },
   rejected: { label: "Changes asked", tone: "red" },
   archived: { label: "Archived" },
 };
@@ -190,7 +181,15 @@ export default async function CampaignPage({
       if (error instanceof ApiError && [404, 422].includes(error.status)) notFound();
       return adminValueFailure(error);
     });
-  if (!campaign) return <Unavailable retryHref={here} />;
+  if (!campaign)
+    return (
+      <>
+        <RecordHeader back={backFallback("campaign", access.departments)} title="Campaign" />
+        <div className="staff-surface">
+          <Unavailable what="this campaign" retryHref={here} />
+        </div>
+      </>
+    );
 
   const [commercial, request] = await Promise.all([
     early,
@@ -214,8 +213,14 @@ export default async function CampaignPage({
   const asked = request
     ? `Asked by ${request.party_name} on ${shortDay(request.created_at)}`
     : undefined;
+  const askedWords = request ? (
+    <span className="staff-asked-words">
+      {request.words === undefined ? "Couldn't load their reason." : `“${request.words}”`}
+    </span>
+  ) : null;
 
   const findHref = `${root}?tab=cars&find=1`;
+  const finding = tab === "cars" && query.find === "1" && [primary, ...more].includes("find_cars");
   const dialogs: Record<
     Exclude<CampaignAction, "find_cars" | "keep_running">,
     Omit<MoreItem & { kind: "dialog" }, "kind">
@@ -266,7 +271,19 @@ export default async function CampaignPage({
     cancel: {
       label: "Cancel campaign",
       title: `Cancel ${campaign.name}?`,
-      description: asked,
+      description: (
+        <div className="grid gap-3">
+          {request ? (
+            <p>
+              {asked} {askedWords}
+            </p>
+          ) : null}
+          <p>
+            This can&apos;t be undone. All its jobs end, and drivers are paid for trips already
+            driven. {refundIfCancelled(commercial)}
+          </p>
+        </div>
+      ),
       confirmLabel: "Cancel campaign",
       dismissLabel: "Back",
       tone: "danger",
@@ -274,7 +291,7 @@ export default async function CampaignPage({
       hidden: { campaign_id: campaignId, client_request_id: crypto.randomUUID() },
       next: request ? root : undefined,
       children: (
-        <DialogField label="Reason">
+        <DialogField label="Reason" hint="The advertiser doesn't see this.">
           <textarea name="reason" required maxLength={1000} />
         </DialogField>
       ),
@@ -284,7 +301,14 @@ export default async function CampaignPage({
           keep_running: {
             label: "Keep running",
             title: "Keep this campaign running?",
-            description: `${asked}. They’re told it’s still running.`,
+            description: (
+              <div className="grid gap-3">
+                <p>
+                  {asked} {askedWords}
+                </p>
+                <p>They&apos;re told it&apos;s still running.</p>
+              </div>
+            ),
             confirmLabel: "Keep running",
             dismissLabel: "Back",
             action: keepRunningAction,
@@ -299,10 +323,13 @@ export default async function CampaignPage({
       : {}),
   };
   const primaryControl =
+    // While Find cars is open, the button that opens it has nothing left to do.
     primary === "find_cars" ? (
-      <Link href={findHref} className="staff-btn staff-btn-primary">
-        Find cars
-      </Link>
+      finding ? null : (
+        <Link href={findHref} className="staff-btn staff-btn-primary">
+          Find cars
+        </Link>
+      )
     ) : primary && dialogs[primary] ? (
       // A danger action (Cancel campaign) keeps its danger look even as the main step.
       <ActionDialog
@@ -314,7 +341,8 @@ export default async function CampaignPage({
   const answers = primary === "cancel" && dialogs.keep_running;
   const moreItems: MoreItem[] = more.flatMap((action): MoreItem[] => {
     if (answers && action === "keep_running") return [];
-    if (action === "find_cars") return [{ kind: "link", label: "Find cars", href: findHref }];
+    if (action === "find_cars")
+      return finding ? [] : [{ kind: "link", label: "Find cars", href: findHref }];
     const dialog = dialogs[action];
     return dialog ? [{ kind: "dialog", ...dialog }] : [];
   });
@@ -322,27 +350,37 @@ export default async function CampaignPage({
   const menu = moreItems.length >= 3;
   const status = CAMPAIGN_STATUS[campaign.status] ?? { label: "Unknown" };
   const stops = campaignStops(campaign);
-  const stageAt = stops?.findIndex((stop) => stop.state === "current") ?? -1;
-  const stage = stops
-    ? {
-        ...stops[stageAt < 0 ? stops.length - 1 : stageAt]!,
-        index: stageAt < 0 ? stops.length - 1 : stageAt,
-      }
-    : undefined;
-  const company = (
-    <Link href={`/admin/companies/${campaign.organization.id}`} className="staff-link">
-      {campaign.organization.name}
-    </Link>
-  );
+  const state = <Chip tone={status.tone}>{pausedNote(campaign) ?? status.label}</Chip>;
 
   return (
     <>
       <RecordHeader
         back={backFallback("campaign", access.departments)}
         title={campaign.name}
-        // The progress line already shows where it is; the chip is for states off that line.
-        status={stops ? undefined : <Chip tone={status.tone}>{status.label}</Chip>}
-        sub={companyLine(campaign.name, campaign.organization.name) ? company : undefined}
+        // The progress line already shows where it is; the chip is for states off that line,
+        // and for a phone, where only the first tab has room for the line.
+        status={
+          !stops ? (
+            state
+          ) : tab === "overview" ? undefined : (
+            <span className="sm:hidden">{state}</span>
+          )
+        }
+        brief={tab !== "overview"}
+        sub={
+          <Link href={`/admin/companies/${campaign.organization.id}`} className="staff-link">
+            {campaign.organization.name}
+          </Link>
+        }
+        note={
+          request ? (
+            <div className="staff-request-note" role="note">
+              <Chip tone="red">Cancellation request</Chip>
+              <span>{asked}</span>
+              {askedWords}
+            </div>
+          ) : undefined
+        }
         primary={
           primaryControl || moreItems.length ? (
             <>
@@ -363,31 +401,17 @@ export default async function CampaignPage({
           />
         }
       >
-        {stops && stage ? (
-          <>
-            <RouteLine label="Campaign progress" stops={stops} />
-            {/* A phone names only the current stop on the line: the stage in words as well. */}
-            <p className="staff-sub mt-2 sm:hidden" aria-hidden="true">
-              Stage {stage.index + 1} of {stops.length}: {stage.name}
-              {stage.note ? <> · {stage.note}</> : null}
-            </p>
-          </>
-        ) : null}
+        {stops ? <RouteLine label="Campaign progress" stops={stops} /> : null}
       </RecordHeader>
-      {request ? (
-        <p className="staff-request-note" role="note">
-          <Chip tone="red">Cancellation request</Chip>
-          <span>{asked}</span>
-        </p>
-      ) : null}
       {tab === "overview" ? (
         <Overview
           api={api}
           campaign={campaign}
           commercial={commercial}
-          company={company}
           canOperate={access.can("campaigns.operate")}
         />
+      ) : finding ? (
+        <Matching api={api} campaign={campaign} area={districtOf(query.area)} offset={offset} />
       ) : tab === "cars" ? (
         <CarsTab
           api={api}
@@ -395,8 +419,6 @@ export default async function CampaignPage({
           access={access}
           offset={offset}
           here={here}
-          find={query.find === "1" && [primary, ...more].includes("find_cars")}
-          area={districtOf(query.area)}
           all={query.jobs === "all"}
         />
       ) : tab === "artwork" ? (
@@ -416,10 +438,10 @@ export default async function CampaignPage({
           canDecide={access.can("campaigns.operate")}
           here={here}
         />
-      ) : tab === "results" ? (
-        <ResultsTab
+      ) : tab === "reports" ? (
+        <ReportsTab
           api={api}
-          campaignId={campaignId}
+          campaign={campaign}
           offset={offset}
           here={here}
           staffId={access.can("campaigns.operate") ? access.me.user.id : undefined}
@@ -449,6 +471,10 @@ export default async function CampaignPage({
   );
 }
 
+/** Why it is paused, in the few words the progress line has room for. */
+const pausedNote = ({ status, pause }: Campaign) =>
+  status !== "paused" ? undefined : pause?.kind === "budget" ? "Paused: out of budget" : "Paused";
+
 function campaignStops(campaign: Campaign): Stop[] | undefined {
   const order = ["pending_review", "approved", "active", "finished"];
   const at = campaign.status === "paused" ? 2 : order.indexOf(campaign.status);
@@ -457,7 +483,7 @@ function campaignStops(campaign: Campaign): Stop[] | undefined {
     name,
     state:
       index < at || (index === at && index === 3) ? "done" : index === at ? "current" : "later",
-    note: index === 2 && campaign.status === "paused" ? "Paused" : undefined,
+    note: index === 2 ? pausedNote(campaign) : undefined,
   }));
 }
 
@@ -465,10 +491,8 @@ async function Overview({
   api,
   campaign,
   commercial,
-  company,
   canOperate,
 }: {
-  company: ReactNode;
   canOperate: boolean;
   api: Api;
   campaign: Campaign;
@@ -482,14 +506,18 @@ async function Overview({
       .then(({ data }) => data)
       .catch(adminValueFailure);
   const guaranteed = Boolean(quotedGuarantee(commercial?.terms));
+  // Running jobs only, so it means nothing before the campaign runs or while it is paused.
+  const active = campaign.status === "active";
   const [onJobs, deciding, funding, count] = await Promise.all([
     // Cars on running jobs: the same rule as the Overview's "of N cars on running jobs".
-    api
-      .GET("/api/v1/admin/campaign-assignments", {
-        params: { query: { campaign_id: campaign.id, scope: "running", limit: 1 } },
-      })
-      .then(({ data }) => data?.total)
-      .catch(adminValueFailure),
+    active
+      ? api
+          .GET("/api/v1/admin/campaign-assignments", {
+            params: { query: { campaign_id: campaign.id, scope: "running", limit: 1 } },
+          })
+          .then(({ data }) => data?.total)
+          .catch(adminValueFailure)
+      : undefined,
     waitingChanges("pending_admin"),
     waitingChanges("pending_funding"),
     guaranteed ? readGuarantee(api, campaign.id) : undefined,
@@ -499,16 +527,12 @@ async function Overview({
   const toFund = (funding?.total ?? 0) - outOfDate;
   const day = campaignDay(campaign.start_at, campaign.end_at, campaign.status);
   const items: { label: string; value: ReactNode }[] = [
-    // The header leaves the company out when the campaign's name already starts with it.
-    ...(companyLine(campaign.name, campaign.organization.name)
-      ? []
-      : [{ label: "Company", value: company }]),
     {
       label: "Dates",
       value:
         campaign.start_at && campaign.end_at ? (
           <span className="grid">
-            <span className="staff-num">{formatDateRange(campaign.start_at, campaign.end_at)}</span>
+            <span className="staff-num">{dayRange(campaign.start_at, campaign.end_at)}</span>
             {day ? <span className="staff-num text-muted text-sm">{day}</span> : null}
           </span>
         ) : undefined,
@@ -519,87 +543,107 @@ async function Overview({
         <span className="staff-num">{moneyFigure(campaign.budget_amount, campaign.currency)}</span>
       ) : undefined,
     },
-    {
-      label: "Cars on jobs",
-      value: onJobs === undefined ? "Unavailable" : <span className="staff-num">{onJobs}</span>,
-    },
-    {
-      label: "Production",
-      value: !commercial
-        ? "Unavailable"
-        : campaign.status === "cancelled"
-          ? "Cancelled"
-          : commercial.production_start
-            ? `Started ${shortDay(commercial.production_start.started_at) ?? ""}`.trim()
-            : Number(invoiceBalance(issuedInvoice(commercial))) > 0
-              ? "Waiting for the advertiser's payment"
-              : [
-                  commercial.funding_approved ? undefined : "Waiting for funding approval",
-                  commercial.printing_from
-                    ? `Can start after ${formatDateTime(commercial.printing_from)}`
-                    : undefined,
-                ]
-                  .filter(Boolean)
-                  .join(" · ") || "Not started",
-    },
+    ...(active
+      ? [
+          {
+            label: "Cars on jobs",
+            value:
+              onJobs === undefined ? "Unavailable" : <span className="staff-num">{onJobs}</span>,
+          },
+        ]
+      : []),
+    // Before approval production isn't a step anyone waits for; once cancelled, only one that
+    // had started is worth saying.
+    ...(["approved", "active", "paused", "finished"].includes(campaign.status) ||
+    (campaign.status === "cancelled" && (!commercial || commercial.production_start))
+      ? [{ label: "Production", value: production(commercial, campaign.status === "cancelled") }]
+      : []),
+    ...(campaign.description?.trim()
+      ? [{ label: "Description", value: campaign.description }]
+      : []),
   ];
+  const waiting = [
+    toDecide ? `${plural(toDecide, "change waits", "changes wait")} for a decision` : "",
+    toFund
+      ? `${plural(toFund, "change waits", "changes wait")} for funding, needed ${changeDeadline({ campaign_end_at: campaign.end_at })}`
+      : "",
+    outOfDate
+      ? `${plural(outOfDate, "change", "changes")} can no longer be applied and must be rejected`
+      : "",
+  ].filter(Boolean);
   return (
-    <div className="staff-cols">
-      <div className="grid gap-6">
-        {campaign.status === "paused" ? (
-          <section className="staff-surface staff-note" aria-label="Paused">
-            {/* Every recorded pause is a budget pause; any other says what the server recorded. */}
-            <strong>
-              {campaign.pause?.kind === "budget" ? "Paused: out of budget" : "Paused"}
-            </strong>
-            {campaign.pause?.kind !== "budget" && campaign.pause?.reason
-              ? ` · ${campaign.pause.reason}`
-              : null}
-          </section>
-        ) : null}
-        <HeldUpNote commercial={commercial} />
-        {toDecide || toFund || outOfDate ? (
-          // A decision is Operations'; funding is Finance's: counted apart.
-          <section className="staff-surface staff-note">
-            <Link href={`/admin/campaigns/${campaign.id}?tab=changes`} className="staff-link">
-              {[
-                toDecide
-                  ? `${plural(toDecide, "change waits", "changes wait")} for a decision`
-                  : "",
-                toFund
-                  ? `${toFund} ${toFund === 1 ? "waits" : "wait"} for funding, needed ${changeDeadline({ campaign_end_at: campaign.end_at })}`
-                  : "",
-                outOfDate
-                  ? `${plural(outOfDate, "change", "changes")} can no longer be applied and must be rejected`
-                  : "",
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </Link>
-          </section>
-        ) : null}
-        <Panel title="Details">
-          <Facts items={items} />
-        </Panel>
-        {guaranteed ? (
-          <GuaranteePanel
-            campaign={campaign}
-            count={count}
-            given={funding?.items.filter(isFreeExtension)}
-            ownDateChange={[...(deciding?.items ?? []), ...(funding?.items ?? [])].find(
-              isOwnDateChange,
-            )}
-            canGive={canOperate}
-            retryHref={`/admin/campaigns/${campaign.id}`}
-          />
-        ) : null}
-      </div>
-      <Panel title="Description">
-        <p className="staff-note">{campaign.description || "—"}</p>
-      </Panel>
+    <div className="grid gap-6">
+      {/* Every recorded pause is a budget pause, said on the progress line; any other says why. */}
+      {campaign.status === "paused" &&
+      campaign.pause?.kind !== "budget" &&
+      campaign.pause?.reason ? (
+        <section className="staff-surface staff-note" aria-label="Paused">
+          Paused: {campaign.pause.reason}
+        </section>
+      ) : null}
+      <HeldUpNote commercial={commercial} />
+      {waiting.length ? (
+        // A decision is Operations'; funding is Finance's: a line each.
+        <section className="staff-surface staff-note" aria-label="Changes waiting">
+          <ul className="grid gap-1">
+            {waiting.map((line) => (
+              <li key={line}>
+                <Link href={`/admin/campaigns/${campaign.id}?tab=changes`} className="staff-link">
+                  {line}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      <section className="staff-surface" aria-label="Details">
+        <Facts items={items} />
+      </section>
+      {guaranteed ? (
+        <GuaranteePanel
+          campaign={campaign}
+          count={count}
+          given={funding?.items.filter(isFreeExtension)}
+          ownDateChange={[...(deciding?.items ?? []), ...(funding?.items ?? [])].find(
+            isOwnDateChange,
+          )}
+          canGive={canOperate}
+          retryHref={`/admin/campaigns/${campaign.id}`}
+        />
+      ) : null}
     </div>
   );
 }
+
+/** Where production stands, and what it waits for, a line each. */
+function production(
+  commercial: components["schemas"]["AdminCampaignCommercialRead"] | undefined,
+  cancelled: boolean,
+): ReactNode {
+  if (!commercial) return "Unavailable";
+  if (commercial.production_start) {
+    const started = `Started ${shortDay(commercial.production_start.started_at) ?? ""}`.trim();
+    return cancelled ? `${started}, then cancelled` : started;
+  }
+  if (Number(invoiceBalance(issuedInvoice(commercial))) > 0)
+    return "Waiting for the advertiser's payment";
+  const lines = [
+    commercial.funding_approved ? "" : "Waiting for funding approval",
+    commercial.printing_from ? `Can start after ${formatWhen(commercial.printing_from)}` : "",
+  ].filter(Boolean);
+  if (!lines.length) return "Not started";
+  return (
+    <span className="grid">
+      {lines.map((line) => (
+        <span key={line}>{line}</span>
+      ))}
+    </span>
+  );
+}
+
+/** What an accepted job waits for before it can start. */
+const waitsFor = (job: Job, read: components["schemas"]["AssignmentReadinessRead"] | undefined) =>
+  read || job.held_up_by ? jobBlocker(read, job.held_up_by) : "Couldn't check if it can start";
 
 async function CarsTab({
   api,
@@ -607,8 +651,6 @@ async function CarsTab({
   access,
   offset,
   here,
-  find,
-  area,
   all,
 }: {
   api: Api;
@@ -616,24 +658,30 @@ async function CarsTab({
   access: StaffAccess;
   offset: number;
   here: string;
-  find: boolean;
-  area?: District;
   /** Every job ever offered; otherwise Current (offered, accepted or running), decided by the server. */
   all: boolean;
 }) {
   const canJobs = access.can("assignments.manage");
   const canPhotos = access.can("installation.review");
   const canTrips = access.can("trip_checks.decide") || access.can("disputes.reply");
-  const [page, flags, photos] = await Promise.all([
+  // An approved campaign without Find cars, when what it lacks is Finance's part: any other
+  // reason (artwork, a pause) shows on its own tab.
+  const withoutTerms =
+    canJobs && !campaign.offerable && ["approved", "active"].includes(campaign.status)
+      ? readPayoutRules(campaign.id)
+          .then(({ data }) => data && !data.items.some((rule) => rule.status === "active"))
+          .catch(adminValueFailure)
+      : undefined;
+  const [noPayTerms, page, flags, photos] = await Promise.all([
+    withoutTerms,
     api
       .GET("/api/v1/admin/campaign-assignments", {
-        // While Find cars is open, the page number belongs to its list.
         params: {
           query: {
             campaign_id: campaign.id,
             ...(all ? {} : { scope: "current" as const }),
             limit: PAGE,
-            offset: find ? 0 : offset,
+            offset,
           },
         },
       })
@@ -656,6 +704,7 @@ async function CarsTab({
   for (const flag of flags ?? [])
     flagsByJob.set(flag.assignment_id, [...(flagsByJob.get(flag.assignment_id) ?? []), flag.id]);
   const photoFor = new Map((photos ?? []).map((item) => [item.assignment_id, item.id]));
+  const now = new Date();
   const root = `/admin/campaigns/${campaign.id}`;
   // Start job is offered only when the server says the job can start now; otherwise the
   // row says what it waits for, so the refusal is never met by pressing the button.
@@ -688,42 +737,37 @@ async function CarsTab({
         </Link>
       ),
     },
-    { key: "car", header: "Car", cell: (job) => job.vehicle?.plate_number ?? "—" },
+    { key: "car", header: "Car", cell: (job) => job.vehicle?.plate_number ?? NONE },
     {
       key: "status",
       header: "Job",
+      phone: "amount",
       cell: (job) => {
-        const quiet = job.activity_flags?.some(
-          (flag) => flag.flag_type === "inactivity" && flag.status === "open",
-        );
-        const early = earlyEndLine(job);
-        const stopped = tripsStoppedBy(job);
-        const newDesign = <NewDesignMark fitting={job.fitting} />;
-        // A running job on a paused campaign reads Campaign paused (D187), not Running.
-        if (job.status === "active" && campaign.status === "paused")
-          return (
-            <>
-              <Chip tone="gold">Campaign paused</Chip>
-              {newDesign}
-              {quiet ? <span className="staff-sub">Not driving 7+ days</span> : null}
-              {early ? <span className="staff-sub">{early}</span> : null}
-            </>
-          );
+        const look = jobLook(job, campaign.status);
         return (
-          <>
-            <span className="flex flex-wrap gap-1.5">
-              {stopped ? <Chip tone="red">{TRIPS_STOPPED}</Chip> : chip(JOB, job.status)}
-              {quiet ? <Chip tone="red">Not driving 7+ days</Chip> : null}
-              {newDesign}
-            </span>
-            {stopped ? <span className="staff-sub">{stopped}</span> : null}
-            {early ? <span className="staff-sub">{early}</span> : null}
-          </>
+          <span className="staff-chips">
+            <Chip tone={look.tone}>{look.label}</Chip>
+            <NewDesignMark fitting={job.fitting} />
+          </span>
         );
       },
+      // Why a job waits stands here, so the Action column holds only buttons.
+      notes: (job) => [
+        tripsStoppedBy(job),
+        isIdle(job) ? lastDrove(job, now) : null,
+        ...(job.fitting?.fit_by
+          ? fittingLines(job.fitting, job.held_up_by)
+          : [
+              canJobs && job.status === "accepted" && !readiness.get(job.id)?.ready
+                ? waitsFor(job, readiness.get(job.id))
+                : null,
+            ]),
+        ...earlyEndLines(job),
+        newDesignNote(job.fitting),
+      ],
     },
-    // Only when some car on this page has a trip under review (or the count failed to load).
-    ...(!flags || (page?.items ?? []).some((job) => flagsByJob.has(job.id))
+    // Only when some car on this page has a trip under review.
+    ...((page?.items ?? []).some((job) => flagsByJob.has(job.id))
       ? [
           {
             key: "trips",
@@ -731,8 +775,7 @@ async function CarsTab({
             align: "end" as const,
             cell: (job: Job) => {
               const open = flagsByJob.get(job.id) ?? [];
-              if (!flags) return "Unavailable";
-              if (!open.length) return "—";
+              if (!open.length) return NONE;
               return canTrips && open.length === 1 ? (
                 <Link href={`/admin/compliance/trips/${open[0]}`} className="staff-link staff-num">
                   1
@@ -765,25 +808,15 @@ async function CarsTab({
                       Review photos
                     </Link>
                   ) : null}
-                  {canJobs && job.status === "accepted" ? (
-                    readiness.get(job.id)?.ready ? (
-                      <ActionDialog
-                        label="Start job"
-                        variant="link"
-                        title={`Start ${job.driver_profile?.full_name ?? "this"}'s job?`}
-                        confirmLabel="Start job"
-                        action={startJobAction}
-                        hidden={{ assignment_id: job.id }}
-                      />
-                    ) : (
-                      <span className="text-muted">
-                        {job.fitting?.fit_by
-                          ? fittingStatus(job.fitting, job.held_up_by)
-                          : readiness.get(job.id) || job.held_up_by
-                            ? jobBlocker(readiness.get(job.id), job.held_up_by)
-                            : "Couldn't check if it can start"}
-                      </span>
-                    )
+                  {canJobs && job.status === "accepted" && readiness.get(job.id)?.ready ? (
+                    <ActionDialog
+                      label="Start job"
+                      variant="link"
+                      title={`Start ${job.driver_profile?.full_name ?? "this"}'s job?`}
+                      confirmLabel="Start job"
+                      action={startJobAction}
+                      hidden={{ assignment_id: job.id }}
+                    />
                   ) : null}
                   {canJobs && ["offered", "accepted", "active"].includes(job.status) ? (
                     <JobCancelDialog
@@ -804,11 +837,7 @@ async function CarsTab({
   ];
 
   return (
-    <div className="grid gap-6">
-      {find ? <Matching api={api} campaign={campaign} area={area} offset={offset} /> : null}
-      {canPhotos && !photos ? (
-        <Unavailable retryHref={here}>Couldn&apos;t load photos to review</Unavailable>
-      ) : null}
+    <div>
       <FilterChips
         label="Which cars"
         items={[
@@ -816,9 +845,19 @@ async function CarsTab({
           { href: `${root}?tab=cars&jobs=all`, label: "All", active: all },
         ]}
       />
+      {canPhotos && !photos ? (
+        <div className="staff-surface mb-6">
+          <Unavailable what="photos to review" retryHref={here} />
+        </div>
+      ) : null}
+      {page && !flags ? (
+        <div className="staff-surface mb-6">
+          <Unavailable what="trip reviews" retryHref={here} />
+        </div>
+      ) : null}
       <section className="staff-surface" aria-label="Cars">
         {!page ? (
-          <Unavailable retryHref={here} />
+          <Unavailable what="cars" retryHref={here} />
         ) : (
           <>
             <DataTable
@@ -828,17 +867,18 @@ async function CarsTab({
               columns={columns}
               stack="rows"
               empty={
-                <Empty>{all ? "No cars yet." : "No cars offered, accepted or running."}</Empty>
+                <div className="staff-state">
+                  <p>{all ? "No cars yet." : "No cars offered, accepted or running."}</p>
+                  {noPayTerms ? <p>You can find cars once Finance sets the pay terms.</p> : null}
+                </div>
               }
             />
-            <div className="px-4 pb-4 sm:px-6">
-              <Pagination
-                total={page.total}
-                limit={PAGE}
-                offset={find ? 0 : offset}
-                hrefFor={(next) => `${root}?tab=cars${all ? "&jobs=all" : ""}&offset=${next}`}
-              />
-            </div>
+            <ListFoot
+              total={page.total}
+              limit={PAGE}
+              offset={offset}
+              hrefFor={(next) => `${root}?tab=cars${all ? "&jobs=all" : ""}&offset=${next}`}
+            />
           </>
         )}
       </section>
@@ -878,42 +918,37 @@ async function Matching({
           Close
         </Link>
       </div>
-      <form role="search" aria-label="Find cars" className="staff-toolbar px-4 pt-4 sm:px-6">
-        <input type="hidden" name="tab" value="cars" />
-        <input type="hidden" name="find" value="1" />
-        <label>
-          Usually drives in
-          <select name="area" defaultValue={area ?? ""}>
-            <option value="">Any area</option>
-            {DISTRICTS.map((district) => (
-              <option key={district} value={district}>
-                {DISTRICT_NAMES[district]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="staff-toolbar-actions">
-          <button type="submit" className="staff-btn staff-btn-secondary">
-            Search
-          </button>
-          {area ? (
-            <Link href={`${root}?tab=cars&find=1`} className="staff-link px-2">
-              Clear
-            </Link>
-          ) : null}
-        </div>
-      </form>
-      <p className="staff-sub px-4 pb-2 sm:px-6">
-        Drivers who usually drive near the campaign come first, then those with fewer jobs now. A
-        car that already has an offer or a job on this campaign, or whose job here has ended,
-        isn&apos;t listed: it can&apos;t be offered this campaign again.
+      <div className="px-4 pt-4 sm:px-6">
+        <TableToolbar
+          label="Find cars"
+          autoApply
+          hidden={{ tab: "cars", find: "1" }}
+          filters={[
+            {
+              name: "area",
+              label: "Usually drives in",
+              value: area,
+              options: [
+                { value: "", label: "Any area" },
+                ...DISTRICTS.map((district) => ({
+                  value: district,
+                  label: DISTRICT_NAMES[district],
+                })),
+              ],
+            },
+          ]}
+        />
+      </div>
+      <p className="staff-sub mt-0 px-4 pb-2 sm:px-6">
+        Cars that already had an offer or a job here aren&apos;t listed.
       </p>
       {!page ? (
-        <Unavailable retryHref={href(offset)} />
+        <Unavailable what="cars to offer" retryHref={href(offset)} />
       ) : (
         <>
           <DataTable
             caption="Drivers and cars to offer"
+            stack="rows"
             rows={page.items}
             rowKey={(candidate) => candidate.fingerprint}
             empty={<Empty>No available drivers{area ? ` for ${DISTRICT_NAMES[area]}` : ""}.</Empty>}
@@ -933,37 +968,41 @@ async function Matching({
               {
                 key: "car",
                 header: "Car",
-                cell: (candidate) =>
-                  [candidate.vehicle_plate_number, candidate.vehicle_make, candidate.vehicle_model]
-                    .filter(Boolean)
-                    .join(" · "),
+                cell: (candidate) => candidate.vehicle_plate_number,
+                notes: (candidate) => [
+                  [candidate.vehicle_make, candidate.vehicle_model].filter(Boolean).join(" "),
+                ],
               },
               {
                 key: "areas",
                 header: "Usual areas",
                 cell: (candidate) =>
-                  candidate.near_areas.length ? (
-                    `Usually drives near: ${areaNames(candidate.near_areas)}`
-                  ) : (
-                    <span className="staff-sub">{areaNames(candidate.usual_areas)}</span>
+                  areaNames(
+                    candidate.near_areas.length ? candidate.near_areas : candidate.usual_areas,
                   ),
+                notes: (candidate) => [candidate.near_areas.length ? "Near this campaign" : null],
               },
               {
                 key: "jobs",
                 header: "Jobs now",
                 align: "end",
                 cell: (candidate) => (
-                  <span className="staff-num">{candidate.components.driver_load}</span>
+                  <span className="staff-num">
+                    {candidate.components.driver_load}
+                    <span className="sm:hidden">
+                      {candidate.components.driver_load === 1 ? " job now" : " jobs now"}
+                    </span>
+                  </span>
                 ),
               },
               {
-                key: "offer",
-                header: "Offer",
+                key: "action",
+                header: "Action",
                 align: "end",
                 cell: (candidate) => (
                   <ActionDialog
-                    label="Offer"
-                    variant="secondary"
+                    label="Offer a job"
+                    variant="link"
                     title={`Offer ${candidate.driver_name} a job`}
                     confirmLabel="Send offer"
                     action={offerJobAction}
@@ -983,9 +1022,7 @@ async function Matching({
               },
             ]}
           />
-          <div className="px-4 pb-4 sm:px-6">
-            <Pagination total={page.total} limit={PAGE} offset={offset} hrefFor={href} />
-          </div>
+          <ListFoot total={page.total} limit={PAGE} offset={offset} hrefFor={href} />
         </>
       )}
     </section>
@@ -1022,7 +1059,12 @@ async function ArtworkTab({
       .then(({ data }) => data?.items)
       .catch(adminValueFailure),
   ]);
-  if (!page || !designs) return <Unavailable retryHref={here} />;
+  if (!page || !designs)
+    return (
+      <div className="staff-surface">
+        <Unavailable what="the artwork" retryHref={here} />
+      </div>
+    );
   if (!page.items.length)
     return (
       <section className="staff-surface">
@@ -1053,14 +1095,8 @@ async function ArtworkTab({
               <div className="min-w-0">
                 <p className="font-semibold break-words">{creative.name}</p>
                 <p className="staff-sub">
-                  {creative.width_px && creative.height_px
-                    ? `${creative.width_px} × ${creative.height_px} px · `
-                    : ""}
-                  Updated {shortDay(creative.updated_at)}
-                </p>
-                <p className="staff-sub">
                   {newDesigns.has(creative.id)
-                    ? "New design. Its QR scans count under the design it replaces."
+                    ? "QR scans count under the design it replaces."
                     : `QR scans: ${formatCount(creative.qr_scans)}`}
                 </p>
               </div>
@@ -1121,7 +1157,9 @@ async function ChangesTab({
   return (
     <div className="grid gap-6">
       {!changes ? (
-        <Unavailable retryHref={here} />
+        <div className="staff-surface">
+          <Unavailable what="changes" retryHref={here} />
+        </div>
       ) : !changes.length ? (
         <section className="staff-surface">
           <Empty>No change requests waiting.</Empty>
@@ -1156,7 +1194,8 @@ async function ChangesTab({
           return (
             <Panel
               key={change.id}
-              title={isFreeExtension(change) ? "Free extra time" : "Change request"}
+              id={`change-${change.id}`}
+              title={changeTitle(change)}
               action={
                 change.campaign_ended_first ? (
                   <Chip>Not applied</Chip>
@@ -1174,8 +1213,13 @@ async function ChangesTab({
               ) : change.out_of_date ? (
                 <p className="staff-note">
                   {isFreeExtension(change)
-                    ? "The campaign's dates changed after this time was given, so it can no longer be applied. Operations can give extra time again on the Overview tab."
-                    : "The campaign changed after this request, so it can no longer be applied. Once it is rejected, the advertiser can send a new one."}
+                    ? "The campaign's dates changed, so this can no longer be applied."
+                    : "The campaign has changed, so this can no longer be applied."}{" "}
+                  {!canDecide
+                    ? "Operations must reject it."
+                    : isFreeExtension(change)
+                      ? "Reject it, then give extra time again on the Overview tab."
+                      : "Reject it so the advertiser can send a new one."}
                 </p>
               ) : funding ? (
                 <p className="staff-note">
@@ -1184,8 +1228,7 @@ async function ChangesTab({
                     : isCovered(change)
                       ? "The driver pay limit covers this now. Operations must apply it"
                       : whoActsNext(change)}{" "}
-                  {changeDeadline(change)}, when the campaign ends. After that this change
-                  can&apos;t be applied.
+                  {changeDeadline(change)}. After that this change can&apos;t be applied.
                 </p>
               ) : null}
               <CampaignChangeSummary
@@ -1194,7 +1237,7 @@ async function ChangesTab({
                 count={shortens(change) ? count : undefined}
               />
               {shortens(change) && !count ? (
-                <Unavailable retryHref={here}>Couldn&apos;t load the guarantee</Unavailable>
+                <Unavailable what="the guarantee" retryHref={here} />
               ) : null}
               {canDecide && !change.campaign_ended_first ? (
                 <div className="flex flex-wrap justify-end gap-2 px-4 pb-4 sm:px-6">
@@ -1213,16 +1256,16 @@ async function ChangesTab({
   );
 }
 
-async function ResultsTab({
+async function ReportsTab({
   api,
-  campaignId,
+  campaign,
   offset,
   here,
   staffId,
   canDownload,
 }: {
   api: Api;
-  campaignId: string;
+  campaign: Campaign;
   offset: number;
   here: string;
   staffId?: string;
@@ -1230,22 +1273,31 @@ async function ResultsTab({
 }) {
   const page = await api
     .GET("/api/v1/admin/reports", {
-      params: { query: { campaign_id: campaignId, limit: PAGE, offset } },
+      params: { query: { campaign_id: campaign.id, limit: PAGE, offset } },
     })
     .then(({ data }) => data)
     .catch(adminValueFailure);
   return (
-    <section aria-label="Results">
-      {staffId ? <RerunReportForm key={staffId} campaignId={campaignId} staffId={staffId} /> : null}
+    <section aria-label="Reports">
+      {/* A list that couldn't be read hides no action: the server decides what is due. */}
+      {staffId && (page?.total || reportDue(campaign)) ? (
+        <RerunReportForm
+          key={staffId}
+          campaignId={campaign.id}
+          staffId={staffId}
+          first={page?.total === 0}
+        />
+      ) : null}
       <div className="staff-surface">
         {!page ? (
-          <Unavailable retryHref={here} />
+          <Unavailable what="reports" retryHref={here} />
         ) : (
           <>
             <DataTable
               caption="Reports"
               rows={newestFirst(page.items)}
               rowKey={(report) => report.id}
+              stack="rows"
               empty={<Empty>No reports yet.</Empty>}
               columns={[
                 {
@@ -1253,13 +1305,13 @@ async function ResultsTab({
                   header: "Period",
                   cell: (report) => (
                     <span className="staff-num">
-                      {formatDateRange(report.start_date, report.end_date)}
+                      {dayRange(report.start_date, report.end_date)}
                     </span>
                   ),
                 },
                 {
                   key: "kind",
-                  header: "Kind",
+                  header: "Report",
                   cell: (report) => reportKind(report),
                 },
                 // Shown only when they tell rows apart: a re-run, or a report not ready.
@@ -1270,7 +1322,10 @@ async function ResultsTab({
                         header: "Version",
                         align: "end" as const,
                         cell: (report: (typeof page.items)[number]) => (
-                          <span className="staff-num">{report.version}</span>
+                          <span className="staff-num">
+                            <span className="sm:hidden">Version </span>
+                            {report.version}
+                          </span>
                         ),
                       },
                     ]
@@ -1280,9 +1335,10 @@ async function ResultsTab({
                       {
                         key: "status",
                         header: "Status",
+                        phone: "amount" as const,
                         cell: (report: (typeof page.items)[number]) =>
                           report.status === "ready" ? (
-                            <Chip tone="green">Ready</Chip>
+                            <Chip tone="quiet">Ready</Chip>
                           ) : report.status === "queued" ? (
                             <Chip tone="gold">Preparing</Chip>
                           ) : (
@@ -1306,14 +1362,12 @@ async function ResultsTab({
                   : []),
               ]}
             />
-            <div className="px-4 pb-4 sm:px-6">
-              <Pagination
-                total={page.total}
-                limit={PAGE}
-                offset={offset}
-                hrefFor={(next) => `/admin/campaigns/${campaignId}?tab=results&offset=${next}`}
-              />
-            </div>
+            <ListFoot
+              total={page.total}
+              limit={PAGE}
+              offset={offset}
+              hrefFor={(next) => `/admin/campaigns/${campaign.id}?tab=reports&offset=${next}`}
+            />
           </>
         )}
       </div>
@@ -1321,7 +1375,24 @@ async function ResultsTab({
   );
 }
 
-type CancellationRequest = { id: string; party_name: string; created_at: string };
+/**
+ * A week after the campaign starts, or at its end if sooner, the server has a report to make. A
+ * cancelled one ends when it stopped, a day this page doesn't read, so it may be due once started.
+ */
+function reportDue({ status, start_at, end_at }: Campaign, now = Date.now()): boolean {
+  if (!start_at || !end_at || !["active", "paused", "finished", "cancelled"].includes(status))
+    return false;
+  if (status === "cancelled") return now >= Date.parse(start_at);
+  return now >= Math.min(Date.parse(start_at) + 7 * 86_400_000, Date.parse(end_at));
+}
+
+type CancellationRequest = {
+  id: string;
+  party_name: string;
+  created_at: string;
+  /** The company's reason, its first message; missing when the conversation couldn't be read. */
+  words?: string;
+};
 
 /**
  * The cancellation request the page was opened from, when it is this campaign's and still
@@ -1342,7 +1413,10 @@ async function readCancellationRequest(
     request.category === "campaign_cancellation" &&
     request.campaign_id === campaignId &&
     request.with_operations
-    ? request
+    ? {
+        ...request,
+        words: request.messages.find((message) => message.author_side === "complainant")?.body,
+      }
     : undefined;
 }
 
@@ -1360,9 +1434,12 @@ async function findCancellationRequest(
     .then(({ data }) => data)
     .catch(adminValueFailure);
   const request = page?.items[0];
-  return request?.category === "campaign_cancellation" &&
-    request.campaign_id === campaignId &&
-    request.with_operations
-    ? request
-    : undefined;
+  if (
+    request?.category !== "campaign_cancellation" ||
+    request.campaign_id !== campaignId ||
+    !request.with_operations
+  )
+    return undefined;
+  // The list has no messages, so the request is read by its own id for the company's reason.
+  return (await readCancellationRequest(api, request.id, campaignId)) ?? request;
 }

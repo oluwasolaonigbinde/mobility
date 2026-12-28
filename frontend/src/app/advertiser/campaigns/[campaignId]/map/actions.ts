@@ -15,7 +15,7 @@ const ZONE_TYPES = ["target", "exclusion"] as const;
 
 const baseFields = {
   campaignId: z.string().uuid(),
-  name: z.string().trim().min(1, "Area name is required").max(255),
+  name: z.string().trim().min(1, "Give the area a name.").max(255),
   zoneType: z.enum(ZONE_TYPES),
 };
 
@@ -42,8 +42,13 @@ export interface ZoneActionState {
   unknownOutcome?: boolean;
 }
 
-function toState(error: unknown): ZoneActionState {
-  if (error instanceof ApiError && error.status < 500) return { error: publicActionError(error) };
+const NOT_SAVED = "This area couldn't be saved. Try again.";
+const NOT_REMOVED = "This area couldn't be removed. Try again.";
+
+/** `refused` is for an answer that says no; without an answer the result is unknown. */
+function toState(error: unknown, refused: string): ZoneActionState {
+  if (error instanceof ApiError && error.status < 500)
+    return { error: publicActionError(error, undefined, refused) };
   return {
     error:
       "The area change couldn't be confirmed. Reload to check your areas before making another change.",
@@ -59,9 +64,7 @@ export async function createZoneAction(
     // Give the precise geometry reason when that's what failed.
     const geomCheck = validateZoneGeometry(input.geometry);
     return {
-      error: !geomCheck.ok
-        ? geomCheck.reason
-        : (parsed.error.issues[0]?.message ?? "Invalid input"),
+      error: !geomCheck.ok ? geomCheck.reason : (parsed.error.issues[0]?.message ?? NOT_SAVED),
     };
   }
   try {
@@ -81,13 +84,13 @@ export async function createZoneAction(
       data.campaign_id !== parsed.data.campaignId ||
       !z.uuid().safeParse(data.id).success
     )
-      return toState(new Error("unconfirmed"));
+      return toState(new Error("unconfirmed"), NOT_SAVED);
     revalidatePath(`/advertiser/campaigns/${parsed.data.campaignId}/map`);
     revalidatePath("/advertiser/campaigns/new");
     return { zone: data };
   } catch (error) {
     unstable_rethrow(error);
-    return toState(error);
+    return toState(error, NOT_SAVED);
   }
 }
 
@@ -95,7 +98,7 @@ export async function updateZoneAction(
   input: z.input<typeof updateZoneSchema>,
 ): Promise<ZoneActionState> {
   const parsed = updateZoneSchema.safeParse(input);
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? NOT_SAVED };
   try {
     const api = createApiClient(await getSessionToken());
     const { data } = await api.PATCH("/api/v1/advertiser/campaigns/{campaign_id}/zones/{zone_id}", {
@@ -105,13 +108,13 @@ export async function updateZoneAction(
       body: { name: parsed.data.name, zone_type: parsed.data.zoneType },
     });
     if (!data || data.id !== parsed.data.zoneId || data.campaign_id !== parsed.data.campaignId)
-      return toState(new Error("unconfirmed"));
+      return toState(new Error("unconfirmed"), NOT_SAVED);
     revalidatePath(`/advertiser/campaigns/${parsed.data.campaignId}/map`);
     revalidatePath("/advertiser/campaigns/new");
     return { zone: data };
   } catch (error) {
     unstable_rethrow(error);
-    return toState(error);
+    return toState(error, NOT_SAVED);
   }
 }
 
@@ -129,7 +132,7 @@ export async function deleteZoneAction(
     });
   } catch (error) {
     unstable_rethrow(error);
-    return toState(error);
+    return toState(error, NOT_REMOVED);
   }
   revalidatePath(`/advertiser/campaigns/${parsed.data.campaignId}/map`);
   revalidatePath("/advertiser/campaigns/new");

@@ -5,7 +5,7 @@ const VIEW_LABELS: Record<string, string> = {
   back: "Back",
   left: "Left side",
   right: "Right side",
-  close_up: "Close-up of the branding",
+  close_up: "Close-up of the advert",
 };
 
 export function installationViewLabel(view: string): string {

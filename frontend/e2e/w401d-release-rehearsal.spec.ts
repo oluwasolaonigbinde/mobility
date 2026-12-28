@@ -32,17 +32,18 @@ test("W4-01D history, hold, dispute, outcome and fail-safe PWA rehearsal", async
   await expect(page.getByText("₦4,250.00", { exact: true })).toBeVisible();
   await expect(page.getByText("₦2,000.00", { exact: true })).toBeVisible();
   await expect(page.getByText("Paid 26 Aug", { exact: true })).toBeVisible();
-  await page.getByText("Trips", { exact: true }).click();
+  await page.locator("summary").filter({ hasText: "On hold – contact support" }).click();
   await page.locator(`a[href="/driver/earnings/trips/${heldTrip}"]`).click();
   await expect(page).toHaveURL(new RegExp(`/driver/earnings/trips/${heldTrip}$`));
   await expect(page.getByText("₦1,250.00", { exact: true }).first()).toBeVisible();
-  await expect(page.getByText("1 h 15 min in the campaign area · 12.5 miles")).toBeVisible();
+  await expect(page.getByText("1 h 15 min", { exact: true })).toBeVisible();
+  await expect(page.getByText("12.5 miles", { exact: true })).toBeVisible();
   await expect(page.getByText("No time counted on this trip.")).toHaveCount(0);
-  await expect(page.getByText("Route", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Trip check" })).toBeVisible();
 
   const message = "My signal dropped near the bridge; please review this trip.";
-  await page.getByLabel("Dispute message").fill(message);
-  await page.getByRole("button", { name: "Submit dispute" }).click();
+  await page.getByLabel("What happened on this trip?").fill(message);
+  await page.getByRole("button", { name: "Send dispute" }).click();
   await expect
     .poll(async () => {
       const result = await request.get(`http://127.0.0.1:38101/__test__/state?scope=${scope}`);
@@ -102,16 +103,16 @@ test("W4-01D history, hold, dispute, outcome and fail-safe PWA rehearsal", async
     await context.setOffline(true);
     await expect(page.getByText("₦4,250.00", { exact: true })).toHaveCount(0);
     await expect(page.getByText("Paid 26 Aug", { exact: true })).toHaveCount(0);
-    await expect(page.getByText("Reconnect to check earnings")).toBeVisible();
+    await expect(page.getByText("Reconnect to see your earnings.")).toBeVisible();
     await context.setOffline(false);
     await expect(page.getByText("Being checked", { exact: true })).toBeVisible();
-    await expect(page.getByText("Reconnect to check earnings")).toHaveCount(0);
+    await expect(page.getByText("Reconnect to see your earnings.")).toHaveCount(0);
 
     await context.setOffline(true);
     await page.goto("/driver/earnings");
     await expect(page.getByText("Reconnect to open Cardvert.")).toBeVisible();
     await expect(page.getByText(/₦1,250/)).toHaveCount(0);
-    await expect(page.getByLabel("Dispute message")).toHaveCount(0);
+    await expect(page.getByLabel("What happened on this trip?")).toHaveCount(0);
     const offlineMutation = await page.evaluate(async () => {
       try {
         await fetch("/api/notifications/read-all", { method: "POST" });

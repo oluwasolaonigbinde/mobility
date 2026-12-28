@@ -40,16 +40,19 @@ it("renders nothing unless the build flag is 1, and nothing on the review page",
   expect(screen.queryByRole("button", { name: "Feedback" })).toBeNull();
 });
 
-it("is a small round button on staff pages on a phone, still named Feedback", () => {
-  const { rerender } = render(<FeedbackWidget />);
-  const plain = screen.getByRole("button", { name: "Feedback" });
-  expect(plain.querySelector("svg")).toBeNull();
-  expect(plain.className).not.toContain("max-sm:size-11");
-  mocks.path = "/admin/finance/payouts";
-  rerender(<FeedbackWidget />);
+it("is a small round button on a phone everywhere, still named Feedback", () => {
+  render(<FeedbackWidget />);
   const round = screen.getByRole("button", { name: "Feedback" });
   expect(round.querySelector("svg")).not.toBeNull();
   expect(round.className).toContain("max-sm:size-11");
+});
+
+it("moves up while a staff page has its action bar", () => {
+  mocks.path = "/admin/compliance";
+  render(<FeedbackWidget />);
+  expect(screen.getByRole("button", { name: "Feedback" }).style.bottom).toContain(
+    "--feedback-lift",
+  );
 });
 
 it("prefills the signed-in name, sends a text note, and returns focus on close", async () => {
@@ -59,10 +62,9 @@ it("prefills the signed-in name, sends a text note, and returns focus on close",
   const dialog = screen.getByRole("dialog", { name: "Send feedback" });
   expect(dialog).toBeInTheDocument();
   await waitFor(() => expect(screen.getByLabelText("Your name")).toHaveValue("Ada Advertiser"));
-  expect(screen.getByLabelText("Current page")).toHaveValue("/advertiser");
-  await user.type(screen.getByLabelText("Feedback"), "The chart is hard to read.");
+  await user.type(screen.getByLabelText("Your feedback"), "The chart is hard to read.");
   await user.click(screen.getByRole("button", { name: "Send feedback" }));
-  expect(await screen.findByText("Thanks — feedback sent")).toBeInTheDocument();
+  expect(await screen.findByText("Thanks. Your feedback is sent.")).toBeInTheDocument();
   expect(sentCall()[0]).toBe("/api/feedback");
   expect(sentBody()).toEqual({
     name: "Ada Advertiser",
@@ -71,7 +73,7 @@ it("prefills the signed-in name, sends a text note, and returns focus on close",
     website: null,
     screenshot: null,
   });
-  await user.click(screen.getAllByRole("button", { name: "Close" })[0]!);
+  await user.click(screen.getByRole("button", { name: "Close" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Feedback" })).toHaveFocus());
 });
 
@@ -86,15 +88,14 @@ it("closes from the X in the corner without sending, except while sending", asyn
   await user.click(corner);
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(fetchMock).not.toHaveBeenCalled();
-  // While a note is on its way the X waits, as Cancel does.
+  // While a note is on its way the X waits.
   fetchMock.mockImplementationOnce(() => new Promise(() => {}));
   await user.click(screen.getByRole("button", { name: "Feedback" }));
   await waitFor(() => expect(screen.getByLabelText("Your name")).toHaveValue("Ada Advertiser"));
-  await user.type(screen.getByLabelText("Feedback"), "Slow.");
+  await user.type(screen.getByLabelText("Your feedback"), "Slow.");
   await user.click(screen.getByRole("button", { name: "Send feedback" }));
   expect(await screen.findByRole("button", { name: "Sending…" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Close" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
 });
 
 it("requires a name and feedback before sending", async () => {
@@ -103,8 +104,14 @@ it("requires a name and feedback before sending", async () => {
   render(<FeedbackWidget />);
   await user.click(screen.getByRole("button", { name: "Feedback" }));
   await user.click(screen.getByRole("button", { name: "Send feedback" }));
-  expect(screen.getByText("Enter your name")).toBeInTheDocument();
-  expect(screen.getByText("Enter your feedback")).toBeInTheDocument();
+  expect(screen.getAllByRole("alert").map((error) => error.textContent)).toEqual([
+    "Enter your name.",
+    "Enter your feedback.",
+  ]);
+  expect(screen.getByLabelText("Your name")).toHaveFocus();
+  await user.type(screen.getByLabelText("Your name"), "Ada");
+  await user.click(screen.getByRole("button", { name: "Send feedback" }));
+  expect(screen.getByLabelText("Your feedback")).toHaveFocus();
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
@@ -112,8 +119,8 @@ it("marks an area with a tap, sends the pin as fractions, and can remove the mar
   const user = userEvent.setup({ delay: null });
   render(<FeedbackWidget />);
   await user.click(screen.getByRole("button", { name: "Feedback" }));
-  await user.type(screen.getByLabelText("Feedback"), "Wrong total.");
-  await user.click(screen.getByRole("button", { name: "Mark area" }));
+  await user.type(screen.getByLabelText("Your feedback"), "Wrong total.");
+  await user.click(screen.getByRole("button", { name: "Mark a spot" }));
   const overlay = screen.getByRole("application");
   await act(async () => {
     overlay.dispatchEvent(
@@ -130,7 +137,7 @@ it("marks an area with a tap, sends the pin as fractions, and can remove the mar
     "data:image/jpeg;base64,AAAA",
   );
   await user.click(screen.getByRole("button", { name: "Send feedback" }));
-  await screen.findByText("Thanks — feedback sent");
+  await screen.findByText("Thanks. Your feedback is sent.");
   expect(sentBody().screenshot).toEqual({
     data_url: "data:image/jpeg;base64,AAAA",
     pin_x: 0.5,
@@ -144,8 +151,8 @@ it("blocks taps with a visible label while capturing, and files the note under t
   const user = userEvent.setup({ delay: null });
   const { rerender } = render(<FeedbackWidget />);
   await user.click(screen.getByRole("button", { name: "Feedback" }));
-  await user.type(screen.getByLabelText("Feedback"), "Wrong total.");
-  await user.click(screen.getByRole("button", { name: "Mark area" }));
+  await user.type(screen.getByLabelText("Your feedback"), "Wrong total.");
+  await user.click(screen.getByRole("button", { name: "Mark a spot" }));
   await act(async () => {
     screen.getByRole("application").dispatchEvent(new MouseEvent("click", { bubbles: true }));
   });
@@ -159,9 +166,8 @@ it("blocks taps with a visible label while capturing, and files the note under t
   await act(async () => finish("data:image/jpeg;base64,BBBB"));
   expect(await screen.findByRole("button", { name: "Remove mark" })).toBeInTheDocument();
   expect(screen.queryByTestId("feedback-capturing")).toBeNull();
-  expect(screen.getByLabelText("Current page")).toHaveValue("/advertiser");
   await user.click(screen.getByRole("button", { name: "Send feedback" }));
-  await screen.findByText("Thanks — feedback sent");
+  await screen.findByText("Thanks. Your feedback is sent.");
   expect(sentBody().page_path).toBe("/advertiser");
 });
 
@@ -170,10 +176,10 @@ it("Escape cancels marking, and a failed capture falls back to text only", async
   const user = userEvent.setup({ delay: null });
   render(<FeedbackWidget />);
   await user.click(screen.getByRole("button", { name: "Feedback" }));
-  await user.click(screen.getByRole("button", { name: "Mark area" }));
+  await user.click(screen.getByRole("button", { name: "Mark a spot" }));
   await user.keyboard("{Escape}");
   expect(screen.getByRole("dialog", { name: "Send feedback" })).toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Mark area" }));
+  await user.click(screen.getByRole("button", { name: "Mark a spot" }));
   await act(async () => {
     screen.getByRole("application").dispatchEvent(new MouseEvent("click", { bubbles: true }));
   });
@@ -182,7 +188,7 @@ it("Escape cancels marking, and a failed capture falls back to text only", async
       "We couldn't capture the screen. You can still send your feedback without it.",
     ),
   ).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Mark area" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Mark a spot" })).toBeInTheDocument();
 });
 
 it("shows rate-limit copy and keeps the note", async () => {
@@ -190,12 +196,12 @@ it("shows rate-limit copy and keeps the note", async () => {
   const user = userEvent.setup({ delay: null });
   render(<FeedbackWidget />);
   await user.click(screen.getByRole("button", { name: "Feedback" }));
-  await user.type(screen.getByLabelText("Feedback"), "Hello.");
+  await user.type(screen.getByLabelText("Your feedback"), "Hello.");
   await user.click(screen.getByRole("button", { name: "Send feedback" }));
   expect(
     await screen.findByText("You've sent a lot of feedback. Try again in a few minutes."),
   ).toBeInTheDocument();
-  expect(screen.getByLabelText("Feedback")).toHaveValue("Hello.");
+  expect(screen.getByLabelText("Your feedback")).toHaveValue("Hello.");
 });
 
 it("sits above the driver tab bar and lifts the panel above an on-screen keyboard", async () => {

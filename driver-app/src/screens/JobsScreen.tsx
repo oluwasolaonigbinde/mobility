@@ -1,21 +1,27 @@
-import { useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
+import { useRoute, type RouteProp } from "@react-navigation/native";
+import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { paidToText } from "@web/lib/apply/application-rules";
 import {
+  answerBy,
   assignmentStatusMeta as statusMeta,
+  canAcceptOffer,
   canLeaveJob,
   groupAssignments,
   jobCardState,
   jobDatesLine,
   jobExtension,
-  jobPayLine,
+  jobPay,
+  jobTitle,
+  NO_JOBS_YET,
   OFFER_EXTENSION_NOTE,
-  pastJobDates,
+  PAST_JOBS_SHOWN,
+  pastJob,
   type DriverAssignment,
 } from "@web/lib/driver/assignments";
 import { Button } from "../components/Button";
+import { CurrentJobProblem } from "../components/CurrentJobProblem";
 import { Disclosure } from "../components/Disclosure";
-import { Icon } from "../components/Icon";
 import { Notice } from "../components/Notice";
 import { Panel } from "../components/Panel";
 import { LoadingBlocks } from "../components/Skeleton";
@@ -26,7 +32,7 @@ import { loadJobs, type JobsView } from "../jobs/jobs-data";
 import { useDriverLink } from "../navigation/driver-links";
 import type { TabParamList } from "../navigation/types";
 import { useApiClients, useSession } from "../runtime/hooks";
-import { colors, fonts, radius, text } from "../theme/tokens";
+import { colors, figure, fonts, text } from "../theme/tokens";
 import { AssignmentActions } from "./jobs/AssignmentActions";
 import { InstallationPhotos } from "./jobs/InstallationPhotos";
 import { JobVisual } from "./jobs/JobArtwork";
@@ -36,10 +42,7 @@ import { useLoad, useReloadOnFocus } from "./use-load";
 
 type Ready = Extract<JobsView, { state: "ready" }>;
 
-const FIRST_UNAVAILABLE = {
-  title: "Your jobs can't be shown",
-  detail: "Cardvert couldn't load your current or finished jobs. Try again shortly.",
-};
+const ALL_JOBS = "/driver/assignments";
 
 /**
  * The website's driver Jobs page (`driver/(portal)/assignments/page.tsx`): current
@@ -63,7 +66,7 @@ export function JobsScreen() {
     return (
       <Screen>
         <AppText variant="h1">Jobs</AppText>
-        <Notice {...FIRST_UNAVAILABLE} />
+        <JobsUnavailable />
       </Screen>
     );
   if (result.state === "loading")
@@ -72,202 +75,235 @@ export function JobsScreen() {
         <LoadingBlocks />
       </Screen>
     );
-  const view: JobsView =
-    result.state === "ready" ? result.data : { state: "unavailable", ...FIRST_UNAVAILABLE };
+  const view: JobsView = result.state === "ready" ? result.data : { state: "unavailable" };
+  const one = selected && view.state === "ready" ? view.items[0] : undefined;
   return (
     <Screen onRefresh={reload} refreshing={reloading}>
-      <JobsContent view={view} reload={reload} />
+      <View>
+        {selected && view.state !== "missing" ? <AllJobs /> : null}
+        <AppText variant="h1">{one ? jobTitle(one) : "Jobs"}</AppText>
+      </View>
+      <JobsContent view={view} one={one} reload={reload} />
     </Screen>
   );
 }
 
-function JobsContent({ view, reload }: { view: JobsView; reload: () => void }) {
+const JobsUnavailable = ({ onRetry }: { onRetry?: () => void }) => (
+  <Notice title="Your jobs couldn't be loaded" detail="Try again shortly." onRetry={onRetry} />
+);
+
+/** The website's way back from one job to the list. */
+function AllJobs() {
   const openLink = useDriverLink();
-  if (view.state === "conflict")
+  return (
+    <TextLink title="← All jobs" accessibilityLabel="All jobs" onPress={() => openLink(ALL_JOBS)} style={styles.back} />
+  );
+}
+
+function JobsContent({ view, one, reload }: { view: JobsView; one?: DriverAssignment; reload: () => void }) {
+  const openLink = useDriverLink();
+  if (view.state === "conflict") return <CurrentJobProblem message={view.message} />;
+  if (view.state === "unavailable") return <JobsUnavailable onRetry={reload} />;
+  if (view.state === "missing")
     return (
-      <Panel>
-        <AppText role="alert">{view.message}</AppText>
-        <TextLink title="Contact support" onPress={() => openLink("/driver/help")} textStyle={styles.support} />
+      <Panel style={styles.empty}>
+        <AppText style={styles.center}>This job isn&apos;t on your account.</AppText>
+        <Button title="See all jobs" accessibilityRole="link" onPress={() => openLink(ALL_JOBS)} />
       </Panel>
-    );
-  if (view.state === "unavailable")
-    return view.title === "Photo status is unavailable" ? (
-      <Notice title={view.title} detail={view.detail} onRetry={reload} />
-    ) : (
-      <>
-        <AppText variant="h1">Jobs</AppText>
-        <Notice title={view.title} detail={view.detail} onRetry={reload} />
-      </>
     );
 
   const { current, offers, past } = groupAssignments(view.items);
   const card = (a: DriverAssignment) => <JobCard key={a.id} a={a} view={view} reload={reload} />;
+  const { note } = view;
   return (
     <>
-      <AppText variant="h1">Jobs</AppText>
-      {view.fleetNote ? (
+      {note ? (
         <Panel>
-          <AppText>{view.fleetNote}</AppText>
+          <AppText>{note.text}</AppText>
+          {note.link ? (
+            <TextLink
+              title={note.link}
+              onPress={() => openLink("/driver/profile#documents")}
+              style={styles.gap2}
+            />
+          ) : null}
         </Panel>
-      ) : null}
-      {view.items.length === 0 ? (
+      ) : view.items.length === 0 ? (
         <Panel style={styles.empty}>
-          <AppText variant="label" style={styles.center}>
-            No jobs yet
-          </AppText>
-          <AppText variant="muted" style={[styles.center, styles.gap1]}>
-            Job offers appear here once Terrax Media assigns your car.
-          </AppText>
+          <AppText style={styles.center}>{NO_JOBS_YET}</AppText>
         </Panel>
       ) : null}
-      {current.length ? (
-        <View accessibilityLabel="Current" role="region" style={styles.section}>
-          <AppText variant="h2" style={styles.sectionTitle}>
-            Current
-          </AppText>
-          {current.map(card)}
-        </View>
-      ) : null}
-      {offers.length ? (
-        <View accessibilityLabel="Offers" role="region" style={styles.section}>
-          <AppText variant="h2" style={styles.sectionTitle}>
-            Offers
-          </AppText>
-          {offers.map(card)}
-        </View>
-      ) : null}
-      {past.length ? (
-        <View accessibilityLabel="Past jobs" role="region" style={styles.section}>
-          <AppText variant="h2" style={styles.sectionTitle}>
-            Past jobs
-          </AppText>
-          <View role="list" style={styles.pastList}>
-            {past.map((a) => (
-              <PastJob key={a.id} a={a} />
-            ))}
-          </View>
-        </View>
-      ) : null}
+      {one ? (
+        past.length ? (
+          <PastJobs past={past} open />
+        ) : (
+          card(one)
+        )
+      ) : (
+        <>
+          {current.length ? (
+            <View accessibilityLabel="Current" role="region" style={styles.section}>
+              <AppText variant="h2" style={text.lg}>
+                Current
+              </AppText>
+              {current.map(card)}
+            </View>
+          ) : null}
+          {offers.length ? (
+            <View accessibilityLabel="Offers" role="region" style={styles.section}>
+              <AppText variant="h2" style={text.lg}>
+                Offers
+              </AppText>
+              {offers.map(card)}
+            </View>
+          ) : null}
+          {past.length ? (
+            <View accessibilityLabel="Past jobs" role="region" style={styles.section}>
+              <AppText variant="h2" style={text.lg}>
+                Past jobs
+              </AppText>
+              <PastJobs past={past} />
+            </View>
+          ) : null}
+        </>
+      )}
     </>
   );
 }
 
 function JobTerms({ a }: { a: DriverAssignment }) {
+  const { amount, rule } = jobPay(a);
   return (
-    <>
-      <View style={styles.terms}>
-        <Icon name="wallet" />
-        <AppText style={styles.termsText}>{jobPayLine(a)}</AppText>
-      </View>
-      {a.paid_to ? (
-        <AppText variant="small" style={styles.gap1}>
-          {paidToText(a.paid_to)}
+    <View style={styles.terms}>
+      <AppText style={styles.amount}>{amount}</AppText>
+      {rule ? (
+        <AppText variant="small" style={styles.sentence}>
+          {rule}
         </AppText>
       ) : null}
-    </>
+      {a.paid_to ? <AppText variant="small">{paidToText(a.paid_to)}</AppText> : null}
+    </View>
   );
 }
 
 function JobCard({ a, view, reload }: { a: DriverAssignment; view: Ready; reload: () => void }) {
-  const navigation = useNavigation();
-  const evidence = view.evidence.get(a.id);
-  const { sentence, readyToDrive } = jobCardState({
+  const { sentence, photos, drive } = jobCardState({
     a,
-    policy: view.policy,
-    evidence,
+    evidence: view.evidence.get(a.id),
     activeId: view.activeId,
     photoStatus: view.photoStatus,
     tripsPaused: view.tripsPaused,
+    onTrip: view.onTrip,
     now: view.now,
   });
-  const meta = statusMeta[a.status];
-  const actions = (
-    <AssignmentActions
-      assignmentId={a.id}
-      campaignName={a.campaign?.name ?? "this job"}
-      status={a.status}
-      canAccept={a.status === "active" ? undefined : Boolean(a.offer_terms && a.offer_terms_sha256)}
-      onChanged={reload}
-    />
-  );
+  const offer = a.status === "offered";
+  const canAccept = !offer || canAcceptOffer(a);
+  const answer = canAccept ? answerBy(a) : null;
   return (
     <Panel>
-      <View style={styles.sentence}>
-        <AppText variant="small" style={styles.sentenceText}>
+      <View style={styles.cardHead}>
+        <AppText variant="h3" style={[text.base, styles.flex]}>
+          {a.campaign?.name ?? "Campaign"}
+        </AppText>
+        {/* A running job and an offer are named by the heading above them. */}
+        {a.status === "accepted" ? (
+          <StatusChip tone={statusMeta.accepted.tone} label={statusMeta.accepted.label} />
+        ) : null}
+      </View>
+      {canAccept ? (
+        <AppText variant="muted" style={styles.gap1}>
+          {jobDatesLine(a)}
+        </AppText>
+      ) : null}
+      {answer ? (
+        <AppText variant="label" style={styles.gap1}>
+          {answer}
+        </AppText>
+      ) : null}
+      <AppText variant="muted" style={styles.gap1}>
+        Car {a.vehicle?.plate_number ?? "—"}
+      </AppText>
+      {sentence ? (
+        <AppText variant="small" style={[styles.sentence, styles.gap3]}>
           {sentence}
         </AppText>
-      </View>
-      <View style={styles.cardHead}>
-        <View style={styles.flex}>
-          <AppText variant="h3" style={styles.cardTitle}>
-            {a.campaign?.name ?? "Campaign"}
-          </AppText>
-          <AppText variant="muted" style={styles.gap1}>
-            {jobDatesLine(a)}
-          </AppText>
-          <AppText variant="muted" style={styles.gapHalf}>
-            Car {a.vehicle?.plate_number ?? "—"}
-          </AppText>
-        </View>
-        {/* Every card under Offers is an offer; the heading already says so. */}
-        {a.status !== "offered" ? <StatusChip tone={meta.tone} label={meta.label} /> : null}
-      </View>
-      <JobTerms a={a} />
-      <JobExtension view={jobExtension(a)} onChanged={reload} />
-      {a.status === "offered" ? (
-        <AppText variant="small" style={styles.gap3}>
+      ) : null}
+      <JobExtension view={jobExtension(a)} onChanged={reload} style={styles.gap4} />
+      {offer ? null : (
+        <InstallationPhotos
+          a={a}
+          requiredViews={view.policy.required_views}
+          task={photos}
+          drive={drive}
+          onSent={reload}
+        />
+      )}
+      {canAccept ? <JobTerms a={a} /> : null}
+      {offer && canAccept ? (
+        <AppText variant="small" style={[styles.sentence, styles.gap3]}>
           {OFFER_EXTENSION_NOTE}
         </AppText>
       ) : null}
-      <JobVisual a={a} />
-      <InstallationPhotos
-        a={a}
-        requiredViews={view.policy.required_views}
-        latestEvidenceStatus={evidence?.status}
-        rejectionReason={evidence?.rejection_reason ?? undefined}
-        approvedUntil={evidence?.approved_until ?? undefined}
-        onSent={reload}
-      />
-      {readyToDrive ? (
-        <Button
-          title="Go to the Home tab →"
-          size="large"
-          accessibilityRole="link"
-          style={styles.gap4}
-          onPress={() => navigation.navigate("Portal", { screen: "Home" })}
+      {canAccept ? <JobVisual a={a} /> : null}
+      {offer || canLeaveJob(a) ? (
+        <AssignmentActions
+          assignmentId={a.id}
+          campaignName={a.campaign?.name ?? "this job"}
+          status={a.status}
+          canAccept={canAccept}
+          onChanged={reload}
         />
       ) : null}
-      {canLeaveJob(a) ? (
-        <Disclosure summary="Job options" style={styles.options}>
-          {actions}
-        </Disclosure>
-      ) : ["active", "accepted", "finished"].includes(a.status) ? null : (
-        actions
-      )}
     </Panel>
   );
 }
 
-function PastJob({ a }: { a: DriverAssignment }) {
-  const { ended, summary, detail } = pastJobDates(a);
+/** Past jobs in one list, the newest first and the rest behind one button. */
+function PastJobs({ past, open = false }: { past: DriverAssignment[]; open?: boolean }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? past : past.slice(0, PAST_JOBS_SHOWN);
+  return (
+    <Panel style={styles.past}>
+      <View role="list">
+        {shown.map((a, index) => (
+          <PastJob key={a.id} a={a} open={open} divided={index > 0} />
+        ))}
+      </View>
+      {shown.length < past.length ? (
+        <TextLink
+          title={`Show all ${past.length}`}
+          role="button"
+          onPress={() => setAll(true)}
+          style={[styles.pastMore, styles.divider]}
+        />
+      ) : null}
+    </Panel>
+  );
+}
+
+function PastJob({ a, open, divided }: { a: DriverAssignment; open: boolean; divided: boolean }) {
+  const { ended, row, facts } = pastJob(a);
   const meta = statusMeta[a.status];
   return (
-    <View role="listitem" style={styles.past}>
+    <View role="listitem" style={[styles.pastRow, divided ? styles.divider : null]}>
       <Disclosure
+        open={open}
         summary={
           <View style={styles.pastSummary}>
             <View style={styles.flex}>
               <AppText variant="label">{a.campaign?.name ?? "Campaign"}</AppText>
-              <AppText style={styles.pastLine}>
-                {summary} · Car {a.vehicle?.plate_number ?? "—"}
-              </AppText>
+              <AppText variant="muted">{row}</AppText>
             </View>
             {!ended ? <StatusChip tone={meta.tone} label={meta.label} /> : null}
           </View>
         }
       >
         <View style={styles.pastDetail}>
-          <AppText variant="muted">{detail}</AppText>
+          {facts.map((fact) => (
+            <AppText key={fact} variant="muted" style={styles.sentence}>
+              {fact}
+            </AppText>
+          ))}
           <JobTerms a={a} />
         </View>
       </Disclosure>
@@ -276,34 +312,23 @@ function PastJob({ a }: { a: DriverAssignment }) {
 }
 
 const styles = StyleSheet.create({
-  support: { color: colors.green, fontFamily: fonts.sansSemibold },
-  empty: { padding: 24 },
+  back: { alignSelf: "flex-start" },
+  empty: { padding: 24, gap: 12, alignItems: "center" },
   center: { textAlign: "center" },
   gap1: { marginTop: 4 },
-  gapHalf: { marginTop: 2 },
+  gap2: { marginTop: 8 },
   gap3: { marginTop: 12 },
   gap4: { marginTop: 16 },
   section: { gap: 12 },
-  sectionTitle: { ...text.lg },
-  pastList: { gap: 8 },
-  sentence: { marginBottom: 16, borderRadius: 12, backgroundColor: "#f0f7ed", padding: 12 },
-  sentenceText: { lineHeight: 24 },
+  sentence: { lineHeight: 24 },
   cardHead: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
   flex: { flex: 1, minWidth: 0 },
-  cardTitle: { ...text.base },
-  terms: { marginTop: 12, flexDirection: "row", alignItems: "center", gap: 8 },
-  termsText: { ...text.base, flexShrink: 1, fontFamily: fonts.sansSemibold },
-  options: { marginTop: 16, borderTopWidth: 1, borderTopColor: colors.edge, paddingTop: 4 },
-  past: { borderWidth: 1, borderColor: colors.edge, borderRadius: radius.lg, backgroundColor: colors.panel },
-  pastSummary: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  pastLine: { ...text.xs, color: colors.muted },
-  pastDetail: { borderTopWidth: 1, borderTopColor: colors.edge, paddingHorizontal: 16, paddingBottom: 16, paddingTop: 4 },
+  terms: { marginTop: 16, gap: 4 },
+  amount: { ...text.base, ...figure, fontFamily: fonts.sansSemibold },
+  past: { padding: 0, overflow: "hidden" },
+  pastRow: { paddingHorizontal: 20, paddingVertical: 6 },
+  divider: { borderTopWidth: 1, borderTopColor: colors.edge },
+  pastMore: { paddingHorizontal: 20 },
+  pastSummary: { flexDirection: "row", alignItems: "center", gap: 8 },
+  pastDetail: { paddingBottom: 10 },
 });

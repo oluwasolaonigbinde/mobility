@@ -1,40 +1,69 @@
 import { useRef, useState } from "react";
-import { uploadCreativeFile, type CreativeUploadPhase } from "./creative-upload";
+import type { FilePickerState } from "@/components/ui/file-picker";
+import {
+  creativeUploadMessage,
+  uploadCreativeFile,
+  type CreativeUploadPhase,
+} from "./creative-upload";
 
-type CreativeUpload = {
-  phase?: CreativeUploadPhase;
-  error?: string;
-  /** The chosen file, once it is stored and passed its safety check. */
-  stored?: { name: string; storedFileId: string; creativeType: "image" | "pdf" };
+/** The chosen file, once it is stored and passed its safety check. */
+type StoredCreative = {
+  name: string;
+  storedFileId: string;
+  creativeType: "image" | "pdf";
 };
+
+interface CreativeUpload {
+  /** How far it has got, as the file picker shows it. */
+  state: FilePickerState;
+  error?: string;
+  stored?: StoredCreative;
+}
+
+const PICKER_STATE: Record<CreativeUploadPhase, FilePickerState> = {
+  hashing: "uploading",
+  uploading: "uploading",
+  scanning: "checking",
+  clean: "uploaded",
+};
+
+/** What the artwork file picker accepts. */
+export const ARTWORK_TYPES = "image/png,image/jpeg,image/webp,application/pdf";
+/** The same in words, for the picker's label. */
+export const ARTWORK_LIMITS = "PNG, JPEG, WebP or PDF, up to 25 MB";
 
 /** One artwork file, uploaded as soon as it is chosen. */
 export function useCreativeUpload() {
-  const [state, setState] = useState<CreativeUpload>({});
+  const [upload, setUpload] = useState<CreativeUpload>({ state: "idle" });
   const request = useRef<{ fingerprint: string; id: string } | undefined>(undefined);
   // Only the most recently chosen file may be used; an earlier upload can finish later.
   const generation = useRef(0);
 
-  async function upload(file: File | undefined) {
+  /** The stored file, or nothing when it failed or another file was chosen meanwhile. */
+  async function choose(file: File | undefined): Promise<StoredCreative | undefined> {
     const current = ++generation.current;
     const set = (next: CreativeUpload) => {
-      if (current === generation.current) setState(next);
+      if (current === generation.current) setUpload(next);
     };
-    if (!file) return set({});
+    if (!file) return void set({ state: "idle" });
     const fingerprint = `${file.name}:${file.type}:${file.size}:${file.lastModified}`;
     // The same file chosen again after a failure continues its upload.
     if (request.current?.fingerprint !== fingerprint)
       request.current = { fingerprint, id: crypto.randomUUID() };
-    set({ phase: "hashing" });
+    set({ state: "uploading" });
     try {
-      const stored = await uploadCreativeFile(file, (phase) => set({ phase }), {
-        clientRequestId: request.current.id,
-      });
-      set({ phase: "clean", stored: { name: file.name, ...stored } });
+      const stored = {
+        name: file.name,
+        ...(await uploadCreativeFile(file, (phase) => set({ state: PICKER_STATE[phase] }), {
+          clientRequestId: request.current.id,
+        })),
+      };
+      set({ state: "uploaded", stored });
+      return current === generation.current ? stored : undefined;
     } catch (error) {
-      set({ error: error instanceof Error ? error.message : "The upload failed. Try again." });
+      set({ state: "failed", error: creativeUploadMessage(error) });
     }
   }
 
-  return [state, upload] as const;
+  return [upload, choose] as const;
 }

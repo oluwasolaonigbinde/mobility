@@ -108,9 +108,10 @@ const carPage = (vehicleId = CAR) =>
   render$(CarReviewPage({ params: Promise.resolve({ vehicleId }) }));
 const driverPage = (driverId = DRIVER) =>
   render$(DriverReviewPage({ params: Promise.resolve({ driverId }) }));
-const fact = (panel: string, label: string) =>
-  within(screen.getByRole("region", { name: panel })).getByText(label, { selector: "dt" })
-    .nextElementSibling;
+const fact = (label: string) =>
+  within(screen.getByRole("region", { name: "Details to check" })).getByText(label, {
+    selector: "dt",
+  }).nextElementSibling;
 
 beforeEach(() => {
   mocks.notFound.mockReset().mockImplementation(() => {
@@ -123,19 +124,35 @@ it("shows a waiting car with its documents, car and driver facts, and both decis
   mocks.place = { index: 1, total: 3, next: "/n", after: "/n" };
   await carPage();
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("ABJ-482-KD");
-  expect(screen.getByText(/^Waiting \d+ days?$/)).toBeVisible();
-  expect(screen.queryByText(/Renewal/)).toBeNull();
-  expect(fact("Car", "Make and model")).toHaveTextContent("Toyota Corolla");
-  expect(fact("Car", "Colour")).toHaveTextContent("Silver");
-  expect(fact("Driver", "Identity")).toHaveTextContent("In review");
-  expect(fact("Driver", "Usual areas")).toHaveTextContent("Jabi, Wuse II");
+  expect(screen.getByText(/^Car review, received \w{3}.30.Nov$/)).toBeVisible();
+  expect(fact("Make and model")).toHaveTextContent("Toyota Corolla");
+  expect(fact("Colour")).toHaveTextContent("Silver");
+  expect(fact("Identity")).toHaveTextContent("In review");
+  expect(fact("Usual areas")).toHaveTextContent("Jabi, Wuse II");
+  expect(screen.queryByText("Papers must name")).toBeNull();
   expect(screen.getByRole("link", { name: "Emeka Nwankwo" })).toHaveAttribute(
     "href",
     `/admin/drivers/${DRIVER}`,
   );
   expect(screen.getByText("Registration")).toBeVisible();
   expect(screen.getByText(/1 of 3/)).toBeVisible();
-  expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Show documents" })).toBeEnabled();
+});
+
+it("says whose name a fleet car's papers must carry, and when that could not be read", async () => {
+  setup(["vehicle_documents.decide"]);
+  mocks.routes[PROFILE] = { ...(mocks.routes[PROFILE] as object), fleet_name: "Eko Cabs" };
+  const first = await carPage();
+  expect(fact("Papers must name")).toHaveTextContent("Eko Cabs");
+  first.unmount();
+  mocks.routes[PROFILE] = new Error("offline");
+  await carPage();
+  expect(fact("Papers must name")).toHaveTextContent("Unavailable. Try again");
+  expect(fact("Usual areas")).toHaveTextContent("Unavailable. Try again");
+  expect(screen.getAllByRole("link", { name: "Try again" })[0]).toHaveAttribute(
+    "href",
+    `/admin/compliance/cars/${CAR}`,
+  );
 });
 
 it.each([
@@ -149,14 +166,14 @@ it.each([
     vehicles: [carStage({ version: 2 })],
   };
   await carPage();
-  expect(fact("Driver", "Identity")).toHaveTextContent(words);
-  expect(screen.getByText(/^Renewal · Waiting/)).toBeVisible();
+  expect(fact("Identity")).toHaveTextContent(words);
+  expect(screen.getByText(/^Car renewal, received /)).toBeVisible();
 });
 
 it("shows a car's review without decisions to staff who cannot decide", async () => {
   setup([]);
   await carPage();
-  expect(screen.getByRole("region", { name: "Car" })).toBeVisible();
+  expect(fact("Colour")).toHaveTextContent("Silver");
   expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
 });
 
@@ -179,12 +196,14 @@ it("says a car review is unavailable when the car or its documents cannot be rea
   setup(["vehicle_documents.decide"]);
   mocks.routes[DOCUMENTS] = new Error("offline");
   await carPage();
-  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load the car's documents.");
 
   document.body.innerHTML = "";
   mocks.routes[VEHICLE] = new Error("offline");
   await carPage();
-  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load this car.");
+  expect(screen.getByRole("heading", { level: 1, name: "Car review" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Reviews" })).toBeVisible();
 });
 
 it("is not found for a malformed car id or a car the server does not know", async () => {
@@ -204,16 +223,18 @@ it("returns the workspace's refusal on both reviews", async () => {
   expect(screen.getByText("Not your workspace")).toBeVisible();
 });
 
-it("shows an applicant Finance has checked with the application line and both decisions", async () => {
+it("shows an applicant Finance has checked with the day it was received", async () => {
   setup(["identity.decide", "drivers.status"]);
   await driverPage();
-  expect(screen.getByRole("list", { name: "Application" })).toBeVisible();
-  expect(fact("Person", "Driver agreement")).toHaveTextContent(/^Version 2026-10 · /);
-  expect(fact("Person", "Usual areas")).toHaveTextContent("Jabi, Wuse II");
-  expect(screen.getByRole("button", { name: "Ask for changes" })).toBeDisabled();
+  expect(screen.getByText(/^Driver application, received \w{3}.30.Nov$/)).toBeVisible();
+  expect(fact("Driver agreement")).toHaveTextContent(/^Accepted \w{3}.29.Nov \(version 2026-10\)$/);
+  expect(fact("Usual areas")).toHaveTextContent("Jabi, Wuse II");
+  expect(screen.getByRole("button", { name: "Show documents" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "More actions" }));
   fireEvent.click(screen.getByRole("menuitem", { name: "Don't approve" }));
-  expect(screen.getByRole("dialog", { name: "Don't approve Emeka Nwankwo?" })).toBeVisible();
+  expect(screen.getByRole("dialog", { name: "Don't approve Emeka Nwankwo?" })).toHaveTextContent(
+    "This closes the application for good. The driver isn't told.",
+  );
 });
 
 it("marks a renewal, an agreement not recorded, and offers no rejection to others", async () => {
@@ -225,9 +246,8 @@ it("marks a renewal, an agreement not recorded, and offers no rejection to other
     vehicles: [],
   };
   await driverPage();
-  expect(screen.getByText(/^Renewal · Waiting/)).toBeVisible();
-  expect(screen.queryByRole("list", { name: "Application" })).toBeNull();
-  expect(fact("Person", "Driver agreement")).toHaveTextContent("Not recorded");
+  expect(screen.getByText(/^Driver renewal, received /)).toBeVisible();
+  expect(fact("Driver agreement")).toHaveTextContent("Not recorded");
   expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
 });
 
@@ -240,19 +260,21 @@ it("says there is nothing to review for a driver who is not waiting", async () =
   };
   await driverPage();
   expect(screen.getByText(/Nothing to review for this driver\./)).toBeVisible();
-  expect(screen.queryByText("Driver", { selector: ".staff-chip" })).toBeNull();
+  expect(screen.queryByText(/received/)).toBeNull();
 });
 
 it("says a driver review is unavailable when the driver or documents cannot be read", async () => {
   setup(["identity.decide"]);
   mocks.routes[DOCUMENTS] = new Error("offline");
   await driverPage();
-  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load the driver's documents.");
 
   document.body.innerHTML = "";
   mocks.routes[PROFILE] = new Error("offline");
   await driverPage();
-  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load this driver.");
+  expect(screen.getByRole("heading", { level: 1, name: "Driver review" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Reviews" })).toBeVisible();
 });
 
 it("is not found for a malformed driver id or a driver the server does not know", async () => {
@@ -263,7 +285,7 @@ it("is not found for a malformed driver id or a driver the server does not know"
 });
 
 it.each([
-  ["applied", "The driver has not sent everything yet."],
+  ["applied", "Waiting for the driver's documents."],
   ["not_approved", "This application was not approved."],
 ])("shows no evidence, decision or read while the review is closed (%s)", async (stage, words) => {
   setup(["identity.decide", "vehicle_documents.decide", "drivers.status"]);
@@ -278,7 +300,7 @@ it.each([
     expect(container).toHaveTextContent(words);
     expect(screen.getByRole("link", { name: "Open driver" })).toBeVisible();
     expect(screen.queryAllByRole("button")).toHaveLength(0);
-    expect(screen.queryByText(/^Waiting/)).toBeNull();
+    expect(screen.queryByText(/received/)).toBeNull();
     unmount();
   }
 });

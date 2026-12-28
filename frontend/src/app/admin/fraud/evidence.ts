@@ -1,7 +1,7 @@
 /**
  * Turn a trip review's detection evidence into short sentences staff can read.
  * Keys come from the detectors in app/services/trip_analytics.py; unrecognised
- * checks use a plain fallback. Seed bookkeeping keys are hidden.
+ * checks use a plain fallback, and keys without words are left out.
  */
 
 type Evidence = Record<string, unknown>;
@@ -14,23 +14,27 @@ const reasons: Record<string, string> = {
   route_replay: "Route matches an earlier trip",
   physical_spot_check_failed: "An in-person check found a problem",
 };
-export function tripReviewReason(flagType: string, evidence?: Evidence | null) {
-  const title = reasons[flagType] ?? "Other check";
-  const numbers = readableEvidence(evidence);
-  return [title, ...numbers].join(" · ");
-}
 
 const EXCLUDED = "in an excluded area";
 
+/** The check's own number line ("Top speed 260 km/h (limit 198 km/h)"), which already names it. */
+const SAYS_IT: Record<string, (line: string) => boolean> = {
+  impossible_speed: (line) => line.startsWith("Top speed "),
+  stationary_trip: (line) => line.startsWith("Stationary for "),
+  excessive_ping_gap: (line) => line.startsWith("Longest gap "),
+  exclusion_zone_presence: (line) => line.endsWith(EXCLUDED),
+  route_replay: (line) => line.startsWith("Same route as "),
+};
+
 /**
- * "Why it was flagged": the check's name, then its numbers, without saying the same thing
- * twice ("1.3 km, 15 min in an excluded area" already names the excluded-area check).
+ * "Why it was flagged": the check's name, then its numbers. The name is left out only where
+ * the check's own number says it; a note or a lesser number alone never replaces it.
  */
 export function tripReviewLines(flagType: string, evidence?: Evidence | null): string[] {
   const numbers = readableEvidence(evidence);
-  const said =
-    flagType === "exclusion_zone_presence" && numbers.some((line) => line.endsWith(EXCLUDED));
-  return said ? numbers : [reasons[flagType] ?? "Other check", ...numbers];
+  return numbers.some((line) => SAYS_IT[flagType]?.(line))
+    ? numbers
+    : [reasons[flagType] ?? "Other check", ...numbers];
 }
 
 // Matched trips are listed on their own (see matchedTripIds); the detector version is internal.
@@ -203,6 +207,17 @@ const RULES: Rule[] = [
   },
 ];
 
+/** Known facts that came without the numbers their own sentence needs. */
+const LABELS: Record<string, string> = {
+  staff_context: "Staff note",
+  offending_segment_count: "Stretches over the speed limit",
+  start_end_distance_m: "Distance from start (m)",
+  stationary_seconds: "Time stopped (seconds)",
+  future_skew_seconds: "Clock difference (seconds)",
+  gap_count: "Location gaps",
+  exclusion_zone_seconds: "Time in an excluded area (seconds)",
+};
+
 function fallbackValue(value: unknown): string {
   let rendered: string;
   if (typeof value === "string")
@@ -227,20 +242,8 @@ export function readableEvidence(evidence: Evidence | null | undefined): string[
     lines.push(line);
     for (const key of rule.keys) delete remaining[key];
   }
-  for (const [key, value] of Object.entries(remaining)) {
-    const label =
-      (
-        {
-          staff_context: "Staff note",
-          offending_segment_count: "Stretches over the speed limit",
-          start_end_distance_m: "Distance from start (m)",
-          stationary_seconds: "Time stopped (seconds)",
-          future_skew_seconds: "Clock difference (seconds)",
-          gap_count: "Location gaps",
-          exclusion_zone_seconds: "Time in an excluded area (seconds)",
-        } as Record<string, string>
-      )[key] ?? "Other";
-    lines.push(`${label}: ${fallbackValue(value)}`);
-  }
+  // A key with no words here means nothing to a reviewer, so it is left out.
+  for (const [key, label] of Object.entries(LABELS))
+    if (key in remaining) lines.push(`${label}: ${fallbackValue(remaining[key])}`);
   return lines;
 }

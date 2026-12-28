@@ -8,7 +8,7 @@ describe("installationViewLabel", () => {
       "Back",
       "Left side",
       "Right side",
-      "Close-up of the branding",
+      "Close-up of the advert",
     ]);
     expect(installationViewLabel("rear_window")).toBe("Rear window");
   });

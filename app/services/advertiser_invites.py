@@ -301,7 +301,7 @@ async def send_login_invite(
 def invalid_invite() -> AppError:
     return AppError(
         "ADVERTISER_INVITE_INVALID",
-        "This invite link is invalid, expired, or already used. Ask Terrax for a new invite.",
+        "This invite link is invalid, expired, or already used. Ask Terrax Media for a new invite.",
         status_code=400,
     )
 

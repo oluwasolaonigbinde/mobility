@@ -1,18 +1,20 @@
 import Link from "next/link";
 import { ActionDialog } from "@/components/staff/action-dialog";
+import { ListFoot } from "@/components/staff/list-foot";
+import { PortalIcon } from "@/components/brand/portal-icon";
 import { Chip } from "@/components/staff/chips";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
 import { Empty, Unavailable } from "@/components/staff/states";
-import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { getSessionToken } from "@/lib/auth/session";
 import { companyLine, moneyFigure, shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
-import { offsetOf, oneOf, searchOf } from "@/lib/staff/query";
+import { noMatch, offsetOf, oneOf, searchOf } from "@/lib/staff/query";
 import { issueInvoiceAction } from "../../campaigns/[campaignId]/money/actions";
-import { chargedFor, invoiceState, paymentsHref, type PaymentQuery } from "./query";
+import { CampaignCell } from "./campaign-cell";
+import { invoiceState, paymentsHref, type PaymentQuery } from "./query";
 
 const PAGE = 25;
 type Invoice = components["schemas"]["InvoiceListRow"];
@@ -22,6 +24,19 @@ const money = (value: string | null | undefined, currency: string) => (
 );
 /** Cancelled invoices keep their figures, but without the weight of a live amount. */
 const cancelled = (row: Invoice) => invoiceState(row.state).label === "Cancelled";
+
+/** Money on it that "Paid" and the total don't already say, whatever its status. */
+const showsPaid = (row: Invoice) =>
+  Number(row.paid_amount) > 0 &&
+  (row.state !== "paid" || Number(row.paid_amount) !== Number(row.amount_after_notes));
+
+/** What the list says when a status holds nothing. */
+const NONE_IN_STATE = {
+  owing: "No owing invoices.",
+  paid: "No paid invoices.",
+  cancelled: "No cancelled invoices.",
+  design_not_printed: "No paid designs waiting.",
+};
 
 /** The campaign's Money tab with this invoice open in its pop-up. */
 export const invoiceHref = (row: Pick<Invoice, "campaign_id" | "id">) =>
@@ -56,22 +71,14 @@ export function InvoiceTable({
         },
         {
           key: "campaign",
-          header: company ? "Company and campaign" : "Campaign",
-          // One two-line cell: the company, then its campaign; all information kept.
-          cell: (row: Invoice) =>
-            company ? (
-              <span className="grid">
-                <span>{row.organization_name}</span>
-                <span className="staff-sub">{row.campaign_name}</span>
-              </span>
-            ) : (
-              row.campaign_name
-            ),
-        },
-        {
-          key: "for",
-          header: "For",
-          cell: (row) => chargedFor(row),
+          header: "Campaign",
+          cell: (row: Invoice) => (
+            <CampaignCell
+              name={row.campaign_name}
+              company={company ? companyLine(row.campaign_name, row.organization_name) : undefined}
+              newDesign={Boolean(row.design_change_id)}
+            />
+          ),
         },
         {
           key: "issued",
@@ -91,16 +98,14 @@ export function InvoiceTable({
           header: "Total",
           align: "end",
           cell: (row) => (
-            // On a phone both amounts are one item on a line of their own, so they never split.
-            <span className={`grid ${cancelled(row) ? "text-muted font-normal" : ""}`}>
-              <span>
-                {/* The amount after credit and debit notes: the figure used everywhere. */}
-                {money(row.amount_after_notes, row.currency)}
-                <span className="sm:hidden">
-                  {" total · "}
-                  {money(row.paid_amount, row.currency)} paid
-                </span>
-              </span>
+            <span className={cancelled(row) ? "text-muted font-normal" : undefined}>
+              {/* A phone has no Paid column: any money on it that isn't the total is said here. */}
+              {showsPaid(row) ? (
+                <span className="sm:hidden">{money(row.paid_amount, row.currency)} of </span>
+              ) : null}
+              {/* The amount after credit and debit notes: the figure used everywhere. */}
+              {money(row.amount_after_notes, row.currency)}
+              {showsPaid(row) ? <span className="sm:hidden"> paid</span> : null}
             </span>
           ),
         },
@@ -117,7 +122,7 @@ export function InvoiceTable({
         {
           key: "state",
           header: "Status",
-          // On a phone the status ends line one; both amounts sit together on line two.
+          // On a phone the status ends line one.
           phone: "amount",
           cell: (row) => {
             const state = invoiceState(row.state);
@@ -127,6 +132,12 @@ export function InvoiceTable({
       ]}
     />
   );
+}
+
+/** "Eko Rides for Zenith Foods", or the campaign alone when its name says the company. */
+function invoiceFor(campaign: string, organization: string | null | undefined) {
+  const company = companyLine(campaign, organization);
+  return company ? `${campaign} for ${company}` : campaign;
 }
 
 /**
@@ -179,8 +190,12 @@ export async function Invoices({
     <>
       <TableToolbar
         label="Find invoices"
-        q={q ?? ""}
+        // To issue has no search on the server, so it offers none.
+        q={toIssue ? undefined : (q ?? "")}
         searchLabel="Invoice, company or campaign"
+        // The box is too narrow on a phone for all three.
+        placeholder="Invoice or company"
+        autoApply
         hidden={{ tab: "invoices" }}
         filters={[
           ...(offerToIssue
@@ -229,23 +244,20 @@ export async function Invoices({
                   : []),
               ]),
         ]}
-        clearHref={
-          toIssue || state || currency || q ? paymentsHref({ tab: "invoices" }) : undefined
-        }
+        clearHref={state || currency || q ? paymentsHref({ tab: "invoices" }) : undefined}
       />
-      {currency ? (
-        <p className="staff-note mb-4">
-          {state === "owing" && !q
-            ? "Naira invoices only: the ones Owed by advertisers adds up."
-            : "Naira invoices only."}
-        </p>
-      ) : null}
       {due && due.issuing_available === false ? (
-        <p className="staff-note staff-surface mb-4">Terrax&apos;s invoice details are missing.</p>
+        <p className="staff-note mb-4" data-tone="gold">
+          <PortalIcon name="alert" />
+          <span>
+            Invoices can&apos;t be issued yet: Terrax Media&apos;s invoice details are missing. Tell
+            the developer.
+          </span>
+        </p>
       ) : null}
       <section className="staff-surface" aria-label={toIssue ? "Invoices to issue" : "Invoices"}>
         {!page ? (
-          <Unavailable retryHref={href(offset)} />
+          <Unavailable what="invoices" retryHref={href(offset)} />
         ) : due ? (
           <DataTable
             caption="Invoices to issue"
@@ -258,12 +270,11 @@ export async function Invoices({
                 key: "campaign",
                 header: "Campaign",
                 cell: (row) => (
-                  <Link
+                  <CampaignCell
+                    name={row.campaign_name}
                     href={`/admin/campaigns/${row.campaign_id}?tab=money`}
-                    className="staff-row-link font-medium"
-                  >
-                    {row.campaign_name}
-                  </Link>
+                    newDesign={Boolean(row.design_change_id)}
+                  />
                 ),
               },
               {
@@ -274,7 +285,6 @@ export async function Invoices({
                     <span className="max-sm:hidden">{row.organization_name}</span>
                   ),
               },
-              { key: "for", header: "For", cell: (row) => chargedFor(row) },
               {
                 key: "accepted",
                 header: "Accepted",
@@ -304,11 +314,11 @@ export async function Invoices({
                       phone: "action" as const,
                       cell: (row: (typeof due.items)[number]) => (
                         <ActionDialog
-                          label="Issue"
+                          label="Issue invoice"
                           className="staff-btn staff-btn-secondary staff-btn-small"
                           title={`Issue invoice for ${moneyFigure(row.amount, row.currency) ?? "this campaign"}?`}
-                          description={`${row.campaign_name} · ${row.organization_name}`}
-                          confirmLabel="Issue"
+                          description={invoiceFor(row.campaign_name, row.organization_name)}
+                          confirmLabel="Issue invoice"
                           action={issueInvoiceAction}
                           hidden={{
                             campaign_id: row.campaign_id,
@@ -324,11 +334,11 @@ export async function Invoices({
         ) : (
           <InvoiceTable
             rows={invoices!.items}
-            empty={q ? `No match for "${q}".` : "No invoices."}
+            empty={q ? noMatch(q) : state ? NONE_IN_STATE[state] : "No invoices."}
           />
         )}
+        {page ? <ListFoot total={page.total} limit={PAGE} offset={offset} hrefFor={href} /> : null}
       </section>
-      {page ? <Pagination total={page.total} limit={PAGE} offset={offset} hrefFor={href} /> : null}
     </>
   );
 }

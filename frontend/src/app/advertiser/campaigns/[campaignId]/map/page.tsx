@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createApiClient } from "@/lib/api/client";
 import { readCampaignPerformance } from "@/lib/api/audit-batch2";
-import { ApiError } from "@/lib/api/errors";
 import { getSessionToken } from "@/lib/auth/session";
 import { loadAdvertiserPageData } from "@/lib/advertiser/page-data";
 import { loadCampaignAreas } from "@/lib/advertiser/campaign-visuals";
 import { DataUnavailable } from "@/components/ui/data-unavailable";
+import { PageHeader } from "@/components/ui/page-header";
 import { PerformanceAreas } from "../report/performance-areas";
 import { ZonesEditor } from "./zones-editor";
 
@@ -19,63 +20,84 @@ export default async function CampaignMapPage({
 }) {
   const { campaignId } = await params;
   const api = createApiClient(await getSessionToken());
-  let campaign;
-  try {
-    ({ data: campaign } = await api.GET("/api/v1/advertiser/campaigns/{campaign_id}", {
+  const page = `/advertiser/campaigns/${campaignId}/map`;
+  const loaded = await loadAdvertiserPageData(() =>
+    api.GET("/api/v1/advertiser/campaigns/{campaign_id}", {
       params: { path: { campaign_id: campaignId } },
-    }));
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 404) notFound();
-    throw error;
+    }),
+  );
+  if (!loaded.available) {
+    if (loaded.reason === "missing") notFound();
+    return (
+      <>
+        <PageHeader title="Map" />
+        <DataUnavailable what="This campaign" reason={loaded.reason} retryHref={page} />
+      </>
+    );
   }
-  if (!campaign || campaign.id !== campaignId) notFound();
-  const [areas, result] = await Promise.all([
+  const campaign = loaded.data;
+  if (campaign.id !== campaignId) notFound();
+  const { status } = campaign;
+  const editable = ["draft", "rejected"].includes(status);
+  const ended = ["finished", "cancelled"].includes(status);
+  // Nothing has driven before a campaign runs, so there is nothing to read.
+  const started = ["active", "paused"].includes(status) || ended;
+  const [areas, results] = await Promise.all([
     loadCampaignAreas(api, campaignId, true),
-    loadAdvertiserPageData(() => readCampaignPerformance(api, campaignId)),
+    started ? loadAdvertiserPageData(() => readCampaignPerformance(api, campaignId)) : null,
   ]);
   if (
     (!areas.available && areas.reason === "missing") ||
-    (!result.available && result.reason === "missing")
+    (results && !results.available && results.reason === "missing")
   )
     notFound();
-  if (result.available && result.data.campaign_id !== campaignId) notFound();
-  const editable = ["draft", "rejected"].includes(campaign.status);
+  if (results?.available && results.data.campaign_id !== campaignId) notFound();
+  // A campaign cancelled before it ran has no results to be without.
+  const showResults =
+    results && (status !== "cancelled" || !results.available || results.data.areas.length > 0);
   return (
     <div className="animate-rise">
-      <h1 className="font-display text-3xl font-semibold tracking-tight">Map</h1>
-      <p className="text-muted mt-3 mb-6 max-w-2xl text-sm">
-        {editable
-          ? "Draw the areas where you want your advert seen. Mark any places cars should avoid."
-          : "These are the areas for your advert and the places cars should avoid."}
-      </p>
-      {areas.available ? (
-        <ZonesEditor
-          key={campaignId}
-          campaignId={campaignId}
-          zones={areas.data.items}
-          editable={editable}
-        />
-      ) : (
-        <DataUnavailable
-          what="Your areas"
-          reason={areas.reason}
-          retryHref={`/advertiser/campaigns/${campaignId}/map`}
-        />
+      <h1 className="font-display mb-3 text-3xl font-semibold tracking-tight break-words">
+        {campaign.name}
+      </h1>
+      {editable ? (
+        <p className="text-muted max-w-2xl text-sm">
+          Draw the areas where you want your advert seen. Mark any places cars should avoid.
+        </p>
+      ) : ended ? null : (
+        <p className="text-muted text-sm">
+          <Link href="/advertiser/help" className="underline">
+            Contact Terrax Media
+          </Link>{" "}
+          if you need to change these areas.
+        </p>
       )}
-      {result.available ? (
-        <>
-          <PerformanceAreas areas={result.data.areas} />
-          <p className="text-muted mt-4 text-sm">Full weeks only.</p>
-          {result.data.completeness ? (
-            <p className="text-muted mt-2 text-sm">{result.data.completeness}</p>
-          ) : null}
-          <p className="text-muted mt-2 text-sm">Views are estimates.</p>
-        </>
+      <div className="mt-6">
+        {areas.available ? (
+          <ZonesEditor
+            key={campaignId}
+            campaignId={campaignId}
+            zones={areas.data.items}
+            editable={editable}
+          />
+        ) : (
+          <DataUnavailable what="Your areas" reason={areas.reason} retryHref={page} />
+        )}
+      </div>
+      {!showResults ? null : results.available ? (
+        <PerformanceAreas
+          areas={results.data.areas}
+          note={["Full weeks only. Views are estimates.", results.data.completeness]
+            .filter(Boolean)
+            .join(" ")}
+          none={ended ? "No results by area." : "No results by area yet."}
+        />
       ) : (
         <DataUnavailable
           what="Results by area"
-          reason={result.reason}
-          retryHref={`/advertiser/campaigns/${campaignId}/map`}
+          reason={results.reason}
+          retryHref={page}
+          className="mt-6"
         />
       )}
     </div>

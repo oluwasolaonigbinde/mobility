@@ -157,7 +157,7 @@ describe("driver portal shell", () => {
     );
     await renderApp();
     await fireEvent.press(screen.getByRole("tab", { name: "Jobs" }));
-    expect(await screen.findByText("No jobs yet")).toBeTruthy();
+    expect(await screen.findByText(/No jobs yet/)).toBeTruthy();
     expect(screen.getByRole("header", { name: "Jobs" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Jobs" }).props.accessibilityState).toMatchObject({ selected: true });
     expect(openURL).not.toHaveBeenCalled();
@@ -189,8 +189,7 @@ describe("driver portal shell", () => {
     expect(await screen.findByText("Paid 10 Oct")).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Earnings" }).props.accessibilityState).toMatchObject({ selected: true });
 
-    await fireEvent.press(screen.getByRole("button", { name: "Trips" }));
-    await fireEvent.press(screen.getByRole("link", { name: "Trip 1" }));
+    await fireEvent.press(screen.getByRole("link", { name: /9 Oct 2026/ }));
     expect(await screen.findByText("₦9,700.00")).toBeTruthy();
     expect(screen.getByRole("header", { name: "Trip earnings" })).toBeTruthy();
 
@@ -232,7 +231,6 @@ describe("driver portal shell", () => {
         };
       if (path === "/api/v1/driver/contact")
         return { data: { verification_available: false, phone: null } };
-      if (path === "/api/v1/driver/earnings/summary") return { data: { totals_by_currency: [] } };
       return { data: { items: [], total: 0 } };
     });
     await renderApp();
@@ -242,7 +240,7 @@ describe("driver portal shell", () => {
     expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
     expect(await screen.findByText("Ada Driver")).toBeTruthy();
     await fireEvent.press(screen.getByRole("link", { name: "Change password" }));
-    expect(await screen.findByText("Choose a password you don’t use anywhere else.")).toBeTruthy();
+    expect(await screen.findByText("At least 12 characters")).toBeTruthy();
     await fireEvent.press(screen.getByRole("link", { name: "Back to Profile" }));
     expect(await screen.findByText("Ada Driver")).toBeTruthy();
     expect(openURL).not.toHaveBeenCalled();

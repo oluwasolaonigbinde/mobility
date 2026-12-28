@@ -45,8 +45,7 @@ export const DISTRICT_NAMES: Readonly<Record<District, string>> = {
 export const DISTRICTS = Object.keys(DISTRICT_NAMES) as District[];
 
 export const USUAL_AREAS_LABEL = "Where do you usually drive?";
-export const USUAL_AREAS_HINT =
-  "Tick every part of Abuja you usually drive in. If yours isn't listed, tick the nearest.";
+export const USUAL_AREAS_HINT = "Tick all that apply. If yours isn't listed, tick the nearest.";
 
 export const usualAreasSchema = z
   .array(z.enum(DISTRICTS))

@@ -11,11 +11,7 @@ export default async function AddStaffPage() {
   if (!access) return null;
   return (
     <>
-      <RecordHeader
-        heading="h2"
-        back={backFallback("staff", access.departments)}
-        title="Add staff"
-      />
+      <RecordHeader back={backFallback("staff", access.departments)} title="Add staff" />
       <section className="staff-surface max-w-2xl" aria-label="New staff login">
         <div className="staff-form">
           <CreateUserForm />

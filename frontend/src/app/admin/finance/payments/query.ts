@@ -38,7 +38,7 @@ export const paymentsHref = (values: Record<string, string | number | undefined>
 const INVOICE_STATES: Record<string, { label: string; tone?: ChipTone }> = {
   owing: { label: "Owing", tone: "gold" },
   part_paid: { label: "Part paid", tone: "gold" },
-  paid: { label: "Paid", tone: "green" },
+  paid: { label: "Paid", tone: "quiet" },
   no_price: { label: NO_PRICE_INVOICE_LABEL },
   cancelled: { label: "Cancelled" },
   // Void and cancelled are one thing to staff.
@@ -54,7 +54,7 @@ export const chargedFor = (row: { design_change_id?: string | null }) =>
   row.design_change_id ? "New design" : "Campaign";
 
 const RECEIPT_STATES: Record<string, { label: string; tone?: ChipTone }> = {
-  received: { label: "Received", tone: "green" },
+  received: { label: "Received", tone: "quiet" },
   reversed: { label: "Reversed", tone: "gold" },
   not_received: { label: "Not received", tone: "red" },
   recorded: { label: "Being checked" },

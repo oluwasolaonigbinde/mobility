@@ -46,29 +46,31 @@ test("advertiser preview and reasoned admin decision complete a mid-flight chang
     await page.goto("/advertiser/campaigns");
     await page.getByRole("table").getByRole("link", { name: campaignName }).click();
     await page.locator("#manage > summary").click();
-    await expect(page.getByRole("heading", { name: "Campaign changes" })).toBeVisible();
+    const change = page.getByRole("button", { name: "Change budget or dates" });
+    await change.click();
 
     await page.getByLabel("Total budget").fill("999999999.00");
-    await page
-      .getByPlaceholder("Explain why this change is needed")
-      .fill("Synthetic funded-scope expansion");
+    await page.getByLabel("Reason").fill("Synthetic funded-scope expansion");
     await page.getByRole("button", { name: "Preview change" }).click();
     const expansionPreview = page.getByLabel("Change preview");
-    await expect(expansionPreview.getByText("Can apply now")).toBeVisible();
-    await expect(expansionPreview.getByText("₦3,500,000.00 → ₦999,999,999.00")).toBeVisible();
-    await expansionPreview.getByRole("button", { name: "Confirm this change" }).click();
-    await expect(page.getByText("✓ Campaign change confirmed.")).toBeVisible();
+    await expect(
+      expansionPreview.getByText("This change applies as soon as you confirm it."),
+    ).toBeVisible();
+    await expect(expansionPreview.getByText("From ₦3,500,000.00 to ₦999,999,999.00")).toBeVisible();
+    await expansionPreview.getByRole("button", { name: "Confirm change" }).click();
+    await expect(page.getByText("Change applied.")).toBeVisible();
     await expect(page.getByText("Applied", { exact: true }).first()).toBeVisible();
 
+    await change.click();
     await page.getByLabel("Total budget").fill("999999998.00");
-    await page.getByPlaceholder("Explain why this change is needed").fill(reductionReason);
+    await page.getByLabel("Reason").fill(reductionReason);
     await page.getByRole("button", { name: "Preview change" }).click();
     const reductionPreview = page.getByLabel("Change preview");
-    await expect(reductionPreview.getByText("Will be reviewed")).toBeVisible();
+    await expect(reductionPreview.getByText(/Terrax Media must review this change/)).toBeVisible();
     const clientRequestId = await reductionPreview
       .locator('input[name="client_request_id"]')
       .inputValue();
-    await reductionPreview.getByRole("button", { name: "Confirm this change" }).click();
+    await reductionPreview.getByRole("button", { name: "Confirm change" }).click();
     await expect(page.getByText(advertiserStatus("pending_admin"), { exact: true })).toBeVisible();
     const matchingRequests = (await readRequests()).filter(
       (request) => request.client_request_id === clientRequestId,

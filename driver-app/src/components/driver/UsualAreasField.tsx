@@ -23,6 +23,12 @@ export function UsualAreasField({
     <View role="group" accessibilityLabel={USUAL_AREAS_LABEL} style={styles.wrap}>
       <AppText variant="label">{USUAL_AREAS_LABEL}</AppText>
       <AppText variant="muted">{USUAL_AREAS_HINT}</AppText>
+      {/* Above the boxes, so it is seen without passing all of them. */}
+      {error ? (
+        <AppText accessibilityRole="alert" style={styles.error}>
+          {error}
+        </AppText>
+      ) : null}
       <View style={styles.boxes}>
         {DISTRICTS.map((district) => {
           const checked = chosen.includes(district);
@@ -33,7 +39,7 @@ export function UsualAreasField({
               accessibilityLabel={DISTRICT_NAMES[district]}
               accessibilityState={{ checked }}
               onPress={() => onChange(checked ? chosen.filter((area) => area !== district) : [...chosen, district])}
-              style={[styles.choice, error ? styles.choiceError : null]}
+              style={styles.choice}
             >
               <View style={[styles.box, checked ? styles.boxChecked : null]}>
                 {checked ? <AppText style={styles.tick}>✓</AppText> : null}
@@ -45,11 +51,6 @@ export function UsualAreasField({
           );
         })}
       </View>
-      {error ? (
-        <AppText accessibilityRole="alert" style={styles.error}>
-          {error}
-        </AppText>
-      ) : null}
     </View>
   );
 }
@@ -69,13 +70,12 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     backgroundColor: colors.raised,
   },
-  choiceError: { borderColor: "rgba(176, 32, 48, 0.6)" },
   box: {
     width: 20,
     height: 20,
     borderRadius: 4,
     borderWidth: 1,
-    borderColor: colors.edge,
+    borderColor: colors.edgeStrong,
     alignItems: "center",
     justifyContent: "center",
   },

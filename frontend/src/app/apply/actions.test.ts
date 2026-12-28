@@ -39,7 +39,9 @@ describe("driver application actions", () => {
     }))
       form.set(name, value);
     mocks.post.mockResolvedValueOnce({ data: { status: "pending" } });
-    await expect(submitDriverApplicationAction({}, form)).resolves.toEqual({ submitted: true });
+    await expect(submitDriverApplicationAction({}, form)).resolves.toMatchObject({
+      sentTo: "driver@example.com",
+    });
     expect(mocks.post.mock.calls[0]![1].body.fleet_code).toBe("c0de");
     mocks.post.mockRejectedValueOnce(
       new ApiError(404, { code: "FLEET_LINK_INVALID", message: "raw" }),
@@ -65,7 +67,14 @@ describe("driver application actions", () => {
     form.set("country_code", "ng");
 
     await expect(submitDriverApplicationAction({}, form)).resolves.toEqual({
-      submitted: true,
+      sentTo: "driver@example.com",
+      // For sending again when only the address was wrong.
+      values: {
+        full_name: " Driver Name ",
+        email: "",
+        phone: "+2348000000000",
+        usual_areas: ["wuse_ii", "jabi"],
+      },
     });
     // The edge's visitor address is passed on, so the sign-up limit is per visitor.
     expect(mocks.createLoginClient).toHaveBeenCalledWith("203.0.113.4");
@@ -88,7 +97,7 @@ describe("driver application actions", () => {
     form.set("usual_areas", "jabi");
 
     await expect(submitDriverApplicationAction({}, form)).resolves.toEqual({
-      error: "We couldn't send your application right now. Please try again later.",
+      error: "We couldn't send your application right now. Try again later.",
       values: {
         email: "driver@example.com",
         full_name: "Driver Name",
@@ -167,6 +176,55 @@ describe("driver application actions", () => {
     expect(JSON.stringify(result)).not.toContain("mailbox");
     expect(JSON.stringify(result)).not.toContain("provider");
   });
+
+  it("puts a mistyped address for a new link under its field, and sends nothing", async () => {
+    const form = new FormData();
+    form.set("email", "not-an-email");
+    await expect(requestDriverOnboardingAccessAction({}, form)).resolves.toEqual({
+      emailError: "Enter a valid email address.",
+      email: "not-an-email",
+    });
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { code: "INVALID_PHONE_NUMBER", message: "raw" },
+    {
+      code: "VALIDATION_ERROR",
+      message: "raw",
+      details: { errors: [{ loc: ["body", "phone"], msg: "raw" }] },
+    },
+  ])("says a refused phone number under the phone: $code", async (refusal) => {
+    mocks.post.mockRejectedValue(new ApiError(422, refusal));
+    const form = new FormData();
+    form.set("email", "driver@example.com");
+    form.set("full_name", "Driver Name");
+    form.set("phone", "080");
+    form.set("usual_areas", "jabi");
+    const state = await submitDriverApplicationAction({}, form);
+    expect(state.fieldErrors).toEqual({
+      phone: "Enter your number with the country code, for example +234 803 456 7890.",
+    });
+    expect(state.error).toBeUndefined();
+    expect(state.values?.phone).toBe("080");
+  });
+
+  it("keeps another refused field a general problem", async () => {
+    mocks.post.mockRejectedValue(
+      new ApiError(422, {
+        code: "VALIDATION_ERROR",
+        message: "raw",
+        details: { errors: [{ loc: ["body", "full_name"], msg: "raw" }] },
+      }),
+    );
+    const form = new FormData();
+    form.set("email", "driver@example.com");
+    form.set("full_name", "Driver Name");
+    form.set("usual_areas", "jabi");
+    const state = await submitDriverApplicationAction({}, form);
+    expect(state.fieldErrors).toBeUndefined();
+    expect(state.error).toBe("We couldn't send your application right now. Try again later.");
+  });
 });
 
 it("refuses both application entry points with fixed text when email is off", async () => {
@@ -179,9 +237,9 @@ it("refuses both application entry points with fixed text when email is off", as
   form.set("full_name", "Driver");
   form.set("usual_areas", "garki_ii");
   expect((await submitDriverApplicationAction({}, form)).error).toBe(
-    "Driver applications aren't available right now. Please contact Terrax Media.",
+    "Driver applications aren't available right now. Contact Terrax Media.",
   );
   expect((await requestDriverOnboardingAccessAction({}, form)).error).toBe(
-    "Application links aren't available right now. Please contact Terrax Media.",
+    "Application links aren't available right now. Contact Terrax Media.",
   );
 });

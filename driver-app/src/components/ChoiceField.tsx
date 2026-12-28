@@ -9,37 +9,30 @@ export interface Choice {
   label: string;
 }
 
-/** A heading over some of the choices, as a web `<optgroup>`. */
-export interface ChoiceGroup {
-  label: string;
-  choices: Choice[];
-}
-
 /**
  * The website's `<select>` in a form: a labelled field showing the chosen option (or
- * the placeholder), which opens the options as a list. `groups` follow the ungrouped
- * `choices`, each under its heading.
+ * the placeholder), which opens the options as a list.
  */
 export function ChoiceField({
   label,
+  labelHidden = false,
   placeholder,
   choices,
-  groups = [],
   value,
   onChange,
   disabled = false,
 }: {
   label: string;
+  /** The label is read out but not shown: a caller's own label stands above. */
+  labelHidden?: boolean;
   placeholder?: string;
   choices: Choice[];
-  groups?: ChoiceGroup[];
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const all = [...choices, ...groups.flatMap((group) => group.choices)];
-  const chosen = all.find((choice) => choice.value === value);
+  const chosen = choices.find((choice) => choice.value === value);
   const pick = (next: string) => {
     onChange(next);
     setOpen(false);
@@ -61,7 +54,7 @@ export function ChoiceField({
   };
   return (
     <View style={styles.wrap}>
-      <AppText style={styles.label}>{label}</AppText>
+      {labelHidden ? null : <AppText variant="label">{label}</AppText>}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
@@ -81,14 +74,6 @@ export function ChoiceField({
               <AppText variant="h3">{label}</AppText>
               <ScrollView style={styles.list} role="radiogroup">
                 {choices.map(option)}
-                {groups
-                  .filter((group) => group.choices.length > 0)
-                  .map((group) => (
-                    <View key={group.label} role="group" accessibilityLabel={group.label}>
-                      <AppText style={styles.group}>{group.label}</AppText>
-                      {group.choices.map(option)}
-                    </View>
-                  ))}
               </ScrollView>
               <Button title="Cancel" variant="ghost" onPress={() => setOpen(false)} />
             </View>
@@ -101,7 +86,6 @@ export function ChoiceField({
 
 const styles = StyleSheet.create({
   wrap: { gap: 6 },
-  label: { fontSize: 13, lineHeight: 18, fontFamily: fonts.sans, color: colors.muted },
   input: {
     minHeight: 44,
     borderRadius: radius.lg,
@@ -121,7 +105,6 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: "center", padding: 16, backgroundColor: "rgba(0, 0, 0, 0.4)" },
   sheet: { maxHeight: "80%", gap: 12, borderRadius: radius.lg, padding: 20, backgroundColor: colors.panel },
   list: { flexGrow: 0 },
-  group: { ...text.xs, marginTop: 8, paddingHorizontal: 12, fontFamily: fonts.sansSemibold, color: colors.muted },
   option: { minHeight: 44, justifyContent: "center", paddingHorizontal: 12, borderRadius: radius.lg },
   selected: { backgroundColor: "rgba(37, 111, 26, 0.1)" },
 });

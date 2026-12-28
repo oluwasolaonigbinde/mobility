@@ -5,17 +5,24 @@ import { ApiError } from "@/lib/api/errors";
 // and the driver app share them.
 
 export const SIGN_IN_COPY = {
-  emailInvalid: "Enter a valid email address",
-  passwordMissing: "Enter your password",
+  emailInvalid: "Enter a valid email address.",
+  passwordMissing: "Enter your password.",
   invalidCredentials: "Invalid email or password, or the account is not active.",
-  signInUnavailable: "Sign-in is temporarily unavailable. Please try again.",
-  unreachable: "Could not reach the server. Please try again.",
-  tooManyAttempts: (seconds: unknown) =>
-    `Too many attempts. Try again in ${String(seconds ?? "a few")} seconds.`,
+  signInUnavailable: "Sign-in is temporarily unavailable. Try again.",
+  unreachable: "We couldn't sign you in. Check your connection and try again.",
+  tooManyAttempts: (seconds: unknown) => {
+    const minutes = Math.ceil(Number(seconds) / 60);
+    const wait = !(minutes > 0)
+      ? "a few minutes"
+      : minutes === 1
+        ? "1 minute"
+        : `${minutes} minutes`;
+    return `Too many attempts. Try again in ${wait}.`;
+  },
 } as const;
 
 export const SIGN_OUT_UNCONFIRMED =
-  "Sign-out on every device could not be confirmed. Please try again.";
+  "We couldn't confirm you're signed out on every device. Try again.";
 
 export const credentialsSchema = z.object({
   email: z.string().trim().toLowerCase().email(SIGN_IN_COPY.emailInvalid),

@@ -191,7 +191,13 @@ const queriesOf = (end: string) =>
 const queryOf = (end: string) => queriesOf(end)[0];
 const bodyRows = () => screen.getAllByRole("row").slice(1);
 const headers = () => screen.getAllByRole("columnheader").map((cell) => cell.textContent);
-const firstCells = () => bodyRows().map((row) => within(row).getAllByRole("cell")[0]!.textContent);
+/** The first cell as it reads: a driver contact's closed pop-up sits in it, unseen. */
+const firstCells = () =>
+  bodyRows().map((row) => {
+    const cell = within(row).getAllByRole("cell")[0]!.cloneNode(true) as HTMLElement;
+    cell.querySelectorAll("dialog").forEach((dialog) => dialog.remove());
+    return cell.textContent;
+  });
 const options = (name: string) =>
   within(screen.getByRole("combobox", { name }))
     .getAllByRole("option")
@@ -261,17 +267,18 @@ describe("Inbox · All", () => {
     expect(firstCells()).toEqual([
       "Lagoon FitnessDayo Bello",
       "Ada ObiDriver",
-      "Bola AdeDriver",
-      "Chidi EzeDriver",
+      "Bola Ade",
+      "Chidi Eze",
     ]);
     const [enquiryRow, complaintRow, disputeRow, contactRow] = bodyRows() as HTMLElement[];
 
+    // The name, and so the whole row, opens what View opens.
     expect(within(complaintRow!).getByRole("link", { name: "Ada Obi" })).toHaveAttribute(
       "href",
-      "/admin/drivers/d1",
+      `${INBOX}?open=${A}`,
     );
     expect(within(complaintRow!).getAllByRole("cell")[1]).toHaveTextContent(/^Message$/);
-    expect(complaintRow).toHaveTextContent("PayMy Tuesday trip ended near Garki");
+    expect(complaintRow).toHaveTextContent("Driver message, PayMy Tuesday trip ended near Garki");
     // A phone row has no column names, so the day carries its word.
     expect(complaintRow).toHaveTextContent("Received Wed 25 Nov");
     expect(within(complaintRow!).getByText("Open", { selector: ".staff-chip" })).toBeVisible();
@@ -282,12 +289,12 @@ describe("Inbox · All", () => {
 
     expect(within(disputeRow!).getByRole("link", { name: "Bola Ade" })).toHaveAttribute(
       "href",
-      "/admin/drivers/d2",
+      "/admin/compliance/trips/f1",
     );
     expect(disputeRow).toHaveTextContent("Trip dispute");
-    expect(disputeRow).toHaveTextContent("Trip Sat 28 Nov · Marula Kitchens");
+    expect(disputeRow).toHaveTextContent("Marula KitchensTrip Sat 28 Nov");
     expect(disputeRow).toHaveTextContent("₦8,000.00 held");
-    expect(disputeRow).toHaveTextContent("OpenIn review · Route");
+    expect(disputeRow).toHaveTextContent("OpenIn reviewRoute");
     expect(disputeRow).toHaveTextContent("Received Fri 27 Nov");
     expect(within(disputeRow!).getByRole("link", { name: "View Bola Ade" })).toHaveAttribute(
       "href",
@@ -295,10 +302,21 @@ describe("Inbox · All", () => {
     );
 
     expect(contactRow).toHaveTextContent("Driver contact");
-    expect(contactRow).toHaveTextContent("Why: Pay released+234 *** *** 0000");
+    expect(contactRow).toHaveTextContent("Driver contact, Pay released+234 *** *** 0000");
     expect(within(contactRow!).getByText("Open", { selector: ".staff-chip" })).toBeVisible();
     expect(contactRow).toHaveTextContent("Received Sat 28 Nov");
     expect(within(contactRow!).getByRole("button", { name: "View Chidi Eze" })).toBeVisible();
+    // A phone row leaves View out: the name and the row open the same pop-up.
+    expect(
+      within(contactRow!).getByRole("button", { name: "View Chidi Eze" }).closest("span"),
+    ).toHaveClass("max-sm:hidden");
+    fireEvent.click(within(contactRow!).getByRole("button", { name: "Chidi Eze" }));
+    const contact = screen.getByRole("dialog", { name: "Contact Chidi Eze" });
+    expect(within(contact).getByRole("link", { name: "Open driver" })).toHaveAttribute(
+      "href",
+      "/admin/drivers/d3",
+    );
+    fireEvent.click(within(contact).getByRole("button", { name: "Cancel" }));
 
     expect(enquiryRow).toHaveTextContent("Enquiry");
     expect(within(enquiryRow!).getByText("Dayo Bello")).toHaveAttribute("data-feedback-private");
@@ -377,9 +395,9 @@ describe("Inbox · All", () => {
     expect(headers()).toContain("Received");
     const [customer, operations] = bodyRows();
     expect(customer).toHaveTextContent("Bola Ade");
-    expect(customer).toHaveTextContent("Waitingon the customer");
+    expect(customer).toHaveTextContent("Waiting on the customer");
     expect(customer).toHaveTextContent("Received Wed 25 Nov");
-    expect(operations).toHaveTextContent("Waitingon Operations");
+    expect(operations).toHaveTextContent("Waiting on Operations");
     expect(within(operations!).getByRole("link", { name: "View Lagoon Fitness" })).toHaveAttribute(
       "href",
       `${INBOX}?status=waiting&open=${C}`,
@@ -447,8 +465,8 @@ describe("Inbox · All", () => {
     expect(headers()).toEqual(["From", "Type", "About", "Closed", "Status", "Action"]);
     expect(firstCells()).toEqual([
       "Ikoyi BakesDayo Bello",
-      "Bola AdeDriver",
-      "Chidi EzeDriver",
+      "Bola Ade",
+      "Chidi Eze",
       "Ada ObiDriver",
       "Lagoon FitnessDayo Bello",
     ]);
@@ -481,11 +499,11 @@ describe("Inbox · All", () => {
     await open();
     expect(firstCells()).toEqual([
       ...complaints.map((row) => `${row.party_name}Driver`),
-      ...disputes.slice(0, 12).map((row) => `${row.driver_name}Driver`),
+      ...disputes.slice(0, 12).map((row) => row.driver_name),
     ]);
     await open({ offset: "25" });
     expect(queryOf("/fraud-disputes")).toMatchObject({ limit: 50, offset: 0 });
-    expect(firstCells()).toEqual(["Dispute 12Driver"]);
+    expect(firstCells()).toEqual(["Dispute 12"]);
     expect(screen.getByRole("link", { name: /Prev/ })).toHaveAttribute("href", INBOX);
   });
 
@@ -495,7 +513,7 @@ describe("Inbox · All", () => {
     replies["/fraud-disputes"] = () =>
       list([dispute({ created_at: "2026-12-01T09:00:00.123455+00:00" })]);
     await open();
-    expect(firstCells()).toEqual(["Bola AdeDriver", "Ada ObiDriver"]);
+    expect(firstCells()).toEqual(["Bola Ade", "Ada ObiDriver"]);
   });
 
   it("reads a source in two API pages when the page needs more than 100 of its rows", async () => {
@@ -604,44 +622,44 @@ describe("Inbox · status words", () => {
   const word = (item: unknown) => rowStatus(item as InboxRow);
 
   it("says Open, Waiting or Closed for every kind of work, with a short note", () => {
-    expect(word({ kind: "complaint", row: summary() })).toEqual({ word: "Open" });
+    const open = { word: "Open", label: "Open", notes: [] };
+    const closed = { word: "Closed", label: "Closed", notes: [] };
+    expect(word({ kind: "complaint", row: summary() })).toEqual(open);
     expect(word({ kind: "complaint", row: summary({ with_operations: true }) })).toEqual({
       word: "Waiting",
-      note: "on Operations",
+      label: "Waiting on Operations",
+      notes: [],
     });
     expect(word({ kind: "complaint", row: summary({ status: "answered" }) })).toEqual({
       word: "Waiting",
-      note: "on the customer",
+      label: "Waiting on the customer",
+      notes: [],
     });
-    expect(word({ kind: "complaint", row: summary({ status: "resolved" }) })).toEqual({
-      word: "Closed",
-    });
+    expect(word({ kind: "complaint", row: summary({ status: "resolved" }) })).toEqual(closed);
     expect(word({ kind: "dispute", row: dispute() })).toEqual({
-      word: "Open",
-      note: "In review · Route",
+      ...open,
+      notes: ["In review", "Route"],
     });
     expect(
       word({ kind: "dispute", row: dispute({ flag_status: null, flag_reason_label: null }) }),
-    ).toEqual({ word: "Open", note: undefined });
+    ).toEqual(open);
     expect(word({ kind: "dispute", row: dispute({ status: "replied" }) })).toEqual({
-      word: "Closed",
-      note: "Replied",
+      ...closed,
+      notes: ["Replied"],
     });
-    expect(word({ kind: "contact", row: task() })).toEqual({ word: "Open" });
+    expect(word({ kind: "contact", row: task() })).toEqual(open);
     expect(
       word({
         kind: "contact",
         row: task({ status: "completed", completed_at: hoursAgo(1), completion_outcome: "failed" }),
       }),
-    ).toEqual({ word: "Closed", note: "Couldn't reach" });
-    expect(word({ kind: "enquiry", row: enquiry() })).toEqual({ word: "Open" });
+    ).toEqual({ ...closed, notes: ["Couldn't reach"] });
+    expect(word({ kind: "enquiry", row: enquiry() })).toEqual(open);
     expect(word({ kind: "enquiry", row: enquiry({ status: "added" }) })).toEqual({
-      word: "Closed",
-      note: "Added as a company",
+      ...closed,
+      notes: ["Added as a company"],
     });
-    expect(word({ kind: "enquiry", row: enquiry({ status: "closed" }) })).toEqual({
-      word: "Closed",
-    });
+    expect(word({ kind: "enquiry", row: enquiry({ status: "closed" }) })).toEqual(closed);
   });
 });
 
@@ -792,7 +810,7 @@ describe("Inbox · Types", () => {
     expect(queriesOf("/manual-driver-contact-tasks")).toEqual([
       { completed_only: true, history: false, q: undefined, limit: 25, offset: 25 },
     ]);
-    expect(firstCells()).toEqual(tasks.slice(25, 50).map((row) => `${row.driver_name}Driver`));
+    expect(firstCells()).toEqual(tasks.slice(25, 50).map((row) => row.driver_name));
     expect(screen.getByRole("link", { name: /Next/ })).toHaveAttribute(
       "href",
       `${INBOX}?type=contact&status=closed&offset=50`,
@@ -872,14 +890,16 @@ describe("Inbox · Types", () => {
     const [done] = bodyRows();
     expect(done).toHaveTextContent("ClosedNo answer");
     expect(done).toHaveTextContent("Closed Tue 1 Dec");
-    // A finished call opens read only: who, why and what came of it, with nothing to save.
-    expect(headers()).toEqual(["From", "Type", "About", "Closed", "Status", "Action"]);
+    // One Type chosen: the filter says it, so there is no Type column.
+    expect(headers()).toEqual(["From", "About", "Closed", "Status", "Action"]);
+    expect(done).toHaveTextContent("Reason: Pay released");
+    // A finished call opens read only: why and what came of it, with nothing to save.
     fireEvent.click(within(done!).getByRole("button", { name: "View Chidi Eze" }));
     const facts = within(screen.getByRole("dialog"));
-    expect(facts.getByText("Why")).toBeVisible();
+    expect(facts.getByText("Reason")).toBeVisible();
     expect(facts.getByText("Outcome").nextElementSibling).toHaveTextContent("No answer");
     expect(facts.getByText("Recorded").nextElementSibling).toHaveTextContent("Tue 1 Dec");
-    expect(facts.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(facts.queryByRole("button", { name: "Save outcome" })).toBeNull();
     expect(facts.queryByRole("radio")).toBeNull();
 
     replies["/fraud-disputes"] = () =>
@@ -916,10 +936,7 @@ describe("Inbox · Types", () => {
 
   it.each([
     [{ type: "complaints" }, "No open messages."],
-    [
-      { type: "complaints", status: "waiting" },
-      "No messages waiting on Operations or the customer.",
-    ],
+    [{ type: "complaints", status: "waiting" }, "No messages waiting."],
     [{ type: "complaints", status: "closed" }, "No closed messages."],
     [{ type: "disputes" }, "No open trip disputes."],
     [{ type: "disputes", status: "closed" }, "No closed trip disputes."],
@@ -984,12 +1001,8 @@ describe("Inbox · View", () => {
       `${INBOX}?type=complaints&status=waiting&q=a&open=${C}`,
     );
     expect(first).toHaveTextContent("Lagoon FitnessCompany");
-    expect(within(first!).getByRole("link", { name: "Lagoon Fitness" })).toHaveAttribute(
-      "href",
-      "/admin/companies/o2",
-    );
     expect(first).toHaveTextContent("Cancellation request");
-    expect(second).toHaveTextContent("Waitingon the customer");
+    expect(second).toHaveTextContent("Waiting on the customer");
     expect(within(second!).getByRole("link", { name: "View Bola Ade" })).toBeVisible();
 
     mocks.capabilities = [];
@@ -998,14 +1011,13 @@ describe("Inbox · View", () => {
     expect(screen.getAllByRole("link", { name: /^View / })).toHaveLength(2);
   });
 
-  it("opens a driver to call with View: who, the masked number, why, then the outcome", async () => {
+  it("opens a driver to call with View: the masked number, why, then the outcome", async () => {
     replies["/manual-driver-contact-tasks"] = () => list([task()]);
     await open({ type: "contact" });
     fireEvent.click(within(bodyRows()[0]!).getByRole("button", { name: "View Chidi Eze" }));
     const dialog = within(screen.getByRole("dialog", { name: "Contact Chidi Eze" }));
-    expect(dialog.getByText("Driver", { selector: "dt" }).nextElementSibling).toHaveTextContent(
-      "Chidi Eze",
-    );
+    // The title names the driver.
+    expect(dialog.queryByText("Driver", { selector: "dt" })).toBeNull();
     expect(dialog.getByText("Phone", { selector: "dt" }).nextElementSibling).toHaveTextContent(
       "+234 *** *** 0000",
     );
@@ -1013,12 +1025,12 @@ describe("Inbox · View", () => {
       "data-feedback-private",
     );
     expect(dialog.queryByRole("link", { name: /\+234/ })).toBeNull();
-    expect(dialog.getByText("Why", { selector: "dt" }).nextElementSibling).toHaveTextContent(
+    expect(dialog.getByText("Reason", { selector: "dt" }).nextElementSibling).toHaveTextContent(
       "Pay released",
     );
     expect(dialog.getByRole("radio", { name: "No answer" })).toBeVisible();
     expect(dialog.getByRole("textbox", { name: "Note" })).toBeVisible();
-    expect(dialog.getByRole("button", { name: "Save" })).toBeVisible();
+    expect(dialog.getByRole("button", { name: "Save outcome" })).toBeVisible();
     expect(headers().at(-1)).toBe("Action");
 
     // Without the right to record: the same facts, nothing to act with.
@@ -1028,7 +1040,7 @@ describe("Inbox · View", () => {
     const read = within(screen.getByRole("dialog", { name: "Contact Chidi Eze" }));
     expect(read.getByText("Pay released")).toBeVisible();
     expect(read.queryByRole("radio")).toBeNull();
-    expect(read.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(read.queryByRole("button", { name: "Save outcome" })).toBeNull();
   });
 
   it("shows the full number as a call link when the server sends it, kept out of feedback captures", async () => {
@@ -1062,24 +1074,32 @@ describe("Inbox · enquiry", () => {
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.queryByRole("search")).toBeNull();
     expect(queriesOf("/campaign-enquiries")).toEqual([]);
-    const region = screen.getByRole("region", { name: "Lagoon Fitness" });
+    // The company is the page's title, not a second one under "Inbox".
+    expect(screen.getAllByRole("heading").map((heading) => heading.textContent)).toEqual([
+      "Lagoon Fitness",
+    ]);
+    const region = screen.getByRole("region", { name: "Enquiry" });
     const pane = within(region);
-    expect(pane.getByRole("link", { name: /Inbox/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Inbox" })).toHaveAttribute(
       "href",
       `${INBOX}?type=enquiries&q=Lag`,
     );
-    expect(pane.getByText("Open", { selector: ".staff-chip" })).toBeVisible();
+    expect(screen.queryByText("Open", { selector: ".staff-chip" })).toBeNull();
     expect(pane.getByText("Contact", { selector: "dt" }).nextElementSibling).toHaveTextContent(
       "Dayo Bello",
     );
     expect(pane.getByText("Email", { selector: "dt" }).nextElementSibling).toHaveAttribute(
       "data-feedback-private",
     );
-    expect(pane.getByText("dayo@lagoon.ng")).toBeVisible();
-    expect(pane.getByText("+2348030000000")).toBeVisible();
-    expect(pane.getByText("Received", { selector: "dt" }).nextElementSibling).toHaveTextContent(
-      "Tue 24 Nov",
+    expect(pane.getByRole("link", { name: "dayo@lagoon.ng" })).toHaveAttribute(
+      "href",
+      "mailto:dayo@lagoon.ng",
     );
+    expect(pane.getByRole("link", { name: "+2348030000000" })).toHaveAttribute(
+      "href",
+      "tel:+2348030000000",
+    );
+    expect(screen.getByText("Website enquiry, received Tue 24 Nov")).toBeVisible();
     const text = region.querySelector(".staff-inbox-text")!;
     expect(text.textContent).toBe(LONG);
     expect(text).toHaveAttribute("data-feedback-private");
@@ -1088,16 +1108,15 @@ describe("Inbox · enquiry", () => {
     const add = screen.getByRole("dialog", { name: "Add Lagoon Fitness as a company" });
     // One dialog at a time: the action's dialog sits in the pane, not inside another dialog.
     expect(add.parentElement!.closest("dialog")).toBeNull();
-    expect(
-      within(add).getByText(/in the same step, sends the login invite to this email/),
-    ).toBeVisible();
+    expect(within(add).getByText("The login invite goes to this email.")).toBeVisible();
     expect(within(add).getByRole("textbox", { name: "Login email" })).toHaveValue("dayo@lagoon.ng");
     fireEvent.click(pane.getByRole("button", { name: "Close enquiry" }));
-    expect(
-      within(
-        screen.getByRole("dialog", { name: "Close the enquiry from Lagoon Fitness?" }),
-      ).getByRole("textbox", { name: "Reason" }),
-    ).toBeVisible();
+    const close = within(
+      screen.getByRole("dialog", { name: "Close the enquiry from Lagoon Fitness?" }),
+    );
+    expect(close.getByText("They aren't told, and it can't be reopened.")).toBeVisible();
+    expect(close.getByRole("textbox", { name: "Reason" })).toBeVisible();
+    expect(close.getByText("Only staff see this.")).toBeVisible();
   });
 
   it("shows a login without the right the enquiry but no actions", async () => {
@@ -1119,18 +1138,18 @@ describe("Inbox · enquiry", () => {
         converted_at: "2026-11-28T09:00:00Z",
       });
     await open({ type: "enquiries", status: "closed", enquiry: E });
-    const pane = within(screen.getByRole("region", { name: "Lagoon Fitness" }));
-    expect(pane.getByRole("link", { name: "Lagoon Fitness" })).toHaveAttribute(
+    const pane = within(screen.getByRole("region", { name: "Enquiry" }));
+    expect(screen.getByRole("link", { name: "Lagoon Fitness" })).toHaveAttribute(
       "href",
       "/admin/companies/o9",
     );
-    expect(pane.getByText("Closed", { selector: ".staff-chip" })).toBeVisible();
+    expect(screen.getByText("Closed", { selector: ".staff-chip" })).toBeVisible();
     expect(pane.getByText("Added as a company")).toBeVisible();
     expect(pane.getByText("Closed", { selector: "dt" }).nextElementSibling).toHaveTextContent(
       "Sat 28 Nov",
     );
     expect(pane.queryByRole("button", { name: "Add as company" })).toBeNull();
-    expect(pane.getByRole("link", { name: /Inbox/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Inbox" })).toHaveAttribute(
       "href",
       `${INBOX}?type=enquiries&status=closed`,
     );
@@ -1206,8 +1225,8 @@ describe("Inbox · conversation", () => {
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.queryByRole("search")).toBeNull();
     expect(queriesOf("/campaign-enquiries")).toEqual([]);
-    const pane = within(screen.getByRole("region", { name: "Ada Obi" }));
-    expect(pane.getByRole("link", { name: /Inbox/ })).toHaveAttribute(
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Ada Obi");
+    expect(screen.getByRole("link", { name: "Inbox" })).toHaveAttribute(
       "href",
       `${INBOX}?type=enquiries&status=closed`,
     );
@@ -1226,13 +1245,17 @@ describe("Inbox · conversation", () => {
     replies["/complaints/{complaint_id}"] = () =>
       detail({ reference_type: "trip", reference_id: "t1", reference_label: "Trip on 28 Nov" });
     await open({ open: A });
-    const pane = within(screen.getByRole("region", { name: "Ada Obi" }));
-    expect(pane.getByRole("link", { name: "Ada Obi" })).toHaveAttribute(
+    const pane = within(screen.getByRole("region", { name: "Conversation" }));
+    expect(screen.getByRole("link", { name: "Ada Obi" })).toHaveAttribute(
       "href",
       "/admin/drivers/d1",
     );
-    expect(pane.getByText("Open", { selector: ".staff-chip" })).toBeVisible();
-    expect(pane.getByRole("link", { name: "Trip on 28 Nov" })).toHaveAttribute(
+    // Open is the normal state: nothing beside the name.
+    expect(screen.queryByText("Open", { selector: ".staff-chip" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Trip on 28 Nov" }).closest("p")).toHaveTextContent(
+      /^Pay, Trip on 28 Nov$/,
+    );
+    expect(screen.getByRole("link", { name: "Trip on 28 Nov" })).toHaveAttribute(
       "href",
       "/admin/drivers/d1?tab=trips",
     );
@@ -1246,11 +1269,11 @@ describe("Inbox · conversation", () => {
     );
     const messages = pane.getAllByRole("listitem");
     expect(messages[0]).toHaveAttribute("data-side", "complainant");
-    expect(messages[0]).toHaveTextContent("Ada Obi · 1 Dec 2026, 10:00 WAT");
+    expect(messages[0]).toHaveTextContent("Ada ObiTue 1 Dec, 10:00");
     expect(messages[1]).toHaveAttribute("data-side", "staff");
     expect(pane.getByRole("button", { name: "Send" })).toBeVisible();
     expect(pane.getByRole("button", { name: "Send and resolve" })).toBeVisible();
-    expect(pane.getByRole("link", { name: /Inbox/ })).toHaveAttribute("href", INBOX);
+    expect(screen.getByRole("link", { name: "Inbox" })).toHaveAttribute("href", INBOX);
   });
 
   it("opens a pay conversation's payment on the driver's Payments tab", async () => {
@@ -1264,7 +1287,7 @@ describe("Inbox · conversation", () => {
   });
 
   async function sendAndResolve() {
-    mocks.reply.mockResolvedValue({ done: "Reply sent · resolved" });
+    mocks.reply.mockResolvedValue({ done: "Reply sent and resolved" });
     fireEvent.change(screen.getByRole("textbox", { name: "Reply" }), {
       target: { value: "Paid now." },
     });
@@ -1342,11 +1365,10 @@ describe("Inbox · conversation", () => {
     expect(await sendAndResolve()).toBe(`${INBOX}?type=disputes&status=closed`);
   });
 
-  it("resolves without a reply from More", async () => {
+  it("resolves without a reply", async () => {
     replies["/complaints/{complaint_id}"] = () => detail();
     await open({ open: A });
-    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Resolve" }));
+    fireEvent.click(screen.getByRole("button", { name: "Resolve" }));
     expect(screen.getByRole("dialog", { name: "Resolve without replying?" })).toBeVisible();
   });
 
@@ -1370,24 +1392,28 @@ describe("Inbox · conversation", () => {
         invite_expires_at: "2026-12-05T10:00:00Z",
       },
       campaigns: { active: 2 },
-      owing: [{ currency: "NGN", amount: "150000.00" }],
+      owing: [
+        { currency: "NGN", amount: "150000.00" },
+        { currency: "USD", amount: "900.00" },
+      ],
     });
     await open({ open: A });
-    const pane = within(screen.getByRole("region", { name: "Marula Foods" }));
-    expect(pane.getByRole("link", { name: "Marula Foods" })).toHaveAttribute(
+    const pane = within(screen.getByRole("region", { name: "Conversation" }));
+    expect(screen.getByRole("link", { name: "Marula Foods" })).toHaveAttribute(
       "href",
       "/admin/companies/o1",
     );
-    expect(pane.getByRole("link", { name: "Marula Kitchens" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Marula Kitchens" })).toHaveAttribute(
       "href",
       "/admin/campaigns/c1",
     );
-    expect(pane.getByText("Billing")).toBeVisible();
+    expect(screen.getByText(/^Billing,/)).toBeVisible();
     expect(pane.getByText("Status", { selector: "dt" }).nextElementSibling).toHaveTextContent(
       "Invite sent until Sat 5 Dec",
     );
     expect(pane.getByText("2")).toBeVisible();
     expect(pane.getByText("₦150,000.00")).toBeVisible();
+    expect(pane.getByText("US$900.00")).toBeVisible();
   });
 
   it("marks a cancellation request Waiting on Operations: reply only, no resolve", async () => {
@@ -1403,13 +1429,13 @@ describe("Inbox · conversation", () => {
         campaign_id: "c2",
       });
     await open({ type: "complaints", status: "waiting", open: C });
-    const pane = within(screen.getByRole("region", { name: "Lagoon Fitness" }));
-    expect(pane.getByText("Waiting on Operations")).toBeVisible();
+    const pane = within(screen.getByRole("region", { name: "Conversation" }));
+    expect(screen.getByText("Waiting on Operations")).toBeVisible();
     expect(pane.getByText("Operations cancels this campaign.")).toBeVisible();
     expect(pane.queryByRole("link", { name: "Open campaign" })).toBeNull();
     expect(pane.getByRole("button", { name: "Send" })).toBeVisible();
     expect(pane.queryByRole("button", { name: "Send and resolve" })).toBeNull();
-    expect(pane.queryByRole("button", { name: "More actions" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Resolve" })).toBeNull();
   });
 
   it("offers Reopen on a resolved conversation", async () => {
@@ -1417,8 +1443,8 @@ describe("Inbox · conversation", () => {
     await open({ type: "complaints", status: "closed", open: A });
     expect(queryOf("/complaints")).toMatchObject({ queue: "resolved", oldest_first: false });
     expect(screen.getByText("Closed", { selector: ".staff-chip" })).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
-    expect(screen.getByRole("menuitem", { name: "Reopen" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Reopen" }));
+    expect(screen.getByRole("dialog", { name: "Reopen this conversation?" })).toBeVisible();
   });
 
   it("shows a login that can't handle complaints the thread but no reply box", async () => {
@@ -1427,7 +1453,7 @@ describe("Inbox · conversation", () => {
     await open({ open: A });
     expect(screen.getByText("Looking into it.")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Resolve" })).toBeNull();
   });
 
   it("says a conversation no longer exists, or can't be read", async () => {
@@ -1464,11 +1490,10 @@ describe("Inbox · conversation", () => {
     replies["/complaints/{complaint_id}"] = () => detail(company);
     replies["/advertiser-organizations/{organization_id}"] = () => null;
     await open({ open: A });
-    const pane = within(screen.getByRole("region", { name: "Marula Foods" }));
-    expect(pane.queryByText("Status", { selector: "dt" })).toBeNull();
+    expect(screen.queryByText("Status", { selector: "dt" })).toBeNull();
   });
 
-  it("shows a dash for a driver with no phone and None for no current job", async () => {
+  it("says Not given for a driver with no phone and None for no current job", async () => {
     replies["/complaints/{complaint_id}"] = () => detail();
     replies["/drivers/{driver_profile_id}"] = () => ({
       id: "d1",
@@ -1477,14 +1502,16 @@ describe("Inbox · conversation", () => {
       current_job: null,
     });
     await open({ open: A });
-    const pane = within(screen.getByRole("region", { name: "Ada Obi" }));
-    expect(pane.getByText("Phone", { selector: "dt" }).nextElementSibling).toHaveTextContent("—");
+    const pane = within(screen.getByRole("region", { name: "Conversation" }));
+    expect(pane.getByText("Phone", { selector: "dt" }).nextElementSibling).toHaveTextContent(
+      "Not given",
+    );
     expect(pane.getByText("Current job", { selector: "dt" }).nextElementSibling).toHaveTextContent(
       "None",
     );
   });
 
-  it("names a writer with no record plainly, and links a campaign with no label as About", async () => {
+  it("names a writer with no record plainly, and links a campaign with no label", async () => {
     const orphan = {
       party: "advertiser",
       party_name: "Marula Foods",
@@ -1497,11 +1524,10 @@ describe("Inbox · conversation", () => {
     };
     replies["/complaints/{complaint_id}"] = () => detail(orphan);
     await open({ open: A });
-    const pane = within(screen.getByRole("region", { name: "Marula Foods" }));
-    expect(pane.getByRole("heading", { name: "Marula Foods", level: 2 })).toBeVisible();
-    expect(pane.queryByRole("link", { name: "Marula Foods" })).toBeNull();
-    expect(pane.getByText("Trip on 28 Nov")).toBeVisible();
-    expect(pane.queryByRole("link", { name: "Trip on 28 Nov" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Marula Foods", level: 1 })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Marula Foods" })).toBeNull();
+    expect(screen.getByText("Billing, Trip on 28 Nov")).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Trip on 28 Nov" })).toBeNull();
 
     replies["/complaints/{complaint_id}"] = () =>
       detail({
@@ -1517,11 +1543,13 @@ describe("Inbox · conversation", () => {
       owing: [],
     });
     await open({ open: A });
-    const about = within(screen.getByRole("region", { name: "Marula Foods" }));
-    expect(about.getByText("Owing", { selector: "dt" }).nextElementSibling).toHaveTextContent(
-      "Nothing",
+    const facts = within(screen.getByRole("region", { name: "Conversation" }));
+    // An active company needs no Status.
+    expect(facts.queryByText("Status", { selector: "dt" })).toBeNull();
+    expect(facts.getByText("Owing", { selector: "dt" }).nextElementSibling).toHaveTextContent(
+      "₦0.00",
     );
-    expect(about.getByRole("link", { name: "About" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "open the campaign" })).toHaveAttribute(
       "href",
       "/admin/campaigns/c1",
     );

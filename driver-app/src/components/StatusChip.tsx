@@ -26,7 +26,7 @@ const styles = StyleSheet.create({
 
 const chip = StyleSheet.create({
   default: { borderColor: "rgba(154, 169, 149, 0.6)", backgroundColor: colors.raised },
-  amber: { borderColor: "rgba(37, 111, 26, 0.4)", backgroundColor: "rgba(37, 111, 26, 0.1)" },
+  amber: { borderColor: colors.terraxGold, backgroundColor: "rgba(242, 201, 76, 0.2)" },
   cyan: { borderColor: "rgba(40, 105, 97, 0.4)", backgroundColor: "rgba(40, 105, 97, 0.1)" },
   green: { borderColor: "rgba(37, 111, 26, 0.4)", backgroundColor: "rgba(37, 111, 26, 0.1)" },
   coral: { borderColor: "rgba(176, 32, 48, 0.4)", backgroundColor: "rgba(176, 32, 48, 0.1)" },
@@ -34,7 +34,7 @@ const chip = StyleSheet.create({
 
 const text = StyleSheet.create({
   default: { color: colors.muted },
-  amber: { color: colors.amber },
+  amber: { color: colors.terraxGoldInk },
   cyan: { color: colors.cyan },
   green: { color: colors.green },
   coral: { color: colors.coral },

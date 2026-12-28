@@ -72,7 +72,10 @@ export function DesignChangePanel({
       {wait ? <p className="staff-note">{wait}</p> : null}
       <Facts
         items={[
-          ...(design ? [{ label: "New design", value: design }] : []),
+          // Many are simply named "New design", as the panel is.
+          ...(design && design.toLowerCase() !== "new design"
+            ? [{ label: "Design", value: design }]
+            : []),
           ...(replaces ? [{ label: "Replaces", value: replaces }] : []),
           { label: "Asked for", value: shortDay(change.created_at) },
           ...(printing
@@ -81,7 +84,7 @@ export function DesignChangePanel({
           ...(step === "changing_cars" && !closed
             ? [
                 {
-                  label: "Offers and cars on the old design",
+                  label: "Still on the old design",
                   value: <span className="staff-num">{change.jobs_left}</span>,
                 },
               ]

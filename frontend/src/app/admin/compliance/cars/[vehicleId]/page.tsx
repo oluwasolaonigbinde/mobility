@@ -1,20 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Chip } from "@/components/staff/chips";
 import { RecordHeader } from "@/components/staff/record-header";
+import { RecordUnavailable } from "@/components/staff/record-unavailable";
 import { QueuePosition } from "@/components/staff/review-layout";
-import { Empty, Unavailable } from "@/components/staff/states";
+import { Unavailable } from "@/components/staff/states";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import { getSessionToken } from "@/lib/auth/session";
 import { documentKinds } from "@/lib/staff/documents";
-import { shortDay, waitingFor } from "@/lib/staff/format";
+import { receivedLine, shortDay } from "@/lib/staff/format";
 import { complianceAccess } from "../../access";
 import { EvidenceReview } from "../../evidence-review";
 import { queuePlace } from "../../queue";
-import { ReviewClosed } from "../../review-closed";
+import { closedReason, NothingToReview } from "../../review-closed";
 import { backFallback } from "@/lib/staff/back-trail";
 import { areaNames } from "@/lib/driver/usual-areas";
 
@@ -43,7 +43,15 @@ export default async function CarReviewPage({
       }),
     queuePlace("cars", vehicleId),
   ]);
-  if (!vehicle) return <Unavailable retryHref={retry} />;
+  if (!vehicle)
+    return (
+      <RecordUnavailable
+        back={backFallback("cars_review", access.departments)}
+        title="Car review"
+        what="this car"
+        retryHref={retry}
+      />
+    );
   const [documents, driver] = await Promise.all([
     api
       .GET("/api/v1/admin/drivers/{driver_profile_id}/documents", {
@@ -64,6 +72,16 @@ export default async function CarReviewPage({
       ? stage
       : undefined;
   const person = documents?.person_payee;
+  const driverCars = `/admin/drivers/${vehicle.driver_profile_id}?tab=cars`;
+  // A driver that couldn't be read is said: the fleet the papers must name would vanish.
+  const driverUnread = (
+    <>
+      Unavailable.{" "}
+      <Link href={retry} prefetch={false} className="staff-link">
+        Try again
+      </Link>
+    </>
+  );
   const carName = [vehicle.make, vehicle.model].filter(Boolean).join(" ");
 
   return (
@@ -81,39 +99,29 @@ export default async function CarReviewPage({
           ) : undefined
         }
         title={vehicle.plate_number}
-        status={
-          waiting ? (
-            <>
-              <Chip tone="gold">Car</Chip>
-              {waiting.created_at ? (
-                <span className="text-muted text-sm">
-                  {waiting.version && waiting.version > 1 ? "Renewal · " : ""}Waiting{" "}
-                  {waitingFor(waiting.created_at)?.toLowerCase()}
-                </span>
-              ) : null}
-            </>
-          ) : undefined
+        sub={
+          waiting
+            ? receivedLine(
+                waiting.version && waiting.version > 1 ? "Car renewal" : "Car review",
+                waiting.created_at,
+              )
+            : undefined
         }
       />
       {!documents ? (
-        <Unavailable retryHref={retry} />
+        <Unavailable what="the car's documents" retryHref={retry} />
       ) : !documents.review_open ? (
-        <ReviewClosed
-          turnedDown={driver?.stage === "not_approved"}
-          driverHref={`/admin/drivers/${vehicle.driver_profile_id}?tab=cars`}
+        <NothingToReview
+          reason={closedReason(driver?.stage === "not_approved")}
+          href={driverCars}
+          label="Open driver"
         />
       ) : !waiting ? (
-        <section className="staff-surface">
-          <Empty>
-            Nothing to review for this car.{" "}
-            <Link
-              href={`/admin/drivers/${vehicle.driver_profile_id}?tab=cars`}
-              className="staff-link"
-            >
-              Open driver
-            </Link>
-          </Empty>
-        </section>
+        <NothingToReview
+          reason="Nothing to review for this car."
+          href={driverCars}
+          label="Open driver"
+        />
       ) : (
         <EvidenceReview
           mode="car"
@@ -125,17 +133,17 @@ export default async function CarReviewPage({
             kind,
             fileId: waiting.document_file_ids![kind]!,
           }))}
-          car={[
+          facts={[
             { label: "Make and model", value: carName },
             { label: "Year", value: vehicle.year },
             { label: "Colour", value: vehicle.color },
-            ...(driver?.fleet_name
-              ? [{ label: "Check", value: `Papers name ${driver.fleet_name}` }]
-              : []),
-          ]}
-          driver={[
+            ...(!driver
+              ? [{ label: "Papers must name", value: driverUnread }]
+              : driver.fleet_name
+                ? [{ label: "Papers must name", value: driver.fleet_name }]
+                : []),
             {
-              label: "Name",
+              label: "Driver",
               value: (
                 <Link href={`/admin/drivers/${vehicle.driver_profile_id}`} className="staff-link">
                   {vehicle.driver_profile.full_name}
@@ -144,7 +152,7 @@ export default async function CarReviewPage({
             },
             {
               label: "Usual areas",
-              value: driver ? areaNames(driver.usual_areas) || undefined : undefined,
+              value: driver ? areaNames(driver.usual_areas) || undefined : driverUnread,
             },
             {
               label: "Identity",

@@ -9,6 +9,8 @@ describe("demoLoginRoleFromPath", () => {
     ["/driver/assignments", "driver"],
     ["/admin", "admin"],
     ["/admin/administration/staff", "admin"],
+    ["/admin/drivers?status=active", "admin"],
+    ["/driver?from=/admin", "driver"],
   ] as const)("maps %s to %s", (from, role) => {
     expect(demoLoginRoleFromPath(from)).toBe(role);
   });
@@ -19,6 +21,7 @@ describe("demoLoginRoleFromPath", () => {
     ["/admin", "/driver"],
     "/administrator",
     "/admin-evil",
+    "/?from=/admin",
     "//admin",
     "https://example.com/admin",
     "\\admin",

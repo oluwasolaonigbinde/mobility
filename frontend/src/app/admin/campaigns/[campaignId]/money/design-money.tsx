@@ -13,6 +13,7 @@ import { shortDay } from "@/lib/staff/format";
 import { designPriceAction } from "./actions";
 import {
   IssueInvoice,
+  issuedAs,
   money,
   NotesMenu,
   NotesTable,
@@ -31,6 +32,7 @@ export function DesignMoney({
   campaign,
   invoice,
   linked,
+  several,
   issuingAvailable,
   can,
 }: {
@@ -39,6 +41,8 @@ export function DesignMoney({
   invoice?: Invoice;
   /** A list linked to this invoice, so it opens at once. */
   linked: boolean;
+  /** The campaign has more than one new design: each says which it is. */
+  several: boolean;
   issuingAvailable: boolean;
   can: (capability: string) => boolean;
 }) {
@@ -54,6 +58,7 @@ export function DesignMoney({
       <SectionHead
         id={id}
         title="New design"
+        detail={several ? `Asked for ${shortDay(change.created_at)}` : undefined}
         chip={<Chip tone={DESIGN_STEPS[change.step].tone}>{DESIGN_STEPS[change.step].label}</Chip>}
       >
         {(change.step === "to_price" || change.step === "priced") &&
@@ -85,10 +90,10 @@ export function DesignMoney({
             variant="secondary"
           />
         ) : null}
+        {invoice && can("invoices.manage") ? <NotesMenu invoice={invoice} closed={closed} /> : null}
         {invoice && !closed && balance && Number(balance) > 0 && can("receipts.manage") ? (
           <RecordPayment invoice={invoice} balance={balance} variant="secondary" />
         ) : null}
-        {invoice && can("invoices.manage") ? <NotesMenu invoice={invoice} closed={closed} /> : null}
       </SectionHead>
       {price ? (
         <Facts
@@ -98,18 +103,17 @@ export function DesignMoney({
               ? [
                   {
                     label: "Invoice",
-                    value: (
-                      <span className="staff-num">
-                        {[invoice.invoice_number, shortDay(invoice.issued_at)]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </span>
-                    ),
+                    value: <span className="staff-num">{issuedAs(invoice)}</span>,
                   },
-                  {
-                    label: "Invoiced",
-                    value: money(invoice.effective_obligation_amount, invoice.currency),
-                  },
+                  // Its notes have changed what is asked for.
+                  ...(Number(invoice.effective_obligation_amount) !== Number(price.gross_amount)
+                    ? [
+                        {
+                          label: "Invoiced",
+                          value: money(invoice.effective_obligation_amount, invoice.currency),
+                        },
+                      ]
+                    : []),
                   { label: "Received", value: money(invoice.funded_amount, invoice.currency) },
                   { label: "Owing", value: money(balance, invoice.currency) },
                 ]
@@ -177,7 +181,7 @@ function DesignPriceDialog({ change, campaign }: { change: Change; campaign: Cam
         currency: latest?.currency ?? campaign.currency,
       }}
     >
-      <DialogField label="Quote reference">
+      <DialogField label="Quotation reference">
         <input
           name="quote_reference"
           required

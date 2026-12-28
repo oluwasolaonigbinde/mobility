@@ -146,7 +146,7 @@ it("marks any active car whose approval has passed red, whatever the filter", as
   expect(chip(rows[0]!)).toHaveTextContent("Approval expired");
   expect(chip(rows[0]!)).toHaveAttribute("data-tone", "red");
   expect(chip(rows[1]!)).toHaveTextContent("Active");
-  expect(chip(rows[1]!)).toHaveAttribute("data-tone", "green");
+  expect(chip(rows[1]!)).toHaveAttribute("data-tone", "quiet");
   // Only an active car's ended approval is news; a suspended car says Suspended.
   expect(chip(rows[2]!)).toHaveTextContent("Suspended");
 });
@@ -160,7 +160,7 @@ it("searches all cars and opens each car on its driver's Cars tab", async () => 
     "href",
     "/admin/drivers/d1?tab=cars",
   );
-  expect(screen.getByText("Toyota · Corolla · Blue")).toBeVisible();
+  expect(screen.getByText("Toyota Corolla, blue")).toBeVisible();
   expect(screen.getByRole("link", { name: "Wuse Blitz" })).toHaveAttribute(
     "href",
     "/admin/campaigns/c1?tab=cars",
@@ -218,6 +218,34 @@ it("says Approval expired for a car the expiry check moved back to pending, unle
   expect(within(second!).getByText("In review")).toHaveClass("staff-chip");
 });
 
+it("never says Approval expired for a car the Approval expired filter wouldn't list", async () => {
+  // Its papers were out of date when first sent, so no approval ever ended.
+  mocks.get.mockImplementation(
+    async (_path: string, options: { params: { query: Record<string, unknown> } }) =>
+      options.params.query.status === "pending"
+        ? { data: { items: [], total: 0 } }
+        : {
+            data: {
+              items: [
+                {
+                  ...car,
+                  status: "pending",
+                  approval_valid_until: null,
+                  work_block: "car_approval_expired",
+                },
+              ],
+              total: 1,
+            },
+          },
+  );
+  await page();
+  const [row] = within(screen.getByRole("table", { name: "Cars" }))
+    .getAllByRole("row")
+    .slice(1);
+  expect(within(row!).getByText("Waiting for documents")).toHaveClass("staff-chip");
+  expect(within(row!).queryByText("Approval expired")).toBeNull();
+});
+
 it("says In review only for a car the In review filter lists; another pending car waits for documents", async () => {
   const ready = { ...car, id: "v1", status: "pending", current_job: null };
   const notReady = {
@@ -262,8 +290,11 @@ it("filters by status and search, and says when none match", async () => {
   expect(mocks.get).toHaveBeenCalledWith(VEHICLES, {
     params: { query: { q: "KJA", status: "suspended", limit: 25, offset: 25 } },
   });
-  expect(screen.getByText("No cars match.")).toBeVisible();
+  expect(screen.getByText('No match for "KJA".')).toBeVisible();
   expect(screen.getByRole("link", { name: "Clear" })).toHaveAttribute("href", "/admin/cars");
+  document.body.innerHTML = "";
+  await page({ status: "suspended" });
+  expect(screen.getByText("No cars with this status.")).toBeVisible();
 });
 
 it("treats an unknown status, the old job lists and the old tabs as all cars", async () => {
@@ -306,7 +337,7 @@ it("says the car list is unavailable when it cannot be read", async () => {
   await page();
   expect(
     within(screen.getByRole("region", { name: "All cars" })).getByRole("alert"),
-  ).toHaveTextContent("Unavailable");
+  ).toHaveTextContent("Couldn't load cars.");
 });
 
 it("offers Restore on suspended and retired cars to staff who manage drivers (D219)", async () => {

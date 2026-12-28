@@ -48,20 +48,20 @@ test("driver dispute and staff reply persist across the isolated cross-role flow
   try {
     await page.goto(tripUrl);
     const hold = page.getByTestId(`driver-fraud-hold-${seedHold.id}`);
-    await expect(hold.getByRole("button", { name: "Submit dispute" })).toBeVisible();
+    await expect(hold.getByRole("button", { name: "Send dispute" })).toBeVisible();
 
-    await hold.getByLabel("Dispute message").fill(message);
-    await hold.getByRole("button", { name: "Submit dispute" }).click();
+    await hold.getByLabel("What happened on this trip?").fill(message);
+    await hold.getByRole("button", { name: "Send dispute" }).click();
     await expect(hold.getByText(message)).toBeVisible();
     await expect(hold.getByText("Waiting for a reply")).toBeVisible();
     await expect(hold).not.toContainText(/Why this trip was flagged|fingerprint|matched trip/i);
 
     await page.context().clearCookies();
     await login(page, "admin@demo.mobility.local", "DemoAdmin12345!", "admin");
-    // Customer Service finds the dispute in the Inbox and opens its trip review (View).
+    // Customer Service finds the dispute in the Inbox and opens its trip review from its row.
     await page.goto("/admin/customer-service?type=disputes");
     await page
-      .locator(`main a[href="/admin/compliance/trips/${seedHold.id}"]`, { hasText: "View" })
+      .locator(`main a.staff-row-link[href="/admin/compliance/trips/${seedHold.id}"]`)
       .first()
       .click();
     await page.waitForURL(`**/admin/compliance/trips/${seedHold.id}`);

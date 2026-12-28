@@ -202,10 +202,10 @@ it("says when each job must be fitted, what holds it up, and which are late", as
   await page({ status: "to_fit" });
   expect(screen.getByRole("option", { name: "To fit (6)" })).toBeVisible();
   expect(rows().map((row) => cells(row)[3]!.textContent)).toEqual([
-    "LateWaiting for the advertiser's payment · Fit by Mon 28 Dec, 14:05",
-    "To fitFit by Mon 28 Dec, 14:05 · Waiting for the 24-hour cancellation window",
-    "To fitFit by Mon 28 Dec, 14:05 · Production not started",
-    "To fitFit by Mon 28 Dec, 14:05 · Photos not approved, waiting for new ones",
+    "LateWaiting for the advertiser's paymentFit by Mon 28 Dec, 14:05",
+    "To fitFit by Mon 28 Dec, 14:05Waiting for the 24-hour cancellation window",
+    "To fitFit by Mon 28 Dec, 14:05Production not started",
+    "To fitFit by Mon 28 Dec, 14:05Photos not approved, waiting for new ones",
     "To fitFit by Mon 28 Dec, 14:05",
     "AcceptedCampaign paused",
   ]);
@@ -240,11 +240,11 @@ it("marks a car getting a new design beside its own state, never instead of it",
   await page();
   const states = rows().map((row) => cells(row)[3]!.textContent);
   expect(states).toEqual([
-    "RunningSince Fri 20 NovNeeds the new design",
-    "Not drivingLast drove 9 days agoNeeds the new designIts photos were not approved, waiting for new ones",
-    "AcceptedDriver's login not activeNeeds the new design",
-    "AcceptedPhotos approved Wed 2 DecEnds Sun 31 Jan · Stopped by driverNeeds the new design",
-    "Campaign pausedSince Fri 20 NovNeeds the new design",
+    "RunningNeeds the new designSince Fri 20 Nov",
+    "Not driving 7+ daysNeeds the new designLast drove 9 days agoPhotos not approved, waiting for new ones",
+    "AcceptedNeeds the new designDriver's login not active",
+    "AcceptedNeeds the new designPhotos approved Wed 2 DecEnds Sun 31 JanStopped by driver",
+    "Campaign pausedNeeds the new designSince Fri 20 Nov",
     // The first wrap: its own line names the design to fit.
     "To fitFit the new design by Mon 28 Dec, 14:05",
   ]);
@@ -273,7 +273,7 @@ it("shows a running job on a paused campaign as Campaign paused, keeping its sec
   expect(cells(running!)[3]).toHaveTextContent("Campaign pausedSince Fri 20 Nov");
   expect(cells(notDriving!)[3]).toHaveTextContent("Campaign pausedLast drove 9 days ago");
   expect(screen.queryByText("Running", { selector: ".staff-chip" })).toBeNull();
-  expect(screen.queryByText("Not driving", { selector: ".staff-chip" })).toBeNull();
+  expect(screen.queryByText("Not driving 7+ days", { selector: ".staff-chip" })).toBeNull();
 });
 
 it("says when a job ends before its campaign, and that the driver chose it", async () => {
@@ -292,7 +292,7 @@ it("says when a job ends before its campaign, and that the driver chose it", asy
   };
   await page({ status: "running" });
   const [stopped, whole] = rows();
-  expect(cells(stopped!)[3]).toHaveTextContent("Ends Sun 31 Jan · Stopped by driver");
+  expect(cells(stopped!)[3]).toHaveTextContent("Ends Sun 31 JanStopped by driver");
   expect(cells(whole!)[3]).not.toHaveTextContent("Ends");
 });
 
@@ -349,24 +349,26 @@ it("checks readiness for an accepted job on other lists, and says when that chec
 it("shows a car not driving, since when, and Remove from campaign", async () => {
   await page({ status: "not_driving" });
   const [row] = rows();
-  expect(row!.querySelector(".staff-chip")).toHaveAttribute("data-tone", "gold");
-  expect(cells(row!)[3]).toHaveTextContent("Not drivingLast drove 9 days ago");
+  expect(row!.querySelector(".staff-chip")).toHaveAttribute("data-tone", "red");
+  expect(cells(row!)[3]).toHaveTextContent("Not driving 7+ daysLast drove 9 days ago");
   fireEvent.click(within(row!).getByRole("button", { name: "Remove from campaign" }));
   const dialog = within(screen.getByRole("dialog"));
   expect(dialog.getByRole("heading", { name: "Remove this car from the campaign?" })).toBeVisible();
-  expect(dialog.getByText("Ada Obi · KJA-123 · Wuse Blitz")).toBeVisible();
+  expect(dialog.getByText("Ada Obi, KJA-123, on Wuse Blitz.")).toBeVisible();
 });
 
 it("says a car on the not-driving list was never driven, and marks a running job not driving on other lists", async () => {
   lists.inactive_car = { items: [{ ...base, activity_flags: [] }], total: 1 };
   await page({ status: "not_driving" });
-  expect(cells(rows()[0]!)[3]).toHaveTextContent("Not drivingNot driven since the job started");
+  expect(cells(rows()[0]!)[3]).toHaveTextContent(
+    "Not driving 7+ daysNot driven since the job started",
+  );
 
   document.body.innerHTML = "";
   await page({ status: "running" });
   const [driving, notDriving] = rows();
   expect(cells(driving!)[3]).toHaveTextContent("Running");
-  expect(cells(notDriving!)[3]).toHaveTextContent("Not drivingLast drove 9 days ago");
+  expect(cells(notDriving!)[3]).toHaveTextContent("Not driving 7+ daysLast drove 9 days ago");
   expect(within(notDriving!).getByRole("button", { name: "Remove from campaign" })).toBeVisible();
 });
 
@@ -390,14 +392,14 @@ it("hides every action and the Action column from staff who cannot manage jobs",
   expect(screen.getByText("Car approval expired", { selector: ".staff-chip" })).toBeVisible();
 });
 
-it("says each list's empty state, and No jobs match for a search", async () => {
+it("says each list's empty state, and the words of a search that found nothing", async () => {
   lists = {};
   const empties: [string, string][] = [
     ["", "No current jobs."],
     ["offer_sent", "No offers waiting for an answer."],
     ["to_start", "No jobs are ready to start."],
     ["running", "No jobs running."],
-    ["not_driving", "Every car on a running job is driving."],
+    ["not_driving", "No car on a running campaign has gone 7 days without driving."],
     ["car_approval_expired", "No running job has a car whose approval expired."],
   ];
   for (const [status, words] of empties) {
@@ -409,7 +411,7 @@ it("says each list's empty state, and No jobs match for a search", async () => {
   expect(screen.getByRole("option", { name: "Offer sent" })).toBeVisible();
   document.body.innerHTML = "";
   await page({ q: "nobody" });
-  expect(screen.getByText("No jobs match.")).toBeVisible();
+  expect(screen.getByText('No match for "nobody".')).toBeVisible();
   expect(screen.getByRole("link", { name: "Clear" })).toHaveAttribute("href", "/admin/jobs");
 });
 
@@ -464,7 +466,7 @@ it("names a job whose driver, car and campaign are missing with plain stand-ins"
   expect(within(row!).getByRole("link", { name: "Driver" })).toBeVisible();
   expect(within(row!).getByRole("link", { name: "Campaign" })).toBeVisible();
   expect(cells(row!)[1]).toHaveTextContent("—");
-  expect(cells(row!)[3]).toHaveTextContent("Ended");
+  expect(cells(row!)[3]).toHaveTextContent("Declined");
 });
 
 it("says why a running job's car can't start new trips, before anything else about it", async () => {
@@ -480,7 +482,7 @@ it("says why a running job's car can't start new trips, before anything else abo
   const said = rows().map((row) => cells(row)[3]!.textContent);
   expect(said).toEqual([
     "New trips stoppedWaiting for the advertiser's payment",
-    "New trips stoppedWaiting for funding approval · Last drove 9 days ago",
+    "New trips stoppedWaiting for funding approvalLast drove 9 days ago",
     "New trips stoppedDriver pay limit too low. Finance raises it on the Money tab",
   ]);
 });

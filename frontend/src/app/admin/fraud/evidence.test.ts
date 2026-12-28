@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchedTripIds, readableEvidence, tripReviewLines, tripReviewReason } from "./evidence";
+import { matchedTripIds, readableEvidence, tripReviewLines } from "./evidence";
 
 describe("readableEvidence", () => {
   it("reads each detector's evidence as a sentence", () => {
@@ -42,7 +42,7 @@ describe("readableEvidence", () => {
     ).toEqual(["820 m, 95 s in an excluded area"]);
   });
 
-  it("hides seed bookkeeping and keeps unknown evidence readable", () => {
+  it("leaves out bookkeeping and anything it has no words for", () => {
     expect(
       readableEvidence({
         demo: true,
@@ -56,23 +56,23 @@ describe("readableEvidence", () => {
     expect(readableEvidence(null)).toEqual([]);
     expect(readableEvidence({ demo: true })).toEqual([]);
     expect(
-      tripReviewReason("physical_spot_check_failed", {
+      tripReviewLines("physical_spot_check_failed", {
         result: {},
         gps_claim: "none",
         verification_id: "check-1",
       }),
-    ).toBe("An in-person check found a problem");
+    ).toEqual(["An in-person check found a problem"]);
     expect(
-      tripReviewReason("physical_spot_check_failed", {
+      tripReviewLines("physical_spot_check_failed", {
         result: { observed: "The display was missing" },
         verification_id: "check-1",
       }),
-    ).toBe("An in-person check found a problem · The display was missing");
+    ).toEqual(["An in-person check found a problem", "The display was missing"]);
   });
 
   it("keeps a partial reading when a limit is missing and falls back when a value is", () => {
     expect(readableEvidence({ max_observed_speed_mps: 40 })).toEqual(["Top speed 144 km/h"]);
-    expect(readableEvidence({ threshold_mps: 55 })).toEqual(["Other: 55"]);
+    expect(readableEvidence({ threshold_mps: 55 })).toEqual([]);
     expect(readableEvidence({ valid_ping_count: 4 })).toEqual(["4 usable location points"]);
     expect(readableEvidence({ poor_accuracy_ratio: 0.5 })).toEqual([
       "50% of location points had poor GPS accuracy",
@@ -141,7 +141,7 @@ describe("readableEvidence", () => {
       "Location gaps: 3",
       "Time in an excluded area (seconds): Unavailable",
     ]);
-    expect(readableEvidence({ nested: { deep: "x".repeat(200) } })).toEqual(["Other: Unavailable"]);
+    expect(readableEvidence({ nested: { deep: "x".repeat(200) } })).toEqual([]);
   });
 });
 
@@ -149,7 +149,7 @@ it.each([
   ["exclusion_zone_presence", "Driving recorded in an excluded area"],
   ["route_replay", "Route matches an earlier trip"],
   ["physical_spot_check_failed", "An in-person check found a problem"],
-])("explains %s in plain words", (kind, label) => expect(tripReviewReason(kind)).toBe(label));
+])("explains %s in plain words", (kind, label) => expect(tripReviewLines(kind)).toEqual([label]));
 
 describe("tripReviewLines", () => {
   it("says the excluded-area reason once, as one line with its numbers", () => {
@@ -165,9 +165,26 @@ describe("tripReviewLines", () => {
     expect(tripReviewLines("exclusion_zone_presence", {})).toEqual([
       "Driving recorded in an excluded area",
     ]);
-    expect(tripReviewLines("impossible_speed", { max_observed_speed_mps: 50 })).toEqual([
+    // A lesser number or a staff note never stands in for what the check found.
+    expect(tripReviewLines("impossible_speed", { offending_segment_count: 3 })).toEqual([
       "Speed higher than the review limit",
-      "Top speed 180 km/h",
+      "3 stretches over the speed limit",
     ]);
+    expect(tripReviewLines("stationary_trip", { staff_context: "Seen parked" })[1]).toBe(
+      "Staff note: Seen parked",
+    );
   });
+
+  it.each([
+    ["impossible_speed", { max_observed_speed_mps: 50 }, "Top speed 180 km/h"],
+    ["stationary_trip", { stationary_ratio: 0.6 }, "Stationary for 60% of the trip"],
+    ["excessive_ping_gap", { max_gap_seconds: 45 }, "Longest gap between location points 45 s"],
+    [
+      "route_replay",
+      { total_match_count: 1, match_kind: "identical" },
+      "Same route as 1 other trip; identical times",
+    ],
+  ])("says %s once, by its own number", (kind, evidence, line) =>
+    expect(tripReviewLines(kind, evidence)).toEqual([line]),
+  );
 });

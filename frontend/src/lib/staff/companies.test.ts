@@ -24,12 +24,12 @@ describe("company status words (REQ-359 V)", () => {
 
   it("says the day an invite ends or ended, and only for an invite", () => {
     const sent = login("invited", { invite_expires_at: "2026-12-05T10:00:00Z" });
-    expect(inviteEnds(sent)).toBe("Until Sat 5 Dec");
+    expect(inviteEnds(sent)).toBe("Valid until Sat 5 Dec");
     expect(companyStatusText(sent)).toBe("Invite sent until Sat 5 Dec");
     expect(inviteEnds(login("invited"))).toBeUndefined();
     expect(companyStatusText(login("invited"))).toBe("Invite sent");
     const expired = login("expired", { invite_expires_at: "2026-12-01T10:00:00Z" });
-    expect(inviteEnds(expired)).toBe("On Tue 1 Dec");
+    expect(inviteEnds(expired)).toBe("Expired Tue 1 Dec");
     expect(companyStatusText(expired)).toBe("Invite expired Tue 1 Dec");
     expect(companyStatusText(login("expired"))).toBe("Invite expired");
     expect(inviteEnds(login("none"))).toBeUndefined();

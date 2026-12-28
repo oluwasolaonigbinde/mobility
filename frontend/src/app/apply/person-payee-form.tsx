@@ -3,13 +3,14 @@
 import { DriverAgreement } from "@/components/driver/driver-agreement";
 import {
   ApplicationBankDetails,
+  bankField,
   checkedBankDetails,
 } from "@/components/driver/application-bank-details";
 import { useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
-import { Field } from "@/components/ui/field";
 import { FilePicker } from "@/components/ui/file-picker";
-import { Panel } from "@/components/ui/panel";
+import { FormMessage } from "@/components/ui/form-message";
+import { PasswordField } from "@/components/ui/password-field";
 import { onboardingResponseJson, uploadOnboardingFile } from "@/lib/files/onboarding-upload";
 import { ninProblem } from "@/lib/apply/application-rules";
 import { detailsCopy } from "@/lib/apply/continuation";
@@ -17,6 +18,8 @@ import { useUploadStates } from "./upload-states";
 import { useDocumentUploads } from "@/lib/files/use-document-uploads";
 
 const FILES = ["license", "photo"] as const;
+/** The part of the form a message belongs to; `send` is the answer to sending it all. */
+type Problem = { part: "nin" | "bank" | "files" | "agreement" | "send"; message: string };
 
 /**
  * A fleet's driver is asked for no bank details: the fleet is paid for their jobs.
@@ -33,14 +36,13 @@ export function PersonPayeeForm({
 }) {
   const copy = detailsCopy(fleetName);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string>();
+  const [problem, setProblem] = useState<Problem>();
   const uploads = useUploadStates(FILES);
   const submissionRequestId = useRef(crypto.randomUUID());
   const fileUploads = useDocumentUploads();
   const generation = useRef(0);
 
-  function changed(event?: FormEvent<HTMLFormElement>) {
-    if ((event?.target as HTMLInputElement | undefined)?.name === "bank_search") return;
+  function changed() {
     generation.current += 1;
     submissionRequestId.current = crypto.randomUUID();
   }
@@ -58,23 +60,40 @@ export function PersonPayeeForm({
     const active = fileUploads.fence();
     const isCurrent = () => active() && selectedGeneration === generation.current;
     const formElement = event.currentTarget;
-    setPending(true);
-    setError(undefined);
     const form = new FormData(formElement);
+    const input = (name: string) => formElement.elements.namedItem(name) as HTMLInputElement;
+    // Checked from the top down; the first thing wrong says so beside itself and takes the focus.
+    const refuse = (part: Problem["part"], message: string, field: HTMLElement | null) => {
+      setProblem({ part, message });
+      field?.focus();
+    };
+    setProblem(undefined);
+    const nin = String(form.get("nin") ?? "");
+    const wrongNin = ninProblem(nin);
+    if (wrongNin) return refuse("nin", wrongNin, input("nin"));
+    let bank = {};
+    try {
+      if (!fleetName) bank = checkedBankDetails(form);
+    } catch (caught) {
+      return refuse("bank", (caught as Error).message, bankField(formElement));
+    }
+    const license = input("driver_license").files?.[0];
+    const photo = input("driver_photo").files?.[0];
+    if (!license || !photo)
+      return refuse(
+        "files",
+        "Add your driving licence and a photo of you.",
+        input(license ? "driver_photo" : "driver_license"),
+      );
+    if (form.get("agreement_accepted") !== "on")
+      return refuse(
+        "agreement",
+        "Read and agree to the driver agreement.",
+        input("agreement_accepted"),
+      );
+    setPending(true);
     const track = uploads.tracker(isCurrent);
     try {
-      const nin = String(form.get("nin") ?? "");
-      const problem = ninProblem(nin);
-      if (problem) throw new Error(problem);
-      const license = (formElement.elements.namedItem("driver_license") as HTMLInputElement)
-        .files?.[0];
-      const photo = (formElement.elements.namedItem("driver_photo") as HTMLInputElement).files?.[0];
-      if (!(license instanceof File) || !(photo instanceof File)) {
-        throw new Error("Add your driving licence and a photo of you.");
-      }
-      if (form.get("agreement_accepted") !== "on")
-        throw new Error("Read and agree to the driver agreement.");
-      const bank = fleetName ? {} : checkedBankDetails(form);
       const [licenseId, photoId] = await Promise.all([
         track(
           "license",
@@ -112,9 +131,10 @@ export function PersonPayeeForm({
       onSent();
     } catch (caught) {
       if (!isCurrent()) return;
-      setError(
-        caught instanceof Error ? caught.message : "Something went wrong. Please try again.",
-      );
+      setProblem({
+        part: "send",
+        message: caught instanceof Error ? caught.message : "Something went wrong. Try again.",
+      });
     } finally {
       if (fileUploads.alive()) {
         if (!isCurrent()) uploads.clearUploading();
@@ -123,26 +143,32 @@ export function PersonPayeeForm({
     }
   }
 
+  const said = (part: Problem["part"]) =>
+    problem?.part === part ? <FormMessage>{problem.message}</FormMessage> : null;
   return (
-    <Panel className="mt-5 p-6">
-      <h2 className="font-display text-2xl font-semibold">{copy.title}</h2>
-      <p className="text-muted mt-2 mb-6 max-w-3xl text-sm">{copy.intro}</p>
-      <form onSubmit={submit} onChange={changed} className="grid grid-cols-1 gap-4" noValidate>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2" data-feedback-private>
-          <Field
+    <>
+      <h2 className="sr-only">{copy.title}</h2>
+      <p className="text-muted mb-5 text-sm">{copy.intro}</p>
+      <form onSubmit={submit} onChange={changed} className="grid grid-cols-1 gap-5" noValidate>
+        <div data-feedback-private>
+          <PasswordField
             label="NIN (11 digits)"
+            secret="NIN"
             name="nin"
-            type="password"
             inputMode="numeric"
+            // Not a password: the browser must not offer to save it.
+            autoComplete="off"
             minLength={11}
             maxLength={11}
             required
+            error={problem?.part === "nin" ? problem.message : undefined}
           />
         </div>
         {fleetName ? null : <ApplicationBankDetails accessToken={accessToken} />}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {said("bank")}
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <FilePicker
-            label="Driver's licence"
+            label="Driving licence"
             name="driver_license"
             accept="application/pdf,image/jpeg,image/png,image/webp"
             required
@@ -158,16 +184,14 @@ export function PersonPayeeForm({
             onFile={() => fileChanged("photo")}
           />
         </div>
+        {said("files")}
         <DriverAgreement />
-        {error ? (
-          <p role="alert" className="text-coral text-sm">
-            {error}
-          </p>
-        ) : null}
+        {said("agreement")}
+        {said("send")}
         <Button type="submit" disabled={pending}>
           {pending ? "Sending…" : "Send my details"}
         </Button>
       </form>
-    </Panel>
+    </>
   );
 }

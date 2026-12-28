@@ -2,73 +2,58 @@ import Link from "next/link";
 import type { Column } from "@/components/staff/data-table";
 import { moneyFigure, shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
-import type { QueueTask } from "../work-queue";
+import type { QueueTask, QueueWords } from "../work-queue";
 
 /** Finance's waiting work as one ledger: the Funding tab's rows. */
-export type Row = QueueTask & { source: string; name: string; reason: string; href: string };
+export type Row = QueueTask & QueueWords & { source: string };
 
 export async function describe(source: string, tasks: QueueTask[]): Promise<Row[]> {
   return Promise.all(tasks.map(async (task) => ({ ...task, ...(await task.describe()), source })));
 }
-/** One ledger for every money list: who, what, since when, and the amount. */
-export const ledger: Column<Row>[] = [
+
+/** What a row says after its kind, its first line: the Show filter already names that. */
+const details = (row: Row) => row.lines.slice(1).join(", ");
+
+/** The Funding tab's ledger; Details and Amount go when no row has anything to say there. */
+export const fundingLedger = (rows: Row[]): Column<Row>[] => [
   {
     key: "name",
-    header: "Name",
+    header: "Campaign",
     cell: (row) => (
       <Link href={row.href} className="staff-row-link font-medium">
         {row.name}
       </Link>
     ),
   },
-  { key: "what", header: "What", cell: (row) => row.reason },
+  ...(rows.some(details)
+    ? [{ key: "what", header: "Details", cell: (row: Row) => details(row) || NONE }]
+    : []),
   {
-    // Each kind starts waiting at its own event: the cell names it with its day.
+    // Each kind starts waiting at its own event, the same for all its rows: it names the day.
     key: "date",
-    header: "Date",
+    header: rows[0]?.event ?? "Date",
     cell: (row) => (
       <span className="staff-num">
-        {row.event} {shortDay(row.at)}
+        <span className="sm:hidden">{row.event} </span>
+        {shortDay(row.at)}
       </span>
     ),
   },
-  {
-    key: "amount",
-    header: "Amount",
-    align: "end",
-    cell: (row) =>
-      row.amount ? (
-        <span className="staff-num">{moneyFigure(row.amount.value, row.amount.currency)}</span>
-      ) : (
-        NONE
-      ),
-  },
+  ...(rows.some((row) => row.amount)
+    ? [
+        {
+          key: "amount",
+          header: "Amount",
+          align: "end" as const,
+          cell: (row: Row) =>
+            row.amount ? (
+              <span className="staff-num">
+                {moneyFigure(row.amount.value, row.amount.currency)}
+              </span>
+            ) : (
+              NONE
+            ),
+        },
+      ]
+    : []),
 ];
-
-/** How each funding kind's reason starts: its chip on the Funding tab already says it. */
-const FUNDING_LEAD: Record<string, string> = {
-  to_fund: "Funding to approve",
-  budget_paused: "Paused by budget",
-  changes_funding: "Change waiting for funding",
-};
-/** A funding row's reason after its kind: a company, or nothing. */
-const fundingDetail = (row: Row) => {
-  const lead = FUNDING_LEAD[row.source];
-  if (!lead || !row.reason.startsWith(lead)) return row.reason;
-  return row.reason.slice(lead.length).replace(/^ · /, "");
-};
-
-/**
- * The Funding tab's ledger: the chosen chip names the kind, so each row says only what
- * follows it (a company), and the column goes when no row has anything more to say.
- */
-export function fundingLedger(rows: Row[]): Column<Row>[] {
-  const details = rows.some((row) => fundingDetail(row));
-  return ledger.flatMap((column) =>
-    column.key !== "what"
-      ? [column]
-      : details
-        ? [{ ...column, header: "Details", cell: (row: Row) => fundingDetail(row) || NONE }]
-        : [],
-  );
-}

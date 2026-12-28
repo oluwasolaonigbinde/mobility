@@ -193,8 +193,8 @@ it("labels the literal action codes written by application flows", () => {
 });
 import { adminActor } from "./admin";
 it("maps automation actors consistently while keeping human names and addresses", () => {
-  expect(adminActor("report-automation@cardvert.invalid", "Report automation")).toBe("System");
-  expect(adminActor("automatic-payouts@cardvert.invalid")).toBe("System");
+  expect(adminActor("report-automation@cardvert.invalid", "Report automation")).toBe("Cardvert");
+  expect(adminActor("automatic-payouts@cardvert.invalid")).toBe("Cardvert");
   expect(adminActor("staff@example.test", "Ada")).toBe("Ada");
   expect(adminActor("staff@example.test")).toBe("staff@example.test");
 });

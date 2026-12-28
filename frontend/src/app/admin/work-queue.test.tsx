@@ -70,7 +70,7 @@ describe("work sources", () => {
     expect(result!.items[0]!.amount).toEqual({ value: "8000.00", currency: "NGN" });
     expect(await result!.items[0]!.describe()).toEqual({
       name: "Ada Obi",
-      reason: "To pay · New bank account",
+      lines: ["To pay", "New bank account"],
       href: "/admin/finance/payouts?tab=to-pay&q=Ada%20Obi",
     });
   });
@@ -111,7 +111,7 @@ describe("work sources", () => {
     expect(queryFor("/payout-lines")).toMatchObject({ state: "failed" });
     expect(await result!.items[0]!.describe()).toEqual({
       name: "Sunrise Cabs for Ada",
-      reason: "Payment failed · 3 trips",
+      lines: ["Payment failed", "3 trips"],
       href: "/admin/finance/payouts?tab=problems",
     });
   });
@@ -130,7 +130,7 @@ describe("work sources", () => {
     expect(queryFor("/admin/complaints")).toMatchObject({ queue: "with_operations" });
     expect(await result!.items[0]!.describe()).toEqual({
       name: "Wuse lunch",
-      reason: "From Marula Foods",
+      lines: ["From Marula Foods"],
       href: "/admin/campaigns/c1?request=m1",
     });
   });
@@ -155,7 +155,7 @@ describe("work sources", () => {
     expect(result!.items[0]!.key).toBe(`${queue}:c1`);
     expect(await result!.items[0]!.describe()).toEqual({
       name: "Wuse",
-      reason: `${words} · Marula Foods`,
+      lines: [words, "Marula Foods"],
       href: "/admin/campaigns/c1?tab=money",
     });
   });
@@ -215,7 +215,7 @@ describe("work sources", () => {
       "40 location updates refused",
       "3 trips have not ended properly",
     ]);
-    expect(rows.map((row) => row.reason).join(" ")).not.toMatch(/System check|_/);
+    expect(rows.flatMap((row) => row.lines).join(" ")).not.toMatch(/System check|_/);
   });
 
   it("dates a job to start from when its photos were approved, and says so", async () => {
@@ -265,14 +265,17 @@ describe("work sources", () => {
     expect(jobs!.items[0]).toMatchObject({ at: date, event: "Accepted" });
     const described = await Promise.all(jobs!.items.map((item) => item.describe()));
     expect(described[0]).toMatchObject({
-      name: "Ada · Wuse",
+      name: "Wuse",
+      late: true,
       href: "/admin/campaigns/c1?tab=cars",
     });
-    expect(described.map(({ reason }) => reason)).toEqual([
-      "Late · Waiting for funding approval · Fit by Mon 28 Dec, 14:05",
-      "Fit by Mon 28 Dec, 14:05",
-      "",
+    // The row opens the campaign, so the campaign is its name and the driver its first line.
+    expect(described.map(({ lines }) => lines)).toEqual([
+      ["Ada", "Waiting for funding approval", "Fit by Mon 28 Dec, 14:05"],
+      ["Ada", "Fit by Mon 28 Dec, 14:05"],
+      ["Ada"],
     ]);
+    expect(described[1]).not.toHaveProperty("late");
   });
 
   it("lists the new designs to print from when each was asked for", async () => {
@@ -290,7 +293,7 @@ describe("work sources", () => {
     expect(designs!.items[0]).toMatchObject({ at: date, event: "Asked for" });
     expect(await designs!.items[0]!.describe()).toEqual({
       name: "Wuse",
-      reason: "Paid in full · PalmPay",
+      lines: ["Paid in full", "PalmPay"],
       href: "/admin/campaigns/c1?tab=artwork",
     });
   });
@@ -316,7 +319,7 @@ describe("work sources", () => {
     });
     expect(await designs!.items[0]!.describe()).toEqual({
       name: "Wuse",
-      reason: "Paid design not printed · PalmPay",
+      lines: ["Paid design not printed", "PalmPay"],
       href: "/admin/campaigns/c1?tab=money&invoice=i1",
     });
   });
@@ -336,7 +339,7 @@ describe("work sources", () => {
     expect(await Promise.all(bank!.items.map((item) => item.describe()))).toEqual(
       ["Eko Cabs", "Ada"].map((name) => ({
         name,
-        reason: "Bank check",
+        lines: ["Bank check"],
         href: "/admin/finance/payouts?tab=bank-checks",
       })),
     );
@@ -351,7 +354,7 @@ describe("work sources", () => {
     expect(queryFor("/admin/campaigns")).toMatchObject({ status: "paused", pause: "budget" });
     expect(await paused!.items[0]!.describe()).toEqual({
       name: "Wuse lunch",
-      reason: "Paused by budget · Marula Kitchens",
+      lines: ["Paused by budget", "Marula Kitchens"],
       href: "/admin/campaigns/c1?tab=money",
     });
   });
@@ -372,7 +375,7 @@ describe("work sources", () => {
     ]);
     expect(await (await read("disputes"))!.items[0]!.describe()).toEqual({
       name: "Ada",
-      reason: "Disputes a trip review",
+      lines: ["Disputes a trip review"],
       href: "/admin/customer-service?type=disputes",
     });
   });
@@ -391,7 +394,7 @@ describe("work sources", () => {
     expect(await result!.items[0]!.describe()).toEqual({
       name: "Marula Kitchens — Gwarinpa Weekend Lunch",
       // The campaign's name already says the company, so it is not repeated.
-      reason: "Quotation to send",
+      lines: ["Quotation to send"],
       href: "/admin/campaigns/campaign-1?tab=money",
     });
     expect(queryFor("/quote-requests/open")).toMatchObject({
@@ -401,7 +404,7 @@ describe("work sources", () => {
     });
   });
 
-  it("asks Finance to approve a waiting change only once the price is paid in full", async () => {
+  it("asks Finance to raise the limit for a waiting change only once the price is paid in full", async () => {
     const change = (owing: unknown) => ({
       id: "change-1",
       campaign_id: "campaign-1",
@@ -418,12 +421,14 @@ describe("work sources", () => {
     });
     const said = async (owing: unknown) => {
       listing("/campaign-change-requests/pending", [change(owing)]);
-      return (await (await read("changes_funding"))!.items[0]!.describe()).reason;
+      return (await (await read("changes_funding"))!.items[0]!.describe()).lines[1];
     };
     const waits = await said({ paid_amount: "60000.00", price_amount: "100000.00" });
     expect(waits).toMatch(/₦60,000.* of ₦100,000.* paid: the advertiser must pay the rest before /);
-    expect(waits).not.toMatch(/approve/);
-    expect(await said(null)).toMatch(/needs a driver pay limit of ₦15.* in total, approve before /);
+    expect(waits).not.toMatch(/approve|raise/);
+    expect(await said(null)).toMatch(
+      /Needs a driver pay limit of ₦15.* in total, raise the driver pay limit before /,
+    );
   });
 
   it("keeps a failed or malformed read as unavailable, never an empty list", async () => {

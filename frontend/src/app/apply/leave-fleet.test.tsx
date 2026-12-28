@@ -14,12 +14,15 @@ it("takes the person out of the fleet, and says so when that fails", async () =>
   vi.stubGlobal("fetch", fetch);
   const onLeft = vi.fn();
   render(<LeaveFleet accessToken="private-code" fleetName="Eko Cabs" onLeft={onLeft} />);
-  expect(screen.getByText(/we’ll ask for your bank details/)).toBeVisible();
+  // What it means is said when they ask, not before.
+  expect(screen.queryByText(/bank details/)).toBeNull();
   const button = screen.getByRole("button", { name: "I don’t drive for Eko Cabs" });
   // A slip can be taken back before anything is sent.
   fireEvent.click(button);
   const dialog = within(screen.getByRole("alertdialog", { name: "You don't drive for Eko Cabs?" }));
-  expect(dialog.getByText(/You'll be paid yourself/)).toBeVisible();
+  expect(
+    dialog.getByText(/You'll be paid yourself, so we'll ask for your bank details/),
+  ).toBeVisible();
   fireEvent.click(dialog.getByRole("button", { name: "Go back" }));
   expect(screen.queryByRole("alertdialog")).toBeNull();
   expect(fetch).not.toHaveBeenCalled();

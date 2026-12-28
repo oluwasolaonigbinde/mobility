@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useId, useRef, useState, useTransition } from "react";
 import { useToast } from "@/components/staff/toast";
 import { replyAction } from "./actions";
+import { SENT_UNCONFIRMED } from "./sent";
 
 /**
  * The reply box under a conversation: Send, and Send and resolve when the conversation is
@@ -51,7 +52,7 @@ export function Composer({
           try {
             result = await replyAction(data);
           } catch {
-            result = { error: "Couldn't reach the server. Try again." };
+            result = { error: SENT_UNCONFIRMED };
           }
           if (result.error) {
             setError(result.error);

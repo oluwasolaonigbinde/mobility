@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ActionDialog } from "@/components/staff/action-dialog";
 import { DataTable, type Column } from "@/components/staff/data-table";
 import { Empty } from "@/components/staff/states";
@@ -25,10 +25,13 @@ export function ToPayTable({
   rows,
   canPay,
   empty,
+  foot,
 }: {
   rows: PayRow[];
   canPay: boolean;
   empty: string;
+  /** The page buttons, inside the card under its rows. */
+  foot: ReactNode;
 }) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [paying, setPaying] = useState<{ rows: PayRow[]; requestId: string }>();
@@ -157,14 +160,17 @@ export function ToPayTable({
 
   return (
     <>
-      <DataTable
-        caption="Pay waiting for a person"
-        rows={rows}
-        rowKey={keyOf}
-        empty={<Empty>{empty}</Empty>}
-        stack="rows"
-        columns={columns}
-      />
+      <section className="staff-surface" aria-label="To pay">
+        <DataTable
+          caption="Pay waiting for a person"
+          rows={rows}
+          rowKey={keyOf}
+          empty={<Empty>{empty}</Empty>}
+          stack="rows"
+          columns={columns}
+        />
+        {foot}
+      </section>
       {canPay && bar ? (
         <div className="staff-actionbar" role="region" aria-label="Chosen pay">
           <p className="staff-actionbar-status staff-num">{bar.summary}</p>

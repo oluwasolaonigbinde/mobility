@@ -3,7 +3,7 @@
 Every face the product renders is self-hosted. Nothing is fetched from a font
 CDN at build time or in the browser.
 
-- **Inter, Fraunces, Archivo, Poppins, Big Shoulders** and
+- **Inter, Archivo, Poppins, Big Shoulders** and
   **IBM Plex Mono** — vendored from Google Fonts under the SIL Open Font License
   1.1. The binaries live in `google/`, one file per family/weight/subset, and
   are declared per family in `families/*.ts`. Each family's licence is

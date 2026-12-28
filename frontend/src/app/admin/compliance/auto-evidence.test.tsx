@@ -69,12 +69,6 @@ it("unlocks Approve once every photo has been shown", async () => {
   });
 });
 
-it("does not hold photos back for the artwork they are compared with", async () => {
-  mocks.sign.mockResolvedValue({ error: "Couldn't load" });
-  review([photo, { ...artwork, reference: true }]);
-  await waitFor(() => expect(button("Approve")).toBeEnabled());
-});
-
 it("locks Approve again when the browser can't draw the image", async () => {
   review([artwork]);
   await waitFor(() => expect(button("Approve")).toBeEnabled());
@@ -85,7 +79,9 @@ it("locks Approve again when the browser can't draw the image", async () => {
 it("never approves a file that is missing or failed its safety check", async () => {
   review([]);
   expect(screen.getByText("No file to show.")).toBeVisible();
+  expect(screen.getByText("There is no file to approve. Ask for changes.")).toBeVisible();
   expect(button("Approve")).toBeDisabled();
+  expect(button("Ask for changes")).toBeEnabled();
   document.body.innerHTML = "";
   review([artwork], "This file hasn't passed its safety check.");
   await screen.findByRole("button", { name: "Open Door panel" });

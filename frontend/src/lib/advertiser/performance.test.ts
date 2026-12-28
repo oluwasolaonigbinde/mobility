@@ -73,7 +73,12 @@ it("zero prior has no percent", () => {
 it("before first complete day shows no results or zeros", () =>
   expect(
     summarizePerformance({ ...campaign, start_at: "2026-11-15T00:00:00+01:00" }, rows(), now),
-  ).toMatchObject({ estimatedViews: null, days: null, windowLabel: "No results yet" }));
+  ).toMatchObject({
+    estimatedViews: null,
+    days: null,
+    windowLabel: "No results yet",
+    dailyMessage: null,
+  }));
 it("cancelled exposes no figures or chart", () =>
   expect(summarizePerformance({ ...campaign, status: "cancelled" }, rows(), now)).toMatchObject({
     estimatedViews: null,

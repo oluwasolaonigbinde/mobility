@@ -68,10 +68,6 @@
   animation: terrax-marketing-dash 20s linear infinite;
 }
 
-.terrax-float-slow {
-  animation: terrax-marketing-float 6s ease-in-out infinite;
-}
-
 @keyframes terrax-marketing-rise {
   from {
     opacity: 0;
@@ -86,16 +82,6 @@
 @keyframes terrax-marketing-dash {
   to {
     stroke-dashoffset: -1000px;
-  }
-}
-
-@keyframes terrax-marketing-float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-10px);
   }
 }
 

@@ -1,12 +1,14 @@
 "use client";
 
-import { startTransition, useActionState, useState } from "react";
+import { startTransition, useActionState } from "react";
 import Link from "next/link";
 import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import type { components } from "@/lib/api/schema";
 import { Button } from "@/components/ui/button";
-import { Panel } from "@/components/ui/panel";
+import { Done } from "@/components/ui/done";
+import { Field } from "@/components/ui/field";
 import { StatusChip } from "@/components/ui/status-chip";
+import { cx } from "@/lib/cx";
 import { formatVatRate } from "@/lib/billing/invoice-document";
 import {
   carDays,
@@ -27,11 +29,16 @@ type GuaranteeCount = components["schemas"]["CampaignGuaranteeRead"];
 
 const initialState: CommercialActionState = {};
 
-function exactMoney(currency: string, amount: string | number) {
-  return formatMoney(amount, currency);
-}
+/** What every quotation says, first and in this order; other terms follow as recorded. */
+const KNOWN_TERMS: Record<string, string> = {
+  cars: "Cars",
+  campaign_start_date: "Starts",
+  campaign_end_date: "Ends",
+};
 
 function termLabel(key: string) {
+  const known = KNOWN_TERMS[key];
+  if (known) return known;
   const words = key.replaceAll("_", " ").trim();
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : key;
 }
@@ -57,13 +64,18 @@ function TermsValue({ value }: { value: unknown }) {
     );
   }
   if (typeof value === "object") {
-    const entries = Object.entries(value as Record<string, unknown>);
+    const terms = value as Record<string, unknown>;
+    const known = Object.keys(KNOWN_TERMS).filter((key) => key in terms);
+    const entries = [
+      ...known.map((key) => [key, terms[key]] as const),
+      ...Object.entries(terms).filter(([key]) => !known.includes(key)),
+    ];
     if (entries.length === 0) return <>None</>;
     return (
       <dl className="grid gap-1.5">
         {entries.map(([key, item]) => (
           <div key={key}>
-            <dt className="text-faint text-xs">{termLabel(key)}</dt>
+            <dt className="text-muted text-sm">{termLabel(key)}</dt>
             <dd className="text-sm">
               {typeof item === "string" &&
               ["campaign_start_date", "campaign_end_date"].includes(key) ? (
@@ -194,71 +206,41 @@ function QuotationFacts({
   status: string;
   count?: GuaranteeCount;
 }) {
+  const money = (amount: unknown) => formatMoney(String(amount), quotation.currency);
   const scope = Object.fromEntries(
     Object.entries(quotation.production_scope).filter(([key]) => key !== "guarantee"),
   );
+  const lines = [
+    ...quotation.line_items.map((item) => [String(item.description), item.amount]),
+    ["Subtotal", quotation.net_amount],
+    [`VAT ${formatVatRate(quotation.tax_rate)}`, quotation.tax_amount],
+  ] as [string, unknown][];
   return (
-    <div
-      className="border-edge mt-4 rounded-lg border p-4"
-      aria-label={accepted ? "Accepted quotation" : "Latest quotation for review"}
-    >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-sm font-medium">Quote {quotation.quote_reference}</p>
-          <p className="micro text-muted mt-1">
-            {accepted ? "Accepted quotation" : "Latest quotation for review"}
-          </p>
-        </div>
-      </div>
-      <div className="mt-4">
-        <table className="block w-full text-left text-sm sm:table">
-          <thead className="micro text-muted sr-only sm:not-sr-only sm:table-header-group">
-            <tr>
-              <th className="pb-2 font-normal">Item</th>
-              <th className="pb-2 text-right font-normal">Amount</th>
-            </tr>
-          </thead>
-          <tbody className="divide-edge/60 block divide-y sm:table-row-group">
-            {quotation.line_items.map((item, index) => (
-              <tr key={`${String(item.code)}:${index}`} className="block py-2 sm:table-row sm:py-0">
-                <td className="block break-words sm:table-cell sm:py-2 sm:pr-3">
-                  <span className="font-medium">{String(item.description)}</span>
-                </td>
-                <td className="mt-1 block font-mono text-xs sm:table-cell sm:py-2 sm:text-right">
-                  {exactMoney(quotation.currency, String(item.amount))}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <dl className="border-edge mt-4 grid gap-3 border-t pt-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
-        <div>
-          <dt className="micro text-muted">Production cost</dt>
-          <dd className="mt-1 font-mono text-xs">
-            {exactMoney(quotation.currency, quotation.production_cost_amount)}
-          </dd>
-        </div>
-        <div>
-          <dt className="micro text-muted">Net</dt>
-          <dd className="mt-1 font-mono text-xs">
-            {exactMoney(quotation.currency, quotation.net_amount)}
-          </dd>
-        </div>
-        <div>
-          <dt className="micro text-muted">Included VAT</dt>
-          <dd className="mt-1 font-mono text-xs">
-            VAT {formatVatRate(quotation.tax_rate)} ·{" "}
-            {exactMoney(quotation.currency, quotation.tax_amount)}
-          </dd>
-        </div>
-        <div>
-          <dt className="micro text-muted">VAT-inclusive total</dt>
-          <dd className="mt-1 font-mono text-xs">
-            {exactMoney(quotation.currency, quotation.gross_amount)}
-          </dd>
+    <div>
+      <dl className="grid max-w-xl gap-2 text-sm">
+        {lines.map(([label, amount], index) => (
+          <div
+            key={index}
+            className={cx(
+              "flex justify-between gap-4",
+              index === quotation.line_items.length && "border-edge border-t pt-2",
+            )}
+          >
+            <dt className="text-muted min-w-0 break-words">{label}</dt>
+            <dd className="shrink-0">{money(amount)}</dd>
+          </div>
+        ))}
+        <div className="border-edge flex justify-between gap-4 border-t pt-2 text-base font-semibold">
+          <dt>Total</dt>
+          <dd className="shrink-0">{money(quotation.gross_amount)}</dd>
         </div>
       </dl>
+      <p className="text-muted mt-1 text-sm">
+        Includes {money(quotation.production_cost_amount)} production cost
+      </p>
+      {closed(status) ? null : (
+        <p className="mt-4 text-sm">Pay the full price before printing starts.</p>
+      )}
       <GuaranteeFacts
         quotation={quotation}
         asked={asked}
@@ -266,38 +248,23 @@ function QuotationFacts({
         status={status}
         count={count}
       />
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
-        <div>
-          <p className="micro text-muted">Payment arrangement</p>
-          <p className="mt-1 text-sm">Pay the full price before printing starts.</p>
-        </div>
-        <div>
-          <p className="micro text-muted">What we&apos;ll produce</p>
-          <div className="mt-1 break-words">
+      {Object.keys(scope).length ? (
+        <>
+          <h3 className="mt-5 font-semibold">What we&apos;ll produce</h3>
+          <div className="mt-2 text-sm break-words">
             <TermsValue value={scope} />
           </div>
-        </div>
-      </div>
+        </>
+      ) : null}
     </div>
   );
 }
-
-/** D220: a quotation comes only once Terrax Media has approved the campaign. */
-const beforeApproval: Record<string, string> = {
-  draft:
-    "Your quotation comes after approval. Send your campaign for review; once Terrax Media approves it, you can request your quotation here.",
-  rejected:
-    "Your quotation comes after approval. Send your campaign for review; once Terrax Media approves it, you can request your quotation here.",
-  pending_review:
-    "Terrax Media is reviewing your campaign. Once it is approved, you can request your quotation here.",
-};
 
 export function CommercialPanel({
   campaignId,
   campaignStatus,
   commercial,
   guarantee,
-  error,
 }: {
   campaignId: string;
   /** The campaign's shown status; quotation steps are open while approved, active or paused. */
@@ -305,11 +272,9 @@ export function CommercialPanel({
   commercial: Commercial;
   /** The accepted guarantee's car-days so far; missing when they couldn't be read. */
   guarantee?: GuaranteeCount;
-  error?: string;
 }) {
   const open = ["approved", "active", "paused"].includes(campaignStatus);
   const asked = commercial.quote_request?.request_details.guarantee === true;
-  const [wantsGuarantee, setWantsGuarantee] = useState(false);
   const latest = commercial.revisions.at(-1);
   const [requestState, requestAction, requesting] = useActionState(
     requestQuoteAction,
@@ -321,184 +286,162 @@ export function CommercialPanel({
     initialState,
   );
   const acceptedTerms = commercial.terms ?? acceptState.acceptedTerms;
+  const quotation = acceptedTerms ?? latest;
+  // D220: a quotation comes only once Terrax Media has approved the campaign.
+  const beforeApproval = ["draft", "rejected", "pending_review"].includes(campaignStatus);
+  // While the campaign is approved, the page's next step says the quotation is being prepared.
+  const requestNotes = commercial.quote_request
+    ? [
+        ["active", "paused"].includes(campaignStatus) &&
+          !requestState.done &&
+          "Terrax Media is preparing your quotation.",
+        closed(campaignStatus) &&
+          "This campaign is closed, so this quotation request is closed too.",
+        asked && "You asked us to guarantee the number of cars and days.",
+      ].filter((note) => note !== false)
+    : [];
   return (
-    <>
-      <Panel className="mt-6 p-6">
-        <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="font-display text-xl font-semibold">Quotation and payments</h2>
-            <p className="micro text-muted mt-1">Your quotation, payment and production status</p>
-          </div>
-          {acceptedTerms ? (
-            <StatusChip tone="green">Accepted</StatusChip>
-          ) : !latest && commercial.quote_request ? (
-            <StatusChip tone="default">Quotation requested</StatusChip>
-          ) : null}
-        </div>
-        {error ? <p className="text-coral mb-4 text-sm">{error}</p> : null}
-        {[requestState, acceptState, waiverState].map((state, index) =>
-          state.error || (state.done && (index !== 0 || !latest)) ? (
-            <p
-              key={index}
-              role={state.error ? "alert" : "status"}
-              className={`${state.error ? "text-coral" : "text-green"} mb-4 text-sm`}
-            >
-              {state.error ?? `✓ ${state.done}`}
-            </p>
-          ) : null,
-        )}
-        {beforeApproval[campaignStatus] ? (
-          <p className="text-muted text-sm">{beforeApproval[campaignStatus]}</p>
-        ) : null}
-        {open && !commercial.quote_request && !requestState.done ? (
-          <form
-            action={requestAction}
-            className="grid gap-3"
-            onSubmit={(event) => {
-              // Submitting by hand stops React emptying the notes when the request is refused.
-              // `action` stays so the form still posts, never a GET, before the script loads.
-              event.preventDefault();
-              const data = new FormData(event.currentTarget);
-              startTransition(() => requestAction(data));
-            }}
-          >
-            <input type="hidden" name="campaign_id" value={campaignId} />
-            <input
-              name="notes"
-              aria-label="Quotation notes"
-              placeholder={
-                wantsGuarantee
-                  ? "How many cars and days do you have in mind?"
-                  : "Timing or production notes"
-              }
-              className="border-edge bg-raised h-11 w-full rounded-lg border px-3.5 text-sm"
-            />
-            <label className="flex items-start gap-3 text-sm">
-              <input
-                type="checkbox"
-                name="guarantee"
-                className="mt-1"
-                checked={wantsGuarantee}
-                onChange={(event) => setWantsGuarantee(event.target.checked)}
-              />
-              <span>
-                Guarantee the number of cars and days. At least {MIN_GUARANTEED_CARS} cars. This
-                doubles the price.
-              </span>
-            </label>
-            <Button type="submit" className="justify-self-start" disabled={requesting}>
-              {requesting ? "Requesting…" : "Request custom quotation"}
-            </Button>
-          </form>
-        ) : null}
+    <section aria-label="Quotation">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 not-last:mb-4">
+        <h2 className="font-display min-w-0 text-lg font-semibold break-words">
+          {quotation ? `Quotation ${quotation.quote_reference}` : "Quotation"}
+        </h2>
         {acceptedTerms ? (
-          <QuotationFacts
-            quotation={acceptedTerms}
-            asked={asked}
-            accepted
-            status={campaignStatus}
-            count={guarantee}
-          />
+          <StatusChip tone="green">Accepted</StatusChip>
         ) : latest ? (
-          <>
-            <QuotationFacts
-              quotation={latest}
-              asked={asked}
-              accepted={false}
-              status={campaignStatus}
-            />
-            {open && !commercial.guarantee_fits ? (
-              <p className="border-edge mt-4 border-t pt-4 text-sm">
-                You can&apos;t accept this quotation any more: it guarantees more days than your
-                campaign has left. {contactUs} for a new quotation.
-              </p>
-            ) : open ? (
-              <form action={acceptAction} className="border-edge mt-4 border-t pt-4">
-                <input type="hidden" name="campaign_id" value={campaignId} />
-                <input type="hidden" name="revision_id" value={latest.id} />
-                <label className="flex items-start gap-3 text-sm">
-                  <input type="checkbox" name="confirmed" required className="mt-1" />
-                  <span>
-                    I reviewed the scope, dates, every line item, production cost, tax, exact total
-                    and payment arrangement for revision {latest.revision_number}.
-                  </span>
-                </label>
-                <Button type="submit" className="mt-3" disabled={accepting}>
-                  {accepting ? "Accepting…" : "Accept these exact terms"}
-                </Button>
-              </form>
-            ) : null}
-          </>
+          open && commercial.guarantee_fits ? (
+            <StatusChip tone="amber">For you to accept</StatusChip>
+          ) : (
+            <StatusChip>Not accepted</StatusChip>
+          )
         ) : commercial.quote_request ? (
-          <div className="text-muted grid gap-2 text-sm">
-            {requestState.done ? null : (
-              <p>
-                {open || beforeApproval[campaignStatus]
-                  ? "Your request has been received. Our team will prepare a quotation for you to review here."
-                  : "This campaign is closed, so this quotation request is closed too."}
-              </p>
-            )}
-            {asked ? <p>You asked us to guarantee the number of cars and days.</p> : null}
-          </div>
+          <StatusChip>Requested</StatusChip>
         ) : null}
-        {acceptedTerms ? (
-          <div className="border-edge mt-5 grid gap-4 border-t pt-5 md:grid-cols-3">
-            <div>
-              <p className="micro text-muted">Production</p>
-              <p className="mt-1 text-sm">
-                {commercial.production_start
-                  ? `Started ${formatDate(commercial.production_start.started_at)}`
-                  : campaignStatus === "cancelled"
-                    ? "Cancelled"
-                    : "Not started yet"}
-              </p>
-            </div>
-            <div>
-              <p className="micro text-muted">Budget alerts</p>
-              <p className="mt-1 text-sm">
-                We’ll email you if extra charges take you past your agreed price.
-              </p>
-            </div>
-          </div>
-        ) : null}
-        {open && commercial.printing_from ? (
-          <form action={waiverAction} className="border-edge mt-5 border-t pt-5">
-            <p className="mb-3 text-sm">
-              Printing can start after {formatDateTime(commercial.printing_from)}. You can cancel
-              for a refund until then.
-            </p>
-            <input type="hidden" name="campaign_id" value={campaignId} />
-            <label className="flex items-start gap-3 text-sm">
-              <input type="checkbox" required className="mt-1" />
-              <span>{commercial.expedited_waiver_copy.accepted_wording}</span>
-            </label>
-            <input
-              type="hidden"
-              name="wording_version"
-              value={commercial.expedited_waiver_copy.wording_version}
-            />
-            <input
-              type="hidden"
-              name="accepted_wording"
-              value={commercial.expedited_waiver_copy.accepted_wording}
-            />
-            <input
-              type="hidden"
-              name="accepted_wording_hash"
-              value={commercial.expedited_waiver_copy.accepted_wording_hash}
-            />
-            <Button type="submit" variant="ghost" className="mt-3" disabled={waiving}>
-              {waiving ? "Saving…" : "Agree to an earlier production start"}
-            </Button>
-          </form>
-        ) : null}
-      </Panel>
-      <Link
-        href="/advertiser/billing"
-        className="text-green mt-5 inline-block text-sm font-medium hover:underline"
-      >
-        View invoices and payments in Billing
-      </Link>
-    </>
+      </div>
+      {[requestState, acceptState, waiverState].map((state, index) =>
+        state.error ? (
+          <p key={index} role="alert" className="text-coral mb-4 text-sm">
+            {state.error}
+          </p>
+        ) : state.done && (index !== 0 || !latest) ? (
+          <Done key={index} className="mb-4">
+            {state.done}
+          </Done>
+        ) : null,
+      )}
+      {beforeApproval ? (
+        <p className="text-muted text-sm">
+          You can request a quotation once Terrax Media approves your campaign.
+        </p>
+      ) : null}
+      {open && !commercial.quote_request && !requestState.done ? (
+        <form
+          action={requestAction}
+          className="grid max-w-xl gap-4"
+          onSubmit={(event) => {
+            // Submitting by hand stops React emptying the notes when the request is refused.
+            // `action` stays so the form still posts, never a GET, before the script loads.
+            event.preventDefault();
+            const data = new FormData(event.currentTarget);
+            startTransition(() => requestAction(data));
+          }}
+        >
+          <input type="hidden" name="campaign_id" value={campaignId} />
+          <Field
+            label="Notes (optional)"
+            hint="How many cars and days, and any dates to work around"
+            name="notes"
+          />
+          <label className="flex items-start gap-3 text-sm">
+            <input type="checkbox" name="guarantee" className="mt-1" />
+            <span>
+              Guarantee the number of cars and days. At least {MIN_GUARANTEED_CARS} cars. This
+              doubles the price.
+            </span>
+          </label>
+          <Button type="submit" className="justify-self-start" disabled={requesting}>
+            {requesting ? "Requesting…" : "Request a quotation"}
+          </Button>
+        </form>
+      ) : null}
+      {quotation ? (
+        <QuotationFacts
+          quotation={quotation}
+          asked={asked}
+          accepted={Boolean(acceptedTerms)}
+          status={campaignStatus}
+          count={acceptedTerms ? guarantee : undefined}
+        />
+      ) : requestNotes.length ? (
+        <div className="text-muted grid gap-2 text-sm">
+          {requestNotes.map((note) => (
+            <p key={note}>{note}</p>
+          ))}
+        </div>
+      ) : null}
+      {acceptedTerms || !latest || !open ? null : !commercial.guarantee_fits ? (
+        <p className="border-edge mt-5 border-t pt-5 text-sm">
+          You can&apos;t accept this quotation any more: it guarantees more days than your campaign
+          has left. {contactUs} for a new quotation.
+        </p>
+      ) : (
+        <form action={acceptAction} className="border-edge mt-5 border-t pt-5">
+          <input type="hidden" name="campaign_id" value={campaignId} />
+          <input type="hidden" name="revision_id" value={latest.id} />
+          <label className="flex max-w-xl items-start gap-3 text-sm">
+            <input type="checkbox" name="confirmed" required className="mt-1" />
+            <span>
+              I reviewed the scope, dates, every line item, production cost, tax, exact total and
+              payment arrangement for revision {latest.revision_number}.
+            </span>
+          </label>
+          <Button type="submit" className="mt-4" disabled={accepting}>
+            {accepting ? "Accepting…" : "Accept quotation"}
+          </Button>
+        </form>
+      )}
+      {commercial.production_start ? (
+        <p className="mt-5 text-sm">
+          Production: started {formatDate(commercial.production_start.started_at)}
+        </p>
+      ) : acceptedTerms && !closed(campaignStatus) ? (
+        <p className="mt-5 text-sm">Production: not started yet</p>
+      ) : null}
+      {open && commercial.printing_from ? (
+        <form
+          id="earlier-start"
+          action={waiverAction}
+          className="border-edge mt-5 scroll-mt-24 border-t pt-5"
+        >
+          <p className="mb-3 text-sm">
+            Printing can start after {formatDateTime(commercial.printing_from)}. You can cancel for
+            a refund until then.
+          </p>
+          <input type="hidden" name="campaign_id" value={campaignId} />
+          <label className="flex max-w-xl items-start gap-3 text-sm">
+            <input type="checkbox" required className="mt-1" />
+            <span>{commercial.expedited_waiver_copy.accepted_wording}</span>
+          </label>
+          <input
+            type="hidden"
+            name="wording_version"
+            value={commercial.expedited_waiver_copy.wording_version}
+          />
+          <input
+            type="hidden"
+            name="accepted_wording"
+            value={commercial.expedited_waiver_copy.accepted_wording}
+          />
+          <input
+            type="hidden"
+            name="accepted_wording_hash"
+            value={commercial.expedited_waiver_copy.accepted_wording_hash}
+          />
+          <Button type="submit" variant="ghost" className="mt-3" disabled={waiving}>
+            {waiving ? "Saving…" : "Agree to an earlier production start"}
+          </Button>
+        </form>
+      ) : null}
+    </section>
   );
 }

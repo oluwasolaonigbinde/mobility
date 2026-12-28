@@ -106,13 +106,15 @@ the approved background-additions look: soft decorative Abuja skyline, faint
 Terrax stripes, cream/green backgrounds and white content. Advertiser Home has
 a fixed Terrax-van hero and actual artwork alongside the real campaign map;
 driver jobs put the actual frozen advert on the same van with Where to drive
-and Avoid chips. Wallet for money figures; megaphone for campaigns. Maps show
+and Avoid chips. Figures carry no icon tiles (owner, 27 December 2026, REQ-429);
+the menu keeps its megaphone for campaigns. Maps show
 actual areas with the existing component and activeMapStyle; no drawn roads or
 landmarks for a real campaign. The street map is our self-hosted Nigeria map (D180). Admin is plain white,
 minimal and spacious through shared styling, with existing behaviour/drawers.
 One Account combines company and sign-in details; invoices live only in Billing,
 linked from campaigns; Billing's approved design stays. Campaigns has a simple
-date timeline and advertiser/staff campaign pages/rows show Day X of Y using
+date timeline, shown below the list from two campaigns up, and advertiser/staff
+campaign pages/rows show Day X of Y while a campaign is running or paused, using
 current campaign dates, including extensions, with no new usage/delivery warning.
 The per-campaign Booked figure now shows amounts only, with no bar, percentage
 or colour (owner, 27–29 October 2026, REQ-253); D103/D104 money authority stays.
@@ -145,7 +147,8 @@ account or campaign is created; the separate ID/bank warning is removed under
 the owner's 8 October review brief (D64, REQ-122). Sign-in welcomes people with
 "Welcome to Cardvert". Shared portal controls use readable sentence case and
 visible selected states (REQ-120–REQ-124); the driver Home shows current work
-and pay, while Profile contains personal details and lifetime totals.
+and pay, while Profile contains personal details, documents and cars, and
+Earnings holds the money totals (REQ-429).
 REQ-127/D65 supersedes the earlier driver presentation: Home has one next
 action, Jobs shows frozen rate/car/dates and actionable photos, Track owns
 the live trip, Earnings lists days with one evidence-based payment status,
@@ -159,6 +162,8 @@ small labels use sans, and past jobs do not repeat their dated status. Demo
 work days use realistic qualifying mileage and separate next-day payments.
 
 **History:**
+- **2026-12-27** — Owner (REQ-429): the advertiser screens show only what is needed. The icon tiles beside figures, approved on 20 October as "Wallet for money figures; megaphone for campaigns" (D120), are gone, the figures share one panel, the skyline band is lower, the timeline shows only from two campaigns up, and Home's four figures show once a campaign is running. The wallet beside a campaign's budget is gone too, and the Terrax van stands only in Home's hero, as D120 asks: a campaign page's hero holds the campaign's name, dates and next step. The skyline, stripes and colours stay, so don't put the icon tiles or the extra vans back.
+- **2026-12-27** — Owner (REQ-429): the driver's Profile no longer counts jobs, paid trips and cars or shows a lifetime total. Before, "Your history" repeated the total that Earnings shows. Profile keeps the free car painting count, and puts the documents first while something about them needs the driver.
 - **2026-12-12** — Owner (REQ-376, D197): every password field on the website and in the driver app has the same eye button: sign in, reset password, account setup, change password, and the staff pop-ups that ask for your own password. A shown password stays out of feedback screenshots. Previously only the website's sign-in page had it. Built in `a17cb59a`, `0ee1c598`.
 - **2026-12-07** — Client, relayed by the owner (REQ-363): the sign-in page's password field has an eye button that shows or hides what is typed. Built in `dfc1d046`.
 - **2026-12-04** — Owner, 4 Dec 2026, after testing the preview on a phone (REQ-354, D185): enquiries are read and handled in the Inbox's Enquiries tab, and an advertiser invite lasts 7 days. Previously enquiries sat under Companies and an invite lasted 24 hours. Invites already sent keep their original deadline. Built in `4ffc0114`.
@@ -1003,7 +1008,8 @@ paid again; a review's hold comes first. Pay that goes to a fleet names it: "Pai
 Cabs 28 Dec", "Went to money your fleet owed", "Returned by the bank – your
 fleet is checking its bank details"; the driver is told to ask the fleet for
 their share (D235, REQ-409). A trip with nothing outstanding says "Nothing to
-pay". The trip page and its day always say the same. Home shows pay still to
+pay". Checked pay that hasn't been sent says "Not paid yet" (REQ-429). The trip
+page and its day always say the same. Home shows pay still to
 come from weeks before this one.
 
 Owner, 27–29 October 2026 (D140 / REQ-256): a paid day with a later deduction
@@ -1024,11 +1030,12 @@ Rates are set per campaign on an audited revision and frozen when the driver
 accepts; "on request" areas may have their own rate (D39a, D43a–c). D80 removes the obsolete hourly engines: there is no live accepted hourly work. Switching daily-rate pay
 on for real campaigns: [REQ-048](requests.md).
 Driver Home shows today's and this week's earnings (Monday to Sunday, Nigeria
-time). Earnings shows this week, total earned and money on hold: unpaid money a
+time). Earnings shows this week, total earned and, when there is any, money on hold: unpaid money a
 review holds, never money that was paid or that the bank returned (REQ-208,
 REQ-361).
 
 **History:**
+- **2026-12-27** — Owner (REQ-429): the driver's pay screens show only what is needed. Checked pay that hasn't been sent says "Not paid yet"; before it said "Ready", and "Payment pending" until REQ-361. Money on hold shows only when there is any. Earnings lists the last 4 payments and 7 work days, with the rest one tap away and older money that is on hold or came back always listed, and a day held for its one trip links to that trip, where the check is explained. No amount or pay rule changed.
 - **2026-12-24** — Client (D230, REQ-408): weekly pay for hours in the campaign area, up to 40 a week. Before, from 20 October 2026 (D111), a driver earned a day rate for the expected in-area miles of that day, a share of it for fewer, and no more than one day rate a day.
 - **2026-11-04** - REQ-274: released unsent earnings say Payment pending while still-under-check earnings retain their existing state. Built in `65a856e8`.
 - **2026-11-03** — Delivery accepted on master. Built in `98a86547`, `71ebcd01`, `6d2fc593`; full CI passed on `1a6d563f`. See the [acceptance evidence](../issues/testing/req271-ci-acceptance-2026-11-03.md).
@@ -1316,7 +1323,7 @@ Upload/Replace and See it on a car. Once printed or running, replacement asks
 Terrax through existing support; it never swaps the fitted design. Each artwork
 may have one validated https website URL with a downloadable QR through a
 rate-limited Cardvert short redirect. Count scans per day, for staff only (D227), without retaining IP,
-user agent or other personal scan data. **Current campaign performance (Owner, 9 Nov 2026; D159 / REQ-310):** Home has Running campaigns, Cars on the road, Campaign budget and Campaign performance. Performance shows estimated views, distance driven and live cars, with a per-day estimated-views line chart and Daily figures text alternative. Owner screenshot correction, 9 Nov 2026: rounded horizontal gridlines, a dot and date for every day, and the window label in a heading pill; both running Marula demo campaigns must show varied daily results, believable weekly changes (roughly -15% to +35%) and live cars without changing seeded money. Fetch fourteen complete Nigeria days ending yesterday (or the campaign's last day), clamp to the campaign start and use released days only. Sum the latest up-to-seven days; compare only a full valid prior seven with positive sum. Before the first complete day show No results yet. Every fallback, including suppressed/not-ready daily figures, failed loads and cancellation, shows dashes for views and distance, with no total, arrow or chart. The portal does not request whole-campaign totals for these cards. Keep Last 7 days for suppressed/not-ready windows and campaigns with fewer than seven complete days; finished campaigns use Final 7 days, cancelled campaigns use Cancelled, and No results yet remains unchanged. Cars on the road is unchanged. Reporting and live demo trips use dedicated drivers without assignment rule bindings, so worker sweeps and auto-end cannot create pay, invoices or payouts. Home excludes fallback campaigns and shows a dash if none qualifies or campaign loading fails; percent uses the same included set and requires every campaign's valid comparison. QR scans are for staff only (D227). The card also shows trips checked and passed. No CTR, website visits or ROI.
+user agent or other personal scan data. **Current campaign performance (Owner, 9 Nov 2026; D159 / REQ-310):** Home has Running campaigns, Cars on the road, Campaign budget and Campaign performance. Performance shows estimated views, distance driven and live cars, with a per-day estimated-views line chart and Daily figures text alternative. Owner screenshot correction, 9 Nov 2026: rounded horizontal gridlines, a dot and date for every day, and the window label in a heading pill; both running Marula demo campaigns must show varied daily results, believable weekly changes (roughly -15% to +35%) and live cars without changing seeded money. Fetch fourteen complete Nigeria days ending yesterday (or the campaign's last day), clamp to the campaign start and use released days only. Sum the latest up-to-seven days; compare only a full valid prior seven with positive sum. Before the first complete day show No results yet. Every fallback, including suppressed/not-ready daily figures, failed loads and cancellation, shows dashes for views and distance, with no total, arrow or chart. The portal does not request whole-campaign totals for these cards. Keep Last 7 days for suppressed/not-ready windows and campaigns with fewer than seven complete days; finished campaigns use Final 7 days, cancelled campaigns use Cancelled, and No results yet remains unchanged. Cars on the road is unchanged. Reporting and live demo trips use dedicated drivers without assignment rule bindings, so worker sweeps and auto-end cannot create pay, invoices or payouts. Home excludes fallback campaigns and shows a dash if none qualifies or campaign loading fails; percent uses the same included set and requires every campaign's valid comparison. QR scans are for staff only (D227). The card also shows trips checked and passed. No CTR, website visits or ROI. A campaign's own page shows the card once it has started (running, paused or finished); before that and after a cancellation it is left out instead of showing dashes (REQ-429, 27 December 2026).
 
 **History - 2026-11-10:** REQ-310 performance is Built in `0fe8cf9d`. Owner chose a local commit with no push; full CI has not run (owner-directed D41 departure).
 
@@ -1744,7 +1751,7 @@ time think? A status states a fact and never repeats the button beside it. One
 idea has one word everywhere. A page holds only what its name says. A list
 shows the event's date, not a count of days. The Inbox uses Open, Waiting and
 Closed on every row, one Status dropdown for every type, the day received and
-one action, View; conversations with drivers and companies are called Messages. Cars is only the list of cars; an active car whose approval
+one action, View (on a phone the row itself opens the item, D240); conversations with drivers and companies are called Messages. Cars is only the list of cars; an active car whose approval
 has ended shows Approval expired. A job is one car on one campaign: offers,
 jobs to start, running jobs, cars not driving for seven days or more and jobs
 whose car approval expired are one Jobs page under Operations, and Tracking is
@@ -1795,6 +1802,7 @@ campaign-area gap. A data-read failure must never appear as a confirmed empty
 list, completed check or zero balance.
 
 **History:**
+- **2026-12-27** — Owner (REQ-429, D240): the staff screens say only what is needed. Phone Inbox rows open the item themselves and lose their View button, a driver's bank details must be shown before they can be marked as checked, a country is picked from a list, Fleets are a tab beside Drivers, and normal states such as Active are plain words. Previously every Inbox row had View, the bank check could be marked without showing the account, and a country was typed as a code.
 - **2026-12-11** — Owner (REQ-371 to REQ-374, D193, D194), choosing among the open recommendations: the Finance Dashboard's two mixed lists become one table by kind; the advertiser's Map and Areas tabs merge; Help joins the driver app's tab bar; Recalculate a trip moves to the driver's Trips tab; a driver contact task shows the full number to staff who may record the call (previously masked for everyone); cars on a paused campaign leave the Not driving count (previously counted). Built in `1a0868a1`.
 - **2026-12-10** — Owner (REQ-369, D192): screens must read plainly to a first-time reader. The Inbox uses Open, Waiting and Closed with one View action; Cars lists only cars; Jobs and Tracking become their own Operations pages; one word per idea across staff, advertiser and driver screens; lists show dates instead of days waiting. Previously the Inbox used different status and button words per type, and Cars held Tracking, Jobs to start and Offers as tabs. Built in `72eb43ac`, `d9dfe210` and `34d8f4f8`.
 - **2026-12-09** — Owner (REQ-368, D191): staff lists become plain tables. Status is a column and a Status dropdown; Reviews and the Inbox are each one table with a Type dropdown; the action column is last. Previously Drivers, Campaigns, Cars, Reviews and the Inbox split their lists across rows of tabs. Built in `b5fcd6f5`.
@@ -1884,7 +1892,7 @@ Advertiser APIs omit driver-pay figures, including report totals and the commerc
 - **2026-11-04** - REQ-295 specialist corrections and REQ-296 walkthrough dates, invoice printing, report layout and map copy are Built in `10e006fb`; historical issued artifacts remain unchanged.
 
 ### Final preview corrections — 3 November 2026 (REQ-297 / D155)
-Sign-in resumes a plain path in the signed-in role's own area after any required password change. Health alerts distinguish no tracking work from missing or broken telemetry, and disconnected email from delivery failures or policy refusals. Seed-created emails cannot be delivered, including report-ready notices. Previously an empty GPS window raised an outage and sign-in always went home. Runtime email-dependent flows remain unchanged pending the owner. Presentation fixes follow the controller's screenshot review; F18/F19 require a larger valid evidence/seed correction and are reported without altering money or trip records.
+Sign-in resumes the page someone was on, with its filters, in the signed-in role's own area after any required password change. Health alerts distinguish no tracking work from missing or broken telemetry, and disconnected email from delivery failures or policy refusals. Seed-created emails cannot be delivered, including report-ready notices. Previously an empty GPS window raised an outage and sign-in always went home. Runtime email-dependent flows remain unchanged pending the owner. Presentation fixes follow the controller's screenshot review; F18/F19 require a larger valid evidence/seed correction and are reported without altering money or trip records.
 
 **History:**
 - **2026-11-04** - REQ-297 final screenshot/navigation/health corrections are Built in `b46c14e0`; the controller disposition leaving truthful F18/F19 seed data unchanged is Built in `6d9f412b`.

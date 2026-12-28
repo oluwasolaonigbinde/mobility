@@ -35,7 +35,7 @@ it.each([
   form.set("trip_id", "11111111-1111-4111-8111-111111111111");
   const result = await processTripAction(form);
   expect(result.error).toBeUndefined();
-  const steps = result.done!.split(" · ");
+  const steps = result.done!.split(". ");
   expect(steps[0]).toBe("Trip recalculated");
   expect(steps[2]).toBe("Trip pay: ₦123.45 for 1 h 5 min in the campaign area");
   expect(result.done).toContain("Status: " + label);
@@ -58,8 +58,8 @@ it.each([0, 1, 2])("reports only completed work when payout step %s fails", asyn
   form.set("trip_id", "11111111-1111-4111-8111-111111111111");
   const result = await processTripAction(form);
   expect(result.error).toBe(
-    "That didn't work. Please try again." +
-      (failedStep ? ` (completed: ${completed.slice(0, failedStep).join(" · ")})` : ""),
+    "That didn't work. Try again." +
+      (failedStep ? ` (completed: ${completed.slice(0, failedStep).join(", ")})` : ""),
   );
   expect(mocks.post).toHaveBeenCalledTimes(failedStep + 1);
   expect(mocks.revalidate).not.toHaveBeenCalled();
@@ -80,7 +80,7 @@ it("reports a connection failure without claiming pay was calculated", async () 
   const form = new FormData();
   form.set("trip_id", "11111111-1111-4111-8111-111111111111");
   expect(await processTripAction(form)).toEqual({
-    error: "Could not reach the server. Try again.",
+    error: "Couldn't reach the server. Try again.",
   });
   expect(mocks.revalidate).not.toHaveBeenCalled();
 });
@@ -149,9 +149,11 @@ describe("deductAction", () => {
     });
     mocks.post.mockRejectedValueOnce(new ApiError(500, { code: "BOOM", message: "internal" }));
     expect(await deduct()).toEqual({
-      error: "Couldn't confirm the deduction. Reload the page before trying again.",
+      error: "We couldn't confirm the deduction. Refresh the page to check before trying again.",
     });
     mocks.post.mockRejectedValueOnce(new Error("offline"));
-    expect(await deduct()).toEqual({ error: "Couldn't reach the server. Try again." });
+    expect(await deduct()).toEqual({
+      error: "We couldn't confirm the deduction. Refresh the page to check before trying again.",
+    });
   });
 });

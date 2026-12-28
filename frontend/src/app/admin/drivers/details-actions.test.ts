@@ -61,8 +61,8 @@ it.each([
   expect(await editDriverAction(form())).toEqual({
     error:
       error instanceof ApiError
-        ? "That didn't work. Please try again."
-        : "Couldn't reach the server. Try again.",
+        ? "That didn't work. Try again."
+        : "We couldn't confirm this was saved. Refresh the page to check before trying again.",
   });
   expect(mocks.revalidatePath).not.toHaveBeenCalled();
 });

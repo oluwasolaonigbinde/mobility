@@ -146,6 +146,6 @@ it("asks the fleet for other details, unless it has sent some already", async ()
   });
   mocks.post.mockRejectedValueOnce(new Error("offline"));
   expect(await refuseFleetBankAction(form(account))).toEqual({
-    error: "Couldn't reach the server. Try again.",
+    error: "We couldn't confirm this was saved. Refresh the page to check before trying again.",
   });
 });

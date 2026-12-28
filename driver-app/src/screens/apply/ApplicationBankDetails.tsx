@@ -15,7 +15,8 @@ export interface BankDetails {
   account_name: string;
   bank_check_receipt: string;
   account_name_confirmed: boolean;
-  bank_check_outcome: "" | BankCheck["outcome"];
+  /** "failed" while the check's own error is showing. */
+  bank_check_outcome: "" | "failed" | BankCheck["outcome"];
 }
 
 export const NO_BANK_DETAILS: BankDetails = {
@@ -105,9 +106,9 @@ export function ApplicationBankDetails({
       account_name: accountName,
       bank_check_receipt: check?.bank_check_receipt ?? "",
       account_name_confirmed: confirmed,
-      bank_check_outcome: check?.outcome ?? "",
+      bank_check_outcome: check?.outcome ?? (error ? "failed" : ""),
     });
-  }, [bank, number, accountName, check, confirmed, onDetails]);
+  }, [bank, number, accountName, check, confirmed, error, onDetails]);
 
   return (
     <View role="group" accessibilityLabel="Bank details" style={styles.section}>
@@ -143,14 +144,19 @@ export function ApplicationBankDetails({
       {check?.outcome === "resolved" ? (
         <View style={styles.resolved}>
           <AppText role="status" variant="small">
-            Account name: {check.account_name}. Is this you?
+            Account name{"\n"}
+            <AppText variant="label">{check.account_name}</AppText>
           </AppText>
-          <Button
-            title={confirmed ? "Confirmed" : "This is me"}
-            variant="ghost"
-            onPress={() => setConfirmed(true)}
-            disabled={confirmed}
-          />
+          {confirmed ? (
+            // As tall as the button it replaces, so nothing below moves.
+            <View style={styles.confirmed}>
+              <AppText role="status" style={styles.confirmedText}>
+                Confirmed
+              </AppText>
+            </View>
+          ) : (
+            <Button title="This is me" variant="ghost" onPress={() => setConfirmed(true)} />
+          )}
         </View>
       ) : null}
       {check?.outcome === "unavailable" ? (
@@ -193,6 +199,8 @@ export function ApplicationBankDetails({
 const styles = StyleSheet.create({
   section: { gap: 16 },
   resolved: { gap: 8 },
+  confirmed: { minHeight: 44, justifyContent: "center" },
+  confirmedText: { ...text.sm, color: colors.green },
   error: { gap: 4 },
   errorText: { ...text.sm, color: colors.coral },
 });

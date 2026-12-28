@@ -226,7 +226,7 @@ describe("quotationAction", () => {
     });
     mocks.post.mockRejectedValue(new Error("offline"));
     expect(await quotationAction(quote())).toEqual({
-      error: "Couldn't reach the server. Try again.",
+      error: "We couldn't confirm this was saved. Refresh the page to check before trying again.",
     });
   });
 
@@ -474,7 +474,8 @@ describe("recordRefundAction", () => {
   it("says plainly when the payment is returned but the refund is not, and finishes on retry", async () => {
     mocks.post.mockResolvedValueOnce({ data: {} }).mockRejectedValueOnce(new Error("offline"));
     expect(await recordRefundAction(refund())).toEqual({
-      error: "The payment is marked as returned, but the refund wasn't recorded. Try again.",
+      error:
+        "The payment is marked as returned, but we couldn't confirm the refund was recorded. Refresh the page to check before trying again.",
     });
     expect(mocks.revalidate).toHaveBeenCalled();
     // A refusal says why instead of "Try again".
@@ -530,7 +531,7 @@ describe("approveFundingAction", () => {
   it("approves funding and says when a waiting change was applied", async () => {
     mocks.post.mockResolvedValue({ data: { applied_change_ids: [OTHER] } });
     expect(await approveFundingAction(funding())).toEqual({
-      done: "Funding approved · change applied",
+      done: "Funding approved and the change applied",
     });
     expect(mocks.post).toHaveBeenCalledWith(
       "/api/v1/admin/campaigns/{campaign_id}/financial-authority",

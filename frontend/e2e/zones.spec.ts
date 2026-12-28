@@ -33,7 +33,7 @@ test("campaign areas stay read-only when running and draft deletion requires con
   await page.waitForURL(/\/advertiser\/campaigns\/[0-9a-f-]{36}$/);
   const base = page.url();
   const sourceId = new URL(base).pathname.split("/").at(-1);
-  await page.getByRole("link", { name: "See your campaign areas", exact: true }).click();
+  await page.getByRole("link", { name: "Map", exact: true }).click();
   await page.waitForURL(/\/map$/);
   await expect(page.getByRole("link", { name: "Areas", exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Map", exact: true })).toHaveAttribute(
@@ -44,7 +44,7 @@ test("campaign areas stay read-only when running and draft deletion requires con
   // Zone list from the backend (the results table below may repeat a name)
   await expect(page.getByRole("button", { name: /^Central Business District/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Three Arms Zone/ })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Areas · 2", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Areas", exact: true })).toBeVisible();
 
   // The running campaign's real map is visible, with no editing controls.
   await expect(page.getByTestId("zones-map").locator("canvas")).toBeVisible();
@@ -118,7 +118,7 @@ test("campaign areas stay read-only when running and draft deletion requires con
       copiedAreas.push(copied);
     }
     await page.reload();
-    await expect(page.getByRole("heading", { name: "Areas · 2", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Areas", exact: true })).toBeVisible();
     await expect(page.getByTestId("zones-map").locator("canvas")).toBeVisible();
     await expect(page.getByRole("button", { name: "Draw area", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Delete Central Business District" }).click();
@@ -139,7 +139,13 @@ test("campaign areas stay read-only when running and draft deletion requires con
       name,
       zone_type,
       geometry,
-    }: components["schemas"]["CampaignZoneRead"]) => ({ id, campaign_id, name, zone_type, geometry });
+    }: components["schemas"]["CampaignZoneRead"]) => ({
+      id,
+      campaign_id,
+      name,
+      zone_type,
+      geometry,
+    });
     expect(retainedAreas.map(identity).sort((a, b) => a.id.localeCompare(b.id))).toEqual(
       copiedAreas.map(identity).sort((a, b) => a.id.localeCompare(b.id)),
     );

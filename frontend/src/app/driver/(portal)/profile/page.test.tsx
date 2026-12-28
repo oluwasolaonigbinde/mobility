@@ -1,129 +1,98 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api/errors";
 
 const get = vi.hoisted(() => vi.fn());
-const loadJourney = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ GET: get }) }));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: vi.fn(async () => "token") }));
 vi.mock("@/lib/auth/actions", () => ({ signOutAction: vi.fn() }));
-vi.mock("@/lib/driver/load-campaign-journey", () => ({
-  loadDriverCampaignJourney: loadJourney,
-}));
 vi.mock("./profile-form", () => ({ ProfileForm: () => <div>Profile form</div> }));
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
   useRouter: () => ({ refresh: vi.fn() }),
 }));
 
-vi.mock("./document-renewals", () => ({ DocumentRenewals: () => <p>Your documents</p> }));
+vi.mock("./document-renewals", () => ({
+  DocumentRenewals: (props: { vehicles: unknown[]; carCount: number; closed: boolean }) => (
+    <p>{`Documents: ${props.vehicles.length} of ${props.carCount} cars, closed ${props.closed}`}</p>
+  ),
+}));
 vi.mock("./phone-verification", () => ({ PhoneVerification: () => <p>Phone verification</p> }));
 
 import DriverProfilePage from "./page";
 
-describe("DriverProfilePage campaign authority", () => {
+const PROFILE = {
+  user_id: "driver-1",
+  full_name: "Ada Driver",
+  email: "ada@example.com",
+  onboarding_status: "active",
+  usual_areas: ["wuse_ii"],
+  work_blocks: [] as string[],
+  painting: { campaigns: 0, needed: 12, painted: 0, due_milestone: null as number | null },
+};
+const CAR = {
+  id: "11111111-1111-4111-8111-111111111111",
+  plate_number: "ABC-123",
+  vehicle_type: "car",
+  status: "active",
+  work_ready: true,
+  work_block: null,
+};
+
+async function open(changes: Partial<typeof PROFILE> = {}, vehicles: object = {}) {
+  get.mockImplementation(async (path: string) => ({
+    data: path.endsWith("/profile")
+      ? { ...PROFILE, ...changes }
+      : { items: [CAR], total: 1, ...vehicles },
+  }));
+  return render(await DriverProfilePage());
+}
+const documentsLine = () => screen.getByText(/^Documents:/);
+const documentsFirst = () =>
+  documentsLine().compareDocumentPosition(screen.getByText("Profile form")) ===
+  Node.DOCUMENT_POSITION_FOLLOWING;
+
+describe("DriverProfilePage", () => {
   beforeEach(() => {
     get.mockReset();
-    loadJourney.mockResolvedValue({
-      journey: {
-        standing: "DEGRADED",
-        summary: "Some authority could not be verified. Cardvert will not claim readiness.",
-        canStart: false,
-        hasCurrentTrip: false,
-        steps: [
-          {
-            id: "vehicle",
-            label: "Vehicle review",
-            state: "degraded",
-            title: "Car status unavailable",
-            detail: "Cardvert cannot verify current vehicle evidence.",
-            href: "/driver/profile",
-          },
-        ],
-      },
-      activationAssignment: null,
-      currentTrip: null,
-      trackerAssignment: null,
-    });
-    get.mockImplementation(async (path: string) => {
-      if (path.endsWith("/profile")) {
-        return {
-          data: {
-            full_name: "Ada Driver",
-            email: "ada@example.com",
-            onboarding_status: "active",
-            work_blocks: [],
-            painting: { campaigns: 0, needed: 12, painted: 0, due_milestone: null },
-          },
-        };
-      }
-      if (path.endsWith("/vehicles")) {
-        return {
-          data: {
-            items: [
-              {
-                id: "11111111-1111-4111-8111-111111111111",
-                plate_number: "ABC-123",
-                vehicle_type: "car",
-                status: "active",
-                work_ready: true,
-                work_block: null,
-              },
-            ],
-          },
-        };
-      }
-      if (path.endsWith("/campaign-assignments")) {
-        return {
-          data: {
-            items: [
-              {
-                id: "22222222-2222-4222-8222-222222222222",
-                status: "active",
-              },
-            ],
-          },
-        };
-      }
-      return { data: { items: [] } };
-    });
   });
 
-  it("shows server totals rather than the length of each limited page", async () => {
-    const vehicle = {
-      id: "11111111-1111-4111-8111-111111111111",
-      plate_number: "ABC-123",
-      vehicle_type: "car",
-      status: "active",
-    };
-    get.mockImplementation(async (path: string, options?: { params?: { query?: object } }) => {
-      const query = (options?.params?.query ?? {}) as Record<string, unknown>;
-      if (path.endsWith("/profile")) {
-        return {
-          data: {
-            full_name: "Ada Driver",
-            email: "ada@example.com",
-            onboarding_status: "active",
-            work_blocks: [],
-            painting: { campaigns: 13, needed: 12, painted: 0, due_milestone: 12 },
-          },
-        };
-      }
-      if (path.endsWith("/vehicles")) return { data: { items: [vehicle], total: 23 } };
-      if (path.endsWith("/campaign-assignments")) return { data: { items: [], total: 64 } };
-      if (path.endsWith("/earnings/ledger")) {
-        expect(query).toEqual({ entry_type: "trip_payout", limit: 1 });
-        return { data: { items: [], total: 205 } };
-      }
-      return { data: { items: [] } };
-    });
+  it("reads only the profile and the cars, and says nothing about a working account", async () => {
+    await open();
 
+    expect(get.mock.calls.map(([path]) => path)).toEqual([
+      "/api/v1/driver/profile",
+      "/api/v1/driver/vehicles",
+    ]);
+    expect(screen.getByText("Ada Driver")).toBeInTheDocument();
+    expect(
+      screen.getByText("Completed campaigns: 0 of 12 for a free car painting"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/painting earned/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Active")).not.toBeInTheDocument();
+    expect(screen.queryByText(/can't take jobs/)).not.toBeInTheDocument();
+    expect(screen.getByText("Phone verification")).toBeInTheDocument();
+    expect(documentsFirst()).toBe(false);
+    expect(screen.getByRole("link", { name: "Change password" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+  });
+
+  it("still offers Change password and Sign out when the profile can't be read", async () => {
+    get.mockRejectedValue(new ApiError(503, { code: "UNAVAILABLE", message: "down" }));
     render(await DriverProfilePage());
+    expect(screen.getByRole("alert")).toHaveTextContent("Your profile couldn't be loaded");
+    expect(screen.getByRole("link", { name: "Change password" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+  });
 
-    expect(screen.getByText("64")).toBeInTheDocument();
-    expect(screen.getByText("205")).toBeInTheDocument();
-    expect(screen.getByText("23")).toBeInTheDocument();
-    expect(screen.getByText("Your cars · showing 1 of 23")).toBeInTheDocument();
+  it("passes on every car the server counts, not only those on the page", async () => {
+    await open({}, { total: 23 });
+    expect(documentsLine()).toHaveTextContent("Documents: 1 of 23 cars, closed false");
+  });
+
+  it("says when a free car painting is earned", async () => {
+    await open({ painting: { campaigns: 13, needed: 12, painted: 0, due_milestone: 12 } });
     expect(
       screen.getByText("Completed campaigns: 13 of 12 for a free car painting"),
     ).toBeInTheDocument();
@@ -132,120 +101,52 @@ describe("DriverProfilePage campaign authority", () => {
     ).toBeInTheDocument();
   });
 
-  it("keeps readiness on Home and shows plain account and car statuses", async () => {
-    render(await DriverProfilePage());
+  it("says why a lapsed driver can't take jobs, with the way to the documents (D221)", async () => {
+    await open({ work_blocks: ["licence_expired", "car_approval_expired"] });
 
-    expect(screen.queryByText("Getting ready to drive")).not.toBeInTheDocument();
-    expect(
-      screen.getByText("Completed campaigns: 0 of 12 for a free car painting"),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/painting earned/)).not.toBeInTheDocument();
-    expect(screen.queryByText("Car status unavailable")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
-    expect(screen.getByText("Active")).toBeInTheDocument();
-    expect(screen.getByText("Approved")).toBeInTheDocument();
-    expect(loadJourney).not.toHaveBeenCalled();
-    expect(screen.getByText("Your documents")).toBeInTheDocument();
-    expect(screen.getByText("Phone verification")).toBeInTheDocument();
-    expect(screen.queryByText(/can't take jobs/)).not.toBeInTheDocument();
-  });
-
-  it("keeps a lapsed driver Active and says why they can't take jobs (D221)", async () => {
-    const ready = get.getMockImplementation();
-    get.mockImplementation(async (path: string, options?: unknown) => {
-      if (path.endsWith("/profile"))
-        return {
-          data: {
-            full_name: "Ada Driver",
-            email: "ada@example.com",
-            onboarding_status: "active",
-            work_blocks: ["licence_expired", "car_approval_expired"],
-            painting: { campaigns: 0, needed: 12, painted: 0, due_milestone: null },
-          },
-        };
-      return ready?.(path, options);
-    });
-
-    render(await DriverProfilePage());
-
-    expect(screen.getByText("Active")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "You can't take jobs right now: your licence has expired and your car's approval has expired. Renew in Profile.",
+        "You can't take jobs right now: your licence has expired and your car's approval has expired.",
       ),
     ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "See your documents" })).toHaveAttribute(
+      "href",
+      "#documents",
+    );
+    expect(documentsFirst()).toBe(true);
   });
 
-  it("shows a car whose approval ended as Approval expired, not Approved (D221)", async () => {
-    const ready = get.getMockImplementation();
-    get.mockImplementation(async (path: string, options?: unknown) => {
-      if (path.endsWith("/vehicles"))
-        return {
-          data: {
-            items: [
-              {
-                id: "11111111-1111-4111-8111-111111111111",
-                plate_number: "ABC-123",
-                vehicle_type: "car",
-                status: "active",
-                work_ready: false,
-                work_block: "car_approval_expired",
-              },
-            ],
-          },
-        };
-      return ready?.(path, options);
-    });
-
-    render(await DriverProfilePage());
-
-    expect(screen.getByText("Approval expired")).toBeInTheDocument();
-    expect(screen.queryByText("Approved")).not.toBeInTheDocument();
+  it("names bank details when nothing else is asked for", async () => {
+    await open({ work_blocks: ["bank_details_missing"] });
+    expect(screen.getByRole("link", { name: "Add bank details" })).toHaveAttribute(
+      "href",
+      "#documents",
+    );
   });
 
-  it("asks nothing of a driver whose new documents are only being checked", async () => {
-    const ready = get.getMockImplementation();
-    get.mockImplementation(async (path: string, options?: unknown) => {
-      if (path.endsWith("/profile"))
-        return {
-          data: {
-            full_name: "Ada Driver",
-            email: "ada@example.com",
-            onboarding_status: "active",
-            work_blocks: ["documents_in_review"],
-            painting: { campaigns: 0, needed: 12, painted: 0, due_milestone: null },
-          },
-        };
-      return ready?.(path, options);
-    });
-
-    render(await DriverProfilePage());
-
-    expect(
-      screen.getByText("You can't take jobs right now: your new documents are being checked."),
-    ).toBeInTheDocument();
+  it.each([
+    ["documents_in_review", "your new documents are being checked"],
+    ["documents_not_approved", "your checks aren't complete yet"],
+  ])("asks nothing of a driver who only waits for Terrax Media (%s)", async (block, reason) => {
+    await open({ work_blocks: [block] });
+    expect(screen.getByText(`You can't take jobs right now: ${reason}.`)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "See your documents" })).not.toBeInTheDocument();
   });
 
-  it("asks nothing of a driver whose ID and bank checks are still with Terrax Media", async () => {
-    const ready = get.getMockImplementation();
-    get.mockImplementation(async (path: string, options?: unknown) => {
-      if (path.endsWith("/profile"))
-        return {
-          data: {
-            full_name: "Ada Driver",
-            email: "ada@example.com",
-            onboarding_status: "active",
-            work_blocks: ["documents_not_approved"],
-            painting: { campaigns: 0, needed: 12, painted: 0, due_milestone: null },
-          },
-        };
-      return ready?.(path, options);
-    });
+  it.each([
+    ["suspended", "Suspended"],
+    ["rejected", "Not approved"],
+  ])("says what a %s account can't do, and who to contact", async (onboarding_status, label) => {
+    await open({ onboarding_status, work_blocks: ["licence_expired"] });
 
-    render(await DriverProfilePage());
-
-    expect(
-      screen.getByText("You can't take jobs right now: your checks aren't complete yet."),
-    ).toBeInTheDocument();
+    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.getByText("You can't take jobs or start trips.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Contact Terrax Media" })).toHaveAttribute(
+      "href",
+      "/driver/help",
+    );
+    expect(screen.queryByText(/right now/)).not.toBeInTheDocument();
+    expect(documentsLine()).toHaveTextContent("closed true");
+    expect(documentsFirst()).toBe(false);
   });
 });

@@ -15,7 +15,7 @@ export function Pathways() {
 
   return (
     <section aria-label="For brands and for drivers" className="bg-terrax-card">
-      <div className="border-terrax-ink/12 bg-terrax-ink/12 mx-auto grid max-w-7xl gap-px border-x border-b md:grid-cols-2">
+      <div className="bg-terrax-ink/12 mx-auto grid max-w-7xl gap-px md:grid-cols-2">
         <Reveal as="article" id={brands.id} className="bg-terrax-card px-6 py-14 md:px-12 md:py-20">
           <p className="text-terrax-crimson-ink flex items-center gap-2 text-xs font-semibold tracking-[0.3em] uppercase">
             <Icon name={brands.icon} className="size-4" /> {brands.eyebrow}

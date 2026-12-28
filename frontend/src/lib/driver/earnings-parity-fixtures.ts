@@ -87,7 +87,7 @@ export const PARITY_EARNINGS_DAYS: S["DriverEarningsDaysRead"] = {
         { status: "ready", amount: "250.00", paid_at: null },
         { status: "on_hold", amount: "200.00", paid_at: null },
       ],
-      trip_ids: [],
+      trip_ids: [PARITY_TRIP_ID],
     },
     oneState("2026-10-12", "1200.50", "being_sent"),
     oneState("2026-10-11", "750.00", "being_checked"),
@@ -247,11 +247,11 @@ export const PARITY_EARNINGS_DAYS: S["DriverEarningsDaysRead"] = {
   full_week_seconds: 144_000,
 };
 
-/** In page order. "Help" follows only money that is stuck. */
+/** In page order: the newest seven days, then the older ones whose money came back. */
 export const PARITY_EARNINGS_TEXT = [
   "Earnings",
   "12 h 30 min of 40 hours this week",
-  "Time in the campaign area, from trips already checked.",
+  "Time in the campaign area, checked trips only.",
   "This week",
   "₦2,500.00",
   "Total",
@@ -264,29 +264,32 @@ export const PARITY_EARNINGS_TEXT = [
   "Paid every week, usually on Monday, for the week that ended on Sunday.",
   "Pay for jobs you accept while in Sunrise Cabs goes to them. Ask them for your share. Pay for your other jobs comes to you.",
   "Being sent",
+  "1 trip",
   "₦1,200.50",
-  "1 trip",
   "Paid 10 Oct",
-  "₦10,400.00",
   "3 trips",
+  "₦10,400.00",
   "Returned by the bank 6 Oct",
+  "1 trip",
   "₦1,800.00",
-  "1 trip",
   "Payment to Sunrise Cabs returned by the bank 6 Oct",
-  "₦700.00",
   "1 trip",
-  "Each day",
+  "₦700.00",
+  "Work days",
   "14 Oct 2026",
   "-₦100.00",
   "₦100.00 to be deducted",
   "13 Oct 2026",
   "₦750.00",
   "12 h 30 min",
-  "₦400.00 · Paid 19 Oct",
-  "₦250.00 · Ready",
-  "₦200.00 · On hold – contact support",
-  "Help",
+  "Paid 19 Oct",
+  "₦400.00",
+  "Not paid yet",
+  "₦250.00",
+  "On hold – contact support",
+  "₦200.00",
   "₦100.00 to be deducted",
+  "See why",
   "12 Oct 2026",
   "₦1,200.50",
   "Being sent",
@@ -296,40 +299,50 @@ export const PARITY_EARNINGS_TEXT = [
   "Being checked",
   "10 Oct 2026",
   "₦2,500.00",
-  "Ready",
+  "Not paid yet",
   "9 Oct 2026",
   "₦10,000.00",
   "2 h 30 min",
   "Paid 10 Oct",
-  "Trips",
   "8 Oct 2026",
   "₦0.00",
   "1 h",
   "No extra pay after 40 hours",
+  "30 Sept 2026",
+  "₦1,800.00",
+  "Returned by the bank – check your bank details or contact support",
+  "28 Sept 2026",
+  "₦1,000.00",
+  "Returned by the bank – your fleet is checking its bank details",
+  "₦700.00",
+  "Went to money your fleet owed",
+  "₦300.00",
+  "Show all days",
+];
+
+/** The older days, once "Show all days" is chosen. */
+export const PARITY_OLDER_DAYS_TEXT = [
+  "8 Oct 2026",
   "2 Oct 2026",
   "₦500.00",
-  "₦400.00 · Paid 10 Oct",
-  "₦100.00 · Went to money you owed",
+  "Paid 10 Oct",
+  "₦400.00",
+  "Went to money you owed",
+  "₦100.00",
   "1 Oct 2026",
   "₦300.00",
   "Went to money you owed",
   "30 Sept 2026",
-  "₦1,800.00",
-  "Returned by the bank – check your bank details or contact support",
-  "Help",
   "29 Sept 2026",
   "₦0.00",
   "Nothing to pay",
   "28 Sept 2026",
-  "₦1,000.00",
-  "₦700.00 · Returned by the bank – your fleet is checking its bank details",
-  "Help",
-  "₦300.00 · Went to money your fleet owed",
 ];
 
 /** The two-week payment, once its "3 trips" are opened. */
 export const PARITY_PAYMENT_TEXT = [
   "3 trips",
+  "₦10,400.00",
   "Week of 5 Oct 2026",
   "₦10,000.00",
   "9 Oct 2026",
@@ -344,10 +357,10 @@ export const PARITY_PAYMENT_TEXT = [
   "Marula Kitchens, 10 min",
   "₦100.00 went to money you owed",
   "₦400.00",
-  "Each day",
+  "Work days",
 ];
 
-/** The paid day's trips, once its "Trips" list is opened. */
+/** The paid day's two trips, once its row is opened. */
 export const PARITY_EARNINGS_TRIPS = [
   { label: "Trip 1", tripId: PARITY_TRIP_ID },
   { label: "Trip 2", tripId: OTHER_TRIP_ID },
@@ -360,8 +373,8 @@ export const PARITY_EARNINGS_EMPTY_TEXT = [
 ];
 export const PARITY_EARNINGS_UNAVAILABLE_TEXT = [
   "Earnings",
-  "Earnings unavailable",
-  "Your complete daily history could not be verified.",
+  "Your earnings couldn't be loaded",
+  "Try again shortly.",
   "Try again",
 ];
 
@@ -559,64 +572,24 @@ export const PARITY_HOLDS = {
 
 /** In page order. */
 export const PARITY_TRIP_TEXT = [
-  "← Earnings",
   "Trip earnings",
-  "This trip earned",
+  "9 Oct 2026 to 10 Oct 2026",
   "₦9,700.00",
-  "₦9,500.00 · Paid 10 Oct",
-  "₦500.00 · Went to money you owed",
+  "Paid 10 Oct",
+  "₦9,500.00",
+  "Went to money you owed",
+  "₦500.00",
   "₦9,500.00 paid · ₦208.92 to be deducted · ₦91.08 already deducted",
-  "Updated after a Terrax Media review — the entries below show every change.",
-  // Open hold: dispute form.
-  "Trip check",
-  "Route",
-  "On hold – under review",
-  "This check is about the route of this trip.",
-  "Updates",
-  "This trip was put on hold for a check.",
-  "10 Oct 2026",
-  "Pay for this trip is ready.",
-  "11 Oct 2026",
-  "A Cardvert account update was recorded.",
-  "11 Oct 2026",
-  "What should staff review?",
-  "You can submit one dispute for this trip. Staff will reply here.",
-  "Submit dispute",
-  // Replied dispute.
-  "Trip check",
-  "Car movement",
-  "Problem found",
-  "This check is about how the car moved on this trip.",
-  "Updates",
-  "Terrax Media replied to you.",
-  "12 Oct 2026",
-  "What you told Terrax Media",
-  "Replied",
-  "I was on the expressway.",
-  "Terrax Media replied",
-  "We checked the route and the hold stays.",
-  // Cleared.
-  "Trip check",
-  "Missing location",
-  "Cleared",
-  "Some location information was missing on this trip.",
-  "This review is closed and no dispute is needed.",
-  // Waiting for a reply.
-  "Trip check",
-  "Trip details",
-  "On hold – being checked",
-  "This check is about this trip.",
-  "What you told Terrax Media",
-  "Waiting for a reply",
-  "This was one trip only.",
+  "Terrax Media corrected this trip's pay. Every change is below.",
   // Time.
-  "Time counted",
   "9 Oct 2026",
-  "2 h 30 min in the campaign area · 30.0 miles",
   "₦9,000.00",
+  "2 h 30 min in the campaign area",
+  "30.0 miles",
   "10 Oct 2026",
-  "1 h in the campaign area · 5.0 miles",
   "₦700.00",
+  "1 h in the campaign area",
+  "5.0 miles",
   "Only the first 40 hours in a week, Monday to Sunday, are paid.",
   "Time that didn't count",
   "Stops longer than 5 minutes",
@@ -627,9 +600,38 @@ export const PARITY_TRIP_TEXT = [
   "31 min",
   "Other",
   "30 sec",
+  // Open hold: dispute form, then the newest update.
+  "Trip check",
+  "On hold – under review",
+  "This check is about the route of this trip.",
+  "What happened on this trip?",
+  "You can send one dispute for this trip. Terrax Media will reply here.",
+  "Send dispute",
+  "Pay for this trip was approved.",
+  "11 Oct 2026",
+  // Replied dispute.
+  "Trip check",
+  "Problem found",
+  "This check is about how the car moved on this trip.",
+  "What you told Terrax Media",
+  "Replied",
+  "I was on the expressway.",
+  "Terrax Media replied",
+  "12 Oct 2026",
+  "We checked the route and the hold stays.",
+  // Cleared.
+  "Trip check",
+  "Cleared",
+  "Some location information was missing on this trip.",
+  // Waiting for a reply.
+  "Trip check",
+  "On hold – being checked",
+  "This check is about this trip.",
+  "What you told Terrax Media",
+  "Waiting for a reply",
+  "This was one trip only.",
   // Ledger.
   "Pay for this trip",
-  "Paid every week, usually on Monday, for the week that ended on Sunday.",
   "Trip pay",
   "9 Oct 2026",
   "₦10,000.00",
@@ -643,17 +645,17 @@ export const PARITY_TRIP_TEXT = [
   "12 Oct 2026",
   "−₦208.92",
   "Deduction",
-  "Deduction",
   "13 Oct 2026",
-  "−₦40.00",
   "Cancelled",
+  "−₦40.00",
   "Pay correction",
   "14 Oct 2026",
-  "-₦50.00",
   "Deduction",
+  "-₦50.00",
 ];
 
-/** Never shown: ledger descriptions, internal codes and private hold fields. */
+/** Never shown: ledger descriptions, internal codes, private hold fields, and updates that
+ * are older, unknown or already said by the reply. */
 export const PARITY_TRIP_ABSENT = [
   "payout_v5",
   "outside_main_area",
@@ -669,24 +671,19 @@ export const PARITY_TRIP_ABSENT = [
   "private_matched_trip",
   "raw_internal_outcome",
   "Parked too long",
+  "This trip was put on hold for a check.",
+  "A Cardvert account update was recorded.",
+  "Terrax Media replied to you.",
 ];
 
-export const PARITY_TRIP_BREAKDOWN_UNAVAILABLE_TEXT = [
-  "← Earnings",
+/** The breakdown or its holds did not load: no pay figure is shown. */
+export const PARITY_TRIP_UNAVAILABLE_TEXT = [
   "Trip earnings",
-  "Trip earnings are unavailable",
-  "We couldn't load this trip's pay. Try again shortly.",
+  "This trip couldn't be loaded",
+  "Try again shortly.",
   "Try again",
 ];
-/** The breakdown loaded but its holds did not: no pay figure is shown. */
-export const PARITY_TRIP_HOLDS_UNAVAILABLE_TEXT = [
-  "← Earnings",
-  "Trip earnings",
-  "Trip check status is unavailable",
-  "We couldn't load this trip's pay. Try again shortly.",
-  "Try again",
-];
-export const PARITY_TRIP_HOLDS_UNAVAILABLE_ABSENT = ["₦9,700.00", "Submit dispute"];
+export const PARITY_TRIP_UNAVAILABLE_ABSENT = ["₦9,700.00", "Send dispute"];
 
 // --- Dispute: submit, lost reply, reload, reply ----------------------------------
 
@@ -724,115 +721,29 @@ export const PARITY_DISPUTE = {
 };
 
 export const PARITY_DISPUTE_TEXT = {
-  blank: "Tell us what you would like reviewed",
-  lostReply: "Could not reach the server.",
+  blank: "Say what happened on this trip.",
+  lostReply: "We couldn't confirm your dispute was sent. Refresh to check before trying again.",
   conflict: "A dispute already exists for this trip. Refresh to see it.",
   signedOut: "You've been signed out. Sign in again.",
   /** Any other API error: approved copy, never the backend's text. */
-  other: "That didn't work. Please try again.",
-  /** The form shows the action's answer after a tick. */
-  submitted: "✓ Your dispute was submitted for staff review.",
+  other: "That didn't work. Try again.",
+  closed: "This check is closed, so it can't be disputed. Refresh to see the result.",
+  submitted: "Dispute sent to Terrax Media.",
   afterLostReply: [
-    "Route",
+    "Trip check",
     "On hold – under review",
     "What you told Terrax Media",
     "Waiting for a reply",
     "My signal dropped near the bridge.",
   ],
   afterReply: [
-    "Route",
+    "Trip check",
     "On hold – under review",
     "What you told Terrax Media",
     "Replied",
     "My signal dropped near the bridge.",
     "Terrax Media replied",
+    "13 Oct 2026",
     "Thanks, we found the signal gap and released your pay.",
   ],
 };
-
-// --- Profile history (`earnings/summary`, `earnings/ledger`) ----------------------
-
-export const PARITY_PROFILE = {
-  me: { user: { full_name: "Ada Driver", email: "ada@example.com", role: "driver" } },
-  profile: {
-    full_name: "Ada Driver",
-    email: "ada@example.com",
-    onboarding_status: "active",
-    usual_areas: ["wuse_ii"],
-    work_blocks: [],
-    painting: { campaigns: 3, needed: 12, painted: 0, due_milestone: null },
-  },
-  vehicles: {
-    items: [
-      {
-        id: "00000000-0000-4000-8000-0000000000d5",
-        plate_number: "ABC-123",
-        vehicle_type: "car",
-        status: "active",
-        work_ready: true,
-        work_block: null,
-      },
-    ],
-    total: 23,
-    limit: 20,
-    offset: 0,
-  },
-  /** One row per page: the tiles show each list's server total, never a page length. */
-  assignments: { items: [], total: 64, limit: 1, offset: 0 },
-  ledger: {
-    items: [
-      {
-        ...ledgerBase,
-        id: "00000000-0000-4000-8000-0000000000e7",
-        entry_type: "trip_payout",
-        status: "paid",
-        amount: "10000.00",
-        description: "Trip payout",
-        occurred_at: "2026-10-09T23:30:00Z",
-      },
-    ],
-    total: 205,
-    limit: 1,
-    offset: 0,
-  } satisfies S["EarningsLedgerEntryListResponse"],
-  summary: {
-    driver_profile_id: "00000000-0000-4000-8000-0000000000d1",
-    totals_by_currency: [
-      {
-        currency: "NGN",
-        available_amount: "200.00",
-        ledger_entry_count: 205,
-        lifetime_earned_amount: "125000.5",
-        paid_amount: "124800.50",
-        pending_amount: "500.00",
-        voided_amount: "40.00",
-      },
-    ],
-  } satisfies S["DriverEarningsSummary"],
-};
-
-export const PARITY_PROFILE_QUERY = { entry_type: "trip_payout", limit: 1 };
-
-export const PARITY_PROFILE_TEXT = [
-  "Your history",
-  "Jobs",
-  "64",
-  "Paid trips",
-  "205",
-  "Cars",
-  "23",
-  "Earned in total: ₦125,000.50",
-];
-/** The paid-trip count (the ledger) did not load: say so, and show a dash. */
-export const PARITY_PROFILE_COUNTS_UNAVAILABLE_TEXT = [
-  "Profile history unavailable",
-  "We couldn't load your job and trip counts.",
-  "Your history",
-  "Jobs",
-  "64",
-  "Paid trips",
-  "—",
-  "Cars",
-  "23",
-  "Earned in total: ₦125,000.50",
-];

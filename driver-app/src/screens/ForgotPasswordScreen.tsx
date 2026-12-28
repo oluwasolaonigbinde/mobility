@@ -1,15 +1,13 @@
 import { useNavigation } from "@react-navigation/native";
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet } from "react-native";
 import { Button } from "../components/Button";
 import { Field } from "../components/Field";
-import { Message } from "../components/Message";
-import { Panel } from "../components/Panel";
-import { AppText } from "../components/Text";
+import { FormMessage } from "../components/FormMessage";
 import { TextLink } from "../components/TextLink";
 import { useApiClients } from "../runtime/hooks";
 import { RESET_COPY, requestPasswordReset, type ResetRequestState } from "../session/password-reset";
-import { Screen } from "./Screen";
+import { AuthScreen } from "./AuthScreen";
 
 /**
  * The website's /forgot-password page (page.tsx + request-form.tsx). The app adds a
@@ -34,16 +32,26 @@ export function ForgotPasswordScreen() {
   }
 
   return (
-    <Screen variant="standalone">
-      <AppText variant="micro" style={styles.eyebrow}>
-        Account recovery
-      </AppText>
-      <AppText variant="title">Reset your password</AppText>
-      <AppText variant="muted" style={styles.intro}>
-        Enter your email and we’ll send you a link to choose a new password.
-      </AppText>
-      <Panel style={styles.panel}>
-        <View style={styles.form}>
+    <AuthScreen
+      title="Reset your password"
+      intro={state.done ? undefined : "Enter your email and we’ll send you a link to choose a new password."}
+      links={<TextLink title="Back to sign in" onPress={() => navigation.navigate("SignIn")} />}
+    >
+      {state.done ? (
+        <>
+          <FormMessage tone="success" text={state.done} />
+          <Button title={RESET_COPY.pasteAction} onPress={() => navigation.navigate("ResetPassword")} />
+          <Button
+            title="Use a different email"
+            variant="ghost"
+            onPress={() => {
+              setEmail("");
+              setState({});
+            }}
+          />
+        </>
+      ) : (
+        <>
           <Field
             label="Email"
             value={email}
@@ -53,12 +61,11 @@ export function ForgotPasswordScreen() {
             autoCorrect={false}
             autoComplete="email"
             textContentType="emailAddress"
-            placeholder="you@example.com"
+            error={state.emailError}
           />
-          {state.error ? <Message tone="error" text={state.error} /> : null}
-          {state.done ? <Message tone="success" text={state.done} /> : null}
+          <FormMessage contact text={state.error} />
           <Button
-            title={pending ? "Sending…" : "Send reset instructions"}
+            title={pending ? "Sending…" : "Email me a link"}
             disabled={pending}
             onPress={() => void submit()}
           />
@@ -67,18 +74,12 @@ export function ForgotPasswordScreen() {
             onPress={() => navigation.navigate("ResetPassword")}
             style={styles.center}
           />
-        </View>
-      </Panel>
-      <TextLink title="Back to sign in" onPress={() => navigation.navigate("SignIn")} style={styles.back} />
-    </Screen>
+        </>
+      )}
+    </AuthScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  eyebrow: { marginBottom: 12 },
-  intro: { marginTop: 12, marginBottom: 32 },
-  panel: { padding: 24 },
-  form: { gap: 20 },
   center: { alignSelf: "center" },
-  back: { alignSelf: "center", marginTop: 20 },
 });

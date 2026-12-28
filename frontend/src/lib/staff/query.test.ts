@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hrefWith, offsetOf, oneOf, searchOf } from "./query";
+import { hrefWith, noMatch, offsetOf, oneOf, searchOf } from "./query";
 
 describe("list address values", () => {
   it("reads only whole, positive offsets", () => {
@@ -14,6 +14,10 @@ describe("list address values", () => {
     expect(searchOf("  Ada ")).toBe("Ada");
     expect(searchOf("   ")).toBeUndefined();
     expect(searchOf("x".repeat(200))).toHaveLength(120);
+  });
+
+  it("quotes the words that found nothing", () => {
+    expect(noMatch("zzz")).toBe('No match for "zzz".');
   });
 
   it("keeps only the values that are set", () => {

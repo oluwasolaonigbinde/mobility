@@ -57,15 +57,13 @@ describe("sign-in page", () => {
 
   it("shows drivers, companies and fleets where to join", async () => {
     await open();
-    expect(screen.getByRole("link", { name: /start an application/i })).toHaveAttribute(
-      "href",
-      "/apply",
-    );
-    expect(screen.getByRole("link", { name: /register your company/i })).toHaveAttribute(
+    expect(screen.getByText("New to Cardvert?")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Apply to drive" })).toHaveAttribute("href", "/apply");
+    expect(screen.getByRole("link", { name: "Register your company" })).toHaveAttribute(
       "href",
       "/register",
     );
-    expect(screen.getByRole("link", { name: /register it/i })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Register your fleet" })).toHaveAttribute(
       "href",
       "/register/fleet",
     );

@@ -175,7 +175,7 @@ describe("follow-up actions", () => {
     const values = { complaint_id: COMPLAINT, message: "x", client_request_id: REQUEST };
     mocks.post.mockRejectedValueOnce(apiError(409, "COMPLAINT_MESSAGE_LIMIT"));
     expect(await followUpDriverComplaintAction({}, form(values))).toEqual({
-      error: "This conversation is full. Please send a new message instead.",
+      error: "This conversation is full. Send a new message from Help.",
     });
     mocks.post.mockRejectedValueOnce(apiError(404, "COMPLAINT_NOT_FOUND"));
     expect(await followUpDriverComplaintAction({}, form(values))).toEqual({

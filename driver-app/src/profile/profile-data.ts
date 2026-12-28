@@ -6,7 +6,6 @@ import { DRIVER_ACTION_MESSAGES, SERVER_UNREACHABLE_MESSAGE } from "@web/lib/tri
 import type { District } from "@web/lib/driver/usual-areas";
 import type { ApiClient } from "../api/client";
 import { publicErrorMessage } from "../api/public-error";
-import { loadProfileHistory } from "../earnings/earnings-data";
 import { call } from "./document-upload";
 
 /**
@@ -18,16 +17,17 @@ import { call } from "./document-upload";
  */
 
 /**
- * The profile (a 404 means no driver profile yet), the cars and the history. The
- * profile or the cars failing hides the profile, as on the website.
+ * The profile (a 404 means no driver profile yet) and the first 20 cars with their
+ * total. Either failing hides the profile, as on the website.
  */
 export async function loadProfile(api: ApiClient) {
-  const [profile, history] = await Promise.all([
+  const [profile, vehicles] = await Promise.all([
     readDriverApi(() => api.GET("/api/v1/driver/profile"), { notFoundIsMissing: true }),
-    loadProfileHistory(api),
+    readDriverApi(() => api.GET("/api/v1/driver/vehicles", { params: { query: { limit: 20 } } })),
   ]);
-  if (profile.state !== "ready" && profile.state !== "missing") throw new Error("Profile unavailable");
-  return { profile: profile.state === "ready" ? profile.data : null, history };
+  if ((profile.state !== "ready" && profile.state !== "missing") || vehicles.state !== "ready")
+    throw new Error("Profile unavailable");
+  return { profile: profile.state === "ready" ? profile.data : null, cars: vehicles.data };
 }
 
 export type LoadedProfile = Awaited<ReturnType<typeof loadProfile>>;

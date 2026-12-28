@@ -60,17 +60,40 @@ it("passes a bounded unavailable/rate-limited state without private upstream det
   const response = await GET(new Request(`https://cardvert.example/q/${code}`), params);
   expect(response.status).toBe(429);
   expect(response.headers.get("retry-after")).toBe("45");
-  expect(await response.text()).not.toContain("private detail");
+  const page = await response.text();
+  expect(page).not.toContain("private detail");
+  expect(page).toContain("This advert link isn't working right now. Try again later.");
 });
 it("does not query malformed codes and fails closed on transport failure", async () => {
-  expect(
-    (
-      await GET(new Request("https://cardvert.example/q/bad"), {
-        params: Promise.resolve({ code: "bad" }),
-      })
-    ).status,
-  ).toBe(404);
+  const bad = await GET(new Request("https://cardvert.example/q/bad"), {
+    params: Promise.resolve({ code: "bad" }),
+  });
+  expect(bad.status).toBe(404);
   expect(fetchMock).not.toHaveBeenCalled();
   fetchMock.mockRejectedValue(new Error("private failure"));
   expect((await GET(new Request(`https://cardvert.example/q/${code}`), params)).status).toBe(503);
+});
+it("answers a phone with a small page: what is wrong and the way to the website", async () => {
+  fetchMock.mockResolvedValue(new Response("private detail", { status: 404 }));
+  const response = await GET(new Request(`https://cardvert.example/q/${code}`), params);
+  expect(response.status).toBe(404);
+  expect(response.headers.get("content-type")).toBe("text/html; charset=utf-8");
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  const page = new DOMParser().parseFromString(await response.text(), "text/html");
+  expect(page.title).toBe("Terrax Media");
+  expect(page.querySelector("meta[name=viewport]")?.getAttribute("content")).toBe(
+    "width=device-width",
+  );
+  expect([...page.querySelectorAll("p")].map((line) => line.textContent)).toEqual([
+    "This advert link doesn't work.",
+    "Terrax Media",
+  ]);
+  expect(page.querySelector("a")?.getAttribute("href")).toBe("/");
+  expect(page.querySelector("script, style, [style]")).toBeNull();
+  const head = await HEAD(
+    new Request(`https://cardvert.example/q/${code}`, { method: "HEAD" }),
+    params,
+  );
+  expect(head.status).toBe(404);
+  expect(await head.text()).toBe("");
 });

@@ -5,6 +5,7 @@ import { requireRole } from "@/lib/auth/current-user";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import { accessFor } from "@/lib/staff/access";
+import { companyLine } from "@/lib/staff/format";
 
 export type SearchHit = { name: string; detail?: string; href: string };
 export type SearchGroup = { name: string; items: SearchHit[]; unavailable?: boolean };
@@ -63,7 +64,7 @@ export async function searchAdmin(q: string): Promise<SearchGroup[]> {
         campaigns.status === "fulfilled"
           ? (campaigns.value.data?.items ?? []).map((c) => ({
               name: c.name,
-              detail: c.organization.name,
+              detail: companyLine(c.name, c.organization.name),
               href: `/admin/campaigns/${c.id}`,
             }))
           : [],

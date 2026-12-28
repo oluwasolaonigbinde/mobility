@@ -5,6 +5,7 @@ import {
   ONBOARDING_ACCESS_ERRORS,
   parseApplication,
   parseOnboardingAccess,
+  refusedPhone,
   typedContactValues,
   type ApplicationFieldErrors,
   type ContactField,
@@ -38,7 +39,8 @@ export type VehicleBody = components["schemas"]["ApplicantVehicleSubmissionCreat
 export interface DriverApplicationState {
   error?: string;
   fieldErrors?: ApplicationFieldErrors;
-  submitted?: boolean;
+  /** The address the next link goes to, once the application is sent. */
+  sentTo?: string;
   values?: TypedContact;
 }
 
@@ -52,8 +54,10 @@ export async function submitApplication(api: ApiClient, input: ContactInput): Pr
   try {
     const { data } = await api.POST("/api/v1/auth/register-driver", { body: parsed.data });
     if (!data) return { error: APPLICATION_COPY.sendFailed, values: values() };
-    return { submitted: true };
+    return { sentTo: parsed.data.email };
   } catch (error) {
+    const fieldErrors = refusedPhone(error);
+    if (fieldErrors) return { fieldErrors, values: values() };
     return {
       values: values(),
       error:
@@ -66,6 +70,8 @@ export async function submitApplication(api: ApiClient, input: ContactInput): Pr
 
 export interface DriverOnboardingAccessState {
   error?: string;
+  /** What is wrong with the typed address, shown under it. */
+  emailError?: string;
   done?: string;
   email?: string;
 }
@@ -73,7 +79,7 @@ export interface DriverOnboardingAccessState {
 /** The website's `requestDriverOnboardingAccessAction`: never says whether an application exists. */
 export async function requestOnboardingAccess(api: ApiClient, email: string): Promise<DriverOnboardingAccessState> {
   const parsed = parseOnboardingAccess(email);
-  if (!parsed.success) return { error: parsed.error, email };
+  if (!parsed.success) return { emailError: parsed.error, email };
   try {
     await api.POST("/api/v1/auth/driver-onboarding-access/request", { body: { email: parsed.email } });
   } catch (error) {

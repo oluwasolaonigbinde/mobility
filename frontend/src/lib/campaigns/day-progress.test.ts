@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { campaignDay } from "./day-progress";
 
-it.each(["draft", "pending_review", "approved", "rejected", "scheduled", "cancelled"])(
+it.each(["draft", "pending_review", "approved", "rejected", "scheduled", "finished", "cancelled"])(
   "does not show an elapsed-day counter for %s",
   (status) =>
     expect(
@@ -9,7 +9,7 @@ it.each(["draft", "pending_review", "approved", "rejected", "scheduled", "cancel
     ).toBeNull(),
 );
 
-it("counts inclusive Nigeria calendar dates and clamps finished windows", () => {
+it("counts inclusive Nigeria calendar dates and stops at the last one", () => {
   expect(
     campaignDay("2026-10-01T10:00Z", "2026-10-30T10:00Z", "active", new Date("2026-10-20T10:00Z")),
   ).toBe("Day 20 of 30");

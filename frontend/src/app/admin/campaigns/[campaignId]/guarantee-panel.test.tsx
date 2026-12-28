@@ -25,7 +25,7 @@ function show({
   startsAt = "2026-12-01T00:00:00Z",
   ...props
 }: {
-  over?: Partial<typeof count> | { counted_to: null };
+  over?: Partial<Omit<typeof count, "counted_to"> & { counted_to: string | null }>;
   status?: string;
   given?: Parameters<typeof GuaranteePanel>[0]["given"];
   ownDateChange?: Parameters<typeof GuaranteePanel>[0]["ownDateChange"];
@@ -49,9 +49,9 @@ const give = () => screen.queryByRole("button", { name: "Give free extra time" }
 it("shows what was promised, delivered and is still short, and gives the time to make it up", () => {
   const panel = show();
   expect(panel).toHaveTextContent("Promised10 cars for 20 days (200 car-days)");
-  expect(panel).toHaveTextContent("Delivered175 car-days");
   expect(panel).toHaveTextContent("Short by25 car-days");
-  expect(panel).toHaveTextContent(/Counted to Sun,? 20 Dec\./);
+  expect(panel).toHaveTextContent(/Delivered175 car-days, counted to Sun,? 20 Dec/);
+  expect(panel).toHaveTextContent("Extra time can't be given after the campaign ends.");
   fireEvent.click(give()!);
   const dialog = within(screen.getByRole("dialog", { name: "Give free extra time" }));
   expect(dialog.getByLabelText("New last day")).toHaveAttribute("min", "2027-01-11");
@@ -59,18 +59,18 @@ it("shows what was promised, delivered and is still short, and gives the time to
 });
 
 it("counts to no day after the campaign's last one", () => {
-  expect(show({ over: { counted_to: "2027-01-12" } })).toHaveTextContent(
-    /Counted to Sun,? 10 Jan\./,
-  );
+  expect(show({ over: { counted_to: "2027-01-12" } })).toHaveTextContent(/counted to Sun,? 10 Jan/);
 });
 
 it("offers no extra time when nothing is short", () => {
-  expect(show({ over: { delivered_car_days: 201 } })).toHaveTextContent("Short byNothing");
+  expect(show({ over: { delivered_car_days: 201 } })).not.toHaveTextContent(/Short by/);
   expect(give()).toBeNull();
 });
 
 it("offers it only to a login that may give it, and says who does", () => {
-  expect(show({ canGive: false })).toHaveTextContent(/Operations gives free extra time/);
+  expect(show({ canGive: false })).toHaveTextContent(
+    /Operations can give free extra time until the campaign ends\./,
+  );
   expect(give()).toBeNull();
 });
 
@@ -143,7 +143,7 @@ const outOfDate = { ...waiting, out_of_date: true };
 
 it("says what waiting extra time waits for instead of offering another", () => {
   expect(show({ given: [outOfDate, waiting] })).toHaveTextContent(
-    /once Finance raises the driver pay limit\. Finance must do that before Sun 10 Jan(, 23:59)?, when the campaign ends\./,
+    /once Finance raises the driver pay limit\. Finance must do that before the campaign ends, Sun 10 Jan(, 23:59)?\./,
   );
   expect(give()).toBeNull();
 });
@@ -152,7 +152,7 @@ it("says the advertiser must pay the rest first when the price isn't paid in ful
   const owing = { paid_amount: "60000.00", price_amount: "100000.00" };
   const panel = show({ given: [{ ...waiting, driver_pay: { ...need("5.00"), owing } }] });
   expect(panel).toHaveTextContent(
-    /by itself after this\. ₦60,000(\.00)? of ₦100,000(\.00)? paid: the advertiser must pay the rest, then Finance must approve the funding for it before Sun 10 Jan/,
+    /by itself after this\. ₦60,000(\.00)? of ₦100,000(\.00)? paid: the advertiser must pay the rest, then Finance must raise the driver pay limit before the campaign ends, Sun 10 Jan/,
   );
   expect(panel).not.toHaveTextContent(/raises the driver pay limit/);
 });
@@ -160,7 +160,7 @@ it("says the advertiser must pay the rest first when the price isn't paid in ful
 it("sends covered extra time to Operations, not Finance", () => {
   const panel = show({ given: [{ ...waiting, driver_pay: need("0.00") }] });
   expect(panel).toHaveTextContent(
-    /covers the free extra time now\. Operations must apply it on the Changes tab before Sun 10 Jan/,
+    /covers the free extra time now\. Operations must apply it on the Changes tab before the campaign ends, Sun 10 Jan/,
   );
   expect(panel).not.toHaveTextContent(/Finance/);
   expect(within(panel).getByRole("link", { name: "Open Changes" })).toHaveAttribute(
@@ -177,7 +177,7 @@ it.each([
     "pending_funding",
     need("5.00"),
     [],
-    "Finance must approve the funding for it",
+    "Finance must raise the driver pay limit",
     "Operations can give free extra time",
   ],
 ] as const)("puts the advertiser's own change first: %s, %#", (status, pay, given, who, next) => {
@@ -185,7 +185,7 @@ it.each([
   expect(panel).toHaveTextContent(
     `The advertiser asked to change the dates, and that goes first: ${who}. After that ${next}.`,
   );
-  expect(panel).not.toHaveTextContent(/by itself|If the cars/);
+  expect(panel).not.toHaveTextContent(/by itself|after the campaign ends/);
   expect(within(panel).getByRole("link", { name: "Open Changes" })).toBeVisible();
   expect(give()).toBeNull();
 });
@@ -212,10 +212,9 @@ it("says which days are left out and what the company is not shown", () => {
   );
 });
 
-it("says when no car has driven yet", () => {
-  expect(show({ over: { counted_to: null } })).toHaveTextContent(
-    "No car has driven on an earlier day yet.",
-  );
+it("gives no day counted to before a car has driven", () => {
+  const panel = show({ over: { counted_to: null, delivered_car_days: 0 } });
+  expect(panel).toHaveTextContent("Delivered0 car-daysShort by");
 });
 
 it("offers a retry when the count can't be read", () => {

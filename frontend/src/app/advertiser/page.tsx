@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { requireRole } from "@/lib/auth/current-user";
 import { createApiClient } from "@/lib/api/client";
@@ -13,9 +14,7 @@ import { loadPerformance } from "@/lib/advertiser/performance";
 import { CampaignArtwork } from "@/components/campaigns/campaign-artwork";
 import { CampaignMap } from "@/components/campaigns/campaign-map";
 import { campaignBudgets, wholeMoney } from "@/lib/advertiser/budget-display";
-import { Trend } from "@/components/campaigns/performance-card";
-import { PerformanceCard } from "@/components/campaigns/performance-card";
-import { IconTile, PortalIcon } from "@/components/brand/portal-icon";
+import { PerformanceCard, Trend } from "@/components/campaigns/performance-card";
 import { campaignDay } from "@/lib/campaigns/day-progress";
 
 export const metadata: Metadata = { title: "Home" };
@@ -66,6 +65,7 @@ export default async function AdvertiserOverviewPage() {
       : null;
   const company = me.advertiser_organization?.name ?? me.user.full_name;
   const empty = inventory.available && !inventory.data.length;
+  const noneRunning = inventory.available && !campaigns.length;
   return (
     <div className="animate-rise mx-auto max-w-6xl">
       <section className="portal-hero mb-6">
@@ -73,122 +73,83 @@ export default async function AdvertiserOverviewPage() {
           <h1>
             {empty ? "Welcome to Cardvert," : "Welcome back,"} <em>{company}</em>
           </h1>
-          <p className="mt-3 mb-5 text-base leading-7 text-[#e4f0df] md:text-lg">
-            {empty
-              ? "Set up your first campaign."
-              : inventory.available
-                ? campaigns.length === 0
-                  ? "No campaigns are running right now."
-                  : `${formatCount(campaigns.length)} ${campaigns.length === 1 ? "campaign is" : "campaigns are"} running.`
-                : "Your campaigns."}
-          </p>
-          <Link href="/advertiser/campaigns/new" className="brand-action">
-            {empty ? "Start your first campaign" : "Start a new campaign"}{" "}
-            <span aria-hidden="true">→</span>
+          {empty ? (
+            <p className="mt-3 text-base leading-7 text-[#e4f0df] md:text-lg">
+              Set up your first campaign.
+            </p>
+          ) : null}
+          <Link href="/advertiser/campaigns/new" className="brand-action mt-5">
+            New campaign
           </Link>
         </div>
         <div className="portal-hero-art" aria-hidden="true" />
       </section>
-      <section
-        className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4"
-        aria-label="Running campaign figures"
-      >
-        <Panel className="portal-card flex min-w-0 flex-col gap-3 p-3 md:p-5">
-          <IconTile name="megaphone" />
-          <div>
-            <p>Running campaigns</p>
-            <p className="font-display mt-1 text-[clamp(1rem,4vw,1.875rem)] font-semibold">
-              {inventory.available ? formatCount(campaigns.length) : "—"}
-            </p>
-          </div>
-        </Panel>
-        <Panel className="portal-card flex min-w-0 flex-col gap-3 p-3 md:p-5">
-          <IconTile name="car" tone="coral" />
-          <div>
-            <p>Cars on the road</p>
-            <p className="font-display mt-1 text-[clamp(1rem,4vw,1.875rem)] font-semibold">
-              {formatCount(carCount)}
-            </p>
-            <p className="text-muted mt-1 text-sm">As of about 15 minutes ago</p>
-          </div>
-        </Panel>
-        <Panel className="portal-card flex min-w-0 flex-col gap-3 p-3 md:p-5">
-          <IconTile name="wallet" />
-          <p>Campaign budget</p>
-          <div className="space-y-2">
+      {noneRunning ? null : (
+        <section
+          aria-label="Running campaign figures"
+          className="rounded-panel border-edge bg-edge shadow-panel mb-8 grid grid-cols-2 gap-px overflow-hidden border lg:grid-cols-4"
+        >
+          <Figure label="Running campaigns">
+            <Amount>{inventory.available ? formatCount(campaigns.length) : "—"}</Amount>
+          </Figure>
+          <Figure
+            label="Cars on the road"
+            note={carCount === null ? undefined : "As of about 15 minutes ago"}
+          >
+            <Amount>{formatCount(carCount)}</Amount>
+          </Figure>
+          <Figure label="Campaign budget">
             {budgets.length ? (
               budgets.map((b) => (
-                <div key={b.currency}>
-                  <p className="font-display text-[clamp(1rem,4vw,1.875rem)] font-semibold break-words">
-                    {wholeMoney(b.remaining, b.currency)}
-                  </p>
-                  <p className="text-muted text-xs break-words">
+                <div key={b.currency} className="mb-2 last:mb-0">
+                  <Amount>{wholeMoney(b.remaining, b.currency)}</Amount>
+                  <p className="text-muted text-sm break-words">
                     left of {wholeMoney(b.budget, b.currency)}
                   </p>
                 </div>
               ))
             ) : (
-              <p className="text-2xl">—</p>
+              <Amount>—</Amount>
             )}
-          </div>
-        </Panel>
-        <Panel className="portal-card flex min-w-0 flex-col gap-3 p-3 md:p-5">
-          <IconTile name="chart" tone="gold" />
-          <p>Campaign performance</p>
-          <p className="font-display text-[clamp(1rem,4vw,1.875rem)] font-semibold">
-            {formatCount(views)}
-          </p>
-          <Trend
-            value={views !== null && priorViews ? ((views - priorViews) / priorViews) * 100 : null}
-          />
-          <p className="text-muted text-xs">estimated views, last 7 days</p>
-        </Panel>
-      </section>
-      <section className="portal-zone">
-        <div className="mb-5 flex items-center justify-between gap-3">
-          <h2 className="font-display text-xl font-semibold">
-            {empty ? "Your campaigns" : "On the road now"}
-          </h2>
-          <div className="flex flex-wrap justify-end gap-4">
-            <Link href="/advertiser/campaigns" className="text-green text-sm font-semibold">
-              All campaigns →
+          </Figure>
+          <Figure label="Campaign performance" note="estimated views, last 7 days">
+            <Amount>{formatCount(views)}</Amount>
+            <Trend
+              value={
+                views !== null && priorViews ? ((views - priorViews) / priorViews) * 100 : null
+              }
+            />
+          </Figure>
+        </section>
+      )}
+      {!inventory.available ? (
+        <DataUnavailable what="Your campaigns" reason={inventory.reason} retryHref="/advertiser" />
+      ) : empty ? null : (
+        <section aria-label="On the road now">
+          <div className="mb-3 flex min-h-11 items-center justify-between gap-3">
+            {campaigns.length ? (
+              <h2 className="font-display text-xl font-semibold">On the road now</h2>
+            ) : (
+              <p>No campaigns running.</p>
+            )}
+            <Link
+              href="/advertiser/campaigns"
+              className="text-green inline-flex min-h-11 items-center text-sm font-semibold"
+            >
+              All campaigns
             </Link>
           </div>
-        </div>
-        {!inventory.available ? (
-          <DataUnavailable
-            what="Your campaigns"
-            reason={inventory.reason}
-            retryHref="/advertiser"
-          />
-        ) : !campaigns.length ? (
-          <Panel className="flex flex-col items-center p-8 text-center">
-            <IconTile name="megaphone" />
-            <h3 className="font-display mt-5 text-xl font-semibold">
-              {empty ? "No campaigns yet" : "No campaigns running"}
-            </h3>
-            <p className="text-muted mt-2 text-base">
-              {empty
-                ? "Your campaigns will appear here once you've set one up."
-                : "Your running campaigns will appear here."}
-            </p>
-          </Panel>
-        ) : (
           <div className="grid gap-6">
             {cards.map(({ campaign, areas, live, performance }) => {
               const positions =
                 live.available && live.data.campaign_id === campaign.id
                   ? live.data.positions
                   : null;
-              const base = `/advertiser/campaigns/${campaign.id}`;
               return (
                 <Panel key={campaign.id} className="portal-card overflow-hidden">
                   <div className="campaign-card-visuals">
                     <div>
                       <CampaignArtwork name={campaign.name} fileId={campaign.preview_file_id} />
-                      <span className="border-edge border-t bg-white px-3 py-2 text-sm font-semibold">
-                        Artwork
-                      </span>
                     </div>
                     <div className="border-edge relative sm:border-l">
                       <div className="relative min-h-48 flex-1">
@@ -203,7 +164,12 @@ export default async function AdvertiserOverviewPage() {
                             positions={positions ?? []}
                           />
                         ) : (
-                          <p className="text-muted p-5">Campaign areas couldn&apos;t be loaded.</p>
+                          <p className="text-muted p-5 text-sm">
+                            Campaign areas couldn&apos;t be loaded.{" "}
+                            <a href="/advertiser" className="text-green font-semibold">
+                              Try again
+                            </a>
+                          </p>
                         )}
                       </div>
                       {positions !== null && positions.length > 0 ? (
@@ -229,44 +195,56 @@ export default async function AdvertiserOverviewPage() {
                       ) : null}
                     </div>
                   </div>
-                  <div className="border-edge flex flex-wrap items-center justify-between gap-4 border-b p-5 md:px-6">
-                    <div>
-                      <p className="text-green mb-2 flex items-center gap-2 text-sm font-semibold">
-                        <span className="bg-green size-2 rounded-full" />
-                        Running
-                      </p>
-                      <h3 className="font-display text-lg font-semibold">
-                        <Link href={base} className="hover:text-green">
-                          {campaign.name}
-                        </Link>
-                      </h3>
-                      <div className="text-muted mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-                        <span className="inline-flex items-center gap-2">
-                          <PortalIcon name="calendar" className="size-4" />
-                          {formatDateRange(campaign.start_at, campaign.end_at)}
-                        </span>
-                        {areas.available && areas.data.items.length ? (
-                          <span className="inline-flex items-center gap-2">
-                            <PortalIcon name="pin" className="size-4" />
-                            {areas.data.items.map((area) => area.name).join(", ")}
-                          </span>
-                        ) : null}
-                      </div>
-                      <p className="text-green mt-2 text-sm font-semibold">
+                  {/* The whole strip opens the campaign; the link is named by the campaign alone. */}
+                  <div className="group border-edge relative border-y p-4 md:px-5">
+                    <h3 className="font-display group-hover:text-green text-lg font-semibold">
+                      <Link
+                        href={`/advertiser/campaigns/${campaign.id}`}
+                        className="after:absolute after:inset-0"
+                      >
+                        {campaign.name}
+                      </Link>
+                    </h3>
+                    <span className="text-muted mt-1 flex flex-wrap gap-x-5 text-sm">
+                      <span>{formatDateRange(campaign.start_at, campaign.end_at)}</span>
+                      <span>
                         {campaignDay(campaign.start_at, campaign.end_at, campaign.status)}
-                      </p>
-                    </div>
-                    <Link href={base} className="brand-secondary">
-                      View campaign →
-                    </Link>
+                      </span>
+                    </span>
+                    {areas.available && areas.data.items.length ? (
+                      <span className="text-muted mt-1 block text-sm">
+                        {areas.data.items.map((area) => area.name).join(", ")}
+                      </span>
+                    ) : null}
                   </div>
-                  <PerformanceCard {...performance} cars={positions?.length ?? null} compact />
+                  <PerformanceCard
+                    {...performance}
+                    cars={positions?.length ?? null}
+                    retryHref="/advertiser"
+                    compact
+                  />
                 </Panel>
               );
             })}
           </div>
-        )}
-      </section>
+        </section>
+      )}
     </div>
   );
 }
+
+function Figure({ label, note, children }: { label: string; note?: string; children: ReactNode }) {
+  return (
+    <div className="bg-panel min-w-0 p-4 md:p-5">
+      <p className="text-muted text-sm">{label}</p>
+      {children}
+      {note ? <p className="text-muted text-sm">{note}</p> : null}
+    </div>
+  );
+}
+
+const Amount = ({ children }: { children: ReactNode }) => (
+  <p className="font-display mt-1 text-[clamp(1.125rem,4.5vw,1.875rem)] font-semibold break-words">
+    {children}
+  </p>
+);

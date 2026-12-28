@@ -40,9 +40,10 @@ vi.mock("../users/new/create-user-form", () => ({
 vi.mock("../alert-actions", () => ({ followUpAlertAction: vi.fn() }));
 
 import AdministrationLayout from "./layout";
-import StaffPage from "./page";
-import ActivityPage from "./activity/page";
-import SystemPage from "./system/page";
+import AdministrationTabsLayout from "./(tabs)/layout";
+import StaffPage from "./(tabs)/page";
+import ActivityPage from "./(tabs)/activity/page";
+import SystemPage from "./(tabs)/system/page";
 import AddStaffPage from "./staff/new/page";
 import StaffMemberPage from "./staff/[userId]/page";
 
@@ -79,8 +80,15 @@ beforeEach(() => {
 });
 
 describe("Administration layout", () => {
+  it("adds no title of its own to a page that has one", async () => {
+    render(await AdministrationLayout({ children: <p>One person</p> }));
+    expect(screen.getByText("One person")).toBeVisible();
+    expect(screen.queryByRole("heading")).toBeNull();
+    expect(screen.queryByRole("navigation")).toBeNull();
+  });
+
   it("shows one heading and the three tabs to a Super Admin", async () => {
-    render(await AdministrationLayout({ children: <p>Tab body</p> }));
+    render(await AdministrationTabsLayout({ children: <p>Tab body</p> }));
     expect(screen.getByRole("heading", { level: 1, name: "Administration" })).toBeVisible();
     const tabs = screen.getByRole("navigation", { name: "Administration" });
     expect(
@@ -93,6 +101,11 @@ describe("Administration layout", () => {
       "page",
     );
     expect(screen.getByText("Tab body")).toBeVisible();
+    // The Staff tab's own button stands beside the title.
+    expect(screen.getByRole("link", { name: "Add staff" })).toHaveAttribute(
+      "href",
+      "/admin/administration/staff/new",
+    );
   });
 
   it("shows the open system alerts on the System tab, the menu's Administration number", async () => {
@@ -101,16 +114,17 @@ describe("Administration layout", () => {
         ? { data: { source_counts: { system_alerts: 3 } } }
         : { data: { items: [], total: 0 } },
     );
-    render(await AdministrationLayout({ children: null }));
+    render(await AdministrationTabsLayout({ children: null }));
     const tabs = screen.getByRole("navigation", { name: "Administration" });
     expect(within(tabs).getByRole("link", { name: /System/ })).toHaveTextContent("3");
     expect(within(tabs).getByRole("link", { name: "Staff" })).not.toHaveTextContent("3");
   });
 
-  it("marks the tab of a nested page", async () => {
+  it("marks the open tab, where nobody is added", async () => {
     mocks.pathname = "/admin/administration/activity";
-    render(await AdministrationLayout({ children: null }));
+    render(await AdministrationTabsLayout({ children: null }));
     expect(screen.getByRole("link", { name: "Activity" })).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByRole("link", { name: "Add staff" })).toBeNull();
   });
 
   it("tells other staff it belongs to Super Admin and reads nothing", async () => {
@@ -156,10 +170,6 @@ describe("Staff list", () => {
     );
     expect(within(table).getByText("Finance")).toBeVisible();
     expect(within(table).getByText("No department")).toBeVisible();
-    expect(screen.getByRole("link", { name: "Add staff" })).toHaveAttribute(
-      "href",
-      "/admin/administration/staff/new",
-    );
     expect(screen.getByRole("link", { name: /Prev/ })).toHaveAttribute(
       "href",
       "/admin/administration?q=Hauwa&department=finance",
@@ -200,13 +210,17 @@ describe("Staff list", () => {
     mocks.get.mockRejectedValue(new Error("offline"));
     render(await StaffPage(props({ department: "boss" })));
     expect(queryOf("/api/v1/admin/users")).toMatchObject({ department: undefined, offset: 0 });
-    expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load staff.");
     expect(screen.queryByRole("table")).toBeNull();
   });
 
   it("says plainly when nothing matches", async () => {
     render(await StaffPage(props({ q: "nobody" })));
+    expect(screen.getByText('No match for "nobody".')).toBeVisible();
+    render(await StaffPage(props({ status: "invited" })));
     expect(screen.getByText("No staff match.")).toBeVisible();
+    render(await StaffPage(props({})));
+    expect(screen.getByText("No staff logins yet.")).toBeVisible();
   });
 });
 
@@ -235,21 +249,55 @@ describe("Staff member", () => {
         : { data: member() },
     );
     render(await memberPage());
-    expect(screen.getByRole("heading", { level: 2, name: "Hauwa Sani" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: "Hauwa Sani" })).toBeVisible();
     expect(screen.getByText("Departments form: finance")).toBeVisible();
     expect(screen.getByText("Not given")).toBeVisible();
     expect(screen.getByRole("button", { name: "Suspend" })).toBeVisible();
-    const recent = screen.getByRole("table", { name: "Recent activity" });
+    // The login, with its buttons, comes before the activity.
+    expect(screen.getAllByRole("heading", { level: 2 }).map((title) => title.textContent)).toEqual([
+      "Departments",
+      "Login",
+      "Recent activity",
+    ]);
+    const recent = screen.getByRole("list", { name: "Recent activity" });
     // Everything recorded under this login, as it is.
-    expect(within(recent).getAllByRole("row")).toHaveLength(4);
+    expect(within(recent).getAllByRole("listitem")).toHaveLength(3);
     expect(recent).toHaveTextContent("Signed in");
+    expect(recent).toHaveTextContent("Tue 1 Dec, 10:00");
+    // All three are here, so there is no more to see.
+    expect(screen.queryByRole("link", { name: "See all" })).toBeNull();
     // Back to where the person came from; with no trail, the Staff list.
     expect(screen.getByRole("navigation", { name: "Back" })).toHaveTextContent(/^Staff$/);
-    expect(screen.getByText("hauwa@terrax.example")).toHaveClass("[overflow-wrap:anywhere]");
+    expect(screen.getByRole("link", { name: "hauwa@terrax.example" })).toHaveAttribute(
+      "href",
+      "mailto:hauwa@terrax.example",
+    );
     expect(queryOf("/api/v1/admin/audit-events")).toEqual({
       actor_user_id: "00000000-0000-4000-8000-000000000002",
-      limit: 10,
+      limit: 5,
     });
+  });
+
+  it("leads from the latest five to everything the person did", async () => {
+    mocks.get.mockImplementation(async (path: string) =>
+      path.endsWith("/audit-events")
+        ? {
+            data: {
+              items: Array.from({ length: 5 }, (_, index) => ({
+                id: `e${index}`,
+                action: "auth.login.succeeded",
+                created_at: "2026-12-01T09:00:00Z",
+              })),
+              total: 6,
+            },
+          }
+        : { data: member() },
+    );
+    render(await memberPage());
+    expect(screen.getByRole("link", { name: "See all" })).toHaveAttribute(
+      "href",
+      "/admin/administration/activity?person=00000000-0000-4000-8000-000000000002",
+    );
   });
 
   it("offers no controls on your own login or the last Super Admin", async () => {
@@ -300,13 +348,16 @@ describe("Staff member", () => {
   it("shows an unavailable read with a way to try again", async () => {
     mocks.get.mockRejectedValue(new Error("offline"));
     render(await memberPage());
-    expect(screen.getAllByRole("alert")[0]).toHaveTextContent("Unavailable");
+    expect(screen.getAllByRole("alert")[0]).toHaveTextContent("Couldn't load this staff member.");
+    // The page still says what it is and leads Back.
+    expect(screen.getByRole("heading", { level: 1, name: "Staff member" })).toBeVisible();
+    expect(screen.getByRole("navigation", { name: "Back" })).toHaveTextContent(/^Staff$/);
   });
 });
 
 it("adds staff with the staff form under Administration", async () => {
   render(await AddStaffPage());
-  expect(screen.getByRole("heading", { level: 2, name: "Add staff" })).toBeVisible();
+  expect(screen.getByRole("heading", { level: 1, name: "Add staff" })).toBeVisible();
   expect(screen.getByRole("navigation", { name: "Back" })).toHaveTextContent(/^Staff$/);
   expect(screen.getByText("Create staff form")).toBeVisible();
 });
@@ -366,6 +417,37 @@ describe("Activity", () => {
     expect(within(table).getByText("—")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Show" })).toBeNull();
     expect(screen.getByLabelText("Person")).toHaveValue("00000000-0000-4000-8000-000000000002");
+    expect(within(table).getByText("Tue 1 Dec, 10:00")).toBeVisible();
+    // A link with filters set opens them on a phone, so a short list explains itself.
+    expect(screen.getByRole("button", { name: "Filters" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(screen.getByLabelText("What")).toHaveValue("admin.campaign.paused");
+  });
+
+  it("names a person who is not among the newest hundred", async () => {
+    mocks.get.mockImplementation(async (path: string) =>
+      path.endsWith("/users")
+        ? { data: { items: [], total: 101 } }
+        : {
+            data: {
+              items: [
+                {
+                  id: "e1",
+                  action: "auth.login.succeeded",
+                  actor_email: "hauwa@terrax.example",
+                  actor_name: "Hauwa Sani",
+                  actor_departments: [],
+                  created_at: "2026-12-01T09:00:00Z",
+                },
+              ],
+              total: 1,
+            },
+          },
+    );
+    render(await ActivityPage(props({ person: "00000000-0000-4000-8000-000000000002" })));
+    expect(screen.getByLabelText("Person")).toHaveDisplayValue("Hauwa Sani");
   });
 
   it("drops filters that are not real values", async () => {
@@ -421,8 +503,11 @@ describe("System", () => {
       limit: 50,
       offset: 0,
     });
-    expect(screen.getByText("Emails aren't connected yet.")).toBeVisible();
-    expect(screen.getByText("3 hours")).toBeVisible();
+    expect(screen.getByText("Emails aren't connected yet")).toBeVisible();
+    expect(screen.queryByText("3 hours")).toBeNull();
+    // The menu, the tab and the alerts already say what these are.
+    expect(screen.queryByText("System check needs attention")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "System health alerts" })).toBeNull();
     expect(screen.getByRole("button", { name: "Mark followed up" })).toBeVisible();
     expect(mocks.get).toHaveBeenCalledTimes(1);
   });
@@ -457,7 +542,7 @@ describe("System", () => {
 
   it("says when there are no alerts and when they cannot be read", async () => {
     render(await SystemPage(props({})));
-    expect(screen.getByText("No open alerts.")).toBeVisible();
+    expect(screen.getByText("No alerts.")).toBeVisible();
     mocks.get.mockRejectedValue(new Error("offline"));
     render(await SystemPage(props({})));
     expect(screen.getByRole("alert")).toBeVisible();

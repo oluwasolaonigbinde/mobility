@@ -1,8 +1,13 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import type { components } from "@/lib/api/schema";
+import { PortalIcon } from "@/components/brand/portal-icon";
+import { BackLink } from "@/components/ui/back-link";
+import { DataUnavailable } from "@/components/ui/data-unavailable";
+import { FirstRows } from "@/components/ui/first-rows";
 import { Panel } from "@/components/ui/panel";
 import { StatusChip } from "@/components/ui/status-chip";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -16,13 +21,13 @@ import {
   CATEGORY_LABELS,
   COMPLAINANT_STATUS,
   SENDER_LABELS,
-  formatWat,
-  referenceText,
   type ComplaintParty,
 } from "@/lib/complaints/labels";
+import { cx } from "@/lib/cx";
 import { readComplaintApi } from "@/lib/complaints/read";
 import { readOwnConversation } from "@/lib/complaints/conversation";
-import { ComplaintMessageForm, RaiseComplaintForm } from "./forms";
+import { formatDate, formatDateTime } from "@/lib/format";
+import { ComplaintMessageForm, HelpHeading } from "./forms";
 
 type Summary = components["schemas"]["ComplaintSummaryRead"];
 
@@ -30,20 +35,6 @@ const BASE: Record<ComplaintParty, string> = {
   driver: "/driver/help",
   advertiser: "/advertiser/help",
 };
-
-function Unavailable({ title, retryHref }: { title: string; retryHref: string }) {
-  return (
-    <Panel className="p-5" role="alert">
-      <h2 className="text-base font-semibold">{title}</h2>
-      <p className="text-muted mt-1 text-sm">
-        Cardvert couldn&apos;t load this right now.{" "}
-        <Link href={retryHref} className="text-amber hover:underline">
-          Try again
-        </Link>
-      </p>
-    </Panel>
-  );
-}
 
 function ComplaintRow({ party, item }: { party: ComplaintParty; item: Summary }) {
   const status = COMPLAINANT_STATUS[item.status];
@@ -55,9 +46,9 @@ function ComplaintRow({ party, item }: { party: ComplaintParty; item: Summary })
       >
         <span>
           <span className="block text-sm font-medium">{CATEGORY_LABELS[item.category]}</span>
-          <span className="text-muted block text-xs">
-            {referenceText(item.reference_type, item.reference_label)} · Last message{" "}
-            {formatWat(item.last_message_at)}
+          <span className="text-muted flex flex-wrap gap-x-4 text-sm">
+            {item.reference_label ? <span>{item.reference_label}</span> : null}
+            <span>{formatDate(item.last_message_at)}</span>
           </span>
         </span>
         <StatusChip tone={status.tone}>{status.label}</StatusChip>
@@ -70,9 +61,12 @@ function ComplaintRow({ party, item }: { party: ComplaintParty; item: Summary })
 export async function ComplaintHelpPage({
   party,
   driverPayText,
+  notice,
 }: {
   party: ComplaintParty;
   driverPayText?: string;
+  /** What needs a message now, under the page's title. */
+  notice?: ReactNode;
 }) {
   const api = createApiClient(await getSessionToken());
   const [list, options] = await Promise.all([
@@ -89,66 +83,32 @@ export async function ComplaintHelpPage({
   ]);
   if (list.state === "auth" || options.state === "auth") redirect("/login");
 
-  const waiting = list.state === "ready" ? list.data.items.filter((i) => i.waiting_on_you) : [];
-
   return (
     <div className="animate-rise mx-auto flex max-w-3xl flex-col gap-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-semibold tracking-tight">Help</h1>
-          {party !== "driver" ? (
-            <p className="text-muted mt-1 text-sm">
-              Tell Terrax Media about a problem. They reply here and you get a notification.
-            </p>
-          ) : null}
-        </div>
-        {list.state !== "missing" ? (
-          <a
-            href="#new-complaint"
-            className="bg-amber text-accent-ink hover:bg-amber-soft inline-flex h-11 items-center rounded-lg px-5 text-sm font-medium"
-          >
-            Send a message
-          </a>
-        ) : null}
-      </div>
+      <HelpHeading
+        canSend={list.state !== "missing"}
+        open={list.state === "ready" && list.data.items.length === 0}
+        party={party}
+        action={party === "driver" ? raiseDriverComplaintAction : raiseAdvertiserComplaintAction}
+        references={options.state === "ready" ? options.data : null}
+      />
+      {notice}
 
-      {party === "driver" ? (
-        <>
-          <Panel className="p-5">
-            <p className="text-sm leading-6">{driverPayText}</p>
-          </Panel>
-          <details className="border-edge rounded-lg border p-4">
-            <summary className="cursor-pointer text-sm font-medium">Phone setup</summary>
-            <p className="text-muted mt-2 text-sm">
-              Add Cardvert to your Home Screen and keep it open while driving.
-            </p>
-            <Link href="/driver/capabilities" className="text-amber mt-2 inline-block text-sm">
-              Check this phone
-            </Link>
-          </details>
-        </>
-      ) : null}
       <Panel className="overflow-hidden">
         <div className="border-edge border-b px-5 py-3.5">
-          <h2 className="font-display text-lg font-semibold">My messages and requests</h2>
-          {waiting.length > 0 ? (
-            <p className="text-amber mt-1 text-xs">
-              Terrax Media replied to {waiting.length === 1 ? "one" : waiting.length} of your
-              messages.
-            </p>
-          ) : null}
+          <h2 className="font-display text-lg font-semibold">Your messages</h2>
         </div>
         {list.state === "ready" ? (
           list.data.items.length === 0 ? (
-            <p className="text-muted px-5 py-8 text-center text-sm">
-              You haven&apos;t sent any messages.
-            </p>
+            <p className="text-muted px-5 py-5 text-sm">You haven&apos;t sent any messages.</p>
           ) : (
-            <ul className="divide-edge/60 divide-y">
-              {list.data.items.map((item) => (
+            <FirstRows
+              shown={10}
+              label="Show more"
+              rows={list.data.items.map((item) => (
                 <ComplaintRow key={item.id} party={party} item={item} />
               ))}
-            </ul>
+            />
           )
         ) : list.state === "missing" ? (
           <p className="text-muted px-5 py-6 text-sm">
@@ -156,23 +116,36 @@ export async function ComplaintHelpPage({
             up.
           </p>
         ) : (
-          <div className="p-4">
-            <Unavailable title="Your messages couldn't be loaded" retryHref={BASE[party]} />
-          </div>
+          <DataUnavailable
+            what="Your messages"
+            reason="operational"
+            retryHref={BASE[party]}
+            className="p-5"
+            plain
+          />
         )}
       </Panel>
-
-      {list.state !== "missing" ? (
-        <Panel className="scroll-mt-24 p-5" id="new-complaint">
-          <h2 className="font-display mb-4 text-lg font-semibold">Get help</h2>
-          <RaiseComplaintForm
-            party={party}
-            action={
-              party === "driver" ? raiseDriverComplaintAction : raiseAdvertiserComplaintAction
-            }
-            references={options.state === "ready" ? options.data : null}
-          />
-        </Panel>
+      {party === "driver" ? (
+        <>
+          <Panel className="p-5">
+            <h2 className="font-display text-lg font-semibold">How you&apos;re paid</h2>
+            <p className="mt-2 text-sm leading-6">{driverPayText}</p>
+          </Panel>
+          <Panel className="overflow-hidden">
+            <Link
+              href="/driver/capabilities"
+              className="hover:bg-raised flex items-center gap-3 px-5 py-3.5 transition-colors"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium">Phone settings check</span>
+                <span className="text-muted mt-0.5 block text-sm">
+                  Add Cardvert to your Home Screen and keep it open while driving.
+                </span>
+              </span>
+              <PortalIcon name="right" className="text-muted size-5 shrink-0" />
+            </Link>
+          </Panel>
+        </>
       ) : null}
     </div>
   );
@@ -189,11 +162,7 @@ export async function ComplaintConversationPage({
   const detail = await readOwnConversation(party, complaintId);
   if (detail.state === "auth") redirect("/login");
 
-  const back = (
-    <Link href={BASE[party]} className="text-amber text-sm font-medium">
-      ← My messages and requests
-    </Link>
-  );
+  const back = <BackLink href={BASE[party]}>Help</BackLink>;
   if (detail.state === "missing") {
     return (
       <div className="mx-auto flex max-w-3xl flex-col gap-4">
@@ -206,8 +175,9 @@ export async function ComplaintConversationPage({
     return (
       <div className="mx-auto flex max-w-3xl flex-col gap-4">
         {back}
-        <Unavailable
-          title="This conversation couldn't be loaded"
+        <DataUnavailable
+          what="This conversation"
+          reason="operational"
           retryHref={`${BASE[party]}/${complaintId}`}
         />
       </div>
@@ -221,35 +191,49 @@ export async function ComplaintConversationPage({
       {back}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-semibold tracking-tight">
+          <h1
+            className={`font-display font-semibold tracking-tight ${party === "driver" ? "text-2xl" : "text-3xl"}`}
+          >
             {CATEGORY_LABELS[complaint.category]}
           </h1>
-          <p className="text-muted mt-1 text-sm">
-            {referenceText(complaint.reference_type, complaint.reference_label)} · Raised{" "}
-            {formatWat(complaint.created_at)}
-          </p>
+          {complaint.reference_label ? (
+            <p className="text-muted mt-1 text-sm">
+              {party === "advertiser" && complaint.reference_type === "campaign"
+                ? "Campaign: "
+                : ""}
+              {complaint.reference_label}
+            </p>
+          ) : null}
         </div>
         <StatusChip tone={status.tone}>{status.label}</StatusChip>
       </div>
 
       <ol className="flex flex-col gap-3" aria-label="Conversation">
-        {complaint.messages.map((message, index) => (
-          <li key={index}>
-            <Panel className={`p-4 ${message.sender === "terrax_media" ? "border-amber/40" : ""}`}>
-              <p className="text-muted text-xs font-medium">
-                {SENDER_LABELS[message.sender]} · {formatWat(message.sent_at)}
+        {complaint.messages.map((message, index) => {
+          const theirs = message.sender === "terrax_media";
+          return (
+            <li key={index} className={cx("max-w-[85%]", theirs ? "self-start" : "self-end")}>
+              <p className="text-muted flex flex-wrap gap-x-3 text-xs">
+                <span className="font-medium">{SENDER_LABELS[message.sender]}</span>
+                <span>{formatDateTime(message.sent_at)}</span>
               </p>
-              <p className="mt-2 text-sm leading-6 whitespace-pre-line">{message.body}</p>
-            </Panel>
-          </li>
-        ))}
+              <p
+                className={cx(
+                  "mt-1 rounded-xl px-4 py-3 text-sm leading-6 break-words whitespace-pre-line",
+                  theirs ? "bg-panel" : "bg-green/10",
+                )}
+              >
+                {message.body}
+              </p>
+            </li>
+          );
+        })}
       </ol>
 
       <Panel className="p-5">
         {complaint.status === "resolved" ? (
-          <p className="text-muted mb-3 text-sm">
-            Terrax Media marked this as resolved. If you still need help, reply below and it will
-            reopen.
+          <p className="mb-3 text-sm">
+            This is resolved. Reply if you still need help and it will reopen.
           </p>
         ) : null}
         <ComplaintMessageForm
@@ -257,9 +241,6 @@ export async function ComplaintConversationPage({
           action={
             party === "driver" ? followUpDriverComplaintAction : followUpAdvertiserComplaintAction
           }
-          label="Add a message"
-          placeholder="Add anything Terrax Media should know."
-          submitLabel="Send message"
         />
       </Panel>
     </div>

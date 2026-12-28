@@ -1,7 +1,12 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { components } from "@/lib/api/schema";
-import { CommercialHistory, InvoicePayForm, refundWords } from "./commercial-history";
+import {
+  DesignWontPrintNote,
+  InvoicePayForm,
+  invoiceRows,
+  refundWords,
+} from "./commercial-history";
 
 type Invoice = components["schemas"]["InvoiceRead"];
 type Settlement = components["schemas"]["SettlementRead"];
@@ -66,126 +71,116 @@ const settlement: Settlement = {
   recorded_at: "2026-08-24T12:00:00Z",
 };
 
-describe("CommercialHistory", () => {
-  it("offers bank transfer when online payment is unavailable", () => {
-    render(<InvoicePayForm invoice={{ ...invoice, online_payment_available: false }} />);
-    expect(screen.queryByRole("button", { name: "Pay invoice online" })).not.toBeInTheDocument();
-    expect(
-      screen.getByText("Pay by bank transfer using the details on your invoice."),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/Paystack/)).not.toBeInTheDocument();
+const campaign = { id: "campaign-9", name: "Lunch Routes" };
+const rows = (change: Partial<Parameters<typeof invoiceRows>[0]> = {}) =>
+  render(
+    <ul>
+      {invoiceRows({ campaign, invoices: [invoice], settlements: [], refund: "", ...change })}
+    </ul>,
+  );
+
+describe("InvoicePayForm", () => {
+  it("offers online payment only where it is available", () => {
+    const { container, rerender } = render(<InvoicePayForm invoice={invoice} />);
+    expect(screen.getByRole("button", { name: "Pay online" })).toBeInTheDocument();
+    rerender(<InvoicePayForm invoice={{ ...invoice, online_payment_available: false }} />);
+    expect(container).toBeEmptyDOMElement();
+    rerender(<InvoicePayForm invoice={{ ...invoice, currency: "USD" }} />);
+    expect(container).toBeEmptyDOMElement();
   });
+
   it.each(["NGN", "USD"])("says a design won't be printed on an unpaid %s invoice", (currency) => {
     const wontPrint = { ...invoice, currency, design_wont_print: true };
-    const { container, rerender } = render(<InvoicePayForm invoice={wontPrint} />);
+    const both = (shown: Invoice) => (
+      <>
+        <DesignWontPrintNote invoice={shown} />
+        <InvoicePayForm invoice={shown} />
+      </>
+    );
+    const { container, rerender } = render(both(wontPrint));
     expect(container).toHaveTextContent(
       "This campaign has ended, so this design won't be printed. Contact Terrax Media before you pay.",
     );
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
-    rerender(<InvoicePayForm invoice={{ ...wontPrint, funded_amount: "96.75" }} />);
+    rerender(both({ ...wontPrint, funded_amount: "96.75" }));
     expect(container).toBeEmptyDOMElement();
   });
-  it("shows invoices, corrections and refunds as plain lines", () => {
-    const { container } = render(
-      <CommercialHistory
-        invoices={[invoice]}
-        settlements={[{ ...settlement, disposition: "refund_recorded" }]}
-        showPayment
-      />,
-    );
-
-    expect(screen.getByRole("heading", { name: "Invoice history" })).toBeInTheDocument();
-    expect(screen.getByText("INV-2026-0001")).toBeInTheDocument();
-    expect(screen.getByText("Part paid")).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "₦96.75 total (was ₦107.50 before corrections) · ₦50.00 paid · ₦46.75 left to pay",
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        /^Credit note CN-2026-0001: ₦10\.75 including VAT · Reduced vehicle count · /,
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/^Refund: ₦20\.00 · Reversal settlement · .* · reference REF-100$/),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Pay invoice online" })).toBeInTheDocument();
-    expect(screen.getByText(/Pay by card or bank transfer/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "View invoice" })).toHaveAttribute(
-      "href",
-      "/advertiser/billing/00000000-0000-0000-0000-000000000002/invoices/00000000-0000-0000-0000-000000000001",
-    );
-    expect(container.textContent).not.toMatch(/Persisted|lineage|_/);
-  });
-
-  it("marks an invoice for a new design", () => {
-    render(
-      <CommercialHistory
-        invoices={[{ ...invoice, design_change_id: "design-1" }]}
-        settlements={[]}
-        showPayment
-      />,
-    );
-    expect(screen.getByText("INV-2026-0001 · New design")).toBeInTheDocument();
-  });
-
-  it("names the campaign and leaves payment to the To pay list when asked", () => {
-    render(
-      <CommercialHistory
-        campaign={{ id: "campaign-9", name: "Lunch Routes" }}
-        invoices={[invoice]}
-        settlements={[]}
-        showPayment={false}
-      />,
-    );
-
-    expect(screen.getByRole("link", { name: "Lunch Routes" })).toHaveAttribute(
-      "href",
-      "/advertiser/campaigns/campaign-9",
-    );
-    expect(screen.queryByRole("button", { name: "Pay invoice online" })).not.toBeInTheDocument();
-  });
-
-  it("says that a cancelled campaign's money is coming back, beside its paid invoice", () => {
-    render(
-      <CommercialHistory
-        campaign={{ id: "campaign-9", name: "Lunch Routes" }}
-        invoices={[{ ...invoice, payment_status: "paid" }]}
-        settlements={[]}
-        refund={refundWords({ still_due: "96.75", returned: "0.00" }, "NGN")}
-      />,
-    );
-    expect(screen.getByText("Terrax Media will return ₦96.75 to you.")).toBeInTheDocument();
-    expect(refundWords(null, "NGN")).toBe("");
-  });
 
   it.each([
-    ["cancelled", "Cancelled – nothing to pay", {}],
-    ["no_price", "Nothing to pay", { effective_obligation_amount: "0.00" }],
-  ])("shows a %s invoice as closed, with nothing to pay", (payment_status, words, price) => {
-    render(
-      <CommercialHistory
-        invoices={[{ ...invoice, ...price, payment_status, funded_amount: "0.00" }]}
-        settlements={[]}
-        showPayment
-      />,
-    );
-    expect(screen.getByText(words)).toBeInTheDocument();
-    expect(screen.queryByText("Paid")).not.toBeInTheDocument();
-    expect(screen.queryByText("Not paid")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Pay invoice online" })).not.toBeInTheDocument();
-    expect(screen.queryByText(/bank transfer/)).not.toBeInTheDocument();
-  });
-
-  it.each([
+    ["cancelled", { payment_status: "cancelled", funded_amount: "0.00" }],
+    ["free", { payment_status: "no_price", effective_obligation_amount: "0.00" }],
     ["fully funded", { funded_amount: "96.75" }],
     ["over funded", { funded_amount: "100.00" }],
     ["unreadable", { effective_obligation_amount: "bad" }],
   ])("offers no payment for an issued invoice that is %s", (_name, change) => {
-    render(
-      <CommercialHistory invoices={[{ ...invoice, ...change }]} settlements={[]} showPayment />,
+    const { container } = render(<InvoicePayForm invoice={{ ...invoice, ...change }} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe("invoiceRows", () => {
+  it("shows an invoice, its corrections and the campaign's refunds with every fact", () => {
+    const { container } = rows({
+      settlements: [{ ...settlement, disposition: "refund_recorded" }],
+    });
+
+    expect(
+      screen.getByRole("link", { name: "Lunch Routes Invoice INV-2026-0001" }),
+    ).toHaveAttribute(
+      "href",
+      "/advertiser/billing/00000000-0000-0000-0000-000000000002/invoices/00000000-0000-0000-0000-000000000001",
     );
-    expect(screen.queryByRole("button", { name: "Pay invoice online" })).not.toBeInTheDocument();
+    for (const words of [
+      "Invoice INV-2026-0001",
+      "Part paid",
+      "₦96.75",
+      "₦50.00 paid, ₦46.75 left to pay",
+      "₦107.50 before corrections",
+      "Credit note",
+      "₦10.75 including VAT",
+      "Reduced vehicle count",
+      "Reference CN-2026-0001",
+      "Refund",
+      "₦20.00",
+      "Reversal settlement",
+      "Reference REF-100",
+    ])
+      expect(screen.getByText(words)).toBeInTheDocument();
+    expect(container.querySelector("li")).toHaveAttribute("id", "campaign-campaign-9");
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/Persisted|lineage|_|·/);
+  });
+
+  it("names an invoice for a new design, and gives the campaign's address to one row only", () => {
+    const { container } = rows({
+      invoices: [invoice, { ...invoice, id: "second", design_change_id: "design-1" }],
+    });
+    expect(screen.getByRole("link", { name: /^New design for Lunch Routes/ })).toBeInTheDocument();
+    expect(container.querySelectorAll("#campaign-campaign-9")).toHaveLength(1);
+  });
+
+  it("says that a cancelled campaign's money is coming back, beside its paid invoice", () => {
+    rows({
+      invoices: [{ ...invoice, payment_status: "paid" }],
+      refund: refundWords({ still_due: "96.75", returned: "0.00" }, "NGN"),
+    });
+    expect(screen.getByText("Terrax Media will return ₦96.75 to you.")).toBeInTheDocument();
+    expect(screen.queryByText("Paid")).not.toBeInTheDocument();
+    expect(refundWords(null, "NGN")).toBe("");
+  });
+
+  it("keeps a refund for a campaign that has no invoice, and leaves out one with neither", () => {
+    rows({ invoices: [], refund: "Terrax Media will return ₦5.00 to you." });
+    expect(screen.getByText("No invoice yet.")).toBeInTheDocument();
+    expect(invoiceRows({ campaign, invoices: [], settlements: [], refund: "" })).toEqual([]);
+  });
+
+  it.each([
+    ["cancelled", "Cancelled – nothing to pay"],
+    ["no_price", "Nothing to pay"],
+  ])("shows a %s invoice as closed", (payment_status, words) => {
+    rows({ invoices: [{ ...invoice, payment_status, funded_amount: "0.00" }] });
+    expect(screen.getByText(words)).toBeInTheDocument();
+    expect(screen.queryByText("Not paid")).not.toBeInTheDocument();
   });
 });

@@ -2,8 +2,12 @@ import { useNavigation } from "@react-navigation/native";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import type { DriverTrackerAssignment } from "@web/lib/driver/campaign-journey";
+import { TRACK_HREF, type TrackWait } from "@web/lib/driver/track";
+import { formatDuration } from "@web/lib/format";
+import { updatesNeedAttention } from "@web/lib/trips/tracker-messages";
 import { trackingPresentation } from "@web/lib/trips/tracking-presentation";
 import { Button } from "../components/Button";
+import { FormMessage } from "../components/FormMessage";
 import { Message } from "../components/Message";
 import { Panel } from "../components/Panel";
 import { AppText } from "../components/Text";
@@ -12,20 +16,19 @@ import {
   ANOTHER_DEVICE,
   JOB_STOPPED,
   READINESS,
-  REJECTION_LABELS,
   RESUME_ACTION,
   START_BLOCKED,
 } from "../engine/copy";
 import type { EngineState } from "../engine/sync-engine";
 import { useDriverLink } from "../navigation/driver-links";
 import { useTrip } from "../runtime/hooks";
-import { colors, fonts, text } from "../theme/tokens";
+import { colors, figure, fonts, text } from "../theme/tokens";
 import { APP_COPY, FAULT_LINES } from "./app-copy";
 
 /** The shared presentation's tones, as native colours (its class names are web-only). */
 const TONE_COLOR: Readonly<Record<string, string>> = {
   "text-green": colors.green,
-  "text-amber": colors.amber,
+  "text-terrax-gold-ink": colors.terraxGoldInk,
   "text-cyan": colors.cyan,
   "text-coral": colors.coral,
 };
@@ -67,6 +70,9 @@ function presentation(state: EngineState, hasEvidenceIssue: boolean) {
   return shared;
 }
 
+/** "12 min", or "1 h 5 min" from an hour on. */
+const tripTime = (elapsed: number) => formatDuration(Math.floor(Math.max(0, elapsed) / 60000) * 60);
+
 function useMinuteClock(): number {
   const [clock, setClock] = useState(() => Date.now());
   useEffect(() => {
@@ -79,20 +85,22 @@ function useMinuteClock(): number {
 /**
  * The website's TripTracker (track/trip-tracker.tsx) drawn natively from the trip
  * engine's state: the same Start, live trip, End, health panel, notices and errors.
- * The app adds Resume, the inline End confirmation (the web uses the browser's
- * confirm box), mid-trip faults, a way to the tracking setup when Start is refused
+ * The app adds Resume, the inline End confirmation (the web asks in a dialog),
+ * mid-trip faults, a way to the tracking setup when Start is refused
  * for a permission, and the line for a trip that is being recorded on another device
  * (which has no End here).
  */
 export function TripTracker({
   assignment,
-  startUnavailableMessage,
-  pausedCampaignName,
+  wait = null,
+  reload,
   compact = false,
 }: {
   assignment: DriverTrackerAssignment | null;
-  startUnavailableMessage?: string;
-  pausedCampaignName?: string;
+  /** Why no trip can start, when there is no job to start one on (display only). */
+  wait?: TrackWait | null;
+  /** Reads Track again: what "Try again" does here. */
+  reload?: () => void;
   compact?: boolean;
 }) {
   const navigation = useNavigation();
@@ -116,23 +124,6 @@ export function TripTracker({
       ))}
     </View>
   ) : null;
-
-  if (!assignment && !current) {
-    return (
-      <View style={styles.stack}>
-        {notices}
-        <Panel style={styles.empty}>
-          <AppText variant="label" style={styles.centered}>
-            {pausedCampaignName ? `${pausedCampaignName} can't start yet` : "No job yet"}
-          </AppText>
-          <AppText style={[styles.xs, styles.mutedText, styles.centered, styles.gap1]}>
-            {startUnavailableMessage ??
-              "Accept an offer and wait for Terrax Media to start it — then your trips earn."}
-          </AppText>
-        </Panel>
-      </View>
-    );
-  }
 
   const busy = state?.busy ?? false;
   const storageReady = state?.storageReady ?? null;
@@ -165,26 +156,23 @@ export function TripTracker({
     body = (
       <>
         {!compact ? (
-          <AppText style={styles.campaign}>{assignment?.campaignName ?? "Current trip"}</AppText>
+          // A job no new trip can start on still names the one that is running.
+          <AppText style={styles.campaign}>
+            {assignment?.campaignName ?? (wait?.plateNumber ? wait.heading : "Current trip")}
+          </AppText>
         ) : null}
         <Panel style={styles.live} accessibilityLabel="Live trip">
           <View style={styles.cell}>
             <AppText style={[styles.xs, styles.mutedText]}>Time</AppText>
-            <AppText style={styles.mono}>
-              {current.startedAt
-                ? `${Math.floor(Math.max(0, clock - Date.parse(current.startedAt)) / 60000)} min`
-                : "—"}
+            <AppText style={styles.figure}>
+              {current.startedAt ? tripTime(clock - Date.parse(current.startedAt)) : "—"}
             </AppText>
           </View>
           <View style={styles.cell}>
             <AppText style={[styles.xs, styles.mutedText]}>Miles recorded</AppText>
-            <AppText style={styles.mono}>
+            <AppText style={styles.figure}>
               {state.recordedMiles === null ? "—" : state.recordedMiles.toFixed(1)}
             </AppText>
-          </View>
-          <View style={styles.cell}>
-            <AppText style={[styles.xs, styles.mutedText]}>Today’s earnings</AppText>
-            <AppText variant="small">Being checked</AppText>
           </View>
         </Panel>
 
@@ -242,20 +230,27 @@ export function TripTracker({
           <AppText testID="tracking-health" variant="small" style={{ color: tone }}>
             {shown.label}
           </AppText>
-        ) : (
-          <Panel style={[styles.health, shown.tone === "text-green" ? styles.healthGreen : null]}>
-            <View style={styles.healthLabel}>
-              <View style={[styles.dot, { backgroundColor: tone }]} />
-              <AppText testID="tracking-health" variant="micro" style={{ color: tone }}>
-                {shown.label}
-              </AppText>
-            </View>
-            <AppText variant="muted" style={styles.detail}>
-              {shown.detail}
-            </AppText>
+        ) : elsewhere ? null : (
+          <Panel
+            testID="tracking-health"
+            style={[styles.health, shown.tone === "text-green" ? styles.healthGreen : null]}
+          >
+            {shown.label ? (
+              <View>
+                <View style={styles.healthLabel}>
+                  <View style={[styles.dot, { backgroundColor: tone }]} />
+                  <AppText variant="micro" style={{ color: tone }}>
+                    {shown.label}
+                  </AppText>
+                </View>
+                <AppText variant="muted" style={styles.detail}>
+                  {shown.detail}
+                </AppText>
+              </View>
+            ) : null}
             <View style={styles.locationRow}>
               <View style={styles.flex}>
-                <AppText variant="micro" style={styles.faint}>
+                <AppText variant="micro" style={styles.mutedText}>
                   Location
                 </AppText>
                 <AppText variant="small">
@@ -268,25 +263,15 @@ export function TripTracker({
                         : "Waiting…"}
                 </AppText>
               </View>
-              <TextLink
-                title="Phone settings check →"
-                onPress={() => navigation.navigate("PhoneCheck")}
-                textStyle={[styles.faint, styles.micro]}
-              />
+              <TextLink title="Check phone settings" onPress={() => navigation.navigate("PhoneCheck")} />
             </View>
-            {hasEvidenceIssue ? (
-              <Message tone="error" text="Some saved trip updates need attention.">
-                {state.rejectionCodes.length > 0 ? (
-                  <AppText style={[styles.xs, styles.mutedText]}>
-                    {state.rejectionCodes
-                      .map((code) => REJECTION_LABELS[code] ?? "A GPS update was not accepted")
-                      .join("; ")}
-                  </AppText>
-                ) : null}
-              </Message>
-            ) : null}
           </Panel>
         )}
+        {hasEvidenceIssue ? (
+          <FormMessage
+            text={updatesNeedAttention(state.deadLetterCount + state.rejectedSampleCount, state.rejectionCodes)}
+          />
+        ) : null}
 
         {stopLine && stopLine !== error ? <Message tone="error" text={stopLine} /> : null}
         {state.faults.map((fault) => (
@@ -294,14 +279,15 @@ export function TripTracker({
         ))}
       </>
     );
-  } else {
+  } else if (assignment) {
     const startUncertain = state?.startUncertain ?? false;
     body = (
       <>
         {!compact ? (
-          <AppText style={styles.campaign}>
-            {assignment?.campaignName} · {assignment?.plateNumber}
-          </AppText>
+          <View>
+            <AppText style={styles.campaign}>{assignment.campaignName}</AppText>
+            <AppText variant="muted">Car {assignment.plateNumber}</AppText>
+          </View>
         ) : null}
         <Button
           title={
@@ -316,15 +302,37 @@ export function TripTracker({
                   : "Start trip"
           }
           size="large"
-          disabled={busy || storageReady !== true || !assignment}
-          onPress={() => {
-            if (assignment) void trip.start(assignment.id);
-          }}
+          disabled={busy || storageReady !== true}
+          onPress={() => void trip.start(assignment.id)}
         />
         {!compact ? (
           <AppText style={[styles.xs, styles.faint, styles.centered]}>{APP_COPY.startHint}</AppText>
         ) : null}
       </>
+    );
+  } else if (wait) {
+    const { action } = wait;
+    body = (
+      <Panel style={styles.wait}>
+        <View style={styles.waitWords}>
+          <AppText variant="h2" style={text.lg}>
+            {wait.heading}
+          </AppText>
+          {wait.plateNumber ? <AppText style={styles.mutedText}>Car {wait.plateNumber}</AppText> : null}
+          {wait.text.map((line) => (
+            <AppText key={line}>{line}</AppText>
+          ))}
+        </View>
+        {action ? (
+          <Button
+            title={action.label}
+            size="large"
+            accessibilityRole="link"
+            // "Try again" is Track's own address: read it again where the driver is.
+            onPress={() => (action.href === TRACK_HREF && reload ? reload() : openLink(action.href))}
+          />
+        ) : null}
+      </Panel>
     );
   }
 
@@ -364,24 +372,23 @@ export function TripTracker({
 
 const styles = StyleSheet.create({
   stack: { gap: 16 },
-  empty: { padding: 24 },
   centered: { textAlign: "center" },
-  gap1: { marginTop: 4 },
+  wait: { gap: 20 },
+  waitWords: { gap: 8 },
   xs: { ...text.xs, fontFamily: fonts.sans },
-  micro: { fontSize: 13, lineHeight: 18 },
   mutedText: { color: colors.muted },
   faint: { color: colors.faint },
   campaign: { ...text.base, fontFamily: fonts.sansMedium },
   live: { flexDirection: "row", flexWrap: "wrap", gap: 12, padding: 16 },
   cell: { flexGrow: 1, flexBasis: 90 },
-  mono: { ...text.base, fontFamily: "monospace", color: colors.ink },
+  figure: { ...text.base, ...figure, color: colors.ink },
   confirm: { gap: 12 },
-  health: { padding: 20 },
+  health: { padding: 20, gap: 16 },
   healthGreen: { borderColor: "rgba(37, 111, 26, 0.4)" },
   healthLabel: { flexDirection: "row", alignItems: "center", gap: 6 },
   dot: { width: 6, height: 6, borderRadius: 3 },
   detail: { marginTop: 8, lineHeight: 24 },
-  locationRow: { marginTop: 16, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 16 },
+  locationRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 },
   flex: { flex: 1 },
   blockers: { gap: 8 },
   dismiss: { color: colors.ink },

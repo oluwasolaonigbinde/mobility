@@ -4,97 +4,107 @@ import { ApiError } from "@/lib/api/errors";
 const mocks = vi.hoisted(() => ({ post: vi.fn() }));
 vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ POST: mocks.post }) }));
 
-import { completePasswordResetAction } from "./actions";
+import { setLinkPasswordAction } from "./actions";
 
-function resetForm() {
+function passwordForm(change: Record<string, string> = {}) {
   const form = new FormData();
-  form.set("token", "setup-token");
-  form.set("new_password", "replacement-password");
-  form.set("confirm_password", "replacement-password");
+  for (const [name, value] of Object.entries({
+    token: "one-use-token",
+    new_password: "replacement-password",
+    confirm_password: "replacement-password",
+    ...change,
+  }))
+    form.set(name, value);
   return form;
 }
 
-describe("completePasswordResetAction", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mocks.post.mockResolvedValue({ data: { message: "done" } });
-  });
-
-  it("shows completion in place", async () => {
-    await expect(completePasswordResetAction({}, resetForm())).resolves.toEqual({
-      done: "Password reset completed. Sign in with your new password.",
-    });
-    expect(mocks.post).toHaveBeenCalledWith("/api/v1/auth/password-reset/complete", {
-      body: { token: "setup-token", new_password: "replacement-password" },
-    });
-  });
-
-  it("maps replay or expiry without exposing backend text", async () => {
-    mocks.post.mockRejectedValueOnce(
-      new ApiError(400, {
-        code: "PASSWORD_RESET_INVALID",
-        message: "database token row 42 already used",
-      }),
-    );
-    await expect(completePasswordResetAction({}, resetForm())).resolves.toEqual({
-      error: "This reset link is invalid, expired, or already used.",
-      requestNewLink: true,
-    });
-  });
-});
-
-it("uses invite wording and its own completion endpoint, without an automatic sign-in", async () => {
-  mocks.post.mockResolvedValue({ data: { message: "done" } });
-  const { completeAdvertiserInviteAction } = await import("./actions");
-  expect(await completeAdvertiserInviteAction({}, resetForm())).toEqual({
-    done: "Your login is ready. Sign in with your new password.",
-  });
-  expect(mocks.post).toHaveBeenLastCalledWith("/api/v1/auth/advertiser-invite/complete", {
-    body: { token: "setup-token", new_password: "replacement-password" },
-  });
-  mocks.post.mockRejectedValueOnce(
-    new ApiError(400, { code: "ADVERTISER_INVITE_INVALID", message: "private token details" }),
-  );
-  expect(await completeAdvertiserInviteAction({}, resetForm())).toEqual({
-    error:
-      "This invite link is invalid, expired, or already used. Ask Terrax Media for a new invite.",
-  });
-});
-
-it("finishes a registration at its own endpoint and sends a dead link back to register", async () => {
-  mocks.post.mockResolvedValue({ data: { message: "done" } });
-  const { completeRegistrationAction } = await import("./actions");
-  expect(await completeRegistrationAction({}, resetForm())).toEqual({
-    done: "Your company is registered. Sign in with your new password.",
-  });
-  expect(mocks.post).toHaveBeenLastCalledWith("/api/v1/auth/company-registration/complete", {
-    body: { token: "setup-token", new_password: "replacement-password" },
-  });
-  mocks.post.mockRejectedValueOnce(
-    new ApiError(400, { code: "COMPANY_REGISTRATION_INVALID", message: "private details" }),
-  );
-  expect(await completeRegistrationAction({}, resetForm())).toEqual({
-    error: "This link is no longer valid.",
-    requestNewLink: true,
-  });
-});
-
-it.each(["short", "mismatch", "server-short"])(
-  "does not recommend replacing the link for %s password errors",
-  async (kind) => {
-    mocks.post.mockReset();
-    const form = resetForm();
-    if (kind === "short") {
-      form.set("new_password", "short");
-      form.set("confirm_password", "short");
-    } else if (kind === "mismatch") form.set("confirm_password", "a different long password");
-    else
-      mocks.post.mockRejectedValueOnce(
-        new ApiError(400, { code: "PASSWORD_TOO_SHORT", message: "private" }),
-      );
-    const result = await completePasswordResetAction({}, form);
-    expect(result.error).toBeTruthy();
-    expect(result.requestNewLink).toBeUndefined();
-    if (kind !== "server-short") expect(mocks.post).not.toHaveBeenCalled();
+const LINKS = [
+  {
+    purpose: "reset",
+    path: "/api/v1/auth/password-reset/complete",
+    done: "Your password is changed. Sign in with it.",
+    code: "PASSWORD_RESET_INVALID",
+    dead: "This link has expired or was already used.",
   },
-);
+  {
+    purpose: "invite",
+    path: "/api/v1/auth/advertiser-invite/complete",
+    done: "Your login is ready. Sign in with your new password.",
+    code: "ADVERTISER_INVITE_INVALID",
+    dead: "This link has expired or was already used. Ask Terrax Media for a new invite.",
+  },
+  {
+    purpose: "registration",
+    path: "/api/v1/auth/company-registration/complete",
+    done: "You're registered. Sign in with your new password.",
+    code: "COMPANY_REGISTRATION_INVALID",
+    dead: "This link has expired or was already used.",
+  },
+  {
+    purpose: "driver",
+    path: "/api/v1/auth/driver-account-setup/complete",
+    done: "Your account is ready. Sign in with your new password.",
+    code: "DRIVER_ACCOUNT_SETUP_INVALID",
+    dead: "This link has expired or was already used. If you've set your password, sign in. If not, contact Terrax Media.",
+  },
+] as const;
+
+describe.each(LINKS)("the $purpose link", ({ purpose, path, done, code, dead }) => {
+  beforeEach(() => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    mocks.post.mockReset().mockResolvedValue({ data: { message: "private service detail" } });
+  });
+
+  it("sets the password at its own endpoint, with no automatic sign-in", async () => {
+    await expect(setLinkPasswordAction(purpose, {}, passwordForm())).resolves.toEqual({ done });
+    expect(mocks.post).toHaveBeenCalledWith(path, {
+      body: { token: "one-use-token", new_password: "replacement-password" },
+    });
+  });
+
+  it("says a used, expired or refused link is dead, without the server's words", async () => {
+    mocks.post.mockRejectedValue(
+      new ApiError(400, { code, message: "application 42 was rejected and token row 7 replayed" }),
+    );
+    await expect(setLinkPasswordAction(purpose, {}, passwordForm())).resolves.toEqual({
+      linkDead: true,
+      error: dead,
+    });
+  });
+
+  it("puts a short or different password under its field, without spending the link", async () => {
+    const short = { new_password: "short", confirm_password: "short" };
+    await expect(setLinkPasswordAction(purpose, {}, passwordForm(short))).resolves.toEqual({
+      fieldErrors: { newPassword: "Use at least 12 characters." },
+    });
+    const different = { confirm_password: "a different long password" };
+    await expect(setLinkPasswordAction(purpose, {}, passwordForm(different))).resolves.toEqual({
+      fieldErrors: { confirmPassword: "The passwords don't match." },
+    });
+    expect(mocks.post).not.toHaveBeenCalled();
+
+    mocks.post.mockRejectedValue(new ApiError(400, { code: "PASSWORD_TOO_SHORT", message: "x" }));
+    await expect(setLinkPasswordAction(purpose, {}, passwordForm())).resolves.toEqual({
+      fieldErrors: { newPassword: "Use at least 12 characters." },
+    });
+  });
+
+  it("keeps the link for another try when the service is down", async () => {
+    mocks.post.mockRejectedValue(new TypeError("fetch failed"));
+    const state = await setLinkPasswordAction(purpose, {}, passwordForm());
+    expect(state.linkDead).toBeUndefined();
+    expect(state.error).toBe(
+      purpose === "registration"
+        ? "We couldn't finish your registration. Try again."
+        : "We couldn't set your password. Try again.",
+    );
+  });
+});
+
+it("refuses a form without a usable token before any request", async () => {
+  mocks.post.mockReset();
+  await expect(setLinkPasswordAction("reset", {}, passwordForm({ token: " " }))).resolves.toEqual({
+    error: "Check the password fields.",
+  });
+  expect(mocks.post).not.toHaveBeenCalled();
+});

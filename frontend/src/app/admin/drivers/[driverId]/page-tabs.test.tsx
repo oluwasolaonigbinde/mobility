@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   driver: vi.fn(),
   notFound: vi.fn(),
   recalculate: vi.fn(),
+  edit: vi.fn(),
+  addCar: vi.fn(),
 }));
 vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ GET: mocks.get }) }));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
@@ -29,9 +31,9 @@ vi.mock("../../assignments/actions", () => ({
   campaignArtworkAction: async () => ({ items: [] }),
 }));
 vi.mock("../../fleet-actions", () => ({
-  addCarAction: vi.fn(),
+  addCarAction: mocks.addCar,
   carStatusAction: vi.fn(),
-  editDriverAction: vi.fn(),
+  editDriverAction: mocks.edit,
 }));
 vi.mock("../actions", () => ({
   checkBankAction: vi.fn(),
@@ -58,6 +60,7 @@ const base = {
   phone: "+2348030000000",
   email: "ada@example.com",
   usual_areas: ["wuse_ii"],
+  country_code: "NG",
   license_number: "LIC-1",
   onboarding_status: "active",
   login_status: "active",
@@ -151,7 +154,7 @@ it("links open complaints for staff who handle them, and only counts them for ot
   mocks.routes["/api/v1/admin/complaints"] = { items: [], total: 2 };
   await page();
   expect(
-    within(detail("Login")!.parentElement!.parentElement!).getByRole("link", { name: "2" }),
+    within(detail("Open messages") as HTMLElement).getByRole("link", { name: "2" }),
   ).toHaveAttribute("href", "/admin/customer-service?user=u1");
 
   setup([]);
@@ -191,7 +194,7 @@ it("leads with Offer a job for an available driver and keeps the rest under More
   fireEvent.click(screen.getByRole("button", { name: "Offer a job" }));
   const offer = within(screen.getByRole("dialog", { name: "Offer Ada Obi a job" }));
   expect(offer.getByRole("option", { name: "Wuse Blitz" })).toBeInTheDocument();
-  expect(offer.getByRole("option", { name: "KJA-123 · Toyota · Corolla" })).toBeInTheDocument();
+  expect(offer.getByRole("option", { name: "KJA-123, Toyota Corolla" })).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "More actions" }));
   expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
@@ -203,7 +206,14 @@ it("leads with Offer a job for an available driver and keeps the rest under More
   const edit = within(screen.getByRole("dialog", { name: "Edit details" }));
   expect(edit.getByRole("checkbox", { name: "Wuse II" })).toBeChecked();
   expect(edit.getAllByRole("checkbox", { checked: true })).toHaveLength(1);
+  // The short fields come before the long list of areas; an untouched country goes back unchanged.
+  expect(edit.getAllByRole("textbox")).toHaveLength(1);
   expect(edit.getByRole("textbox", { name: "Licence number" })).toHaveValue("LIC-1");
+  expect(edit.getByRole("combobox", { name: "Country" })).toHaveDisplayValue("Nigeria");
+  mocks.edit.mockResolvedValue({ error: "stop" });
+  fireEvent.click(edit.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(mocks.edit).toHaveBeenCalledTimes(1));
+  expect((mocks.edit.mock.calls[0]![0] as FormData).get("country_code")).toBe("NG");
 });
 
 it("says the offer form is unavailable when the campaigns or cars cannot be read", async () => {
@@ -211,7 +221,9 @@ it("says the offer form is unavailable when the campaigns or cars cannot be read
   mocks.routes["/api/v1/admin/campaigns"] = new Error("offline");
   await page();
   fireEvent.click(screen.getByRole("button", { name: "Offer a job" }));
-  expect(within(screen.getByRole("dialog")).getByRole("alert")).toHaveTextContent("Unavailable");
+  expect(within(screen.getByRole("dialog")).getByRole("alert")).toHaveTextContent(
+    "Couldn't load the campaigns and cars.",
+  );
 });
 
 it("offers a setup link again only to an approved driver who never set up their login", async () => {
@@ -239,7 +251,7 @@ it("asks for the code and sender when a phone check is open", async () => {
   expect(dialog.getByRole("textbox", { name: "Sent from" })).toBeRequired();
 });
 
-it("asks for a plate and country when a car is added", async () => {
+it("asks for the plate when a car is added, and lets staff pick where the plate is from", async () => {
   setup(["drivers.manage"]);
   await page();
   // Two other actions: both named, no More menu.
@@ -248,7 +260,17 @@ it("asks for a plate and country when a car is added", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Add car" }));
   const dialog = within(screen.getByRole("dialog", { name: "Add car" }));
   expect(dialog.getByRole("textbox", { name: "Plate number" })).toBeRequired();
-  expect(dialog.getByRole("textbox", { name: "Plate country" })).toHaveValue("NG");
+  const country = dialog.getByRole("combobox", { name: "Plate country" });
+  expect(country).toHaveDisplayValue("Nigeria");
+  fireEvent.change(country, { target: { value: "GH" } });
+  fireEvent.change(dialog.getByRole("textbox", { name: "Plate number" }), {
+    target: { value: "KJA-9" },
+  });
+  fireEvent.change(dialog.getByRole("textbox", { name: "Year" }), { target: { value: "2019" } });
+  mocks.addCar.mockResolvedValue({ error: "stop" });
+  fireEvent.click(dialog.getByRole("button", { name: "Add car" }));
+  await waitFor(() => expect(mocks.addCar).toHaveBeenCalledTimes(1));
+  expect((mocks.addCar.mock.calls[0]![0] as FormData).get("plate_country_code")).toBe("GH");
 });
 
 it("shows each identity document's state and why changes were asked", async () => {
@@ -263,7 +285,8 @@ it("shows each identity document's state and why changes were asked", async () =
       bank_account_verified: false,
       documents: {
         drivers_license: { status: "rejected", reason_code: "document_unreadable" },
-        government_id: { status: "expired" },
+        government_id: { status: "expired", expires_on: "2026-11-03" },
+        passport_photo: { status: "approved", expires_on: "2027-11-03" },
       },
       document_file_ids: { proof_of_address: "f3" },
     },
@@ -276,7 +299,10 @@ it("shows each identity document's state and why changes were asked", async () =
   expect(identity.getByText("*******8901")).toBeVisible();
   expect(identity.getByText("Waiting for bank check")).toBeVisible();
   const rows = identity.getAllByRole("listitem").map((row) => row.textContent);
-  expect(rows.some((row) => /Expired$/.test(row ?? ""))).toBe(true);
+  expect(rows.some((row) => /Expired 3 Nov 2026$/.test(row ?? ""))).toBe(true);
+  expect(rows.some((row) => /Expires 3 Nov 2027$/.test(row ?? ""))).toBe(true);
+  // Nothing to say of a decision not made yet.
+  expect(identity.queryByText("Decided")).toBeNull();
   expect(rows.some((row) => /On file$/.test(row ?? ""))).toBe(true);
   expect(
     within(screen.getByRole("region", { name: "Cars" })).getByText("No car documents yet."),
@@ -284,7 +310,7 @@ it("shows each identity document's state and why changes were asked", async () =
 });
 
 it.each([
-  ["pending", "The driver has not sent everything yet."],
+  ["pending", "No documents yet."],
   ["rejected", "This application was not approved."],
 ])("keeps the documents of a %s application closed", async (onboarding_status, words) => {
   setup([], {
@@ -315,6 +341,9 @@ it("shows each car's documents: approved until a day, or why changes were asked"
         reason_code: "document_unreadable",
       },
       { submission_id: "s3", status: "pending_review", make: "Kia", model: "Rio" },
+      { submission_id: "s4", plate_number: "KJA-4", status: "expired", valid_until: "2026-06-30" },
+      { submission_id: "s6", plate_number: "KJA-6", status: "expired" },
+      { submission_id: "s5", plate_number: "KJA-5", status: "approved", valid_until: "2020-06-30" },
     ],
   };
   await page({ tab: "documents" });
@@ -324,13 +353,17 @@ it("shows each car's documents: approved until a day, or why changes were asked"
   expect(cars.getByText("Car")).toBeVisible();
   expect(cars.getByText("In review")).toBeVisible();
   expect(cars.getByText("Kia Rio")).toBeVisible();
+  // One word for an approval that has ended, the same as on Cars.
+  expect(cars.getAllByText("Approval expired")).toHaveLength(2);
+  // Its papers were out of date before any approval: none ended.
+  expect(cars.getByText("Documents expired")).toBeVisible();
 });
 
 it("says the documents are unavailable when they cannot be read", async () => {
   setup();
   mocks.routes["/api/v1/admin/drivers/{driver_profile_id}/documents"] = new Error("offline");
   await page({ tab: "documents" });
-  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load the documents.");
 });
 
 it("offers Restore on a suspended or retired car and nothing on one waiting", async () => {
@@ -397,7 +430,7 @@ it("shows cars without actions to staff who cannot manage them, and a failed rea
   document.body.innerHTML = "";
   mocks.routes["/api/v1/admin/vehicles"] = new Error("offline");
   await page({ tab: "cars" });
-  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load cars.");
 });
 
 it("lists jobs with Withdraw or Remove only on open ones, for staff who manage jobs", async () => {
@@ -417,6 +450,7 @@ it("lists jobs with Withdraw or Remove only on open ones, for staff who manage j
         status: "cancelled",
         campaign: null,
         vehicle: { plate_number: "KJA-1" },
+        offered_at: "2026-11-20T09:00:00Z",
         cancelled_at: "2026-11-21T09:00:00Z",
       },
       // A running job on a campaign past its end date: the read says finished.
@@ -425,6 +459,7 @@ it("lists jobs with Withdraw or Remove only on open ones, for staff who manage j
         campaign_id: "c3",
         status: "finished",
         campaign: { name: "Old Run", end_at: "2026-11-15T09:00:00Z" },
+        activated_at: "2026-11-02T09:00:00Z",
         ends_at: "2026-11-15T09:00:00Z",
       },
       // A running job on a paused campaign says the campaign is paused, not Running (D187).
@@ -441,12 +476,14 @@ it("lists jobs with Withdraw or Remove only on open ones, for staff who manage j
         campaign_id: "c5",
         status: "active",
         campaign: { name: "Live Run", status: "active" },
+        activated_at: "2026-11-24T09:00:00Z",
       },
       {
         id: "j6",
         campaign_id: "c6",
         status: "finished",
         campaign: { name: "Longer Run", end_at: "2027-01-24T23:00:00Z" },
+        activated_at: "2026-12-04T09:00:00Z",
         ends_at: "2027-01-10T23:00:00Z",
         early_end: "stopped",
       },
@@ -464,8 +501,31 @@ it("lists jobs with Withdraw or Remove only on open ones, for staff who manage j
         campaign: { name: "Next Run", status: "approved" },
         held_up_by: "approval",
       },
+      {
+        id: "j9",
+        campaign_id: "c9",
+        status: "declined",
+        campaign: { name: "Short Offer", status: "approved" },
+        offered_at: "2026-11-20T09:00:00Z",
+        declined_at: "2026-11-20T15:00:00Z",
+      },
+      {
+        id: "j10",
+        campaign_id: "c10",
+        status: "declined",
+        campaign: { name: "Late Answer", status: "approved" },
+        offered_at: "2026-11-20T09:00:00Z",
+        declined_at: "2026-11-21T09:00:00Z",
+      },
+      {
+        id: "j11",
+        campaign_id: "c11",
+        status: "accepted",
+        campaign: { name: "Late Fit", status: "approved" },
+        fitting: { fit_by: "2026-11-23T09:00:00Z", late: true, block: null },
+      },
     ],
-    total: 8,
+    total: 11,
   };
   await page({ tab: "jobs" });
   const table = within(screen.getByRole("table", { name: "Jobs" }));
@@ -475,7 +535,7 @@ it("lists jobs with Withdraw or Remove only on open ones, for staff who manage j
   );
   expect(table.getByRole("link", { name: "Campaign" })).toBeVisible();
   const rows = table.getAllByRole("row").slice(1);
-  expect(within(rows[0]!).getByText("Offered")).toBeVisible();
+  expect(within(rows[0]!).getByText("Offer sent")).toBeVisible();
   expect(within(rows[0]!).getByRole("button", { name: "Withdraw offer" })).toBeVisible();
   expect(within(rows[1]!).getByText("Cancelled")).toBeVisible();
   expect(within(rows[1]!).queryByRole("button")).toBeNull();
@@ -491,8 +551,20 @@ it("lists jobs with Withdraw or Remove only on open ones, for staff who manage j
   expect(within(rows[7]!).getByText("Accepted")).toBeVisible();
   expect(within(rows[7]!).getByText("Waiting for funding approval")).toBeVisible();
   // When a job ended: the same line as on the campaign when that was before it.
-  expect(within(rows[2]!).getByText("Sun 15 Nov")).toBeVisible();
-  expect(within(rows[5]!).getByText("Ended Mon 11 Jan · Stopped by driver")).toBeVisible();
+  expect(within(rows[0]!).getByText("Offered Fri 20 Nov")).toBeVisible();
+  expect(within(rows[1]!).getByText("Offered Fri 20 Nov, withdrawn Sat 21 Nov")).toBeVisible();
+  // An offer that never ran is only offered; what became of it is said when that was later.
+  expect(within(rows[8]!).getByText("Offered Fri 20 Nov")).toBeVisible();
+  expect(within(rows[9]!).getByText("Offered Fri 20 Nov, declined Sat 21 Nov")).toBeVisible();
+  // The same words as on Jobs and the campaign's Cars tab.
+  expect(within(rows[10]!).getByText("Late")).toHaveAttribute("data-tone", "red");
+  expect(within(rows[10]!).getByText("Fit by Mon 23 Nov, 10:00")).toBeVisible();
+  expect(within(rows[2]!).getByText(/^Mon 2 Nov.* – Sun 15 Nov/)).toBeVisible();
+  expect(within(rows[4]!).getByText("Since Tue 24 Nov")).toBeVisible();
+  expect(within(rows[5]!).getByText(/^Fri 4 Dec.* – Mon 11 Jan/)).toBeVisible();
+  // The range already says the day it ended.
+  expect(within(rows[5]!).queryByText(/^Ended \w/)).toBeNull();
+  expect(within(rows[5]!).getByText("Stopped by driver")).toBeVisible();
 });
 
 it("says there are no jobs, and that a failed jobs read is unavailable", async () => {
@@ -504,7 +576,7 @@ it("says there are no jobs, and that a failed jobs read is unavailable", async (
   document.body.innerHTML = "";
   mocks.routes["/api/v1/admin/campaign-assignments"] = new Error("offline");
   await page({ tab: "jobs" });
-  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load jobs.");
 });
 
 it("shows trips with pay, and links a flagged trip to its review for trip checkers", async () => {
@@ -547,7 +619,8 @@ it("shows trips with pay, and links a flagged trip to its review for trip checke
   );
   const rows = table.getAllByRole("row").slice(1);
   expect(within(rows[1]!).getAllByText("—")).toHaveLength(3);
-  expect(screen.getByRole("region", { name: "Pay" })).toHaveTextContent(/To pay.*3,000/);
+  // The totals are with the payments.
+  expect(screen.queryByRole("region", { name: "Pay" })).toBeNull();
   // Deducting is Finance's and recalculating the system tools': a trip checker sees no action column.
   expect(table.queryByRole("columnheader", { name: "Action" })).toBeNull();
   expect(table.queryByRole("button", { name: "Recalculate" })).toBeNull();
@@ -570,11 +643,17 @@ it("shows a flag's state without a link to others, and says when flags cannot be
   expect(screen.queryByRole("link", { name: "Cleared" })).toBeNull();
 
   document.body.innerHTML = "";
+  mocks.routes["/api/v1/admin/fraud-flags"] = { items: [] };
+  await page({ tab: "trips" });
+  expect(screen.queryByRole("columnheader", { name: "Trip review" })).toBeNull();
+
+  document.body.innerHTML = "";
   mocks.routes["/api/v1/admin/fraud-flags"] = new Error("offline");
   await page({ tab: "trips" });
   const rows = within(screen.getByRole("table", { name: "Trips" }))
     .getAllByRole("row")
     .slice(1);
+  expect(screen.getByRole("columnheader", { name: "Trip review" })).toBeVisible();
   for (const row of rows) expect(within(row).getByText("Unavailable")).toBeVisible();
 });
 
@@ -586,7 +665,7 @@ it("says there are no trips, and that a failed trips read is unavailable", async
   document.body.innerHTML = "";
   mocks.routes["/api/v1/admin/payout-calculations"] = new Error("offline");
   await page({ tab: "trips" });
-  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load trips.");
 });
 
 it("lists the driver's activity on its own tab", async () => {
@@ -634,7 +713,8 @@ it("lets a login with pay corrections deduct from a trip that still has pay", as
   expect(buttons).toHaveLength(1);
   fireEvent.click(buttons[0]!);
   const dialog = within(screen.getByRole("dialog", { name: "Deduct from this trip" }));
-  expect(dialog.getByText("Fri 20 Nov · Wuse Blitz · Pay ₦1,500.00")).toBeVisible();
+  expect(dialog.getByText("Fri 20 Nov, Wuse Blitz.")).toBeVisible();
+  expect(dialog.getByText("Pay ₦1,500.00.")).toBeVisible();
   expect(dialog.getByRole("textbox", { name: "Amount (₦)" })).toBeVisible();
   expect(dialog.getByLabelText(/Day/)).toHaveAttribute("type", "date");
   expect(dialog.getByRole("textbox", { name: "Reason" })).toBeVisible();
@@ -679,12 +759,13 @@ it("shows what was already deducted, and what each payee was overpaid", async ()
   const table = within(screen.getByRole("table", { name: "Trips" }));
   expect(table.getByText("₦500.00 already deducted")).toBeVisible();
   fireEvent.click(table.getByRole("button", { name: "Deduct" }));
-  expect(
-    screen.getByText("Fri 20 Nov · Wuse Blitz · Pay ₦1,500.00 · ₦500.00 already deducted"),
-  ).toBeVisible();
+  expect(within(screen.getByRole("dialog")).getByText("₦500.00 already deducted.")).toBeVisible();
   document.body.innerHTML = "";
   await page({ tab: "payments" });
   overpaid();
+  expect(screen.getByRole("region", { name: "Pay" })).toHaveTextContent(
+    /To pay₦0\.00Paid₦1,500\.00/,
+  );
   document.body.innerHTML = "";
   // A read that failed is never shown as nothing overpaid.
   mocks.routes["/api/v1/admin/payout-batches/money-balances/{driver_profile_id}"] = new Error(
@@ -818,27 +899,27 @@ it("lists the driver's payments for every staff login, newest first with their s
   });
   const rows = within(screen.getByRole("table", { name: "Payments" })).getAllByRole("row");
   expect(rows[1]).toHaveTextContent(
-    /1 trip.*20 Nov 2026Wuse Blitz, 2 h 30 min₦250\.00 went to money owed back.*Paidto Sunrise Cabs.*Sat 21 Nov.*Automatic.*₦1,500\.00/,
+    /^Sat 21 NovPaidto Sunrise Cabs1 trip.*20 Nov 2026Wuse Blitz, 2 h 30 min₦250\.00 went to money owed back.*Automatic.*₦1,500\.00/,
   );
   // The bank's reason shows only where the server gave it.
   expect(rows[2]).toHaveTextContent(
-    /—.*Returned by the bankDormant account.*Fri 20 Nov.*Bisi.*₦900\.00/,
+    /^Fri 20 NovReturned by the bankDormant account.*—.*Bisi.*₦900\.00/,
   );
-  expect(rows[3]).toHaveTextContent(/Returned by the bankThu 19 Nov/);
-  const show = screen.getByRole("combobox", { name: "Show" });
+  expect(rows[3]).toHaveTextContent(/^Thu 19 NovReturned by the bank—/);
+  const show = screen.getByRole("combobox", { name: "Status" });
   expect(show).toHaveValue("");
   expect(
     within(show)
       .getAllByRole("option")
       .map((option) => option.textContent),
-  ).toEqual(["All", "Paid", "Sending", "Failed"]);
+  ).toEqual(["All", "Paid", "Sending", "Returned by the bank"]);
 });
 
 it.each([
   ["", undefined, "No payments yet."],
   ["paid", "paid", "Nothing paid yet."],
   ["sending", "sending", "Nothing being sent."],
-  ["failed", "returned", "No failed payments."],
+  ["failed", "returned", "No payments returned by the bank."],
 ] as const)("filters payments to %s (none: all)", async (status, state, empty) => {
   setup();
   await page({ tab: "payments", status });
@@ -847,7 +928,7 @@ it.each([
   });
   // The empty list names the state shown.
   expect(screen.getByText(empty)).toBeVisible();
-  expect(screen.getByRole("combobox", { name: "Show" })).toHaveValue(status);
+  expect(screen.getByRole("combobox", { name: "Status" })).toHaveValue(status);
 });
 
 it("reads plainly where a payment has no date, payer or amount", async () => {
@@ -858,7 +939,7 @@ it("reads plainly where a payment has no date, payer or amount", async () => {
   };
   await page({ tab: "payments" });
   const rows = within(screen.getByRole("table", { name: "Payments" })).getAllByRole("row");
-  expect(rows[1]).toHaveTextContent(/Sending———/);
+  expect(rows[1]).toHaveTextContent(/^—Sending———/);
 });
 
 it("pages through a long payment list, keeping the status", async () => {

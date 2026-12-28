@@ -3,9 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { components } from "@/lib/api/schema";
 import { ApiError } from "@/lib/api/errors";
 
-const { get, notFound, refresh } = vi.hoisted(() => ({
+const { get, refresh } = vi.hoisted(() => ({
   get: vi.fn(),
-  notFound: vi.fn(),
   refresh: vi.fn(),
 }));
 
@@ -13,7 +12,7 @@ vi.mock("@/lib/api/client", () => ({
   createApiClient: () => ({ GET: get }),
 }));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: vi.fn() }));
-vi.mock("next/navigation", () => ({ notFound, useRouter: () => ({ refresh }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
 import DriverTripEarningsPage from "./page";
 
@@ -43,7 +42,6 @@ function breakdown(overrides: Partial<Breakdown> = {}): Breakdown {
 describe("DriverTripEarningsPage", () => {
   beforeEach(() => {
     get.mockReset();
-    notFound.mockReset();
   });
 
   it("explains each day's time and pay without internal codes", async () => {
@@ -62,18 +60,38 @@ describe("DriverTripEarningsPage", () => {
     render(await DriverTripEarningsPage({ params: Promise.resolve({ tripId: "trip-v4" }) }));
 
     expect(screen.queryByText(/day rate|proportional|time only counts/i)).not.toBeInTheDocument();
-    const panel = screen.getByRole("heading", { name: "Time counted" }).parentElement;
-    if (!panel) throw new Error("expected time panel");
-    expect(
-      within(panel).getByText("2 h 30 min in the campaign area · 30.0 miles"),
-    ).toBeInTheDocument();
-    expect(within(panel).getByText("41 min in the campaign area · 5.0 miles")).toBeInTheDocument();
-    expect(within(panel).getByText(/3,000\.00/)).toBeInTheDocument();
-    expect(within(panel).getByText(/500\.00/)).toBeInTheDocument();
-    expect(within(panel).getByText("Stops longer than 5 minutes")).toBeInTheDocument();
+    expect(screen.getByText("20 Jul 2026 to 21 Jul 2026")).toBeInTheDocument();
+    const [first, second] = ["2 h 30 min in the campaign area", "41 min in the campaign area"].map(
+      (time) => screen.getByText(time).closest("li"),
+    );
+    expect(first).toHaveTextContent("20 Jul 2026₦3,000.00");
+    expect(first).toHaveTextContent("30.0 miles");
+    expect(second).toHaveTextContent("21 Jul 2026₦500.00");
+    expect(second).toHaveTextContent("5.0 miles");
+    expect(screen.getByText("Stops longer than 5 minutes").closest("li")).toHaveTextContent(
+      "7 min",
+    );
     expect(screen.queryByText(/payout_v5|d39|stationary/)).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Verified time" })).not.toBeInTheDocument();
   });
+
+  it("shows a one-day trip's date, time and distance once", async () => {
+    get.mockResolvedValue({
+      data: breakdown({
+        days: [{ lagos_day: "2026-07-20", seconds: 9000, distance_m: 48280, amount: "750.00" }],
+      }),
+    });
+
+    render(await DriverTripEarningsPage({ params: Promise.resolve({ tripId: "trip-v4" }) }));
+
+    expect(screen.getAllByText("20 Jul 2026")).toHaveLength(1);
+    expect(screen.getAllByText("₦750.00")).toHaveLength(1);
+    expect(screen.getByText("Time in the campaign area").nextSibling).toHaveTextContent(
+      "2 h 30 min",
+    );
+    expect(screen.getByText("Distance").nextSibling).toHaveTextContent("30.0 miles");
+  });
+
   it("labels an overpayment correction as a deduction, not a release", async () => {
     const entry = {
       id: "00000000-0000-4000-8000-0000000000e1",
@@ -99,15 +117,13 @@ describe("DriverTripEarningsPage", () => {
 
     render(await DriverTripEarningsPage({ params: Promise.resolve({ tripId: "trip-v4" }) }));
 
-    const deduction = screen.getAllByText("Deduction")[0]?.closest("li");
-    if (!deduction) throw new Error("expected the correction entry");
-    expect(within(deduction).getAllByText("Deduction")).toHaveLength(2);
-    expect(within(deduction).queryByText("Ready")).not.toBeInTheDocument();
+    // Each entry says "Deduction" once; only the withdrawn one has more to say.
+    expect(screen.getAllByText("Deduction")).toHaveLength(2);
+    expect(screen.getByText("−₦100.00").closest("li")).toHaveTextContent("Deduction");
     expect(screen.queryByText("Correct overpayment")).not.toBeInTheDocument();
     expect(screen.queryByText("Withdrawn correction")).not.toBeInTheDocument();
     const withdrawn = screen.getByText("Cancelled").closest("li");
-    if (!withdrawn) throw new Error("expected the voided entry");
-    expect(within(withdrawn).getAllByText("Deduction")).toHaveLength(1);
+    expect(withdrawn).toHaveTextContent("−₦40.00");
   });
 
   it.each(["Manual negative adjustment", "Day true-up reversal"])(
@@ -140,12 +156,12 @@ describe("DriverTripEarningsPage", () => {
 
       expect(screen.getByText("₦9,900.00")).toBeInTheDocument();
       expect(screen.getByText("₦10,000.00 paid · ₦100.00 to be deducted")).toBeInTheDocument();
-      expect(screen.getByText("4 h in the campaign area · 74.3 miles")).toBeInTheDocument();
+      expect(screen.getByText("4 h")).toBeInTheDocument();
+      expect(screen.getByText("74.3 miles")).toBeInTheDocument();
       expect(screen.queryByText("No time counted on this trip.")).not.toBeInTheDocument();
       expect(screen.queryByText(description)).not.toBeInTheDocument();
-      const deduction = screen.getAllByText("Deduction")[0]?.closest("li");
+      const deduction = screen.getByText("Deduction").closest("li");
       if (!deduction) throw new Error("expected the deduction entry");
-      expect(within(deduction).getAllByText("Deduction")).toHaveLength(2);
       expect(within(deduction).getByText(/24 Oct/)).toBeInTheDocument();
       expect(within(deduction).queryByText(/27 Oct/)).not.toBeInTheDocument();
     },
@@ -218,9 +234,12 @@ describe("DriverTripEarningsPage", () => {
       }),
     );
 
-    expect(screen.getByText("Route")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Trip check" })).toBeInTheDocument();
+    expect(screen.getByText("This check is about the route of this trip.")).toBeInTheDocument();
     expect(screen.getByText("On hold – under review")).toBeInTheDocument();
-    expect(screen.getByText("Terrax Media replied to you.")).toBeInTheDocument();
+    expect(screen.getByText("Terrax Media replied").nextSibling).toHaveTextContent("21 Aug 2026");
+    // The reply is there to read, so the update that announced it isn't.
+    expect(screen.queryByText("Terrax Media replied to you.")).not.toBeInTheDocument();
     expect(screen.getByText("My signal dropped near the bridge.")).toBeInTheDocument();
     expect(screen.getByText("We checked the route and completed the review.")).toBeInTheDocument();
     expect(container).not.toHaveTextContent(/secret_route_hash|do_not_expose|private_matched_trip/);
@@ -243,55 +262,52 @@ describe("DriverTripEarningsPage", () => {
         : { items: [] },
     }));
     render(await DriverTripEarningsPage({ params: Promise.resolve({ tripId: "trip-v4" }) }));
-    const entry = screen.getByText("Trip pay").closest("li");
-    if (!entry) throw new Error("expected the pay entry");
-    return within(entry);
   };
 
   it.each([
-    ["ready", "Ready"],
+    ["ready", "Not paid yet"],
     ["being_checked", "Being checked"],
     ["being_sent", "Being sent"],
     ["paid", "Paid"],
     ["went_to_debt", "Went to money you owed"],
     ["returned", "Returned by the bank – check your bank details or contact support"],
     ["on_hold", "On hold – contact support"],
-  ] as const)("shows pay that is %s in the same words as its day", async (status, label) => {
-    const entry = await openPay({ parts: [{ status, amount: "750.00", paid_at: null }] });
-    expect(entry.getByText(label)).toBeInTheDocument();
-    expect(
-      screen.getByText("Paid every week, usually on Monday, for the week that ended on Sunday."),
-    ).toBeInTheDocument();
+  ] as const)("shows pay that is %s once, in the same words as its day", async (status, label) => {
+    await openPay({ parts: [{ status, amount: "750.00", paid_at: null }] });
+    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.getAllByText("₦750.00")).toHaveLength(1);
+    // One plain pay entry would only repeat the amount.
+    expect(screen.queryByRole("heading", { name: "Pay for this trip" })).not.toBeInTheDocument();
   });
 
   it("promises nothing when nothing of the pay is outstanding", async () => {
-    const entry = await openPay({ amount: "0.00", parts: [] });
-    expect(entry.getByText("Nothing to pay")).toBeInTheDocument();
-    expect(screen.queryByText("Ready")).not.toBeInTheDocument();
+    await openPay({ amount: "0.00", parts: [] });
+    expect(screen.getByText("Nothing to pay")).toBeInTheDocument();
+    expect(screen.queryByText("Not paid yet")).not.toBeInTheDocument();
   });
 
   it("gives each state its amount when the pay is in several", async () => {
-    const entry = await openPay({
+    await openPay({
       parts: [paid("350.00"), { status: "went_to_debt", amount: "400.00", paid_at: null }],
     });
-    expect(screen.getByText("₦350.00 · Paid 26 Oct")).toBeInTheDocument();
-    expect(screen.getByText("₦400.00 · Went to money you owed")).toBeInTheDocument();
-    expect(entry.queryByText(/^Paid|^Went/)).not.toBeInTheDocument();
+    expect(screen.getByText("Paid 26 Oct").nextSibling).toHaveTextContent("₦350.00");
+    expect(screen.getByText("Went to money you owed").nextSibling).toHaveTextContent("₦400.00");
   });
 
-  it("does not request holds after a missing earnings breakdown", async () => {
+  it("says a trip isn't on this account, with the way back, and never asks for its holds", async () => {
     get.mockRejectedValue(new ApiError(404, { code: "NOT_FOUND", message: "Trip not found" }));
-    notFound.mockImplementation(() => {
-      throw new Error("NEXT_NOT_FOUND");
-    });
 
-    await expect(
-      DriverTripEarningsPage({
+    render(
+      await DriverTripEarningsPage({
         params: Promise.resolve({ tripId: "00000000-0000-4000-8000-000000000001" }),
       }),
-    ).rejects.toThrow("NEXT_NOT_FOUND");
+    );
+    expect(screen.getByText("This trip isn't on your account.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Earnings" })).toHaveAttribute(
+      "href",
+      "/driver/earnings",
+    );
     expect(get).toHaveBeenCalledTimes(1);
-    expect(notFound).toHaveBeenCalledOnce();
   });
 
   it("withholds a verified amount when current hold authority is unavailable", async () => {
@@ -307,9 +323,8 @@ describe("DriverTripEarningsPage", () => {
       }),
     );
 
-    expect(screen.getByRole("alert")).toHaveTextContent(/trip check status is unavailable/i);
-    expect(screen.getByRole("alert")).toHaveTextContent(/couldn't load this trip's pay/i);
+    expect(screen.getByRole("alert")).toHaveTextContent("This trip couldn't be loaded");
     expect(screen.queryByText("₦750.00")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Dispute message")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("What happened on this trip?")).not.toBeInTheDocument();
   });
 });

@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { PortalIcon } from "@/components/brand/portal-icon";
 import { AutoApplyForm } from "./auto-apply-form";
+import { MarkedRow } from "./marked-row";
 import { ToolbarMore } from "./toolbar-more";
 
 export interface Column<Row> {
@@ -14,6 +15,11 @@ export interface Column<Row> {
   sortHref?: string;
   sorted?: "ascending" | "descending";
   cell: (row: Row) => ReactNode;
+  /**
+   * Grey lines under the cell, one fact each; empty ones are left out. On a phone the lines
+   * of the "amount" cell take a full line of their own under the name.
+   */
+  notes?: (row: Row) => ReactNode[];
   /**
    * Its place in a two-line phone row (`stack="rows"`): the name leads the first line (the
    * first column unless another says "lead"), a tick box sits before it, the amount right
@@ -57,7 +63,7 @@ export function DataTable<Row>({
   empty: ReactNode;
   /** On a phone: label beside each value, one compact line, or a two-line row. */
   stack?: "labels" | "compact" | "rows";
-  /** The row the person came to see (a link that named it): shown marked. */
+  /** The row the person came to see (a link that named it): marked, and scrolled to on arrival. */
   marked?: (row: Row) => boolean;
 }) {
   if (!rows.length) return <>{empty}</>;
@@ -69,9 +75,13 @@ export function DataTable<Row>({
     ...shown.filter((column) => !isAction(column)),
     ...shown.filter((column) => isAction(column)),
   ];
+  const found = marked && rows.find(marked);
   return (
     <table className="staff-table" data-stack={stack}>
-      <caption className="sr-only">{caption}</caption>
+      <caption className="sr-only">
+        {caption}
+        {found ? <MarkedRow key={rowKey(found)} /> : null}
+      </caption>
       <thead>
         <tr>
           {used.map((column) => (
@@ -91,16 +101,29 @@ export function DataTable<Row>({
       <tbody>
         {rows.map((row) => (
           <tr key={rowKey(row)} data-marked={marked?.(row) ? "" : undefined}>
-            {used.map((column, index) => (
-              <td
-                key={column.key}
-                data-align={column.align}
-                data-label={index === 0 ? undefined : column.header}
-                data-part={stack === "rows" ? part(column, index, used) : undefined}
-              >
-                <div>{column.cell(row)}</div>
-              </td>
-            ))}
+            {used.map((column, index) => {
+              const notes = column.notes?.(row).filter(Boolean) ?? [];
+              return (
+                <td
+                  key={column.key}
+                  data-align={column.align}
+                  data-label={index === 0 ? undefined : column.header}
+                  data-part={stack === "rows" ? part(column, index, used) : undefined}
+                  data-notes={notes.length ? "" : undefined}
+                >
+                  <div>{column.cell(row)}</div>
+                  {notes.length ? (
+                    <div className="staff-cell-notes">
+                      {notes.map((note, at) => (
+                        <span key={at} className="staff-sub">
+                          {note}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+                </td>
+              );
+            })}
           </tr>
         ))}
       </tbody>
@@ -115,6 +138,11 @@ export interface ToolbarFilter {
   options: { value: string; label: string }[];
   /** On a phone, kept behind the "Filters" toggle. */
   phone?: "more";
+  /**
+   * Its longest choice would push the other filters onto a second line: on a wide screen the
+   * box stays 9rem wide, and the open list shows each choice whole.
+   */
+  narrow?: boolean;
 }
 
 /** A GET filter form over a table; paging stays with the page's pagination. */
@@ -135,7 +163,8 @@ export function TableToolbar({
   /** What the search field looks through, when its label alone doesn't say. */
   placeholder?: string;
   filters?: ToolbarFilter[];
-  dateRange?: { from?: string; to?: string; fromLabel?: string; toLabel?: string };
+  /** On a phone the dates stay behind the "Filters" toggle. */
+  dateRange?: { from?: string; to?: string };
   /** Shown only while a filter is set. */
   clearHref?: string;
   hidden?: Record<string, string>;
@@ -150,6 +179,7 @@ export function TableToolbar({
         defaultValue={filter.value ?? ""}
         // Named by its label alone; wrapped in the label, it would also take every option.
         aria-label={filter.label}
+        className={filter.narrow ? "staff-toolbar-narrow" : undefined}
       >
         {filter.options.map((option) => (
           <option key={option.value} value={option.value}>
@@ -178,22 +208,28 @@ export function TableToolbar({
         </label>
       ) : null}
       {filters.filter((filter) => !filter.phone).map(select)}
-      {filters.some((filter) => filter.phone) ? (
-        <ToolbarMore set={filters.some((filter) => filter.phone && filter.value)}>
+      {dateRange || filters.some((filter) => filter.phone) ? (
+        <ToolbarMore
+          set={Boolean(
+            dateRange?.from ||
+            dateRange?.to ||
+            filters.some((filter) => filter.phone && filter.value),
+          )}
+        >
           {filters.filter((filter) => filter.phone).map(select)}
+          {dateRange ? (
+            <div className="staff-toolbar-dates">
+              <label>
+                From
+                <input name="from" type="date" defaultValue={dateRange.from} />
+              </label>
+              <label>
+                To
+                <input name="to" type="date" defaultValue={dateRange.to} />
+              </label>
+            </div>
+          ) : null}
         </ToolbarMore>
-      ) : null}
-      {dateRange ? (
-        <>
-          <label>
-            {dateRange.fromLabel ?? "From"}
-            <input name="from" type="date" defaultValue={dateRange.from} />
-          </label>
-          <label>
-            {dateRange.toLabel ?? "To"}
-            <input name="to" type="date" defaultValue={dateRange.to} />
-          </label>
-        </>
       ) : null}
       {autoApply && q === undefined && !clearHref ? null : (
         <div className="staff-toolbar-actions">
@@ -204,7 +240,7 @@ export function TableToolbar({
             </button>
           )}
           {clearHref ? (
-            <Link href={clearHref} className="staff-link px-2">
+            <Link href={clearHref} className="staff-link staff-toolbar-clear">
               Clear
             </Link>
           ) : null}

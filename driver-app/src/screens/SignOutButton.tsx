@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { Button } from "../components/Button";
 import { Message } from "../components/Message";
 import { AppText } from "../components/Text";
@@ -15,7 +15,13 @@ import { APP_COPY } from "./app-copy";
  * website is signed out too, and refuses while a trip or unsent points are on the
  * phone (contract P4).
  */
-export function SignOutButton() {
+export function SignOutButton({
+  textStyle = styles.label,
+  style,
+}: {
+  textStyle?: StyleProp<TextStyle>;
+  style?: StyleProp<ViewStyle>;
+}) {
   const session = useSession();
   const { state: trip } = useTrip();
   const [confirming, setConfirming] = useState(false);
@@ -42,12 +48,12 @@ export function SignOutButton() {
   }
 
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, style]}>
       {confirming ? (
         <View style={styles.confirm}>
           <Message tone="plain" text={APP_COPY.signOutWarning} />
           <Button
-            title={APP_COPY.signOutConfirm}
+            title={pending ? "Signing out…" : APP_COPY.signOutConfirm}
             variant="danger"
             disabled={pending}
             onPress={() => void signOut()}
@@ -60,7 +66,7 @@ export function SignOutButton() {
           />
         </View>
       ) : (
-        <TextLink title="Sign out" role="button" onPress={ask} textStyle={styles.label} />
+        <TextLink title="Sign out" role="button" onPress={ask} textStyle={textStyle} />
       )}
       {error ? (
         <AppText role="alert" style={styles.error}>
@@ -74,6 +80,6 @@ export function SignOutButton() {
 const styles = StyleSheet.create({
   wrap: { alignItems: "center", gap: 8, alignSelf: "stretch" },
   confirm: { gap: 12, alignSelf: "stretch" },
-  label: { fontSize: 13, lineHeight: 18, color: colors.muted },
-  error: { fontSize: 14, lineHeight: 20, color: colors.coral, textAlign: "center" },
+  label: { color: colors.muted },
+  error: { fontSize: 14, lineHeight: 20, color: colors.coral },
 });

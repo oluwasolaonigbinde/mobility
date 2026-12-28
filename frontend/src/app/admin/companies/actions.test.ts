@@ -44,7 +44,7 @@ describe("add company", () => {
     expect(
       await addCompanyAction(form({ name: " Lagoon Fitness ", email: "Ada@Lagoon.ng " })),
     ).toEqual({
-      done: "Lagoon Fitness added · invite sent",
+      done: "Lagoon Fitness added. Invite sent.",
       link: { href: `/admin/companies/${ORG}`, label: "Open company" },
     });
     expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/advertiser-organizations", {
@@ -78,7 +78,7 @@ describe("add company", () => {
     ["ADVERTISER_LOGIN_EXISTS", "That email already has a login. Use another email."],
     ["DUPLICATE_EMAIL", "That email already has a login. Use another email."],
     ["INVALID_EMAIL", "Enter a valid email."],
-    ["SOMETHING_NEW", "Couldn't confirm it was saved. Reload the page before trying again."],
+    ["SOMETHING_NEW", "That didn't work. Try again."],
   ])("explains %s", async (code, words) => {
     mocks.post.mockRejectedValueOnce(refused(409, code));
     expect(await addCompanyAction(form({ name: "X", email: "a@b.ng" }))).toEqual({ error: words });
@@ -87,11 +87,11 @@ describe("add company", () => {
   it("says when nothing came back, or the server was out of reach", async () => {
     mocks.post.mockResolvedValueOnce({ data: undefined });
     expect((await addCompanyAction(form({ name: "X", email: "a@b.ng" }))).error).toBe(
-      "Couldn't confirm it was saved. Reload the page before trying again.",
+      "We couldn't confirm this was saved. Refresh the page to check before trying again.",
     );
     mocks.post.mockRejectedValueOnce(new Error("offline"));
     expect((await addCompanyAction(form({ name: "X", email: "a@b.ng" }))).error).toBe(
-      "Couldn't reach the server. Try again.",
+      "We couldn't confirm this was saved. Refresh the page to check before trying again.",
     );
   });
 });
@@ -120,7 +120,7 @@ describe("enquiries", () => {
     mocks.post.mockResolvedValueOnce({
       data: { organization_id: ORG, status: "converted", login_invite_sent: true },
     });
-    expect((await add()).done).toBe("Lagoon added · invite sent");
+    expect((await add()).done).toBe("Lagoon added. Invite sent.");
     mocks.post.mockResolvedValueOnce({
       data: { organization_id: ORG, status: "converted", login_invite_sent: false },
     });
@@ -152,7 +152,7 @@ describe("enquiries", () => {
     mocks.post.mockResolvedValueOnce({ data: { organization_id: "nope" } });
     expect(
       (await addFromEnquiryAction(form({ enquiry_id: ENQ, company: "L", email: "a@b.ng" }))).error,
-    ).toBe("Couldn't confirm it was saved. Reload the page before trying again.");
+    ).toBe("We couldn't confirm this was saved. Refresh the page to check before trying again.");
   });
 
   it("closes an enquiry with a reason", async () => {
@@ -233,9 +233,7 @@ describe("company record", () => {
     });
     expect(
       await editCompanyAction(form({ organization_id: ORG, address_country_code: "NGA" })),
-    ).toEqual({
-      error: "Keep the country code under 2 characters.",
-    });
+    ).toEqual({ error: STALE });
     expect(await editCompanyAction(form({ organization_id: "x", name: "A" }))).toEqual({
       error: STALE,
     });
@@ -285,18 +283,19 @@ describe("company record", () => {
     mocks.patch.mockRejectedValueOnce(new Error("offline"));
     expect(
       (await companyStatusAction(form({ organization_id: ORG, status: "active" }))).error,
-    ).toBe("Couldn't reach the server. Try again.");
+    ).toBe("We couldn't confirm this was saved. Refresh the page to check before trying again.");
     mocks.patch.mockRejectedValueOnce(new Error("offline"));
     expect(
       (await loginStatusAction(form({ organization_id: ORG, user_id: USER, status: "active" })))
         .error,
-    ).toBe("Couldn't reach the server. Try again.");
+    ).toBe("We couldn't confirm this was saved. Refresh the page to check before trying again.");
   });
 
   it("says when an invite, a close or an edit couldn't reach the server", async () => {
     mocks.post.mockRejectedValue(new Error("offline"));
     mocks.patch.mockRejectedValue(new Error("offline"));
-    const offline = "Couldn't reach the server. Try again.";
+    const offline =
+      "We couldn't confirm this was saved. Refresh the page to check before trying again.";
     expect((await sendInviteAction(form({ organization_id: ORG, email: "a@b.ng" }))).error).toBe(
       offline,
     );

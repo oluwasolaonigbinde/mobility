@@ -232,6 +232,11 @@ describe("department above the page title", () => {
     nav.pathname = "/admin/administration/system";
     await frame();
     expect(where()).toBeUndefined();
+    cleanup();
+    // One person's page is titled with their name, so it says where it is.
+    nav.pathname = "/admin/administration/staff/u1";
+    await frame();
+    expect(where()).toBe("Administration");
   });
 
   it("names the workspace a shared record was reached from, as the rail does", async () => {

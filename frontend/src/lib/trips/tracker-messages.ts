@@ -1,6 +1,7 @@
 // What the Track screen tells a driver when a trip step fails or needs checking.
 // No framework imports, so the website tracker and the driver app share the
 // exact wording.
+import { REJECTION_LABELS } from "./tracking-presentation";
 
 export const START_UNCONFIRMED =
   "Cardvert couldn't confirm whether your trip started. Check its status before trying again.";
@@ -15,7 +16,7 @@ export const SEQUENCE_UNMATCHED =
 export const JOB_STOPPED =
   "This job has stopped. Your saved trip updates will be sent when you end the trip.";
 export const BATCH_NOT_ACCEPTED =
-  "Some location updates were not accepted. They remain on this phone for support to check.";
+  "Some location updates were not accepted. They remain on this phone for Terrax Media to check.";
 export const ARRIVAL_UNCONFIRMED =
   "Cardvert could not confirm these location updates arrived. Keep the app open while it checks.";
 export const SAVE_UNCONFIRMED =
@@ -23,9 +24,9 @@ export const SAVE_UNCONFIRMED =
 export const FLUSH_STORAGE_FAILED =
   "This phone could not save new location updates, so tracking stopped. Earlier saved updates remain on the phone.";
 export const CAPTURE_STORAGE_FAILED =
-  "This phone could not save location updates, so tracking stopped. Free up storage and ask support for help.";
+  "This phone could not save location updates, so tracking stopped. Free up storage and ask Terrax Media for help.";
 export const EARLIER_NOT_ACCEPTED =
-  "Some earlier location updates were not accepted. Contact support before clearing app data.";
+  "Some earlier location updates were not accepted. Contact Terrax Media before clearing app data.";
 export const EARLIER_INCOMPLETE =
   "Some earlier location updates could not be sent. That trip's record is incomplete.";
 export const EARLIER_STILL_INCOMPLETE =
@@ -33,15 +34,15 @@ export const EARLIER_STILL_INCOMPLETE =
 export const RECOVERY_FAULT =
   "Cardvert couldn't restore saved details from earlier trips. Try again.";
 export const UNREADABLE_EVIDENCE =
-  "Earlier saved trip updates on this phone cannot be read or sent. Contact support for help.";
+  "Earlier saved trip updates on this phone cannot be read or sent. Contact Terrax Media for help.";
 export const STORAGE_UNAVAILABLE =
   "Your phone couldn't save trip details securely for use offline.";
 export const END_NOT_POSSIBLE =
   "Cardvert couldn't confirm all saved locations, so the trip couldn't be ended.";
-export const END_CONFIRM_COMPLETE =
-  "End this trip? Tracking stops and your trip is sent to Cardvert.";
-export const END_CONFIRM_INCOMPLETE =
-  "Some trip updates have not reached Cardvert or need checking. End this trip? Some of your time may not count.";
+/** Asked in both messages below; a question with a title of its own says it only there. */
+export const END_QUESTION = "End this trip?";
+export const END_CONFIRM_COMPLETE = `${END_QUESTION} Tracking stops and your trip is sent to Cardvert.`;
+export const END_CONFIRM_INCOMPLETE = `Some trip updates have not reached Cardvert or need checking. ${END_QUESTION} Some of your time may not count.`;
 export const END_UNCONFIRMED = "Cardvert could not confirm whether the trip ended.";
 export const END_NOT_CONFIRMED_YET =
   "Cardvert hasn't confirmed the trip ended. Try End again; location recording is stopped.";
@@ -54,5 +55,19 @@ export function earlierNeedChecking(
   quarantined: number,
   reasons: string[],
 ): string {
-  return `Earlier location updates need checking: ${rejected} not accepted, ${quarantined} waiting for review. ${reasons.join("; ")}.`;
+  const counts = [
+    rejected ? `${rejected} not accepted` : "",
+    quarantined ? `${quarantined} waiting for review` : "",
+  ].filter(Boolean);
+  return `Earlier location updates need checking: ${counts.join(", ")}.${reasons.length ? ` ${reasons.join("; ")}.` : ""}`;
+}
+
+/** This trip's updates the server refused, with its reasons, or only holds for review. */
+export function updatesNeedAttention(refused: number, codes: string[]): string {
+  if (!refused) return "Some trip updates are waiting for review.";
+  const reasons = codes.flatMap((code) => {
+    const words = REJECTION_LABELS[code];
+    return words ? [words[0]!.toLowerCase() + words.slice(1)] : [];
+  });
+  return `Some trip updates weren't accepted${reasons.length ? `: ${reasons.join("; ")}` : ""}.`;
 }

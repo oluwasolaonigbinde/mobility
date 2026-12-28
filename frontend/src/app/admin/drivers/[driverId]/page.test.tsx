@@ -129,11 +129,19 @@ it("shows the stage, details and current job, with another offer under More", as
     "href",
     "/admin/campaigns/c1",
   );
-  expect(screen.getByText("None")).toBeVisible();
+  // What is normal or empty isn't listed: a working login, no open messages.
+  const details = screen.getByRole("region", { name: "Details" });
+  expect(within(details).queryByRole("heading")).toBeNull();
+  for (const label of ["Phone", "Login", "Open messages"])
+    expect(within(details).queryByText(label)).toBeNull();
+  expect(screen.getAllByText("+2348030000000")).toHaveLength(1);
   expect(screen.queryByRole("button", { name: "Offer a job" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: /More/ }));
   expect(screen.getByRole("menuitem", { name: "Offer a job" })).toBeVisible();
-  expect(screen.getByRole("menuitem", { name: "Suspend driver" })).toBeVisible();
+  fireEvent.click(screen.getByRole("menuitem", { name: "Suspend driver" }));
+  expect(screen.getByRole("dialog", { name: "Suspend Ada Obi?" })).toHaveTextContent(
+    "They can't take jobs or start trips until restored. A running job isn't cancelled.",
+  );
 });
 
 it("shows a driver who needs renewal with the reason and their accepted job, and no offer (D221)", async () => {
@@ -149,6 +157,8 @@ it("shows a driver who needs renewal with the reason and their accepted job, and
   await page();
   expect(screen.getByText("Needs renewal")).toHaveClass("staff-chip");
   expect(screen.getByText("Licence expired")).toBeVisible();
+  // No line for a driver who can't move along it.
+  expect(screen.queryByRole("list", { name: "Driver progress" })).toBeNull();
   const job = within(screen.getByRole("region", { name: "Current job" }));
   expect(job.getByRole("link", { name: "Wuse Blitz" })).toBeVisible();
   expect(job.getByText("Accepted, not started")).toBeVisible();
@@ -220,7 +230,7 @@ it("says a failed driver read is unavailable", async () => {
   setup();
   mocks.driver.mockRejectedValue(new Error("offline"));
   await page();
-  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load this driver.");
 });
 
 it.each([
@@ -263,13 +273,71 @@ it("lets Finance see the account through one Show before entering the reference"
   fireEvent.click(screen.getByRole("button", { name: "Check bank details" }));
   const dialog = within(screen.getByRole("dialog"));
   expect(dialog.queryByLabelText("Test-transfer reference")).toBeNull();
-  expect(dialog.getAllByText("Hidden")).toHaveLength(3);
-  fireEvent.click(dialog.getByRole("button", { name: "Show" }));
+  expect(dialog.queryByText("GTBank")).toBeNull();
+  // Nothing can be marked as checked before the account has been seen.
+  const confirm = dialog.getByRole("button", { name: "Mark as checked" });
+  expect(confirm).toBeDisabled();
+  fireEvent.click(dialog.getByRole("button", { name: "Show bank details" }));
   expect(await dialog.findByText("0123456789")).toBeVisible();
   expect(dialog.getByText("GTBank")).toBeVisible();
   expect(dialog.getByLabelText("Test-transfer reference")).toBeVisible();
+  expect(confirm).toBeEnabled();
   expect(mocks.reveal).toHaveBeenCalledTimes(1);
   expect(mocks.reveal).toHaveBeenCalledWith("00000000-0000-4000-8000-0000000000b1");
+});
+
+it.each([
+  ["approved", "Approved"],
+  ["available", "Available"],
+])("shows an %s driver's own stage beside the name, not the one to come", async (stage, words) => {
+  setup();
+  mocks.driver.mockResolvedValue({ data: { ...driver, stage, current_job: null } });
+  const { unmount } = await page();
+  expect(screen.getByText(words, { selector: ".staff-chip" })).toBeVisible();
+  const next = screen
+    .getAllByRole("listitem")
+    .find((item) => item.getAttribute("aria-current") === "step")!;
+  expect(next).toHaveTextContent(/Not yet$/);
+  expect(next).not.toHaveTextContent(words);
+  unmount();
+  // The other tabs leave the line out on a phone.
+  await page({ tab: "jobs" });
+  expect(screen.getByRole("list", { name: "Driver progress" }).parentElement).toHaveClass(
+    "max-sm:hidden",
+  );
+});
+
+it("counts towards a painting only for someone who was approved", async () => {
+  setup();
+  mocks.driver.mockResolvedValue({
+    data: { ...driver, onboarding_status: "pending", stage: "applied", current_job: null },
+  });
+  await page();
+  expect(screen.queryByText("Completed campaigns")).toBeNull();
+});
+
+it("offers a driver without a fleet a place in one, from the header", async () => {
+  setup(["drivers.manage"]);
+  const normal = mocks.get.getMockImplementation()!;
+  let fleets: () => object = () => ({
+    data: { items: [{ id: "f1", name: "Eko Cabs" }], total: 1 },
+  });
+  mocks.get.mockImplementation(async (path: string, options: unknown) =>
+    path === "/api/v1/admin/fleets" ? fleets() : normal(path, options),
+  );
+  const { unmount } = await page({ tab: "jobs" });
+  fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Add to a fleet" }));
+  expect(screen.getByRole("option", { name: "Eko Cabs" })).toBeInTheDocument();
+  unmount();
+  // A failed read never looks like having no fleets.
+  fleets = () => {
+    throw new Error("offline");
+  };
+  await page();
+  fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Add to a fleet" }));
+  expect(screen.getByText("Couldn't load the fleets.")).toBeVisible();
 });
 
 it("makes Restore the main action on a suspended driver", async () => {
@@ -305,11 +373,13 @@ it("names each car's buttons by its plate, and leaves Add car to the Cars tab's 
   expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
   // The car has two: named buttons that say which car.
   expect(screen.queryByRole("button", { name: "More actions for ABJ-482-KD" })).toBeNull();
-  expect(screen.getByRole("button", { name: "Suspend ABJ-482-KD" })).toHaveClass(
-    "staff-btn-danger",
-  );
+  expect(screen.getByRole("button", { name: "Suspend ABJ-482-KD" })).toHaveClass("staff-link");
   fireEvent.click(screen.getByRole("button", { name: "Retire ABJ-482-KD" }));
-  expect(screen.getByRole("dialog", { name: "Retire ABJ-482-KD?" })).toBeInTheDocument();
+  expect(screen.getByRole("dialog", { name: "Retire ABJ-482-KD?" })).toHaveTextContent(
+    "No new trip can start with this car until it's restored. A running job isn't cancelled.",
+  );
+  // The tab already says Cars: no heading repeats it.
+  expect(screen.queryByRole("heading", { name: "Cars" })).toBeNull();
 });
 
 it("says an application is not all in yet: nothing to review or check, but it can be turned down", async () => {
@@ -335,7 +405,8 @@ it("says an application is not all in yet: nothing to review or check, but it ca
   };
   mocks.documents = { ...documents, review_open: false };
   const { unmount } = await page();
-  expect(screen.getByText("The driver has not sent everything yet")).toBeVisible();
+  // The same words as this applicant's row on Drivers.
+  expect(screen.getByText("Waiting for the driver's documents")).toBeVisible();
   expect(screen.queryByRole("link", { name: "Review" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Check bank details" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Don't approve" }));
@@ -344,7 +415,8 @@ it("says an application is not all in yet: nothing to review or check, but it ca
 
   mocks.documents = { ...documents, review_open: true };
   await page();
-  expect(screen.queryByText("The driver has not sent everything yet")).toBeNull();
+  expect(screen.queryByText("Waiting for the driver's documents")).toBeNull();
+  expect(screen.getByText("Waiting for Finance's bank check")).toBeVisible();
   expect(screen.getByRole("button", { name: "Check bank details" })).toBeVisible();
 });
 
@@ -352,7 +424,13 @@ const inFleet = {
   ...driver,
   current_job: null,
   fleet_name: "Eko Cabs",
-  fleet: { id: "f1", name: "Eko Cabs", status: "active", contact_name: "Bola Ade" },
+  fleet: {
+    id: "f1",
+    name: "Eko Cabs",
+    status: "active",
+    contact_name: "Bola Ade",
+    contact_email: "bola@eko.example",
+  },
   own_account: null,
 };
 

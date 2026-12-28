@@ -22,7 +22,7 @@ const common: Record<string, string> = {
   flagged: "On hold",
   applied: "Added to trip",
   discarded: "Ignored",
-  offered: "Offered",
+  offered: "Offer sent",
   accepted: "Accepted",
   declined: "Declined",
   expired: "Expired",
@@ -192,7 +192,7 @@ const actions: Record<string, string> = {
   "advertiser.campaign.updated": "Campaign details updated",
   "advertiser.campaign.submitted_for_review": "Campaign sent for review",
   "admin.campaign.approved": "Campaign approved",
-  "admin.campaign.rejected": "Campaign not approved",
+  "admin.campaign.rejected": "Changes asked",
   "admin.campaign.scheduled": "Campaign scheduled",
   "admin.campaign.activated": "Campaign started",
 };
@@ -208,7 +208,7 @@ const otherActions: Record<string, string> = {
   "admin.bank_account.rewrapped": "Bank details encryption updated",
   "admin.bank_account.verified": "Bank details verified",
   "admin.campaign.cancelled": "Campaign cancelled",
-  "admin.campaign_assignment.cancelled": "Job cancelled",
+  "admin.campaign_assignment.cancelled": "Car removed from campaign",
   "admin.campaign_assignment.withdrawn": "Offer withdrawn",
   "admin.campaign_assignment.created": "Job offered",
   "admin.campaign_change.pending_funding": "Campaign change waiting for funding",
@@ -233,7 +233,7 @@ const otherActions: Record<string, string> = {
   "admin.fleet.bank_account_refused": "Fleet's bank details not confirmed",
   "admin.fleet.suspended": "Fleet suspended",
   "admin.fleet.restored": "Fleet restored",
-  "admin.driver_account_setup.initiated": "Driver sign-in invitation sent",
+  "admin.driver_account_setup.initiated": "Setup link sent",
   "admin.driver_application.created": "Driver added by staff",
   "driver_account_setup.sent_on_approval": "Setup link sent on approval",
   "admin.driver_application.approved": "Driver application approved",
@@ -288,7 +288,7 @@ const otherActions: Record<string, string> = {
   "auth.password_reset.completed": "Password reset completed",
   "auth.password_reset.requested": "Password reset requested",
   "billing.budget.paused": "Paused by budget",
-  "billing.budget.resumed": "Campaign funding restored",
+  "billing.budget.resumed": "Campaign resumed",
   "billing.credit_settlement.recorded": "Credit settlement recorded",
   "billing.expedited_waiver.accepted": "Earlier production start accepted",
   "billing.financial_authority.recorded": "Funding approved",
@@ -422,8 +422,8 @@ export function adminActor(email: string | null | undefined, name?: string | nul
     email === "report-automation@cardvert.invalid" ||
     email === "automatic-payouts@cardvert.invalid"
   )
-    return "System";
-  return name ?? email ?? "System";
+    return "Cardvert";
+  return name ?? email ?? "Cardvert";
 }
 
 /** Internal steps the full activity log keeps but a record's activity never lists. */

@@ -156,7 +156,7 @@ describe("header and tabs", () => {
     await open();
     const tabs = within(screen.getByRole("navigation", { name: "Driver payouts" }));
     expect(tabs.getByRole("link", { name: /To pay/ })).toHaveTextContent(/^To pay$/);
-    expect(screen.getByText("Automatic payouts: unavailable.")).toBeVisible();
+    expect(screen.getByText("Couldn't load whether automatic payouts are on.")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Pause" })).toBeNull();
   });
 
@@ -218,7 +218,7 @@ describe("To pay", () => {
       within(show)
         .getAllByRole("option")
         .map((option) => option.textContent),
-    ).toEqual(["To pay by hand", "By hand and automatic"]);
+    ).toEqual(["By hand", "By hand and automatic"]);
     expect(screen.queryByText("Needs you")).toBeNull();
   });
 
@@ -491,7 +491,7 @@ describe("To pay", () => {
   it("says Unavailable, never empty, when the list can't be read", async () => {
     replies["/payout-batches/eligible"] = () => new Error("down");
     await open();
-    expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load drivers to pay.");
     expect(screen.queryByText("Nothing to pay.")).toBeNull();
   });
 });
@@ -571,13 +571,13 @@ describe("Paid", () => {
     expect(screen.getByText("No payments.")).toBeVisible();
     document.body.innerHTML = "";
     await open({ tab: "paid", month: "last" });
-    expect(screen.getByText("No payments in this month.")).toBeVisible();
+    expect(screen.getByText("No payments last month.")).toBeVisible();
   });
 
   it("says Unavailable when payments can't be read", async () => {
     replies["/payout-lines"] = () => new Error("down");
     await open({ tab: "paid" });
-    expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load payments to drivers.");
   });
 });
 
@@ -956,7 +956,7 @@ describe("Problems", () => {
     replies["/payout-lines"] = () => ({ items: [], total: 0 });
     replies["/automatic/alerts"] = () => new Error("down");
     await open({ tab: "problems" });
-    expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load other problems.");
     // The unread count is not shown as a number.
     expect(screen.getByRole("heading", { name: "Other problems" })).toBeVisible();
     expect(screen.queryByText("No problems.")).toBeNull();
@@ -1100,7 +1100,8 @@ describe("Corrections", () => {
     const [draft, applied, stale] = table.getAllByRole("row").slice(1);
     expect(within(draft!).getByText("Not applied yet")).toHaveClass("staff-chip");
     expect(within(draft!).getByRole("button", { name: "Apply" })).toBeVisible();
-    expect(within(applied!).getByText("Applied")).toHaveClass("staff-chip");
+    // Applied is the normal end: plain words, no coloured pill.
+    expect(within(applied!).getByText("Applied")).toHaveAttribute("data-tone", "quiet");
     expect(within(applied!).queryByRole("button", { name: "Apply" })).toBeNull();
     expect(within(stale!).getByText("Out of date")).toHaveClass("staff-chip");
     expect(within(stale!).queryByRole("button", { name: "Apply" })).toBeNull();
@@ -1120,7 +1121,7 @@ describe("Corrections", () => {
     document.body.innerHTML = "";
     replies["/correction-orders"] = () => new Error("down");
     await open({ tab: "corrections" });
-    expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load corrections.");
   });
 });
 
@@ -1192,7 +1193,9 @@ describe("Bank checks", () => {
     expect(fleets.getByRole("button", { name: "Couldn't confirm" })).toBeVisible();
     fireEvent.click(fleets.getByRole("button", { name: "Check bank details" }));
     const dialog = within(screen.getByRole("dialog", { name: "Check bank details for Eko Cabs" }));
-    expect(dialog.getByRole("button", { name: "Show" })).toBeVisible();
+    expect(dialog.getByRole("button", { name: "Show bank details" })).toBeVisible();
+    // Nothing can be marked as checked before it has been seen.
+    expect(dialog.getByRole("button", { name: "Mark as checked" })).toBeDisabled();
     // Its next page keeps the drivers' place.
     expect(fleets.getByRole("link", { name: /Next/ })).toHaveAttribute(
       "href",
@@ -1209,7 +1212,7 @@ describe("Bank checks", () => {
     await open({ tab: "bank-checks" });
     expect(
       within(screen.getByRole("region", { name: "Fleets" })).getByRole("alert"),
-    ).toHaveTextContent("Unavailable");
+    ).toHaveTextContent("Couldn't load fleet bank checks.");
     expect(screen.getByText("No bank checks waiting.")).toBeVisible();
   });
 
@@ -1219,6 +1222,6 @@ describe("Bank checks", () => {
     document.body.innerHTML = "";
     replies["/admin/drivers"] = () => new Error("down");
     await open({ tab: "bank-checks" });
-    expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load driver bank checks.");
   });
 });

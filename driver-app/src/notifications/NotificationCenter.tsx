@@ -3,7 +3,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } f
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { components } from "@web/lib/api/schema";
 import { formatDateTime } from "@web/lib/format";
-import { unreadBadge } from "@web/lib/notifications/notification-feed";
+import { noticeWords, unreadBadge } from "@web/lib/notifications/notification-feed";
 import { Icon } from "../components/Icon";
 import { AppText } from "../components/Text";
 import { useDriverLink } from "../navigation/driver-links";
@@ -106,9 +106,11 @@ function NotificationRow({
   onRead: (id: string) => void;
   onOpen: (href: string) => void;
 }) {
+  const { title, campaign } = noticeWords(notification);
   const words = (
     <>
-      <AppText variant="label">{notification.title}</AppText>
+      <AppText variant="label">{title}</AppText>
+      {campaign ? <AppText variant="small">{campaign}</AppText> : null}
       <AppText variant="muted" style={styles.itemBody}>
         {notification.body}
       </AppText>
@@ -125,9 +127,10 @@ function NotificationRow({
             if (!notification.read_at) onRead(notification.id);
             onOpen(notification.action_url!);
           }}
-          style={styles.itemText}
+          style={[styles.itemText, styles.itemLink]}
         >
-          {words}
+          <View style={styles.itemText}>{words}</View>
+          <Icon name="right" color={colors.muted} />
         </Pressable>
       ) : (
         <View style={styles.itemText}>{words}</View>
@@ -361,6 +364,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   itemText: { flex: 1 },
+  itemLink: { flexDirection: "row", alignItems: "center", gap: 8 },
   markRead: { minHeight: 44, marginVertical: -12, justifyContent: "center" },
   itemBody: { marginTop: 4 },
   link: { ...text.sm, fontFamily: fonts.sansMedium, color: colors.amber },

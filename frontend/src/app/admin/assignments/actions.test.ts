@@ -105,7 +105,7 @@ describe("offerJobAction", () => {
       "VEHICLE_BOOKED_FOR_THESE_DATES",
       "This car already has a job on some of these dates. Choose another car.",
     ],
-    ["UNRECOGNISED_CODE", "That didn't work. Please try again."],
+    ["UNRECOGNISED_CODE", "That didn't work. Try again."],
   ])("refuses %s in plain words", async (code, error) => {
     mocks.post.mockRejectedValueOnce(new ApiError(409, { code, message: "Internal detail" }));
     expect(await offerJobAction(offer())).toEqual({ error });
@@ -114,7 +114,7 @@ describe("offerJobAction", () => {
   it("reports an unreachable server", async () => {
     mocks.post.mockRejectedValueOnce(new TypeError("fetch failed"));
     expect(await offerJobAction(offer())).toEqual({
-      error: "Couldn't reach the server. Try again.",
+      error: "We couldn't confirm this was saved. Refresh the page to check before trying again.",
     });
   });
 });

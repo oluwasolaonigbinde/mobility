@@ -1,13 +1,13 @@
-import Link from "next/link";
 import { DataTable } from "@/components/staff/data-table";
+import { ListFoot } from "@/components/staff/list-foot";
 import { Empty, Unavailable } from "@/components/staff/states";
-import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import { companyLine, shortDay } from "@/lib/staff/format";
 import { offsetOf } from "@/lib/staff/query";
-import { chargedFor, paymentsHref, type PaymentQuery } from "./query";
+import { CampaignCell } from "./campaign-cell";
+import { paymentsHref, type PaymentQuery } from "./query";
 
 const PAGE = 25;
 
@@ -25,7 +25,7 @@ export async function Quotations({ query }: { query: PaymentQuery }) {
     <>
       <section className="staff-surface" aria-label="Quotations to send">
         {!page ? (
-          <Unavailable retryHref={href(offset)} />
+          <Unavailable what="quotations" retryHref={href(offset)} />
         ) : (
           <DataTable
             caption="Quotations to send"
@@ -38,12 +38,11 @@ export async function Quotations({ query }: { query: PaymentQuery }) {
                 key: "campaign",
                 header: "Campaign",
                 cell: (row) => (
-                  <Link
+                  <CampaignCell
+                    name={row.campaign_name}
                     href={`/admin/campaigns/${row.campaign_id}?tab=money`}
-                    className="staff-row-link font-medium"
-                  >
-                    {row.campaign_name}
-                  </Link>
+                    newDesign={Boolean(row.design_change_id)}
+                  />
                 ),
               },
               {
@@ -55,7 +54,6 @@ export async function Quotations({ query }: { query: PaymentQuery }) {
                     <span className="max-sm:hidden">{row.organization_name}</span>
                   ),
               },
-              { key: "for", header: "For", cell: (row) => chargedFor(row) },
               {
                 key: "requested",
                 header: "Requested",
@@ -69,8 +67,8 @@ export async function Quotations({ query }: { query: PaymentQuery }) {
             ]}
           />
         )}
+        {page ? <ListFoot total={page.total} limit={PAGE} offset={offset} hrefFor={href} /> : null}
       </section>
-      {page ? <Pagination total={page.total} limit={PAGE} offset={offset} hrefFor={href} /> : null}
     </>
   );
 }

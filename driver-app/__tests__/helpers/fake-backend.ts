@@ -432,14 +432,10 @@ export class FakeBackend {
       return json(200, this.loginBody(user));
     }
 
-    // Profile's history reads (stage 3): a new driver with nothing yet.
-    const emptyPage = { items: [], total: 0, limit: 1, offset: 0 };
-    if (method === "GET" && path === "/api/v1/driver/vehicles") return json(200, { ...emptyPage, limit: 20 });
-    if (method === "GET" && path === "/api/v1/driver/campaign-assignments") return json(200, emptyPage);
-    if (method === "GET" && path === "/api/v1/driver/earnings/ledger") return json(200, emptyPage);
-    if (method === "GET" && path === "/api/v1/driver/earnings/summary")
-      return json(200, { driver_profile_id: user.id, totals_by_currency: [] });
-    // Profile's own reads (stage 4): an active driver with nothing to renew and no phone yet.
+    // Profile's reads: no car yet.
+    if (method === "GET" && path === "/api/v1/driver/vehicles")
+      return json(200, { items: [], total: 0, limit: 20, offset: 0 });
+    // An active driver with nothing to renew and no phone yet.
     if (method === "GET" && path === "/api/v1/driver/profile")
       return json(200, {
         id: user.id,

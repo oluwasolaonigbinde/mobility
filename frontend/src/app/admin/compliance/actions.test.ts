@@ -196,7 +196,7 @@ describe("installation review", () => {
       data: { activation: { ready: true, message: "", assignment_id: DRIVER } },
     });
     expect(await decideInstallationAction(install)).toEqual({
-      done: "Installation approved · job started",
+      done: "Installation approved, job started",
     });
   });
 
@@ -212,7 +212,7 @@ describe("installation review", () => {
       },
     });
     expect(await decideInstallationAction(install)).toEqual({
-      done: "Installation approved · job not started. Driver pay limit too low. Finance raises it on the Money tab",
+      done: "Installation approved, job not started. Driver pay limit too low. Finance raises it on the Money tab",
     });
   });
 
@@ -228,7 +228,7 @@ describe("installation review", () => {
       },
     });
     expect(await decideInstallationAction(install)).toEqual({
-      done: "Installation approved · job not started. Job no longer accepted",
+      done: "Installation approved, job not started. Job no longer accepted",
     });
   });
 });

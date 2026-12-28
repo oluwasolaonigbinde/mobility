@@ -65,7 +65,7 @@ it("hides issuance without configured authority and shows loading safely", async
   fetchMock.mockImplementation(() => reply({ ...contact, verification_available: false }));
   render(<PhoneVerification savedPhone="+447700900101" />);
   expect(screen.getByText("Checking phone status…")).toBeTruthy();
-  await screen.findByText(/Not verified yet/);
+  await screen.findByText("Not verified");
   expect(screen.queryByRole("button", { name: "Verify my phone" })).toBeNull();
   expect(screen.queryByText(code)).toBeNull();
 });
@@ -83,7 +83,8 @@ it("shows driver-only instructions, recovers same live code, hides on phone chan
   expect(screen.queryByText(code)).toBeNull();
   fetchMock.mockImplementation(() => reply({ ...contact, phone: { verified: true } }));
   fireEvent.click(await screen.findByRole("button", { name: "Check verification status" }));
-  await screen.findByText("Your phone is verified.");
+  await screen.findByText("Verified");
+  expect(screen.queryByRole("button", { name: "Check verification status" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Verify my phone" })).toBeNull();
 });
 it("clears expired code and explains exhausted challenges", async () => {
@@ -103,6 +104,10 @@ it("saves a changed phone, clears code and reports failed issuance without secre
   render(<PhoneVerification savedPhone="+447700900101" />);
   fireEvent.click(await screen.findByRole("button", { name: "Verify my phone" }));
   await screen.findByText(code);
+  // The number shows as text until the driver wants to change it.
+  expect(screen.queryByLabelText(/Your phone number/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Change phone number" }));
+  expect(screen.queryByRole("button", { name: "Verify my phone" })).toBeNull();
   const input = screen.getByLabelText(/Your phone number/);
   fireEvent.change(input, { target: { value: "+447700900102" } });
   fireEvent.submit(input.closest("form")!);
@@ -116,7 +121,7 @@ it("saves a changed phone, clears code and reports failed issuance without secre
   fetchMock.mockImplementation(() =>
     reply({ error: { message: "Verification unavailable" } }, 503),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Verify my phone" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Verify my phone" }));
   await screen.findByRole("alert");
   expect(screen.queryByText(code)).toBeNull();
 });
@@ -159,11 +164,25 @@ it("recognizes a saved number established by first issuance even after hiding th
     ),
   );
   render(<PhoneVerification savedPhone="+447700900101" />);
-  await screen.findByText("Save your number before verifying it.");
+  await screen.findByText("Not verified");
+  expect(screen.queryByRole("button", { name: "Check verification status" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Verify my phone" }));
   await screen.findByText(code);
-  expect(screen.queryByText("Save your number before verifying it.")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Hide code" }));
-  expect(screen.getByText("Not verified yet.")).toBeTruthy();
+  expect(screen.getByText("Not verified")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Check verification status" })).toBeTruthy();
   expect(screen.queryByText(code)).toBeNull();
+});
+
+it("asks for a number first when none is saved, and lets a change be cancelled", async () => {
+  fetchMock.mockImplementation(() => reply({ ...contact, phone: null, challenge: null }));
+  const { rerender } = render(<PhoneVerification savedPhone="" />);
+  await screen.findByText("Save your number before verifying it.");
+  expect(screen.queryByRole("button", { name: "Verify my phone" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+
+  rerender(<PhoneVerification savedPhone="+447700900101" />);
+  fireEvent.click(screen.getByRole("button", { name: "Change phone number" }));
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.getByText("+447700900101")).toBeTruthy();
 });

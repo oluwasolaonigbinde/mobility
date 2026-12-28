@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
+import { ListFoot } from "@/components/staff/list-foot";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { ToFleet } from "@/components/staff/to-fleet";
 import { TransferTrips } from "@/components/staff/transfer-trips";
-import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
@@ -11,7 +11,7 @@ import { formatMoney } from "@/lib/format";
 import { shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
 import type { PayoutLine } from "@/lib/staff/payouts";
-import { offsetOf, oneOf, searchOf } from "@/lib/staff/query";
+import { noMatch, offsetOf, oneOf, searchOf } from "@/lib/staff/query";
 import { payoutsHref, type PayoutQuery } from "./query";
 
 const PAGE = 25;
@@ -80,7 +80,10 @@ export async function Paid({ query }: { query: PayoutQuery }) {
       />
       <section className="staff-surface" aria-label={sending ? "Sending" : "Paid"}>
         {!page ? (
-          <Unavailable retryHref={payoutsHref({ ...base, offset })} />
+          <Unavailable
+            what={sending ? "payments being sent" : "payments to drivers"}
+            retryHref={payoutsHref({ ...base, offset })}
+          />
         ) : (
           <DataTable<PayoutLine>
             caption={sending ? "Payments on their way" : "Payments the bank confirmed"}
@@ -89,7 +92,13 @@ export async function Paid({ query }: { query: PayoutQuery }) {
             rowKey={(row) => row.id}
             empty={
               <Empty>
-                {q ? `No match for "${q}".` : month ? "No payments in this month." : "No payments."}
+                {q
+                  ? noMatch(q)
+                  : month === "this"
+                    ? "No payments this month."
+                    : month === "last"
+                      ? "No payments last month."
+                      : "No payments."}
               </Empty>
             }
             columns={[
@@ -154,15 +163,15 @@ export async function Paid({ query }: { query: PayoutQuery }) {
             ]}
           />
         )}
+        {page ? (
+          <ListFoot
+            total={page.total}
+            limit={PAGE}
+            offset={offset}
+            hrefFor={(next) => payoutsHref({ ...base, offset: next })}
+          />
+        ) : null}
       </section>
-      {page ? (
-        <Pagination
-          total={page.total}
-          limit={PAGE}
-          offset={offset}
-          hrefFor={(next) => payoutsHref({ ...base, offset: next })}
-        />
-      ) : null}
     </>
   );
 }

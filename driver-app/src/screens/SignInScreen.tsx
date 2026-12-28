@@ -1,25 +1,23 @@
 import { useNavigation } from "@react-navigation/native";
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet } from "react-native";
 import { Button } from "../components/Button";
 import { Field } from "../components/Field";
+import { FormMessage } from "../components/FormMessage";
 import { PasswordField } from "../components/PasswordField";
-import { Message } from "../components/Message";
-import { Panel } from "../components/Panel";
-import { AppText } from "../components/Text";
+import { QuestionLink } from "../components/QuestionLink";
 import { TextLink } from "../components/TextLink";
 import { useSession } from "../runtime/hooks";
 import { SESSION_COPY } from "../session/session";
-import { colors } from "../theme/tokens";
 import { APP_COPY } from "./app-copy";
-import { Screen } from "./Screen";
+import { AuthScreen } from "./AuthScreen";
 
 type FieldErrors = Partial<Record<"email" | "password", string>>;
 
 /**
  * The website's /login page (login/page.tsx + login-form.tsx): heading, the email and
- * password form, "Forgot password?", the application link and the footer. The app adds
- * the other-driver removal confirmation and the session's own lapse messages.
+ * password form, "Forgot password?" and the application link. The app adds the other-driver
+ * removal confirmation and the session's own lapse messages.
  */
 export function SignInScreen() {
   const navigation = useNavigation();
@@ -56,105 +54,74 @@ export function SignInScreen() {
 
   if (session.accountSwitchPending) {
     return (
-      <Screen variant="standalone">
-        <AppText variant="micro" style={styles.eyebrow}>
-          Cardvert by Terrax Media
-        </AppText>
-        <AppText variant="title">Sign in</AppText>
-        <Panel style={styles.panel}>
-          <View style={styles.form}>
-            <Message tone="error" text={SESSION_COPY.removeOtherTrip} />
-            {error ? <Message tone="error" text={error} /> : null}
-            <Button
-              title={pending ? "Signing in…" : APP_COPY.removeAndSignIn}
-              variant="danger"
-              disabled={pending}
-              onPress={() => void run(() => session.confirmAccountSwitch())}
-            />
-            <Button
-              title={APP_COPY.keepOtherTrip}
-              variant="ghost"
-              disabled={pending}
-              onPress={() => void session.cancelAccountSwitch()}
-            />
-          </View>
-        </Panel>
-      </Screen>
+      <AuthScreen title="Sign in">
+        <FormMessage text={SESSION_COPY.removeOtherTrip} />
+        <FormMessage text={error} />
+        <Button
+          title={pending ? "Signing in…" : APP_COPY.removeAndSignIn}
+          variant="danger"
+          disabled={pending}
+          onPress={() => void run(() => session.confirmAccountSwitch())}
+        />
+        <Button
+          title={APP_COPY.keepOtherTrip}
+          variant="ghost"
+          disabled={pending}
+          onPress={() => void session.cancelAccountSwitch()}
+        />
+      </AuthScreen>
     );
   }
 
   return (
-    <Screen variant="standalone">
-      <AppText variant="micro" style={styles.eyebrow}>
-        Cardvert by Terrax Media
-      </AppText>
-      <AppText variant="title">Sign in</AppText>
-      <AppText variant="label" style={styles.welcome}>
-        Welcome to Cardvert
-      </AppText>
-
-      <Panel style={styles.panel}>
-        <View style={styles.form}>
-          {lapseMessage && !error ? <Message tone="error" text={lapseMessage} /> : null}
-          <Field
-            label="Email"
-            value={email}
-            onChangeText={setEmail}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="email"
-            textContentType="emailAddress"
-            placeholder="you@company.com"
-            error={fieldErrors.email}
-          />
-          <PasswordField
-            label="Password"
-            value={password}
-            onChangeText={setPassword}
-            autoCapitalize="none"
-            autoComplete="current-password"
-            textContentType="password"
-            placeholder="••••••••••••"
-            error={fieldErrors.password}
-          />
-          <TextLink
-            title="Forgot password?"
-            onPress={() => navigation.navigate("ForgotPassword")}
-            style={styles.forgot}
-            textStyle={styles.forgotText}
-          />
-          {error ? <Message tone="error" text={error} /> : null}
-          <Button
-            title={pending ? "Signing in…" : "Sign in"}
-            disabled={pending}
-            onPress={() => void run(() => session.login(email, password))}
-          />
-        </View>
-      </Panel>
-
-      <View style={styles.apply}>
-        <AppText variant="muted">Want to drive with us?</AppText>
-        <TextLink
-          title="Start an application →"
+    <AuthScreen
+      title="Sign in"
+      intro="Welcome to Cardvert"
+      links={
+        <QuestionLink
+          question="New to Cardvert?"
+          title="Apply to drive"
           onPress={() => navigation.navigate("Apply")}
         />
-      </View>
-
-      <AppText variant="micro" style={styles.footer}>
-        Terrax Media · Abuja
-      </AppText>
-    </Screen>
+      }
+    >
+      <FormMessage text={error ? undefined : lapseMessage} />
+      <Field
+        label="Email"
+        value={email}
+        onChangeText={setEmail}
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="email"
+        textContentType="emailAddress"
+        error={fieldErrors.email}
+      />
+      <PasswordField
+        label="Password"
+        value={password}
+        onChangeText={setPassword}
+        autoCapitalize="none"
+        autoComplete="current-password"
+        textContentType="password"
+        error={fieldErrors.password}
+      />
+      <TextLink
+        title="Forgot password?"
+        onPress={() => navigation.navigate("ForgotPassword")}
+        style={styles.forgot}
+      />
+      <FormMessage text={error} />
+      <Button
+        title={pending ? "Signing in…" : "Sign in"}
+        disabled={pending}
+        onPress={() => void run(() => session.login(email, password))}
+      />
+    </AuthScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  eyebrow: { marginBottom: 12, fontWeight: "600" },
-  welcome: { marginTop: 12, marginBottom: 32, color: colors.ink },
-  panel: { padding: 24 },
-  form: { gap: 20 },
-  forgot: { alignSelf: "flex-end", marginTop: -12 },
-  forgotText: { fontSize: 12, lineHeight: 16 },
-  apply: { marginTop: 20, flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "center", columnGap: 4 },
-  footer: { marginTop: 24, color: colors.faint },
+  // Its own 44pt of height already spaces it from the field and the button.
+  forgot: { alignSelf: "flex-end", marginVertical: -12 },
 });

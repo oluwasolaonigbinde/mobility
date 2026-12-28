@@ -20,12 +20,12 @@ export function JobAreas({ job }: { job: Job }) {
         />
       ) : (
         <p className="text-muted text-sm">
-          Your job areas couldn&apos;t be loaded. Check Jobs or contact Terrax Media.
+          Your job areas couldn&apos;t be loaded. Contact Terrax Media before driving.
         </p>
       )}
       {job.excluded === null ? (
         <p className="text-muted text-sm">
-          Areas to avoid couldn&apos;t be loaded. Check Jobs or contact Terrax Media before driving.
+          Areas to avoid couldn&apos;t be loaded. Contact Terrax Media before driving.
         </p>
       ) : job.excluded.length ? (
         <AreaNames

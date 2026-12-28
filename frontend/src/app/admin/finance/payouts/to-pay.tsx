@@ -1,10 +1,10 @@
 import { TableToolbar } from "@/components/staff/data-table";
+import { ListFoot } from "@/components/staff/list-foot";
 import { Unavailable } from "@/components/staff/states";
-import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
-import { offsetOf, searchOf } from "@/lib/staff/query";
+import { noMatch, offsetOf, searchOf } from "@/lib/staff/query";
 import { payoutsHref, type PayoutQuery } from "./query";
 import { ToPayTable } from "./to-pay-table";
 
@@ -36,25 +36,25 @@ export async function ToPay({ query, canPay }: { query: PayoutQuery; canPay: boo
             label: "Show",
             value: all ? "all" : "",
             options: [
-              { value: "", label: "To pay by hand" },
+              { value: "", label: "By hand" },
               { value: "all", label: "By hand and automatic" },
             ],
           },
         ]}
         clearHref={q || all ? payoutsHref({}) : undefined}
       />
-      <section className="staff-surface" aria-label="To pay">
-        {!page ? (
-          <Unavailable retryHref={href(offset)} />
-        ) : (
-          <ToPayTable
-            rows={page.items}
-            canPay={canPay}
-            empty={q ? `No match for "${q}".` : all ? "No pay is waiting." : "Nothing to pay."}
-          />
-        )}
-      </section>
-      {page ? <Pagination total={page.total} limit={PAGE} offset={offset} hrefFor={href} /> : null}
+      {!page ? (
+        <section className="staff-surface" aria-label="To pay">
+          <Unavailable what="drivers to pay" retryHref={href(offset)} />
+        </section>
+      ) : (
+        <ToPayTable
+          rows={page.items}
+          canPay={canPay}
+          empty={q ? noMatch(q) : all ? "No pay is waiting." : "Nothing to pay."}
+          foot={<ListFoot total={page.total} limit={PAGE} offset={offset} hrefFor={href} />}
+        />
+      )}
     </>
   );
 }

@@ -73,6 +73,9 @@ it("has the approved hero, actual artwork/map, estimates and four Home figures",
   expect(container.querySelector(".portal-hero-art")).not.toBeNull();
   expect(container.querySelector("img[src*='/api/advertiser/artwork/file-one']")).not.toBeNull();
   expect(container.querySelectorAll("a.brand-action")).toHaveLength(1);
+  // One way into the campaign: its whole information block.
+  expect(screen.getAllByRole("link", { name: "Marula Kitchens" })).toHaveLength(1);
+  expect(screen.queryByText(/campaign is running/)).toBeNull();
   expect(mocks.get.mock.calls.some(([path]) => path.endsWith("/commercial"))).toBe(false);
 });
 it("keeps campaign inventory and unavailable figures when result reads fail", async () => {
@@ -82,34 +85,38 @@ it("keeps campaign inventory and unavailable figures when result reads fail", as
     return ready(path, options);
   });
   render(await Home());
-  expect(screen.getByRole("link", { name: campaign.name })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /Marula Kitchens/ })).toBeInTheDocument();
   expect(figures()).toHaveTextContent("Cars on the road—");
-  expect(screen.getByText(/Some performance figures couldn't be loaded/)).toBeInTheDocument();
+  expect(screen.getByText(/^Some figures couldn't be loaded\./)).toHaveTextContent("Try again");
+  expect(screen.queryByText("Daily figures aren't ready yet.")).toBeNull();
   expect(document.body).not.toHaveTextContent("Private failure");
 });
 it("does not disguise an inventory failure as empty or zero", async () => {
   mocks.get.mockRejectedValue(new ApiError(503, { code: "DOWN", message: "private" }));
   render(await Home());
   expect(screen.getByText(/^Your campaigns couldn't be loaded\./)).toBeInTheDocument();
-  expect(screen.queryByText("No campaigns yet")).toBeNull();
+  expect(screen.queryByText(/No campaigns/)).toBeNull();
   expect(figures()).toHaveTextContent("Running campaigns—");
 });
-it("welcomes a new advertiser with zeros and exactly one start action", async () => {
+it("shows a new advertiser only the welcome and one start action", async () => {
   mocks.get.mockResolvedValue({ data: { items: [], total: 0 } });
   const { container } = render(await Home());
-  expect(screen.getByText("No campaigns yet")).toBeInTheDocument();
+  expect(screen.getByText("Set up your first campaign.")).toBeInTheDocument();
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
     "Welcome to Cardvert, Marula",
   );
-  expect(figures()).toHaveTextContent("Cars on the road0");
-  expect(screen.getAllByRole("link", { name: /Start your first campaign/ })).toHaveLength(1);
+  expect(screen.queryByLabelText("Running campaign figures")).toBeNull();
+  expect(screen.queryByText(/No campaigns/)).toBeNull();
+  expect(screen.getAllByRole("link", { name: "New campaign" })).toHaveLength(1);
   expect(container.querySelectorAll("a.brand-action")).toHaveLength(1);
 });
 it("does not call an account with a draft brand new", async () => {
   mocks.get.mockResolvedValue({ data: { items: [{ ...campaign, status: "draft" }], total: 1 } });
   render(await Home());
-  expect(screen.getByText("No campaigns running")).toBeInTheDocument();
-  expect(screen.queryByText("No campaigns yet")).toBeNull();
+  expect(screen.getByText("No campaigns running.")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "All campaigns" })).toBeInTheDocument();
+  expect(screen.queryByLabelText("Running campaign figures")).toBeNull();
+  expect(screen.queryByText("Set up your first campaign.")).toBeNull();
 });
 it("loads every owned campaign without campaign, car or time selectors", async () => {
   mocks.get.mockImplementation(async (path: string, options?: Options) =>
@@ -130,7 +137,7 @@ it("loads every owned campaign without campaign, car or time selectors", async (
   expect(figures()).toHaveTextContent("Running campaigns2");
   expect(screen.queryByRole("combobox")).toBeNull();
   expect(screen.getByRole("link", { name: "Second campaign" })).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: campaign.name })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Marula Kitchens" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Show campaign" })).toBeNull();
   expect(mocks.get.mock.calls.filter(([path]) => path.endsWith("/live-positions"))).toEqual([
     [
@@ -181,8 +188,17 @@ it("sums daily performance across exactly the included set and keeps currencies 
     return ready(path, options);
   });
   render(await Home());
-  expect(figures()).toHaveTextContent("Campaign performance280↑ 100%");
-  expect(screen.getAllByText("Trips checked 35 · Passed 28")).toHaveLength(2);
+  expect(figures()).toHaveTextContent(
+    "Campaign performance280↑ 100%Up 100 percent on the 7 days before",
+  );
+  for (const [label, value] of [
+    ["Trips checked", "35"],
+    ["Trips passed", "28"],
+  ] as const)
+    expect(screen.getAllByText(label).map((term) => term.nextSibling!.textContent)).toEqual([
+      value,
+      value,
+    ]);
   expect(figures()).toHaveTextContent("left of ₦1,000");
   expect(figures()).toHaveTextContent("left of US$2,000");
 });

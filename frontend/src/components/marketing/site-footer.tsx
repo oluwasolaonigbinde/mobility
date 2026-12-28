@@ -2,8 +2,8 @@ import { CONTACT, CTA, FOOTER, NAV, ROUTES } from "@/lib/marketing/site";
 import { Wordmark } from "./wordmark";
 
 /**
- * Footer: the reversed logo lockup, the same navigation as the header, and the
- * three official contact details from the brand document.
+ * Footer: the reversed logo lockup, the same navigation and actions as the
+ * header, and the official email address and social handle from the brand document.
  *
  * The social handle is rendered as plain text, not a link. The brand document
  * gives the handle but no platform and no profile URL, and inventing one would
@@ -31,15 +31,20 @@ export function SiteFooter() {
               {item.label}
             </a>
           ))}
-          <a className="hover:text-terrax-gold block transition-colors" href={ROUTES.signIn}>
-            {CTA.signIn}
-          </a>
-          <a
-            className="hover:text-terrax-gold block transition-colors"
-            href={ROUTES.driverApplication}
-          >
-            {CTA.driver}
-          </a>
+          {[
+            { href: ROUTES.registerCompany, label: CTA.register },
+            { href: ROUTES.registerFleet, label: CTA.fleet },
+            { href: ROUTES.driverApplication, label: CTA.driver },
+            { href: ROUTES.signIn, label: CTA.signIn },
+          ].map((item) => (
+            <a
+              key={item.href}
+              className="hover:text-terrax-gold block transition-colors"
+              href={item.href}
+            >
+              {item.label}
+            </a>
+          ))}
         </nav>
 
         <div className="space-y-2 text-sm lg:text-right">
@@ -48,13 +53,6 @@ export function SiteFooter() {
             href={`mailto:${CONTACT.email}`}
           >
             {CONTACT.email}
-          </a>
-          <a
-            className="hover:text-terrax-gold block transition-colors"
-            href={CONTACT.siteUrl}
-            rel="noopener"
-          >
-            {CONTACT.siteLabel}
           </a>
           <span className="block">{CONTACT.socialHandle}</span>
         </div>

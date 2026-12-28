@@ -20,7 +20,7 @@ from conftest import (
     fetch_user_by_email,
 )
 from database_guards import lift_guards
-from payout_fixtures import sent_rows
+from payout_fixtures import price_at_nothing, sent_rows
 from sqlalchemy import select, update
 from test_campaign_assignments import PASSWORD
 from test_campaign_changes import _preview_and_confirm
@@ -894,6 +894,7 @@ def _end_and_earn(client, maker, driver, trip_id, amount: str, batches=()) -> No
                 now=row.ended_at,
                 upstream_facts={"route_replay": route_replay_assessment_facts(signature)},
             )
+            await price_at_nothing(session, row, analytics.id)
             entry = EarningsLedgerEntry(
                 payout_calculation_id=None,
                 driver_profile_id=row.driver_profile_id,

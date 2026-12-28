@@ -33,6 +33,8 @@ export interface LoadedDriverCampaignJourney {
   /** What the running job says once it was carried on to a later date. */
   extension: JobExtensionView | null;
   needsUsualAreas: boolean | null;
+  /** Offers to answer beside a job the driver already has. */
+  otherOffers: number;
   currentJobError?: string;
 }
 
@@ -190,6 +192,7 @@ export async function loadCampaignJourney(api: ApiClient): Promise<LoadedDriverC
       activeAssignment.state === "available" && activeAssignment.value.assignment
         ? jobExtension(activeAssignment.value.assignment)
         : null,
+    otherOffers: counts && (counts.active || counts.accepted) ? (counts.offered ?? 0) : 0,
     needsUsualAreas: profile.state === "available" ? !profile.value.usual_areas.length : null,
   };
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { DialogField } from "@/components/staff/action-dialog";
+import { DialogField, useConfirmWaits } from "@/components/staff/action-dialog";
 import { campaignArtworkAction, type ArtworkChoice } from "./actions";
 
 export interface Choice {
@@ -32,6 +32,7 @@ export function OfferFields({
     error?: string;
   }>();
   const artwork = loaded?.campaign === campaign ? loaded : undefined;
+  useConfirmWaits(Boolean(campaign) && !artwork);
 
   useEffect(() => {
     let live = true;

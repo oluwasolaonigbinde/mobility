@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ComplaintHelpPage } from "@/components/complaints/complainant-pages";
+import { CurrentJobProblem } from "@/components/driver/current-job-problem";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import { driverHelpPayText } from "@/lib/complaints/driver-help";
@@ -14,11 +15,14 @@ export default async function DriverHelpPage() {
   if (active.state === "auth") redirect("/login");
   const driverPayText = driverHelpPayText(active);
   return (
-    <>
-      {active.state === "unavailable" && active.message ? (
-        <p role="alert">{active.message}</p>
-      ) : null}
-      <ComplaintHelpPage party="driver" driverPayText={driverPayText} />
-    </>
+    <ComplaintHelpPage
+      party="driver"
+      driverPayText={driverPayText}
+      notice={
+        active.state === "unavailable" && active.message ? (
+          <CurrentJobProblem message={active.message} onHelp />
+        ) : null
+      }
+    />
   );
 }

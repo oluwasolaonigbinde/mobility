@@ -27,6 +27,8 @@ export interface ReviewRow {
   name: string;
   /** What is under review, in a few words. */
   what: string;
+  /** One more fact, on a line of its own. */
+  more?: string;
   href: string;
   /** When it started waiting (the server's own ordering key where it gives one). */
   at?: string;
@@ -88,10 +90,10 @@ const readers: Record<ReviewKind, Reader> = {
     return page(data, limit, (row) => ({
       id: row.id,
       kind: "cars",
-      name: row.driver_profile.full_name,
-      what: [row.plate_number, [row.make, row.model].filter(Boolean).join(" ")]
-        .filter(Boolean)
-        .join(" · "),
+      // The plate, as on the page it opens.
+      name: row.plate_number,
+      what: [row.make, row.model].filter(Boolean).join(" "),
+      more: row.driver_profile.full_name,
       href: `/admin/compliance/cars/${row.id}`,
       at: row.waiting_since ?? undefined,
       order: row.waiting_since ?? row.created_at,
@@ -106,10 +108,9 @@ const readers: Record<ReviewKind, Reader> = {
       kind: "artwork",
       // The artwork leads, as every other kind names its subject; its campaign beneath.
       name: row.creative.name?.trim() || "Artwork",
-      // The company only when the campaign's name does not already start with it.
-      what: [row.campaign_name, companyLine(row.campaign_name, row.organization.name)]
-        .filter(Boolean)
-        .join(" · "),
+      what: row.campaign_name,
+      // Only when the campaign's name does not already start with it.
+      more: companyLine(row.campaign_name, row.organization.name),
       href: `/admin/compliance/artwork/${row.creative.id}?campaign=${row.creative.campaign_id}`,
       at: row.creative.created_at,
       order: row.creative.created_at,
@@ -146,13 +147,8 @@ const readers: Record<ReviewKind, Reader> = {
       id: row.id,
       kind: "trips",
       name: row.driver_name ?? "Driver",
-      // No-break spaces keep "Trip Tue 1 Dec" on one line when the row wraps.
-      what: [
-        row.campaign_name,
-        row.trip_started_at ? `Trip ${shortDay(row.trip_started_at)}`.replace(/ /g, "\u00a0") : "",
-      ]
-        .filter(Boolean)
-        .join(" · "),
+      what: row.campaign_name ?? "",
+      more: row.trip_started_at ? `Trip ${shortDay(row.trip_started_at)}` : undefined,
       href: `/admin/compliance/trips/${row.id}`,
       at: row.detected_at,
       order: row.detected_at,

@@ -2,8 +2,8 @@ import { useFocusEffect } from "@react-navigation/native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, StyleSheet, View } from "react-native";
 import {
+  canCheckPhone,
   challengeExpiryTime,
-  phoneStatusLine,
   previousCodeClosed,
   shownCodeIsStale,
   withIssuedChallenge,
@@ -12,11 +12,13 @@ import {
 } from "@web/lib/driver/profile-views";
 import { Button } from "../../components/Button";
 import { Field } from "../../components/Field";
+import { FormMessage } from "../../components/FormMessage";
 import { Panel } from "../../components/Panel";
 import { AppText } from "../../components/Text";
+import { TextLink } from "../../components/TextLink";
 import { readContact, requestPhoneCode, savePhone } from "../../profile/profile-data";
 import { useApiClients } from "../../runtime/hooks";
-import { colors, fonts, radius, text } from "../../theme/tokens";
+import { colors, figure, fonts, text } from "../../theme/tokens";
 
 /**
  * The website's `profile/phone-verification.tsx`: save the number, ask for a code,
@@ -37,6 +39,7 @@ function PhoneVerificationForPhone({ savedPhone, onChanged }: { savedPhone: stri
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [expired, setExpired] = useState(false);
+  const [changing, setChanging] = useState(!savedPhone);
   const requestEpoch = useRef(0);
   const contactRead = useRef(0);
   const sending = useRef(false);
@@ -114,6 +117,7 @@ function PhoneVerificationForPhone({ savedPhone, onChanged }: { savedPhone: stri
     try {
       await savePhone(api, phone);
       setContact(await readContact(api));
+      setChanging(false);
       onChanged();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't save your number. Try again.");
@@ -143,62 +147,77 @@ function PhoneVerificationForPhone({ savedPhone, onChanged }: { savedPhone: stri
     }
   }
 
+  const verified = contact?.phone?.verified;
   return (
     <Panel>
-      <AppText variant="h3" style={styles.title}>
+      <AppText variant="h2" style={text.lg}>
         Phone number
       </AppText>
-      <View style={styles.form}>
-        <Field
-          label="Your phone number, including country code"
-          value={phone}
-          onChangeText={setPhone}
-          keyboardType="phone-pad"
-          autoComplete="tel"
-          textContentType="telephoneNumber"
-        />
-        <Button title={busy ? "Please wait…" : "Save phone number"} disabled={busy} onPress={() => void save()} />
-      </View>
-      {contact ? (
-        <AppText variant="small" style={styles.line}>
-          {phoneStatusLine(contact)}
-        </AppText>
+      {changing ? (
+        <View style={styles.form}>
+          <Field
+            label="Your phone number, including country code"
+            value={phone}
+            onChangeText={setPhone}
+            keyboardType="phone-pad"
+            autoComplete="tel"
+            textContentType="telephoneNumber"
+            hint={
+              !savedPhone && contact?.verification_available ? "Save your number before verifying it." : undefined
+            }
+          />
+          <Button title={busy ? "Saving…" : "Save phone number"} disabled={busy} onPress={() => void save()} />
+          {savedPhone ? (
+            <Button
+              title="Cancel"
+              variant="ghost"
+              disabled={busy}
+              onPress={() => {
+                setPhone(savedPhone);
+                setChanging(false);
+              }}
+            />
+          ) : null}
+        </View>
       ) : (
-        <AppText variant="muted" style={styles.line}>
-          Checking phone status…
-        </AppText>
+        <View style={styles.saved}>
+          <View style={styles.number}>
+            <AppText style={styles.digitsSaved}>{savedPhone}</AppText>
+            {contact ? (
+              <AppText variant="muted" style={verified ? styles.verified : null}>
+                {verified ? "Verified" : "Not verified"}
+              </AppText>
+            ) : error ? null : (
+              <AppText variant="muted">Checking phone status…</AppText>
+            )}
+          </View>
+          <TextLink
+            title="Change"
+            role="button"
+            accessibilityLabel="Change phone number"
+            disabled={busy}
+            onPress={() => setChanging(true)}
+          />
+        </View>
       )}
-      {contact?.verification_available && !contact.phone?.verified ? (
-        <Button
-          title="Verify my phone"
-          disabled={busy || !savedPhone}
-          onPress={() => void requestCode()}
-          style={styles.line}
-        />
-      ) : null}
       {expired || previousCodeClosed(contact) ? (
         <AppText variant="muted" style={styles.line}>
           Your previous code can no longer be used. Request another code.
         </AppText>
       ) : null}
-      {contact && !contact.phone?.verified ? (
-        <Button
-          title="Check verification status"
-          variant="ghost"
-          onPress={() => void checkStatus()}
-          style={styles.line}
-        />
+      {!changing && contact?.verification_available && !verified ? (
+        <Button title="Verify my phone" disabled={busy} onPress={() => void requestCode()} style={styles.line} />
       ) : null}
       {challenge ? (
         <View role="status" style={styles.code}>
           <AppText style={styles.digits}>{challenge.code}</AppText>
-          <AppText variant="small" style={styles.codeLine}>
+          <AppText variant="small" style={styles.line}>
             Send this code by WhatsApp or SMS to Terrax Media&apos;s number:{" "}
             <AppText style={styles.strong}>{challenge.terrax_number}</AppText>
           </AppText>
           <AppText variant="muted" style={styles.expiry}>
             Send it from your saved number. This code expires at {challengeExpiryTime(challenge.expires_at)} Nigeria
-            time (WAT). Terrax will record your message to verify your phone.
+            time (WAT). Terrax Media will record your message to verify your phone.
           </AppText>
           <Button
             title="Hide code"
@@ -207,27 +226,37 @@ function PhoneVerificationForPhone({ savedPhone, onChanged }: { savedPhone: stri
               hide();
               onChanged();
             }}
-            style={styles.codeLine}
+            style={styles.line}
           />
         </View>
       ) : null}
+      {contact && canCheckPhone(contact) ? (
+        <TextLink
+          title="Check verification status"
+          role="button"
+          onPress={() => void checkStatus()}
+          style={styles.check}
+        />
+      ) : null}
       {error ? (
-        <AppText role="alert" style={styles.error}>
-          {error}
-        </AppText>
+        <View style={styles.line}>
+          <FormMessage text={error} />
+        </View>
       ) : null}
     </Panel>
   );
 }
 
 const styles = StyleSheet.create({
-  title: { ...text.base, fontFamily: fonts.sansMedium },
   form: { marginTop: 16, gap: 12 },
   line: { marginTop: 12 },
-  code: { marginTop: 16, borderWidth: 1, borderColor: colors.edge, borderRadius: radius.lg, padding: 16 },
+  saved: { marginTop: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  number: { flexShrink: 1 },
+  digitsSaved: { ...text.base, ...figure, color: colors.ink },
+  verified: { color: colors.green },
+  code: { marginTop: 16, borderTopWidth: 1, borderTopColor: colors.edge, paddingTop: 16 },
   digits: { fontSize: 30, lineHeight: 36, letterSpacing: 6, fontFamily: "monospace", color: colors.ink },
-  codeLine: { marginTop: 12 },
   strong: { ...text.sm, fontFamily: fonts.sansSemibold, color: colors.ink },
   expiry: { marginTop: 8 },
-  error: { ...text.sm, marginTop: 12, color: colors.coral },
+  check: { marginTop: 4, alignSelf: "flex-start" },
 });

@@ -82,7 +82,7 @@ async function PayoutsHead({
     <header className="staff-head">
       <h1>Driver payouts</h1>
       <div className="staff-switch">
-        <p>{status ? switchSentence(status) : "Automatic payouts: unavailable."}</p>
+        <p>{status ? switchSentence(status) : "Couldn't load whether automatic payouts are on."}</p>
         {status && canSwitch ? (
           <ActionDialog
             label={status.paused ? "Resume" : "Pause"}

@@ -128,6 +128,47 @@ describe("the Back trail", () => {
     expect(tab.origin).toBe(INVOICES);
   });
 
+  it("leads back to the list after any number of reviews opened with the arrows", () => {
+    const REVIEWS = "/admin/compliance?kind=trips";
+    const tab = browser();
+    tab.go(REVIEWS);
+    tab.go("/admin/compliance/trips/t1");
+    tab.go("/admin/compliance/trips/t2");
+    tab.go("/admin/compliance/trips/t3");
+    expect(tab.origin).toBe(REVIEWS);
+    // The driver opened from a review is another page: Back returns to that review, then the list.
+    tab.go(DRIVER);
+    expect(tab.back()).toBe("/admin/compliance/trips/t3");
+    expect(tab.back()).toBe(REVIEWS);
+    // A review of another kind is not the next in this queue.
+    tab.go("/admin/compliance/trips/t1");
+    tab.go("/admin/compliance/drivers/d1");
+    expect(tab.origin).toBe("/admin/compliance/trips/t1");
+    // Opened from an address, the first review has no list behind it, and nor has the next.
+    tab.load("/admin/compliance/cars/v1");
+    tab.go("/admin/compliance/cars/v2");
+    expect(tab.origin).toBeUndefined();
+  });
+
+  it("takes an Inbox item back to the list, or to the company it was opened from", () => {
+    const LIST = "/admin/customer-service?type=complaints&status=waiting";
+    const COMPANY = "/admin/companies/o1?tab=messages";
+    const tab = browser();
+    tab.go(COMPANY);
+    tab.go("/admin/customer-service?open=m1");
+    expect(tab.origin).toBe(COMPANY);
+    // The next message, after this one is resolved.
+    tab.go("/admin/customer-service?open=m2");
+    expect(tab.origin).toBe(COMPANY);
+    tab.go(LIST);
+    tab.go(`${LIST}&open=m1`);
+    tab.go(`${LIST}&open=m2`);
+    expect(tab.origin).toBe(LIST);
+    tab.go("/admin/customer-service?type=enquiries");
+    tab.go("/admin/customer-service?type=enquiries&enquiry=e1");
+    expect(tab.origin).toBe("/admin/customer-service?type=enquiries");
+  });
+
   it("gives a pasted address or a new tab no origin, and a link from this tab one", () => {
     const tab = browser();
     tab.go(INVOICES);
