@@ -2688,6 +2688,7 @@ def test_admin_activation_then_driver_trip_uses_real_synthetic_authorities(
             "end_at": (now + timedelta(hours=1)).isoformat(),
             "budget_amount": "1000000.00",
             "daily_budget_amount": "100000.00",
+            "cars_wanted": 5,
         },
     )
     assert created_campaign.status_code == http_status.HTTP_201_CREATED
