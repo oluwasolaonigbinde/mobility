@@ -417,7 +417,10 @@ def seed_ping_graph(migration_url: str, *, future_straddling_at: datetime | None
         sessionmaker, owner_user_id=advertiser.id, legacy_schema=True
     )
     campaign = create_test_campaign(
-        sessionmaker, organization_id=organization.id, created_by_user_id=advertiser.id
+        sessionmaker,
+        organization_id=organization.id,
+        created_by_user_id=advertiser.id,
+        legacy_schema=True,
     )
     profile = create_test_driver_profile(sessionmaker, user_id=driver.id, legacy_schema=True)
     vehicle = create_test_vehicle(sessionmaker, driver_profile_id=profile.id)

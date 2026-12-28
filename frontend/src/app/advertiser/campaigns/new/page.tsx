@@ -118,6 +118,8 @@ export default async function NewCampaignPage({
         end_at: toLagosDatetimeLocal(data.end_at),
         budget_amount: data.budget_amount ?? "",
         daily_budget_amount: data.daily_budget_amount ?? "",
+        cars_wanted: data.cars_wanted?.toString() ?? "",
+        guarantee_wanted: data.guarantee_wanted,
       },
     };
     // Outside the try so its sign-in redirect is not swallowed.

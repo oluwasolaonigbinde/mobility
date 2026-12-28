@@ -1,6 +1,6 @@
 "use server";
 
-import { unstable_rethrow } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 
 import { z } from "zod";
 import { refresh } from "next/cache";
@@ -8,6 +8,7 @@ import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { publicActionError } from "@/lib/api/public-action-error";
 import { getSessionToken } from "@/lib/auth/session";
+import { isOutstandingInvoice } from "@/lib/billing/commercial-history";
 
 export interface CommercialActionState {
   error?: string;
@@ -18,7 +19,6 @@ export interface CommercialActionState {
 const commercialErrors = {
   CAMPAIGN_NOT_OPEN_FOR_QUOTATION:
     "This campaign can't take a quotation right now. Refresh the page.",
-  QUOTE_REQUEST_ALREADY_EXISTS: "A quotation request already exists for this campaign.",
   QUOTATION_REVISION_SUPERSEDED: "A newer quotation is available. Review it before accepting.",
   COMMERCIAL_TERMS_ALREADY_ACCEPTED: "This quotation was already accepted.",
   GUARANTEE_NO_LONGER_FITS:
@@ -41,34 +41,27 @@ function safeCommercialError(error: unknown, fallback: string) {
   return publicActionError(error, commercialErrors, fallback);
 }
 
-export async function requestQuoteAction(
-  _previous: CommercialActionState,
-  formData: FormData,
-): Promise<CommercialActionState> {
-  const parsed = campaignCommandSchema.safeParse({
-    campaignId: String(formData.get("campaign_id") ?? ""),
-  });
-  if (!parsed.success)
-    return { error: "This quotation request is invalid. Refresh and try again." };
+/** The invoice accepting these terms issued, so paying is the very next step. */
+async function invoiceToPay(
+  api: ReturnType<typeof createApiClient>,
+  campaignId: string,
+  termsId: string,
+) {
   try {
-    const api = createApiClient(await getSessionToken());
-    await api.POST("/api/v1/advertiser/campaigns/{campaign_id}/quote-request", {
-      params: { path: { campaign_id: parsed.data.campaignId } },
-      body: {
-        request_details: {
-          notes: String(formData.get("notes") ?? "").trim(),
-        },
-        guarantee: formData.get("guarantee") === "on",
-      },
+    const { data } = await api.GET("/api/v1/advertiser/campaigns/{campaign_id}/commercial", {
+      params: { path: { campaign_id: campaignId } },
     });
+    return data?.invoices?.find(
+      (invoice) => invoice.commercial_terms_id === termsId && isOutstandingInvoice(invoice),
+    )?.id;
   } catch (error) {
     unstable_rethrow(error);
-    return { error: safeCommercialError(error, "Could not request a quotation. Try again.") };
+    // The quotation is accepted either way: its page leads to the invoice.
+    return undefined;
   }
-  refresh();
-  return { done: "Quotation requested. You'll get a notification when it's ready." };
 }
 
+/** Accepts a quotation, then opens its invoice when there is one to pay. */
 export async function acceptQuoteAction(
   _previous: CommercialActionState,
   formData: FormData,
@@ -81,22 +74,27 @@ export async function acceptQuoteAction(
   if (!parsed.success) {
     return { error: "Tick the box to confirm you've reviewed the quotation." };
   }
+  const { campaignId, revisionId } = parsed.data;
+  const api = createApiClient(await getSessionToken());
+  let acceptedTerms: CommercialActionState["acceptedTerms"];
   try {
-    const api = createApiClient(await getSessionToken());
-    const { data } = await api.POST("/api/v1/advertiser/quotations/{revision_id}/accept", {
-      params: { path: { revision_id: parsed.data.revisionId } },
-      body: { acceptance_method: "in_platform" },
-    });
-    if (!data) return { error: "Your accepted quotation can't be shown right now. Try again." };
-    refresh();
-    return {
-      done: "Quotation accepted.",
-      acceptedTerms: data,
-    };
+    ({ data: acceptedTerms } = await api.POST(
+      "/api/v1/advertiser/quotations/{revision_id}/accept",
+      {
+        params: { path: { revision_id: revisionId } },
+        body: { acceptance_method: "in_platform" },
+      },
+    ));
   } catch (error) {
     unstable_rethrow(error);
     return { error: safeCommercialError(error, "Could not accept the quotation. Try again.") };
   }
+  if (!acceptedTerms)
+    return { error: "Your accepted quotation can't be shown right now. Try again." };
+  const invoiceId = await invoiceToPay(api, campaignId, acceptedTerms.id);
+  if (invoiceId) redirect(`/advertiser/billing/${campaignId}/invoices/${invoiceId}`);
+  refresh();
+  return { done: "Quotation accepted.", acceptedTerms };
 }
 
 export async function acceptExpeditedWaiverAction(

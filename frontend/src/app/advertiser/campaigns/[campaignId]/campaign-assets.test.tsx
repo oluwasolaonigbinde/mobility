@@ -61,7 +61,7 @@ it("shows current image, upload date, approval and the actual artwork on the van
   const { container } = render(await CampaignAssets(props()));
   expect(screen.getByRole("link", { name: "Add another artwork" })).toHaveAttribute(
     "href",
-    "/advertiser/campaigns/new?campaignId=campaign",
+    "/advertiser/campaigns/new?campaignId=campaign&step=artwork",
   );
   const artworkURL = new URL(
     screen.getByRole("img", { name: "Wuse lunch rush artwork" }).getAttribute("src")!,

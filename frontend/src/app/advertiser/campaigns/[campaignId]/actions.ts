@@ -7,7 +7,7 @@ import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { publicActionError } from "@/lib/api/public-action-error";
 import { getSessionToken } from "@/lib/auth/session";
-import { campaignBasicsSchema, toApiDatetime } from "@/lib/campaigns/schema";
+import { GUARANTEE_NEEDS_CARS, campaignBasicsSchema, toApiDatetime } from "@/lib/campaigns/schema";
 
 const submitSchema = z.object({
   campaignId: z.string().uuid(),
@@ -82,7 +82,7 @@ const campaignActionErrors = {
   CAMPAIGN_CHANGE_RETRY_CONFLICT: "This confirmation no longer matches the preview. Preview again.",
   CAMPAIGN_REVIEW_STATE_CONFLICT: "The campaign's status changed. Refresh and try again.",
   CAMPAIGN_INCOMPLETE_FOR_REVIEW:
-    "Add start and end dates, a total budget and at least one main area before submitting for review.",
+    "Add start and end dates, a total budget, the number of cars and at least one main area before submitting for review.",
   CREATIVE_REVIEW_STATE_CONFLICT: "This artwork has changed. Refresh the page and try again.",
   CREATIVE_FILE_NOT_CLEARED: "Your artwork file isn't ready yet.",
 } as const;
@@ -112,6 +112,8 @@ const EDITABLE_FIELDS = [
   "end_at",
   "budget_amount",
   "daily_budget_amount",
+  "cars_wanted",
+  "guarantee_wanted",
 ] as const;
 
 const campaignEditErrors = {
@@ -121,6 +123,7 @@ const campaignEditErrors = {
     "Your advertiser access is unavailable. Ask Terrax Media to check your account.",
   INVALID_CAMPAIGN_BUDGET: "The daily budget cannot exceed the total budget.",
   INVALID_CAMPAIGN_DATES: "The campaign start must be before its end.",
+  INVALID_CAMPAIGN_GUARANTEE: GUARANTEE_NEEDS_CARS,
   INVALID_CAMPAIGN_UPDATE: "Check the campaign details and try again.",
 } as const;
 
@@ -140,7 +143,10 @@ export async function updateCampaignDetailsAction(
   const submitted = Object.fromEntries(
     EDITABLE_FIELDS.map((field) => [field, String(formData.get(field) ?? "")]),
   ) as Record<(typeof EDITABLE_FIELDS)[number], string>;
-  const parsed = campaignBasicsSchema.safeParse(submitted);
+  const parsed = campaignBasicsSchema.safeParse({
+    ...submitted,
+    guarantee_wanted: submitted.guarantee_wanted === "on",
+  });
   if (!parsed.success) {
     return {
       error: parsed.error.issues[0]?.message ?? "Check the campaign details.",
@@ -154,7 +160,7 @@ export async function updateCampaignDetailsAction(
     return { error: "Change at least one detail before saving.", values: submitted };
   }
   const values = parsed.data;
-  const body: Record<string, string | null> = {};
+  const body: Record<string, string | number | boolean | null> = {};
   for (const field of changed) {
     if (field === "name") body.name = values.name;
     else if (field === "start_at" || field === "end_at")

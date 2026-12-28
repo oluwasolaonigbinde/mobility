@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
-from conftest import auth_headers
+from conftest import auth_headers, quotation_request
 from sqlalchemy import func, select
 from test_commercial_terms import _commercial_fixture
 from test_invoices import _issuer
@@ -19,7 +19,6 @@ from app.models.billing import (
     CommercialQuotationRevision,
     InvoiceNumberSequence,
     IssuerVerificationStatus,
-    QuoteRequestSource,
 )
 from app.models.campaign import Campaign
 from app.models.notification import Notification
@@ -33,12 +32,8 @@ def test_revision_waiting_on_acceptance_refuses_without_a_new_notice(db_sessionm
 
     async def exercise():
         async with db_sessionmaker() as setup:
-            request = await quotes.request_custom_quote(
-                setup,
-                campaign_id=campaign.id,
-                actor_user_id=owner.id,
-                source=QuoteRequestSource.IN_PLATFORM,
-                request_details={},
+            request = await quotation_request(
+                setup, campaign_id=campaign.id, actor_user_id=owner.id
             )
             values = dict(
                 quote_request_id=request.id,

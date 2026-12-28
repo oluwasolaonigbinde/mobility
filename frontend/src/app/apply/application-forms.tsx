@@ -83,8 +83,8 @@ export function DriverApplicationForms({
           Get a new link
         </AuthLink>
         {fleet ? null : (
-          <AuthLink href="/register/fleet" question="Do you own a fleet?">
-            Register your fleet
+          <AuthLink href="/register" question="Not what you need?">
+            See every way to register
           </AuthLink>
         )}
       </div>

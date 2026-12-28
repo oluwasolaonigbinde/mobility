@@ -158,9 +158,11 @@ AUDITED = {
     ),
     ("PATCH", "/api/v1/advertiser/campaigns/{campaign_id}"): "advertiser.campaign.updated",
     ("POST", "/api/v1/advertiser/campaigns/{campaign_id}/submit"): (
-        "advertiser.campaign.submitted_for_review"
+        "advertiser.campaign.submitted_for_review|advertiser.campaign_creative.submitted_for_review"
     ),
-    ("POST", "/api/v1/admin/campaigns/{campaign_id}/approve"): "admin.campaign.approved",
+    ("POST", "/api/v1/admin/campaigns/{campaign_id}/approve"): (
+        "admin.campaign.approved|commercial.quote_request.created"
+    ),
     ("POST", "/api/v1/admin/campaigns/{campaign_id}/reject"): "admin.campaign.rejected",
     # The preference change is an organization-authority mutation and is
     # audited atomically by the notification-preference service.
@@ -322,11 +324,8 @@ AUDITED = {
         "PATCH",
         "/api/v1/admin/advertiser-organizations/{organization_id}/company",
     ): "advertiser_company_profile.updated",
-    ("POST", "/api/v1/advertiser/campaigns/{campaign_id}/quote-request"): (
-        "commercial.quote_request.created"
-    ),
     ("POST", "/api/v1/admin/campaigns/{campaign_id}/quote-request"): (
-        "commercial.quote_request.created"
+        "commercial.quote_request.created|commercial.quote_request.recorded_external"
     ),
     ("POST", "/api/v1/admin/quote-requests/{quote_request_id}/revisions"): (
         "commercial.quotation_revision.recorded"

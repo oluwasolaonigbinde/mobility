@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Field, TextareaField } from "@/components/ui/field";
+import { GuaranteeChoice } from "@/components/campaigns/guarantee-choice";
 import { updateCampaignDetailsAction, type CampaignEditState } from "../actions";
 
 export interface CampaignEditDefaults {
@@ -13,6 +14,9 @@ export interface CampaignEditDefaults {
   end_at: string;
   budget_amount: string;
   daily_budget_amount: string;
+  cars_wanted: string;
+  /** "on" when ticked, as the form sends it. */
+  guarantee_wanted: string;
 }
 
 const initialState: CampaignEditState = {};
@@ -72,6 +76,13 @@ export function CampaignEditForm({
           defaultValue={shown.daily_budget_amount}
         />
       </div>
+      <Field
+        label="Number of cars"
+        name="cars_wanted"
+        inputMode="numeric"
+        defaultValue={shown.cars_wanted}
+      />
+      <GuaranteeChoice name="guarantee_wanted" defaultChecked={shown.guarantee_wanted === "on"} />
       {state.error ? (
         <p role="alert" className="text-coral text-sm">
           {state.error}

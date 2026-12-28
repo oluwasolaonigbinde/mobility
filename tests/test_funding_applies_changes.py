@@ -15,12 +15,13 @@ from conftest import (
     create_test_driver_profile,
     create_test_user,
     create_test_vehicle,
+    quotation_request,
 )
 from invoice_helpers import approve_funding, pay
 from test_campaign_changes import _service_confirmation_payload as confirmation
 from test_campaign_changes import change_graph
 
-from app.models.billing import AcceptanceMethod, QuoteRequestSource
+from app.models.billing import AcceptanceMethod
 from app.models.campaign import Campaign
 from app.models.campaign_assignment import CampaignAssignmentStatus
 from app.models.campaign_change import CampaignChangeRequest
@@ -35,7 +36,6 @@ from app.services.billing.authority import (
 from app.services.billing.quotes import (
     accept_quotation_revision,
     record_quotation_revision,
-    request_custom_quote,
 )
 from app.services.campaign_changes import (
     FUNDING_STALE_REASON,
@@ -111,12 +111,8 @@ class World:
     def pay_in_full(self):
         async def accept():
             async with self.maker() as session:
-                quote = await request_custom_quote(
-                    session,
-                    campaign_id=self.campaign.id,
-                    actor_user_id=self.advertiser.id,
-                    source=QuoteRequestSource.IN_PLATFORM,
-                    request_details={"synthetic_test": True},
+                quote = await quotation_request(
+                    session, campaign_id=self.campaign.id, actor_user_id=self.advertiser.id
                 )
                 revision = await record_quotation_revision(
                     session,

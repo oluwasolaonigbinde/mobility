@@ -18,7 +18,7 @@ import { vatRateToPercentage } from "@/lib/billing/vat-percentage";
 import type { StaffAccess } from "@/lib/staff/access";
 import { NONE } from "@/lib/staff/none";
 import { formatDay } from "@/lib/format";
-import { plural, shortDay } from "@/lib/staff/format";
+import { askedFor, plural, shortDay } from "@/lib/staff/format";
 import {
   changeDeadline,
   driverPayNeeded,
@@ -716,9 +716,10 @@ function Figures({
   );
 }
 
-function advertiserNote({ quote_request }: Commercial): string | undefined {
-  const note = quote_request?.request_details?.notes;
-  return typeof note === "string" && note.trim() ? note.trim() : undefined;
+/** What the advertiser asked for, as it stood when Finance was asked for the price. */
+function requested({ quote_request }: Commercial): string | undefined {
+  const { cars, guarantee } = quote_request?.request_details ?? {};
+  return typeof cars === "number" ? askedFor(cars, guarantee === true) : undefined;
 }
 
 function QuotationFacts({
@@ -730,10 +731,9 @@ function QuotationFacts({
   count?: components["schemas"]["StaffCampaignGuaranteeRead"];
 }) {
   const quote = commercial.terms ?? commercial.revisions.at(-1);
-  const asked = advertiserNote(commercial);
-  const guarantee = commercial.quote_request?.request_details?.guarantee === true;
+  const asked = requested(commercial);
   const agreed = quotedGuarantee(commercial.terms);
-  if (!quote && !asked && !guarantee)
+  if (!quote && !asked)
     return (
       <Empty>
         {commercial.quote_request
@@ -744,17 +744,7 @@ function QuotationFacts({
   return (
     <Facts
       items={[
-        ...(asked
-          ? [
-              {
-                label: "Advertiser's note",
-                value: <span className="whitespace-pre-line">{asked}</span>,
-              },
-            ]
-          : []),
-        ...(guarantee
-          ? [{ label: "Advertiser asked for", value: "Guaranteed cars and days, at double price" }]
-          : []),
+        ...(asked ? [{ label: "Advertiser asked for", value: asked }] : []),
         ...(quote
           ? [
               ...priceFacts(quote),
@@ -806,7 +796,7 @@ function QuotationDialog({
     });
   const scope = latest?.production_scope ?? {};
   const guarantee = quotedGuarantee(latest);
-  const note = advertiserNote(commercial);
+  const asked = requested(commercial);
   return (
     <ActionDialog
       label={label}
@@ -815,9 +805,7 @@ function QuotationDialog({
       description={
         <>
           The advertiser must pay the full price before printing starts.
-          {note ? (
-            <span className="mt-2 block whitespace-pre-line">Advertiser&apos;s note: {note}</span>
-          ) : null}
+          {asked ? <span className="mt-2 block">The advertiser asked for {asked}.</span> : null}
         </>
       }
       confirmLabel="Send quotation"

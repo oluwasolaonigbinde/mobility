@@ -13,13 +13,14 @@ from conftest import (
     create_test_user,
     create_test_vehicle,
     fetch_audit_events,
+    quotation_request,
 )
 from database_guards import lift_guards
 from invoice_helpers import approve_funding, pay
 from sqlalchemy import func, select
 
 from app.models.audit import AuditEvent
-from app.models.billing import AcceptanceMethod, QuoteRequestSource
+from app.models.billing import AcceptanceMethod
 from app.models.campaign import Campaign, CampaignStatus
 from app.models.campaign_assignment import CampaignAssignmentStatus
 from app.models.campaign_change import CampaignChangeRequest, CampaignChangeRevision
@@ -34,7 +35,6 @@ from app.services.billing.authority import (
 from app.services.billing.quotes import (
     accept_quotation_revision,
     record_quotation_revision,
-    request_custom_quote,
 )
 from app.services.campaign_changes import (
     decide_campaign_change,
@@ -598,12 +598,8 @@ def test_funding_and_change_approval_serialize_without_overauthorization_pg(
                     campaign_window_frozen=True,
                 )
             )
-            quote = await request_custom_quote(
-                session,
-                campaign_id=campaign.id,
-                actor_user_id=advertiser.id,
-                source=QuoteRequestSource.IN_PLATFORM,
-                request_details={"synthetic_test": True},
+            quote = await quotation_request(
+                session, campaign_id=campaign.id, actor_user_id=advertiser.id
             )
             revision = await record_quotation_revision(
                 session,

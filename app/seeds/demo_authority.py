@@ -333,15 +333,22 @@ async def seed_campaign_financials(
         ReceiptLifecycleEvent,
     )
 
-    if await session.scalar(
-        select(CommercialQuoteRequest.id).where(
+    # Approving a campaign makes its request (D241); one with a quotation is already seeded.
+    request = await session.scalar(
+        select(CommercialQuoteRequest).where(
             CommercialQuoteRequest.campaign_id == campaign.id,
             CommercialQuoteRequest.design_change_id.is_(None),
         )
+    )
+    if request is not None and await session.scalar(
+        select(CommercialQuotationRevision.id)
+        .where(CommercialQuotationRevision.quote_request_id == request.id)
+        .limit(1)
     ):
         return
     from app.models.organization import AdvertiserOrganization
     from app.services.billing.invoices import _customer_snapshot, issuer_snapshot
+    from app.services.billing.quotes import campaign_wishes
 
     organization = await session.get(AdvertiserOrganization, campaign.organization_id)
     organization.billing_contact_name = organization.billing_contact_name or advertiser.full_name
@@ -364,15 +371,16 @@ async def seed_campaign_financials(
             "amount": str(net),
         }
     ]
-    request = CommercialQuoteRequest(
-        campaign_id=campaign.id,
-        organization_id=campaign.organization_id,
-        source="in_platform",
-        request_details={"notes": "Please quote for weekday visibility around the selected areas."},
-        requested_by_user_id=advertiser.id,
-        requested_at=at,
-    )
-    session.add(request)
+    if request is None:
+        request = CommercialQuoteRequest(
+            campaign_id=campaign.id,
+            organization_id=campaign.organization_id,
+            source="in_platform",
+            request_details=campaign_wishes(campaign),
+            requested_by_user_id=advertiser.id,
+        )
+        session.add(request)
+    request.requested_at = at
     await session.flush()
     common = dict(
         campaign_id=campaign.id,

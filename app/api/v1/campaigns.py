@@ -117,6 +117,8 @@ def campaign_response(campaign: Campaign) -> CampaignRead:
         end_at=campaign.end_at,
         budget_amount=campaign.budget_amount,
         daily_budget_amount=campaign.daily_budget_amount,
+        cars_wanted=campaign.cars_wanted,
+        guarantee_wanted=campaign.guarantee_wanted,
         currency=campaign.currency,
         metadata=campaign.campaign_metadata,
         created_at=campaign.created_at,

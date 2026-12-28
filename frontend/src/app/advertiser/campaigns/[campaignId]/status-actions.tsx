@@ -10,9 +10,12 @@ import { submitCampaignForReviewAction, type CampaignReviewActionState } from ".
 export function StatusActions({
   campaignId,
   status,
+  ready,
 }: {
   campaignId: string;
   status: "draft" | "rejected";
+  /** Nothing that review needs is missing. */
+  ready: boolean;
 }) {
   const initialState: CampaignReviewActionState = {};
   const [state, formAction, pending] = useActionState(submitCampaignForReviewAction, initialState);
@@ -20,13 +23,15 @@ export function StatusActions({
     <form action={formAction} className="grid gap-3">
       <input type="hidden" name="campaign_id" value={campaignId} />
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" disabled={pending} className="w-full sm:w-auto">
-          {pending
-            ? "Submitting…"
-            : status === "rejected"
-              ? "Resubmit for review"
-              : "Submit for review"}
-        </Button>
+        {ready ? (
+          <Button type="submit" disabled={pending} className="w-full sm:w-auto">
+            {pending
+              ? "Submitting…"
+              : status === "rejected"
+                ? "Resubmit for review"
+                : "Submit for review"}
+          </Button>
+        ) : null}
         <Link href={`/advertiser/campaigns/${campaignId}/edit`} className={buttonClass("ghost")}>
           Edit details
         </Link>

@@ -55,18 +55,10 @@ describe("sign-in page", () => {
     expect(backdrop?.querySelector("a, button, input")).toBeNull();
   });
 
-  it("shows drivers, companies and fleets where to join", async () => {
+  it("has one way to register, whoever it is", async () => {
     await open();
-    expect(screen.getByText("New to Cardvert?")).toBeVisible();
-    expect(screen.getByRole("link", { name: "Apply to drive" })).toHaveAttribute("href", "/apply");
-    expect(screen.getByRole("link", { name: "Register your company" })).toHaveAttribute(
-      "href",
-      "/register",
-    );
-    expect(screen.getByRole("link", { name: "Register your fleet" })).toHaveAttribute(
-      "href",
-      "/register/fleet",
-    );
+    expect(screen.getByText(/New to Cardvert\?/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Register" })).toHaveAttribute("href", "/register");
   });
 
   it("drives every vehicle along a drawn road, both ways, and stops them for reduced motion", async () => {

@@ -11,10 +11,12 @@ from uuid import uuid4
 import pytest
 from conftest import (
     auth_headers,
+    create_quotation_request,
     create_test_campaign,
     create_test_campaign_zone,
     create_test_organization,
     create_test_user,
+    quotation_request,
 )
 from sqlalchemy import func, select
 from test_invoices import _issuer
@@ -39,8 +41,8 @@ from app.services.billing.gateway import (
 )
 from app.services.billing.quotes import (
     accept_quotation_revision,
+    record_external_quote_request,
     record_quotation_revision,
-    request_custom_quote,
 )
 
 NOT_OPEN = "CAMPAIGN_NOT_OPEN_FOR_QUOTATION"
@@ -114,18 +116,17 @@ def _counts(db_sessionmaker, campaign_id) -> tuple[int, int, int, int]:
     [CampaignStatus.DRAFT, CampaignStatus.PENDING_REVIEW, CampaignStatus.REJECTED],
 )
 def test_no_quotation_is_requested_before_approval(db_client, db_sessionmaker, status):
-    """T1: neither the advertiser nor staff acting for the company can ask for a
-    quotation on a campaign staff have not approved; nothing is saved."""
-    admin, owner, organization = _people(db_sessionmaker, status.value)
+    """T1: staff can't record a quotation agreed elsewhere on a campaign they have not
+    approved; nothing is saved."""
+    admin, _, organization = _people(db_sessionmaker, status.value)
     campaign = _campaign(db_sessionmaker, admin, organization, status)
-    body = {"request_details": {"notes": "Soon"}}
-    for path, email in (
-        (f"/api/v1/advertiser/campaigns/{campaign.id}/quote-request", owner.email),
-        (f"/api/v1/admin/campaigns/{campaign.id}/quote-request", admin.email),
-    ):
-        refused = db_client.post(path, headers=auth_headers(db_client, email), json=body)
-        assert refused.status_code == 409, (path, refused.text)
-        assert refused.json()["error"]["code"] == NOT_OPEN
+    refused = db_client.post(
+        f"/api/v1/admin/campaigns/{campaign.id}/quote-request",
+        headers=auth_headers(db_client, admin.email),
+        json={"request_details": {"notes": "Soon"}},
+    )
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["error"]["code"] == NOT_OPEN
     assert _counts(db_sessionmaker, campaign.id) == (0, 0, 0, 0)
 
 
@@ -147,12 +148,8 @@ def test_a_cancelled_or_finished_campaign_takes_no_quotation_step(
             )
             requests = {}
             for campaign in (answered, waiting):
-                requests[campaign.id] = await request_custom_quote(
-                    session,
-                    campaign_id=campaign.id,
-                    actor_user_id=owner.id,
-                    source=QuoteRequestSource.IN_PLATFORM,
-                    request_details={},
+                requests[campaign.id] = await quotation_request(
+                    session, campaign_id=campaign.id, actor_user_id=owner.id
                 )
             revision = await record_quotation_revision(
                 session,
@@ -206,12 +203,8 @@ def test_an_accepted_quotation_replays_after_the_campaign_closes(db_sessionmaker
 
     async def accepted():
         async with db_sessionmaker() as session:
-            request = await request_custom_quote(
-                session,
-                campaign_id=campaign.id,
-                actor_user_id=owner.id,
-                source=QuoteRequestSource.IN_PLATFORM,
-                request_details={},
+            request = await quotation_request(
+                session, campaign_id=campaign.id, actor_user_id=owner.id
             )
             revision = await record_quotation_revision(
                 session,
@@ -247,7 +240,7 @@ def test_an_accepted_quotation_replays_after_the_campaign_closes(db_sessionmaker
 
 
 def test_journey_approval_then_quotation_payment_and_refund(db_client, db_sessionmaker, settings):
-    """T3: submit, approve, request, quote, accept (the invoice is issued),
+    """T3: submit, approve (which asks for the quotation), quote, accept (the invoice is issued),
     a confirmed online payment, then cancellation: the refund is due and is
     recorded."""
     admin, owner, organization = _people(db_sessionmaker, "journey")
@@ -273,12 +266,12 @@ def test_journey_approval_then_quotation_payment_and_refund(db_client, db_sessio
 
     own = f"/advertiser/campaigns/{campaign.id}"
     post(f"{own}/submit", owner_headers)
-    early = db_client.post(
-        f"/api/v1{own}/quote-request", headers=owner_headers, json={"request_details": {}}
-    )
-    assert early.json()["error"]["code"] == NOT_OPEN
+    assert _counts(db_sessionmaker, campaign.id) == (0, 0, 0, 0)
     post(f"/admin/campaigns/{campaign.id}/approve", admin_headers)
-    request = post(f"{own}/quote-request", owner_headers, 201, request_details={})
+    request = db_client.get(f"/api/v1{own}/commercial", headers=owner_headers).json()[
+        "quote_request"
+    ]
+    assert request["request_details"] == {"cars": 5, "guarantee": False}
     quoted = post(f"/admin/quote-requests/{request['id']}/revisions", admin_headers, 201, **QUOTE)
     terms = post(f"/advertiser/quotations/{quoted['id']}/accept", owner_headers)
     assert _counts(db_sessionmaker, campaign.id) == (1, 1, 1, 1)
@@ -372,12 +365,8 @@ def test_finance_quote_queue_lists_only_requests_on_open_campaigns(db_client, db
             ids = {}
             for campaign in (open_campaign, cancelled, finished):
                 ids[campaign.id] = (
-                    await request_custom_quote(
-                        session,
-                        campaign_id=campaign.id,
-                        actor_user_id=owner.id,
-                        source=QuoteRequestSource.IN_PLATFORM,
-                        request_details={},
+                    await quotation_request(
+                        session, campaign_id=campaign.id, actor_user_id=owner.id
                     )
                 ).id
             # A development record made before D220, written straight to the table.
@@ -419,14 +408,19 @@ def test_finance_quote_queue_lists_only_requests_on_open_campaigns(db_client, db
 
 
 def test_the_approval_email_names_the_next_step():
-    """D220: approval is when the advertiser can ask for the quotation."""
+    """D241: approval asked for the quotation, unless the campaign's dates had passed."""
     from app.models.notification import NotificationType
     from app.services.email_templates import render_email_template
 
-    email = render_email_template(NotificationType.CAMPAIGN_APPROVED.value, "v1", {})
-    assert email.text_body.startswith(
-        "Your campaign has been approved. Sign in to request your quotation."
+    def text(**payload):
+        key = NotificationType.CAMPAIGN_APPROVED.value
+        return render_email_template(key, "v1", payload).text_body
+
+    assert text(quotation_requested=True).startswith(
+        "Your campaign has been approved. We're preparing your quotation and will email you "
+        "when it's ready."
     )
+    assert "quotation" not in text(quotation_requested=False)
 
 
 async def _cancel_held_open(maker, campaign_id):
@@ -445,11 +439,12 @@ async def _cancel_held_open(maker, campaign_id):
 
 
 def test_a_quotation_request_waits_for_a_cancellation_in_progress(postgis_db_sessionmaker):
-    """Review fix: the request locks the campaign like cancellation does, so a
-    cancellation committing during the request leaves no request behind."""
+    """Review fix: recording an outside agreement locks the campaign like cancellation
+    does, so a cancellation committing meanwhile leaves the request as it was."""
     maker = postgis_db_sessionmaker
     admin, owner, organization = _people(maker, "request-race")
     campaign = _campaign(maker, admin, organization, CampaignStatus.APPROVED)
+    create_quotation_request(maker, campaign_id=campaign.id, actor_user_id=owner.id)
 
     async def race():
         cancelling = await _cancel_held_open(maker, campaign.id)
@@ -457,12 +452,8 @@ def test_a_quotation_request_waits_for_a_cancellation_in_progress(postgis_db_ses
         async def request():
             async with maker() as session:
                 try:
-                    await request_custom_quote(
-                        session,
-                        campaign_id=campaign.id,
-                        actor_user_id=owner.id,
-                        source=QuoteRequestSource.IN_PLATFORM,
-                        request_details={},
+                    await record_external_quote_request(
+                        session, campaign_id=campaign.id, actor_user_id=admin.id, request_details={}
                     )
                     await session.commit()
                     return "requested"
@@ -476,8 +467,16 @@ def test_a_quotation_request_waits_for_a_cancellation_in_progress(postgis_db_ses
         await cancelling.close()
         return waited, await task
 
+    async def source():
+        async with maker() as session:
+            return await session.scalar(
+                select(CommercialQuoteRequest.source).where(
+                    CommercialQuoteRequest.campaign_id == campaign.id
+                )
+            )
+
     assert asyncio.run(race()) == (True, NOT_OPEN)
-    assert _counts(maker, campaign.id) == (0, 0, 0, 0)
+    assert asyncio.run(source()) == "in_platform"
 
 
 def test_finance_invoice_issue_waits_for_a_cancellation_in_progress(

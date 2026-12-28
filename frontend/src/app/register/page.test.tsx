@@ -4,18 +4,30 @@ import { expect, it, vi } from "vitest";
 
 const register = vi.hoisted(() => vi.fn());
 vi.mock("./actions", () => ({ registerCompanyAction: register }));
+import RegisterCompanyPage from "./company/page";
 import RegisterFleetPage from "./fleet/page";
-import RegisterCompanyPage from "./page";
+import RegisterPage from "./page";
+
+it("asks who is registering and opens the form for them", () => {
+  render(<RegisterPage />);
+  expect(screen.getByRole("heading", { name: "Register with Cardvert" })).toBeVisible();
+  for (const [name, href] of [
+    [/^Register your company/, "/register/company"],
+    [/^Apply to drive/, "/apply"],
+    [/^Register your fleet/, "/register/fleet"],
+    [/^Sign in/, "/login"],
+  ] as const)
+    expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
+});
 
 it("asks for the four details, then only says to check the email", async () => {
   register.mockResolvedValue({ sentTo: "ada@sunrise.example" });
   render(<RegisterCompanyPage />);
   expect(screen.getByRole("heading", { name: "Register your company" })).toBeVisible();
   expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
-  expect(screen.getByText(/Do you own a fleet\?/)).toBeVisible();
-  expect(screen.getByRole("link", { name: "Register your fleet" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "See every way to register" })).toHaveAttribute(
     "href",
-    "/register/fleet",
+    "/register",
   );
   for (const label of ["Company name", "Your name", "Email", "Phone"]) {
     expect(screen.getByLabelText(label)).toBeRequired();
@@ -37,7 +49,7 @@ it("asks for the four details, then only says to check the email", async () => {
   // The page is about the email now, not about registering.
   expect(screen.getByRole("heading", { level: 1, name: "Check your email" })).toBeVisible();
   expect(screen.queryByText(/For companies that want to advertise/)).toBeNull();
-  expect(screen.queryByText(/Already registered|Do you own a fleet/)).toBeNull();
+  expect(screen.queryByText(/Already registered|Not what you need/)).toBeNull();
 });
 
 it("asks only for the email again when it was the wrong one", async () => {
@@ -59,13 +71,12 @@ it("asks only for the email again when it was the wrong one", async () => {
 });
 
 it.each([
-  ["advertiser", RegisterCompanyPage, "Register your company", "Register your fleet"],
-  ["fleet", RegisterFleetPage, "Register your fleet", "Register your company"],
-])("registers as the page says: %s", async (kind, Page, heading, other) => {
+  ["advertiser", RegisterCompanyPage, "Register your company"],
+  ["fleet", RegisterFleetPage, "Register your fleet"],
+])("registers as the page says: %s", async (kind, Page, heading) => {
   register.mockReset().mockResolvedValue({ sentTo: "ada@sunrise.example" });
   render(<Page />);
   expect(screen.getByRole("heading", { name: heading })).toBeVisible();
-  expect(screen.getByRole("link", { name: other })).toBeVisible();
   await userEvent.click(screen.getByRole("button", { name: "Register" }));
   expect(await screen.findByRole("status")).toBeVisible();
   expect(register.mock.calls[0]![0]).toBe(kind);

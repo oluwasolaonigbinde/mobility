@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, type ReactNode } from "react";
+import { useActionState, useState } from "react";
 import Link from "next/link";
 import { AuthLink, AuthPage } from "@/components/auth/auth-page";
 import { Button } from "@/components/ui/button";
@@ -17,13 +17,10 @@ export function RegisterForm({
   kind,
   title,
   intro,
-  otherForm,
 }: {
   kind: CompanyKind;
   title: string;
   intro: string;
-  /** Where the other kind of company registers. */
-  otherForm: ReactNode;
 }) {
   const [state, action, pending] = useActionState(
     registerCompanyAction.bind(null, kind),
@@ -65,7 +62,9 @@ export function RegisterForm({
           <AuthLink href="/login" question="Already registered?">
             Sign in
           </AuthLink>
-          {otherForm}
+          <AuthLink href="/register" question="Not what you need?">
+            See every way to register
+          </AuthLink>
         </>
       }
     >

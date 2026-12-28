@@ -9,6 +9,7 @@ from uuid import uuid4
 import pytest
 from conftest import (
     auth_headers,
+    create_quotation_request,
     create_test_campaign,
     create_test_campaign_assignment,
     create_test_driver_profile,
@@ -74,20 +75,17 @@ def quote(db_client, db_sessionmaker) -> SimpleNamespace:
         campaign_status=CampaignStatus.APPROVED,
         start_at=monday(1),
         end_at=monday(5),
+        guarantee_wanted=True,
     )
     headers = auth_headers(db_client, owner.email, PASSWORD)
-    asked = db_client.post(
-        f"{API}/advertiser/campaigns/{campaign.id}/quote-request",
-        headers=headers,
-        json={"request_details": {"notes": "Soon"}, "guarantee": True},
+    request_id = create_quotation_request(
+        db_sessionmaker, campaign_id=campaign.id, actor_user_id=owner.id
     )
-    assert asked.status_code == 201, asked.text
-    assert asked.json()["request_details"] == {"notes": "Soon", "guarantee": True}
     finance = staff(db_client, db_sessionmaker, "finance")
 
     def send(guarantee, lines=None, **values):
         return db_client.post(
-            f"{API}/admin/quote-requests/{asked.json()['id']}/revisions",
+            f"{API}/admin/quote-requests/{request_id}/revisions",
             headers=finance,
             json={
                 "quote_reference": "GUARANTEE-Q",

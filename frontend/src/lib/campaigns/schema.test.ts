@@ -44,6 +44,8 @@ const validBasics = {
   end_at: "2026-09-30T20:00",
   budget_amount: "5000000",
   daily_budget_amount: "",
+  cars_wanted: "5",
+  guarantee_wanted: false,
 };
 
 describe("campaignBasicsSchema", () => {
@@ -53,6 +55,24 @@ describe("campaignBasicsSchema", () => {
     expect(parsed.description).toBeUndefined();
     expect(parsed.daily_budget_amount).toBeUndefined();
     expect(parsed.budget_amount).toBe("5000000");
+    expect(parsed.cars_wanted).toBe(5);
+    expect(campaignBasicsSchema.parse({ ...validBasics, cars_wanted: "" }).cars_wanted).toBe(
+      undefined,
+    );
+  });
+
+  it.each(["0", "2.5", "many"])("refuses %s cars", (cars_wanted) => {
+    expect(campaignBasicsSchema.safeParse({ ...validBasics, cars_wanted }).success).toBe(false);
+  });
+
+  it("asks for at least 3 cars with a guarantee", () => {
+    const wanted = (cars_wanted: string) =>
+      campaignBasicsSchema.safeParse({ ...validBasics, cars_wanted, guarantee_wanted: true });
+    expect(wanted("3").success).toBe(true);
+    expect(wanted("2").error?.issues[0]).toMatchObject({
+      path: ["cars_wanted"],
+      message: "A guarantee needs at least 3 cars.",
+    });
   });
 
   it("requires a name", () => {

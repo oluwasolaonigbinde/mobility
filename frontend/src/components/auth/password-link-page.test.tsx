@@ -39,10 +39,7 @@ const links = () =>
     .filter(([, href]) => href !== "/");
 
 const MAIL = ["Terrax Media", "mailto:terraxmediacompany@gmail.com"];
-const REGISTER_AGAIN = [
-  ["Register your company again", "/register"],
-  ["Register your fleet again", "/register/fleet"],
-];
+const REGISTER_AGAIN = [["Register again", "/register"]];
 const FINISHED = ["Sign in", "/login"];
 const CASES: [Purpose, string, string, (string | null)[][], (string | null)[][]][] = [
   [

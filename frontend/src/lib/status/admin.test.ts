@@ -128,6 +128,7 @@ it.each([
   "campaign_report.requested",
   "commercial.quotation_revision.recorded",
   "commercial.quote_request.created",
+  "commercial.quote_request.recorded_external",
   "commercial.terms.accepted",
   "driver.campaign_assignment.accepted",
   "driver.kyc.submitted",

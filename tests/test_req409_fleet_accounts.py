@@ -157,7 +157,9 @@ def test_a_fleet_registers_and_becomes_active_when_finance_confirms_its_account(
     assert (user.role, user.status, user.phone) == ("fleet_owner", "active", "+2348012345678")
     assert rows(db_sessionmaker, AdvertiserOrganization) == []
 
-    owner = auth_headers(web, email, PASSWORD)
+    # They are signed in at once (D241).
+    assert done.json()["user"]["role"] == "fleet_owner"
+    owner = {"Authorization": f"Bearer {done.json()['access_token']}"}
     empty = web.get("/api/v1/fleet", headers=owner).json()
     assert empty == {
         "name": "Sunrise Cabs",

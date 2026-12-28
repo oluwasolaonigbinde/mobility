@@ -650,7 +650,7 @@ def test_zone_mutation_lock_precedes_submission_snapshot(
 
     async def scenario() -> None:
         original_zone_lock = campaign_zones_service._locked_advertiser_campaign
-        original_submission_lock = campaigns_service._locked_advertiser_campaign
+        original_submission_lock = campaigns_service.lock_advertiser_campaign_terms
         lock_acquired = asyncio.Event()
         release_mutation = asyncio.Event()
         submission_attempted = asyncio.Event()
@@ -667,7 +667,7 @@ def test_zone_mutation_lock_precedes_submission_snapshot(
 
         monkeypatch.setattr(campaign_zones_service, "_locked_advertiser_campaign", gated_zone_lock)
         monkeypatch.setattr(
-            campaigns_service, "_locked_advertiser_campaign", observed_submission_lock
+            campaigns_service, "lock_advertiser_campaign_terms", observed_submission_lock
         )
 
         async def mutate() -> None:

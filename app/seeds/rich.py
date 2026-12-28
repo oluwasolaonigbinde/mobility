@@ -315,6 +315,7 @@ async def _upsert_campaign(
             end_at=end_at,
             budget_amount=Decimal("4800000.00"),
             daily_budget_amount=Decimal("180000.00"),
+            cars_wanted=10,
             currency="NGN",
             campaign_metadata=f7_metadata(
                 generation_class=kind,
@@ -1655,6 +1656,7 @@ async def ensure_portal_campaigns(session, *, graph, staff, settings):
                 end_at=start_at + timedelta(days=38),
                 budget_amount=Decimal("1000000.00"),
                 daily_budget_amount=Decimal("50000.00"),
+                cars_wanted=5,
                 currency="NGN",
                 campaign_metadata=demo_metadata(),
             )
@@ -1664,7 +1666,7 @@ async def ensure_portal_campaigns(session, *, graph, staff, settings):
             from app.models.campaign import CreativeStatus
             from app.models.stored_file import FilePurpose
             from app.seeds.demo_authority import managed_seed_image, seed_campaign_financials
-            from app.services.campaigns import decide_creative_review, submit_creative_for_review
+            from app.services.campaigns import decide_creative_review
 
             stored = await managed_seed_image(
                 session,
@@ -1712,12 +1714,7 @@ async def ensure_portal_campaigns(session, *, graph, staff, settings):
 
             with initial_action_history(session, campaign.created_at + timedelta(hours=2)) as clock:
                 if state != "draft":
-                    await submit_creative_for_review(
-                        session,
-                        user_id=advertiser.id,
-                        campaign_id=campaign.id,
-                        creative_id=creative.id,
-                    )
+                    # Its draft artwork goes with it.
                     await submit_campaign_for_review(
                         session, user_id=advertiser.id, campaign_id=campaign.id
                     )
@@ -1746,20 +1743,10 @@ async def ensure_portal_campaigns(session, *, graph, staff, settings):
                         else None,
                     )
             # D220: only an approved (or later) campaign takes a quotation and money.
-            if "Copper Finch" in name:
-                from app.models.billing import QuoteRequestSource
-                from app.services.billing.quotes import request_custom_quote
-
-                await request_custom_quote(
-                    session,
-                    actor_user_id=advertiser.id,
-                    campaign_id=campaign.id,
-                    source=QuoteRequestSource.IN_PLATFORM,
-                    request_details={
-                        "notes": "Please quote for weekend bread orders around Wuse II."
-                    },
-                )
-            elif state in {"approved", "cancelled"} and "Garki Office Lunch" not in name:
+            # Copper Finch Bakery's request waits for Finance's quotation.
+            if state in {"approved", "cancelled"} and not (
+                "Copper Finch" in name or "Garki Office Lunch" in name
+            ):
                 await seed_campaign_financials(
                     session,
                     campaign=campaign,

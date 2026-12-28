@@ -2,6 +2,7 @@ import hashlib
 import json
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import and_, func, or_, select
@@ -30,7 +31,13 @@ from app.models.organization import (
     OrganizationMembership,
 )
 from app.models.stored_file import FilePurpose, FileScanStatus, StoredFile
-from app.schemas.campaigns import CampaignCreate, CampaignUpdate, CreativeCreate, CreativeUpdate
+from app.schemas.campaigns import (
+    CampaignCreate,
+    CampaignUpdate,
+    CreativeCreate,
+    CreativeUpdate,
+    guarantee_needs_more_cars,
+)
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
 from app.services.campaign_lifecycle import campaign_status_expression
@@ -75,7 +82,15 @@ def ensure_campaign_rules(
     end_at: datetime | None,
     budget_amount: Decimal | None,
     daily_budget_amount: Decimal | None,
+    cars_wanted: int | None,
+    guarantee_wanted: bool,
 ) -> None:
+    if guarantee_needs_more_cars(cars_wanted, guarantee_wanted):
+        raise AppError(
+            "INVALID_CAMPAIGN_GUARANTEE",
+            "A guarantee needs at least 3 cars",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
     if (
         budget_amount is not None
         and daily_budget_amount is not None
@@ -154,6 +169,8 @@ async def create_campaign(
                 )
                 and existing.budget_amount == payload.budget_amount
                 and existing.daily_budget_amount == payload.daily_budget_amount
+                and existing.cars_wanted == payload.cars_wanted
+                and existing.guarantee_wanted == payload.guarantee_wanted
                 and existing.currency == currency
                 and existing.campaign_metadata == payload.metadata
             )
@@ -175,6 +192,8 @@ async def create_campaign(
         end_at=payload.end_at,
         budget_amount=payload.budget_amount,
         daily_budget_amount=payload.daily_budget_amount,
+        cars_wanted=payload.cars_wanted,
+        guarantee_wanted=payload.guarantee_wanted,
         currency=currency,
         campaign_metadata=payload.metadata,
     )
@@ -272,7 +291,7 @@ async def update_advertiser_campaign(  # noqa: C901
     if campaign.status not in {CampaignStatus.DRAFT.value, CampaignStatus.REJECTED.value}:
         raise review_state_conflict(campaign.status, None)
 
-    for required_field in ["name", "status", "currency"]:
+    for required_field in ["name", "status", "currency", "guarantee_wanted"]:
         if required_field in update_values and update_values[required_field] is None:
             raise AppError(
                 "INVALID_CAMPAIGN_UPDATE",
@@ -298,6 +317,8 @@ async def update_advertiser_campaign(  # noqa: C901
             "daily_budget_amount",
             campaign.daily_budget_amount,
         ),
+        "cars_wanted": update_values.get("cars_wanted", campaign.cars_wanted),
+        "guarantee_wanted": update_values.get("guarantee_wanted", campaign.guarantee_wanted),
     }
     ensure_campaign_rules(**prospective)
 
@@ -345,6 +366,8 @@ def campaign_review_snapshot(campaign: Campaign) -> dict[str, object]:
         "daily_budget_amount": (
             str(campaign.daily_budget_amount) if campaign.daily_budget_amount is not None else None
         ),
+        "cars_wanted": campaign.cars_wanted,
+        "guarantee_wanted": campaign.guarantee_wanted,
         "currency": campaign.currency,
         "metadata": campaign.campaign_metadata,
     }
@@ -395,16 +418,24 @@ async def submit_campaign_for_review(
     user_id: UUID,
     campaign_id: UUID,
 ) -> Campaign:
-    campaign = await _locked_advertiser_campaign(session, user_id=user_id, campaign_id=campaign_id)
+    """Send the campaign and its draft artwork for review together (D241). Staff still
+    decide each on its own; artwork sent back is replaced or sent again by itself."""
+    # The terms lock comes before the campaign's row, as in every artwork command.
+    campaign = await lock_advertiser_campaign_terms(
+        session, user_id=user_id, campaign_id=campaign_id
+    )
     prior_status = campaign.status
     if prior_status not in {CampaignStatus.DRAFT.value, CampaignStatus.REJECTED.value}:
         raise review_state_conflict(prior_status, CampaignStatus.PENDING_REVIEW.value)
-    # D38(d): review needs dates, a total budget and at least one target area.
+    # D38(d), D241: review needs dates, a total budget, a number of cars and at least one
+    # target area.
     missing = []
     if campaign.start_at is None or campaign.end_at is None:
         missing.append("dates")
     if campaign.budget_amount is None or campaign.budget_amount <= 0:
         missing.append("total_budget")
+    if campaign.cars_wanted is None:
+        missing.append("cars_wanted")
     target_zone = await session.scalar(
         select(CampaignZone.id)
         .where(
@@ -418,8 +449,8 @@ async def submit_campaign_for_review(
     if missing:
         raise AppError(
             "CAMPAIGN_INCOMPLETE_FOR_REVIEW",
-            "Add start and end dates, a total budget and at least one target area "
-            "before submitting for review",
+            "Add start and end dates, a total budget, the number of cars and at least one "
+            "target area before submitting for review",
             status_code=status.HTTP_409_CONFLICT,
             details={"missing": missing},
         )
@@ -453,6 +484,19 @@ async def submit_campaign_for_review(
             "reviewed_snapshot_sha256": snapshot_digest,
         },
     )
+    drafts = await session.scalars(
+        select(CampaignCreative.id)
+        .where(
+            CampaignCreative.campaign_id == campaign.id,
+            CampaignCreative.status == CreativeStatus.DRAFT.value,
+            CampaignCreative.stored_file_id.is_not(None),
+        )
+        .order_by(CampaignCreative.id)
+    )
+    for creative_id in drafts.all():
+        await submit_creative_for_review(
+            session, user_id=user_id, campaign_id=campaign.id, creative_id=creative_id
+        )
     await session.refresh(campaign)
     return campaign
 
@@ -481,6 +525,10 @@ async def decide_campaign_review(
     target_status: CampaignStatus,
     rejection_reason: str | None = None,
 ) -> Campaign:
+    """Approve or send back a campaign in review. Approving asks Finance for the
+    advertiser's quotation in the same step (D241)."""
+    # The order of every quotation command: the terms lock, the staff row, the campaign.
+    await acquire_campaign_terms_lock(session, campaign_id)
     await require_active_admin(session, admin_user_id, capability=Capability.CAMPAIGNS_REVIEW)
     campaign = await _locked_campaign(session, campaign_id)
     if target_status not in {CampaignStatus.APPROVED, CampaignStatus.REJECTED}:
@@ -545,6 +593,19 @@ async def decide_campaign_review(
 
     # The reason stays on the review event; notifications carry identifiers only.
     approved = target_status is CampaignStatus.APPROVED
+    payload: dict[str, Any] = {
+        "campaign_id": str(campaign.id),
+        "campaign_review_event_id": str(event.id),
+    }
+    if approved:
+        from app.services.billing.quotes import request_quotation_on_approval
+
+        payload["quotation_requested"] = await request_quotation_on_approval(
+            session,
+            campaign=campaign,
+            submitted_by_user_id=submission_event.actor_user_id,
+            approved_by_user_id=admin_user_id,
+        )
     await create_advertiser_business_notifications(
         session,
         advertiser_organization_id=campaign.organization_id,
@@ -552,7 +613,7 @@ async def decide_campaign_review(
             NotificationType.CAMPAIGN_APPROVED if approved else NotificationType.CAMPAIGN_REJECTED
         ),
         event_key=f"campaign:{'approved' if approved else 'rejected'}:v1:{event.id}",
-        payload={"campaign_id": str(campaign.id), "campaign_review_event_id": str(event.id)},
+        payload=payload,
     )
     await session.refresh(campaign)
     return campaign

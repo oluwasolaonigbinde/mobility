@@ -13,6 +13,7 @@ import type { components } from "../src/lib/api/schema";
  * Prereq: backend running (`docker compose up -d` + migrations + demo seed).
  */
 
+const ARTWORK = "public/brand/terrax/terrax-mark.jpg";
 const ADVERTISER = {
   email: "advertiser@demo.mobility.local",
   password: "DemoAdvertiser12345!",
@@ -67,6 +68,11 @@ DELETE FROM invoices WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid;
 DELETE FROM commercial_terms WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid;
 DELETE FROM commercial_quotation_revisions WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid;
 DELETE FROM commercial_quote_requests WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid;
+DELETE FROM creative_review_events
+WHERE creative_id IN (
+  SELECT id FROM campaign_creatives WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid
+);
+DELETE FROM campaign_creatives WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid;
 DELETE FROM campaign_review_events
 WHERE campaign_id IN (
   SELECT c.id
@@ -241,6 +247,18 @@ async function payInFull(page: Page, campaignId: string) {
     components["schemas"]["AdvertiserCampaignCommercialRead"]
   >("GET", `/advertiser/campaigns/${campaignId}/commercial`);
   await advertiser("POST", `/advertiser/campaigns/${campaignId}/expedited-waiver`, copy);
+}
+
+/** CI's browser stack has no worker, so the virus check runs here; a worker may get there first. */
+function scanUploads() {
+  if (process.env.E2E_DATABASE_CONTAINER) return; // That stack runs its own worker.
+  const script = "frontend/e2e/support/scan-uploads.py";
+  const scan = spawnSync("docker", ["compose", "exec", "-T", "api", "python", script], {
+    cwd: resolve(process.cwd(), ".."),
+    encoding: "utf8",
+    env: process.env,
+  });
+  expect(scan.status, `the upload's virus check must run: ${scan.stderr}`).toBe(0);
 }
 
 async function openCampaignSection(page: Page, id: "details" | "manage") {
@@ -420,11 +438,12 @@ test("a campaign goes from submission through approval to Operations' production
     await page.getByRole("link", { name: "New campaign", exact: true }).click();
     await page.waitForURL("**/advertiser/campaigns/new");
 
-    // Step 1 — basics. D38(d): review needs dates, a total budget and a target area.
+    // Step 1 — basics. D38(d): review needs dates, a total budget, the cars and a target area.
     await page.getByLabel("Campaign name *").fill(name);
     await page.getByLabel("Starts, Nigeria time (WAT)").fill("2027-01-10T09:00");
     await page.getByLabel("Ends, Nigeria time (WAT)").fill("2027-02-10T18:00");
     await page.getByLabel(/Total budget/).fill("1500000");
+    await page.getByLabel(/^Number of cars/).fill("5");
     await page.getByRole("button", { name: "Save and continue" }).click();
 
     // Saving Basics creates one recoverable draft before Areas (REQ-209).
@@ -458,13 +477,15 @@ test("a campaign goes from submission through approval to Operations' production
     ).toBeVisible();
     await expect(page.getByRole("link", { name: "Upload artwork", exact: true })).toBeVisible();
 
-    // A draft can only enter the review lifecycle through its dedicated action.
-    await expect(page.getByRole("button", { name: "Submit for review" })).toBeVisible();
+    // It has no area yet, so it can't be sent for review.
+    await expect(page.getByRole("link", { name: "Choose your area" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Submit for review" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /launch|schedule|activate/i })).not.toBeVisible();
     // D220: the quotation comes only after Terrax Media approves the campaign.
     await openCampaignSection(page, "details");
-    await expect(page.getByText(/request a quotation once Terrax Media approves/)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Request a quotation" })).not.toBeVisible();
+    await expect(
+      page.getByText("Terrax Media sends your quotation after approving your campaign."),
+    ).toBeVisible();
 
     // Zone drawing is covered by the zones editor tests; add the target area through the API.
     const session = (await page.context().cookies()).find(
@@ -495,11 +516,22 @@ test("a campaign goes from submission through approval to Operations' production
       },
     );
     expect(zone.ok(), "target area setup must succeed").toBe(true);
-    await page.reload();
 
+    // D241: one press on the last step sends the campaign with its artwork.
+    await page.goto(`/advertiser/campaigns/new?campaignId=${campaignId}&step=artwork`);
+    await page.getByLabel("Artwork name *").fill("Launch wrap");
+    await page.getByLabel(/^Artwork file/).setInputFiles(resolve(process.cwd(), ARTWORK));
+    await expect(page.getByText(/^(Checking file…|Uploaded)$/)).toBeVisible();
+    scanUploads();
+    await expect(page.getByText("Uploaded", { exact: true })).toBeVisible({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.getByRole("button", { name: "Submit for review" }).click();
+    await page.waitForURL(`**/advertiser/campaigns/${campaignId}`);
     await expect(
       page.getByRole("region", { name: "Next step" }).getByText("In review", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.locator("#campaign-assets").getByText("In review", { exact: true }),
     ).toBeVisible();
     // D38(c): the submission fingerprint is no longer shown to advertisers.
     await expect(page.getByText(/Submission reference/)).not.toBeVisible();
@@ -543,6 +575,8 @@ test("a campaign goes from submission through approval to Operations' production
     await expect(
       page.getByRole("region", { name: "Next step" }).getByText("Approved", { exact: true }),
     ).toBeVisible();
+    // D241: approval asked for the quotation, with the cars the advertiser wanted.
+    await expect(page.locator("#quotation").getByText("You asked for 5 cars.")).toBeVisible();
     await openCampaignSection(page, "details");
     const updates = page.getByRole("heading", { name: "Campaign updates" }).locator("..");
     await expect(updates.getByText("In review", { exact: true })).toBeVisible();

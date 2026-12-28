@@ -19,6 +19,7 @@ from starlette import status as http_status
 
 from app.core.errors import AppError
 from app.models.audit import AuditEvent
+from app.models.billing import CommercialQuoteRequest
 from app.models.campaign import Campaign, CampaignReviewEvent, CampaignStatus
 from app.models.campaign_zone import CampaignZoneType
 from app.models.organization import MembershipRole, MembershipStatus
@@ -664,6 +665,7 @@ def test_campaign_review_lifecycle_binds_immutable_submission_history_and_audits
         "advertiser.campaign.updated",
         "advertiser.campaign.submitted_for_review",
         "admin.campaign.approved",
+        "commercial.quote_request.created",
     ]
 
 
@@ -691,10 +693,13 @@ def test_campaign_review_postgres_race_has_one_decision_and_one_conflict(
         created_by_user_id=advertiser.id,
     )
     make_test_campaign_reviewable(
-        postgis_db_sessionmaker, campaign_id=campaign.id, created_by_user_id=advertiser.id
+        postgis_db_sessionmaker,
+        campaign_id=campaign.id,
+        created_by_user_id=advertiser.id,
+        end_at=datetime(2099, 1, 1, tzinfo=UTC),
     )
 
-    async def scenario() -> tuple[list[str], int]:
+    async def scenario() -> tuple[list[str], int | None, int | None]:
         async with postgis_db_sessionmaker() as session:
             await submit_campaign_for_review(
                 session,
@@ -725,12 +730,17 @@ def test_campaign_review_postgres_race_has_one_decision_and_one_conflict(
                 .select_from(CampaignReviewEvent)
                 .where(CampaignReviewEvent.campaign_id == campaign.id)
             )
-        return outcomes, int(event_count or 0)
+            request_count = await session.scalar(
+                select(func.count())
+                .select_from(CommercialQuoteRequest)
+                .where(CommercialQuoteRequest.campaign_id == campaign.id)
+            )
+        return outcomes, event_count, request_count
 
-    outcomes, event_count = asyncio.run(scenario())
+    outcomes, event_count, request_count = asyncio.run(scenario())
 
     assert sorted(outcomes) == ["CAMPAIGN_REVIEW_STATE_CONFLICT", "approved"]
-    assert event_count == 2
+    assert (event_count, request_count) == (2, 1)
 
 
 def test_campaign_review_service_requires_active_admin_before_campaign_read(

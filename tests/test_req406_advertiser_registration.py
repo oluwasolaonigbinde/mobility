@@ -176,7 +176,12 @@ def test_registering_creates_nothing_until_the_emailed_link_is_used(web, db_sess
 
     done = finish(web, token)
     assert done.status_code == 200, done.text
-    assert set(done.json()) == {"message"} and "set-cookie" not in done.headers
+    # They are signed in at once; the website keeps the session (D241).
+    assert done.json()["user"]["role"] == "advertiser" and "set-cookie" not in done.headers
+    signed_in = {"Authorization": f"Bearer {done.json()['access_token']}"}
+    assert web.get("/api/v1/me", headers=signed_in).json()["user"]["email"] == EMAIL
+    replayed = finish(web, token)
+    assert replayed.status_code == 400 and "access_token" not in replayed.text
     assert rows(db_sessionmaker, CompanyRegistration) == []
     [user] = [row for row in rows(db_sessionmaker, User) if row.email == EMAIL]
     assert (user.role, user.status, user.full_name) == ("advertiser", "active", "Ada Obi")
@@ -198,7 +203,7 @@ def test_registering_creates_nothing_until_the_emailed_link_is_used(web, db_sess
         "active",
     )
 
-    # The new advertiser signs in and reads their own company.
+    # The new advertiser also signs in with the password they chose.
     me = web.get("/api/v1/me", headers=auth_headers(web, EMAIL, PASSWORD)).json()
     assert me["advertiser_organization"]["name"] == "Sunrise Foods"
 

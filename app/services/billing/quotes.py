@@ -39,6 +39,7 @@ from app.services.billing.invoices import issue_invoice_on_acceptance
 from app.services.billing.queries import _commercial_terms_for_campaign
 from app.services.campaign_lifecycle import (
     OPEN_CAMPAIGN_STATUSES,
+    campaign_display_status,
     campaign_status_expression,
     ensure_campaign_open_for_quotation,
 )
@@ -215,6 +216,8 @@ async def list_open_quote_requests(
                 CommercialQuoteRequest.campaign_id,
                 CommercialQuoteRequest.design_change_id,
                 CommercialQuoteRequest.requested_at,
+                Campaign.cars_wanted,
+                Campaign.guarantee_wanted,
                 Campaign.name.label("campaign_name"),
                 AdvertiserOrganization.name.label("organization_name"),
             )
@@ -232,64 +235,86 @@ async def list_open_quote_requests(
     return [dict(row) for row in rows], total
 
 
-async def request_custom_quote(
+def campaign_wishes(campaign: Campaign) -> dict:
+    return {"cars": campaign.cars_wanted, "guarantee": campaign.guarantee_wanted}
+
+
+async def request_quotation_on_approval(
     session: AsyncSession,
     *,
-    campaign_id: UUID,
-    actor_user_id: UUID,
-    source: QuoteRequestSource,
-    request_details: dict,
-) -> CommercialQuoteRequest:
-    # Same lock order as cancellation, recording and acceptance: the terms key,
-    # then the campaign row, held through the write.
-    await acquire_campaign_terms_lock(session, campaign_id)
-    if source != QuoteRequestSource.IN_PLATFORM:
-        await require_active_admin(session, actor_user_id, capability=Capability.QUOTES_MANAGE)
-    campaign = await session.scalar(
-        select(Campaign)
-        .where(Campaign.id == campaign_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-    if campaign is None:
-        raise AppError("CAMPAIGN_NOT_FOUND", "Campaign was not found", status_code=404)
-    if source == QuoteRequestSource.IN_PLATFORM:
-        organization, _ = await get_required_advertiser_context(
-            session, actor_user_id, require_write=True
-        )
-        if organization.id != campaign.organization_id:
-            raise AppError("CAMPAIGN_NOT_FOUND", "Campaign was not found", status_code=404)
-    ensure_campaign_open_for_quotation(campaign, now=await database_clock(session))
-    if not isinstance(request_details, dict):
-        raise AppError(
-            "INVALID_QUOTE_REQUEST",
-            "request_details must be a structured object",
-            status_code=status.HTTP_400_BAD_REQUEST,
-        )
+    campaign: Campaign,
+    submitted_by_user_id: UUID,
+    approved_by_user_id: UUID,
+) -> bool:
+    """D241: approving a campaign asks Finance for its quotation, for the person who sent
+    it. The caller holds the terms lock and the campaign row. False when the campaign's
+    dates have already passed, as it can take no quotation (D220)."""
+    now = await database_clock(session)
+    if campaign_display_status(campaign.status, campaign.end_at, now=now) == "finished":
+        return False
     quote_request = CommercialQuoteRequest(
         campaign_id=campaign.id,
         organization_id=campaign.organization_id,
-        source=source,
-        request_details=deepcopy(request_details),
-        requested_by_user_id=actor_user_id,
+        source=QuoteRequestSource.IN_PLATFORM,
+        request_details=campaign_wishes(campaign),
+        requested_by_user_id=submitted_by_user_id,
     )
-    try:
-        async with session.begin_nested():
-            session.add(quote_request)
-            await session.flush()
-    except IntegrityError as exc:
+    session.add(quote_request)
+    await session.flush()
+    await create_audit_event(
+        session,
+        actor_user_id=approved_by_user_id,
+        action="commercial.quote_request.created",
+        entity_type="commercial_quote_request",
+        entity_id=str(quote_request.id),
+        metadata={"campaign_id": str(campaign.id), "source": quote_request.source},
+    )
+    return True
+
+
+async def record_external_quote_request(
+    session: AsyncSession, *, campaign_id: UUID, actor_user_id: UUID, request_details: dict
+) -> CommercialQuoteRequest:
+    """Staff agree this campaign's price outside Cardvert, so they will also record its
+    acceptance. Takes over the request approval made, until a quotation answers it."""
+    # Same lock order as cancellation, recording and acceptance: the terms key,
+    # then the campaign row, held through the write.
+    await acquire_campaign_terms_lock(session, campaign_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.QUOTES_MANAGE)
+    campaign = await _campaign(session, campaign_id, lock=True)
+    ensure_campaign_open_for_quotation(campaign, now=await database_clock(session))
+    quote_request = await session.scalar(
+        select(CommercialQuoteRequest)
+        .where(
+            CommercialQuoteRequest.campaign_id == campaign_id,
+            CommercialQuoteRequest.design_change_id.is_(None),
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if quote_request is None:
+        raise AppError("QUOTE_REQUEST_NOT_FOUND", "Quote request was not found", status_code=404)
+    answered = await session.scalar(
+        select(CommercialQuotationRevision.id)
+        .where(CommercialQuotationRevision.quote_request_id == quote_request.id)
+        .limit(1)
+    )
+    if answered is not None or quote_request.source != QuoteRequestSource.IN_PLATFORM:
         raise AppError(
             "QUOTE_REQUEST_ALREADY_EXISTS",
             "This campaign already has a custom quotation request",
             status_code=status.HTTP_409_CONFLICT,
-        ) from exc
+        )
+    quote_request.source = QuoteRequestSource.EXTERNAL_RECORDED
+    quote_request.request_details = deepcopy(request_details) | campaign_wishes(campaign)
+    await session.flush()
     await create_audit_event(
         session,
         actor_user_id=actor_user_id,
-        action="commercial.quote_request.created",
+        action="commercial.quote_request.recorded_external",
         entity_type="commercial_quote_request",
         entity_id=str(quote_request.id),
-        metadata={"campaign_id": str(campaign.id), "source": source.value},
+        metadata={"campaign_id": str(campaign.id), "source": quote_request.source},
     )
     return quote_request
 

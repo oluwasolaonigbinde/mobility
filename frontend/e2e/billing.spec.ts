@@ -106,7 +106,6 @@ test("advertiser sees canonical company, billing and accepted terms", async ({ p
   const quotationSection = page.locator("#quotation");
   await expect(quotationSection.getByRole("heading", { name: /^Quotation / })).toBeVisible();
   await expect(quotationSection.getByText("Accepted", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Request a quotation" })).not.toBeVisible();
   // Invoices stay in Billing; the campaign shows its budget.
   await expect(page.getByRole("heading", { name: "Budget", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Invoices", exact: true })).toHaveAttribute(
@@ -135,6 +134,7 @@ test("quotation acceptance and invoice facts survive role changes and reloads", 
       name: campaignName,
       status: "draft",
       budget_amount: "1000000.00",
+      cars_wanted: 2,
       start_at: new Date(Date.now() + 86_400_000).toISOString(),
       end_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
     },
@@ -185,11 +185,8 @@ test("quotation acceptance and invoice facts survive role changes and reloads", 
   await login(page, "advertiser@demo.mobility.local", "DemoAdvertiser12345!", "advertiser");
   await page.goto(`/advertiser/campaigns/${campaignId}`);
   await expect(page.getByRole("heading", { name: campaignName })).toBeVisible();
-  await page.getByLabel("Notes (optional)").fill("Two vehicles for a commercial contract test");
-  await page.getByRole("button", { name: "Request a quotation" }).click();
-  await expect(page.getByText(/^Quotation requested\./)).toBeVisible({
-    timeout: 15_000,
-  });
+  // D241: approval asks for the quotation by itself.
+  await expect(page.locator("#quotation").getByText("You asked for 2 cars.")).toBeVisible();
 
   await page.context().clearCookies();
   await login(page, "admin@demo.mobility.local", "DemoAdmin12345!", "admin");
@@ -248,6 +245,10 @@ test("quotation acceptance and invoice facts survive role changes and reloads", 
   await expect(acceptance).toBeVisible();
   await acceptance.check();
   await page.getByRole("button", { name: "Accept quotation" }).click();
+  // D241: accepting leads straight to the invoice to pay.
+  await page.waitForURL(/\/advertiser\/billing\/[0-9a-f-]{36}\/invoices\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { name: "Invoice", exact: true })).toBeVisible();
+  await page.goto(`/advertiser/campaigns/${campaignId}`);
   await expect(quotation.getByText("Accepted", { exact: true })).toBeVisible();
   // Everything the quotation says: prices, payment, guarantee, what is produced and its dates.
   const facts = quotation.locator("dl").first().locator("..");

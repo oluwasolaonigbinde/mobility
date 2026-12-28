@@ -32,7 +32,10 @@ vi.mock("./campaign-change-panel", () => ({
     <button>Request campaign change{guarantee ? ` from ${guarantee.days} days` : ""}</button>
   ),
 }));
-vi.mock("./status-actions", () => ({ StatusActions: () => <button>Submit for review</button> }));
+vi.mock("./status-actions", () => ({
+  StatusActions: ({ ready }: { ready: boolean }) =>
+    ready ? <button>Submit for review</button> : null,
+}));
 vi.mock("./creative-status-actions", () => ({
   CreativeStatusActions: () => <button>Submit artwork</button>,
 }));
@@ -43,6 +46,7 @@ const campaign = {
   status: "active",
   currency: "NGN",
   budget_amount: "1000",
+  cars_wanted: 5,
   start_at: null,
   end_at: null,
   description: "Lunch for the city",
@@ -83,7 +87,7 @@ it("asks a submitted campaign to add artwork before a quotation exists", async (
   render(await Page(input));
   expect(screen.getByRole("link", { name: "Add your artwork" })).toHaveAttribute(
     "href",
-    "/advertiser/campaigns/new?campaignId=one",
+    "/advertiser/campaigns/new?campaignId=one&step=artwork",
   );
   expect(screen.queryByRole("link", { name: "View your quotation" })).toBeNull();
 });
@@ -382,7 +386,12 @@ function readyCampaign(status: string, commercial: Record<string, unknown>) {
             data: { items: [{ id: "art", status: "approved", name: "Art", stored_file_id: null }] },
           }
         : path.endsWith("/zones")
-          ? { data: { items: [{ id: "area", name: "Wuse", campaign_id: "one" }], total: 1 } }
+          ? {
+              data: {
+                items: [{ id: "area", name: "Wuse", campaign_id: "one", zone_type: "target" }],
+                total: 1,
+              },
+            }
           : path.endsWith("/campaigns/{campaign_id}")
             ? {
                 data: {
@@ -402,17 +411,63 @@ it.each(["draft", "rejected"])(
     render(await Page(input));
     expect(nextStep().queryByRole("link")).toBeNull();
     expect(screen.getByRole("button", { name: "Submit for review" })).toBeVisible();
-    expect(screen.queryByRole("link", { name: /Request a quotation/ })).toBeNull();
   },
 );
-it("points an approved campaign with no request to its quotation", async () => {
-  readyCampaign("approved", { quote_request: null });
-  render(await Page(input));
-  expect(nextStep().getByText("Request your quotation to continue.")).toBeVisible();
-  expect(nextStep().getByRole("link", { name: /Request a quotation/ })).toHaveAttribute(
-    "href",
-    "#quotation",
+it("says the quotation is being prepared when the campaign has no artwork yet", async () => {
+  readyCampaign("approved", { quote_request: { id: "q", request_details: { cars: 5 } } });
+  const answer = mocks.get.getMockImplementation()!;
+  mocks.get.mockImplementation(async (path: string) =>
+    path.endsWith("/creatives") ? { data: { items: [] } } : answer(path),
   );
+  render(await Page(input));
+  expect(nextStep().getByText(/^Terrax Media is preparing your quotation\./)).toBeVisible();
+  expect(nextStep().getByRole("link", { name: "Add your artwork" })).toBeVisible();
+});
+it("leaves a price agreed outside Cardvert to staff", async () => {
+  readyCampaign("approved", {
+    quote_request: { id: "q", source: "external_recorded", request_details: { cars: 5 } },
+  });
+  render(await Page(input));
+  expect(
+    nextStep().getByText("Terrax Media is recording the price you agreed with them."),
+  ).toBeVisible();
+  expect(nextStep().queryByRole("link")).toBeNull();
+});
+it("asks for a budget above zero before review", async () => {
+  readyCampaign("draft", {});
+  const answer = mocks.get.getMockImplementation()!;
+  mocks.get.mockImplementation(async (path: string) => {
+    const reply = await answer(path);
+    return path.endsWith("/campaigns/{campaign_id}")
+      ? { data: { ...reply.data, budget_amount: "0.00" } }
+      : reply;
+  });
+  render(await Page(input));
+  expect(nextStep().getByRole("link", { name: "Add campaign details" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Submit for review" })).toBeNull();
+});
+it("asks for a main area before review, not only one to avoid", async () => {
+  readyCampaign("draft", {});
+  const answer = mocks.get.getMockImplementation()!;
+  mocks.get.mockImplementation(async (path: string) =>
+    path.endsWith("/zones")
+      ? {
+          data: {
+            items: [{ id: "x", name: "Garki", campaign_id: "one", zone_type: "exclusion" }],
+            total: 1,
+          },
+        }
+      : answer(path),
+  );
+  render(await Page(input));
+  expect(nextStep().getByRole("link", { name: "Choose your area" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Submit for review" })).toBeNull();
+});
+it("says an approved campaign's quotation is being prepared, with nothing to ask for", async () => {
+  readyCampaign("approved", { quote_request: { id: "q", request_details: { cars: 5 } } });
+  render(await Page(input));
+  expect(nextStep().getByText("Terrax Media is preparing your quotation.")).toBeVisible();
+  expect(nextStep().queryByRole("link")).toBeNull();
   // Right under the hero, not inside a closed section.
   expect(document.querySelector("#quotation")!.closest("details")).toBeNull();
 });
@@ -432,7 +487,7 @@ it("offers no quotation step while the campaign is in review", async () => {
   expect(nextStep().queryByRole("link")).toBeNull();
   // Nothing can be changed or cancelled during the review.
   expect(screen.queryByText("Change or cancel")).toBeNull();
-  expect(screen.queryByRole("link", { name: /Request a quotation|Pay invoice/ })).toBeNull();
+  expect(screen.queryByRole("link", { name: /Pay invoice/ })).toBeNull();
 });
 it("returns not found for an unowned campaign", async () => {
   mocks.get.mockRejectedValue(new ApiError(404, { code: "MISSING", message: "Missing" }));
@@ -621,10 +676,12 @@ it("says when both the campaign and its artwork were sent back", async () => {
 });
 
 it.each([
-  ["draft", "draft", "Send your artwork"],
+  ["draft", "draft", undefined],
+  ["rejected", "draft", undefined],
   ["rejected", "rejected", "Replace your artwork"],
-])("points a %s campaign to its %s artwork, not to another upload", async (status, art, label) => {
-  readyCampaign(status, {});
+  ["approved", "draft", "Send your artwork"],
+])("on a %s campaign with %s artwork, points to %s", async (status, art, label) => {
+  readyCampaign(status, status === "approved" ? accepted : {});
   const answer = mocks.get.getMockImplementation()!;
   mocks.get.mockImplementation(async (path: string) =>
     path.endsWith("/creatives")
@@ -632,7 +689,13 @@ it.each([
       : answer(path),
   );
   render(await Page(input));
-  expect(nextStep().getByRole("link", { name: label })).toHaveAttribute("href", "#campaign-assets");
+  // Submitting an editable campaign sends its draft artwork too.
+  if (label)
+    expect(nextStep().getByRole("link", { name: label })).toHaveAttribute(
+      "href",
+      "#campaign-assets",
+    );
+  else expect(nextStep().queryByRole("link")).toBeNull();
 });
 
 it.each([

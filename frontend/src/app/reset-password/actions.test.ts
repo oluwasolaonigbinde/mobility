@@ -1,7 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/errors";
 
-const mocks = vi.hoisted(() => ({ post: vi.fn() }));
+const mocks = vi.hoisted(() => ({ post: vi.fn(), cookie: vi.fn(), redirect: vi.fn() }));
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  redirect: mocks.redirect,
+}));
+vi.mock("@/lib/auth/session", () => ({
+  setSessionCookie: mocks.cookie,
+  getSessionToken: vi.fn(),
+}));
 vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ POST: mocks.post }) }));
 
 import { setLinkPasswordAction } from "./actions";
@@ -107,4 +115,30 @@ it("refuses a form without a usable token before any request", async () => {
     error: "Check the password fields.",
   });
   expect(mocks.post).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["advertiser", "/advertiser"],
+  ["fleet_owner", "/fleet"],
+])("signs a newly registered %s in and opens their home (D241)", async (role, home) => {
+  mocks.post.mockReset().mockResolvedValue({
+    data: { access_token: "session", expires_in: 3600, user: { role } },
+  });
+  const state = await setLinkPasswordAction("registration", {}, passwordForm());
+  expect(mocks.cookie).toHaveBeenCalledWith("session", 3600);
+  expect(mocks.redirect).toHaveBeenCalledWith(home);
+  // The browser never sees the session itself.
+  expect(JSON.stringify(state)).not.toContain('"session"');
+});
+
+it("signs nobody in when the registration link is dead", async () => {
+  mocks.cookie.mockClear();
+  mocks.redirect.mockClear();
+  mocks.post
+    .mockReset()
+    .mockRejectedValue(new ApiError(400, { code: "COMPANY_REGISTRATION_INVALID", message: "x" }));
+  const state = await setLinkPasswordAction("registration", {}, passwordForm());
+  expect(state.linkDead).toBe(true);
+  expect(mocks.cookie).not.toHaveBeenCalled();
+  expect(mocks.redirect).not.toHaveBeenCalled();
 });

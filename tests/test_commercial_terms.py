@@ -4,19 +4,24 @@ from decimal import Decimal
 from uuid import UUID
 
 import pytest
-from conftest import create_test_campaign, create_test_organization, create_test_user
+from conftest import (
+    create_test_campaign,
+    create_test_organization,
+    create_test_user,
+    external_quotation_request,
+    quotation_request,
+)
 from sqlalchemy import func, select
 
 from app.core.errors import AppError
 from app.models.audit import AuditEvent
-from app.models.billing import AcceptanceMethod, CommercialTerms, QuoteRequestSource
+from app.models.billing import AcceptanceMethod, CommercialTerms
 from app.models.campaign import CampaignStatus
 from app.models.organization import MembershipRole
 from app.models.user import UserRole
 from app.services.billing.quotes import (
     accept_quotation_revision,
     record_quotation_revision,
-    request_custom_quote,
 )
 
 
@@ -40,12 +45,8 @@ def test_custom_quote_acceptance_freezes_exact_commercial_snapshot(db_sessionmak
 
     async def scenario() -> None:
         async with db_sessionmaker() as session:
-            request = await request_custom_quote(
-                session,
-                campaign_id=campaign.id,
-                actor_user_id=owner.id,
-                source=QuoteRequestSource.IN_PLATFORM,
-                request_details={"brief": "Abuja launch"},
+            request = await quotation_request(
+                session, campaign_id=campaign.id, actor_user_id=owner.id
             )
             revision = await record_quotation_revision(
                 session,
@@ -120,12 +121,8 @@ def test_only_latest_quotation_revision_can_bind_and_exact_retry_converges(
 
     async def scenario() -> None:
         async with db_sessionmaker() as session:
-            request = await request_custom_quote(
-                session,
-                campaign_id=campaign.id,
-                actor_user_id=owner.id,
-                source=QuoteRequestSource.IN_PLATFORM,
-                request_details={"brief": "revision authority"},
+            request = await quotation_request(
+                session, campaign_id=campaign.id, actor_user_id=owner.id
             )
             revisions = []
             for reference, amount in (("LATEST-Q-1", "100.00"), ("LATEST-Q-2", "150.00")):
@@ -197,12 +194,8 @@ def test_concurrent_latest_quotation_acceptance_converges_on_postgresql(
 
     async def setup() -> UUID:
         async with postgis_db_sessionmaker() as session:
-            request = await request_custom_quote(
-                session,
-                campaign_id=campaign.id,
-                actor_user_id=owner.id,
-                source=QuoteRequestSource.IN_PLATFORM,
-                request_details={"brief": "concurrent acceptance"},
+            request = await quotation_request(
+                session, campaign_id=campaign.id, actor_user_id=owner.id
             )
             revision = await record_quotation_revision(
                 session,
@@ -262,16 +255,15 @@ def test_concurrent_latest_quotation_acceptance_converges_on_postgresql(
 
 
 def test_external_acceptance_preserves_provenance_and_effective_time(db_sessionmaker) -> None:
-    admin, _, _, campaign = _commercial_fixture(db_sessionmaker)
+    admin, owner, _, campaign = _commercial_fixture(db_sessionmaker)
 
     async def scenario() -> None:
         async with db_sessionmaker() as session:
-            request = await request_custom_quote(
+            request = await external_quotation_request(
                 session,
                 campaign_id=campaign.id,
-                actor_user_id=admin.id,
-                source=QuoteRequestSource.EXTERNAL_RECORDED,
-                request_details={"source": "signed quotation"},
+                owner_user_id=owner.id,
+                admin_user_id=admin.id,
             )
             revision = await record_quotation_revision(
                 session,
@@ -346,21 +338,8 @@ def test_quote_request_and_acceptance_are_tenant_safe(db_sessionmaker) -> None:
 
     async def scenario() -> None:
         async with db_sessionmaker() as session:
-            for actor_id in (outsider.id, viewer.id):
-                with pytest.raises(AppError):
-                    await request_custom_quote(
-                        session,
-                        campaign_id=campaign.id,
-                        actor_user_id=actor_id,
-                        source=QuoteRequestSource.IN_PLATFORM,
-                        request_details={},
-                    )
-            request = await request_custom_quote(
-                session,
-                campaign_id=campaign.id,
-                actor_user_id=owner.id,
-                source=QuoteRequestSource.IN_PLATFORM,
-                request_details={},
+            request = await quotation_request(
+                session, campaign_id=campaign.id, actor_user_id=owner.id
             )
             revision = await record_quotation_revision(
                 session,
@@ -374,14 +353,18 @@ def test_quote_request_and_acceptance_are_tenant_safe(db_sessionmaker) -> None:
                 production_scope={"wrap": "full"},
                 tax_rate="0",
             )
-            with pytest.raises(AppError) as hidden:
-                await accept_quotation_revision(
-                    session,
-                    quotation_revision_id=revision.id,
-                    actor_user_id=outsider.id,
-                    acceptance_method=AcceptanceMethod.IN_PLATFORM,
-                )
-            assert hidden.value.code == "QUOTATION_NOT_FOUND"
+            for actor_id, code in (
+                (outsider.id, "QUOTATION_NOT_FOUND"),
+                (viewer.id, "QUOTATION_NOT_FOUND"),
+            ):
+                with pytest.raises(AppError) as hidden:
+                    await accept_quotation_revision(
+                        session,
+                        quotation_revision_id=revision.id,
+                        actor_user_id=actor_id,
+                        acceptance_method=AcceptanceMethod.IN_PLATFORM,
+                    )
+                assert hidden.value.code == code
             assert await session.scalar(select(CommercialTerms.id)) is None
 
     asyncio.run(scenario())
@@ -415,12 +398,8 @@ def test_invalid_quotation_arithmetic_fails_closed(
 
     async def scenario() -> None:
         async with db_sessionmaker() as session:
-            request = await request_custom_quote(
-                session,
-                campaign_id=campaign.id,
-                actor_user_id=owner.id,
-                source=QuoteRequestSource.IN_PLATFORM,
-                request_details={},
+            request = await quotation_request(
+                session, campaign_id=campaign.id, actor_user_id=owner.id
             )
             with pytest.raises(AppError) as caught:
                 await record_quotation_revision(
@@ -450,12 +429,8 @@ def test_acceptance_method_must_match_quote_request_provenance(db_sessionmaker) 
 
     async def scenario() -> None:
         async with db_sessionmaker() as session:
-            request = await request_custom_quote(
-                session,
-                campaign_id=campaign.id,
-                actor_user_id=owner.id,
-                source=QuoteRequestSource.IN_PLATFORM,
-                request_details={},
+            request = await quotation_request(
+                session, campaign_id=campaign.id, actor_user_id=owner.id
             )
             revision = await record_quotation_revision(
                 session,
@@ -480,12 +455,11 @@ def test_acceptance_method_must_match_quote_request_provenance(db_sessionmaker) 
                 )
             assert mismatch.value.code == "ACCEPTANCE_PROVENANCE_MISMATCH"
 
-            external_request = await request_custom_quote(
+            external_request = await external_quotation_request(
                 session,
                 campaign_id=external_campaign.id,
-                actor_user_id=admin.id,
-                source=QuoteRequestSource.EXTERNAL_RECORDED,
-                request_details={"source": "signed deal"},
+                owner_user_id=owner.id,
+                admin_user_id=admin.id,
             )
             external_revision = await record_quotation_revision(
                 session,

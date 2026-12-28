@@ -1,25 +1,18 @@
 "use client";
 
-import { startTransition, useActionState } from "react";
+import { useActionState } from "react";
 import Link from "next/link";
 import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import type { components } from "@/lib/api/schema";
 import { Button } from "@/components/ui/button";
 import { Done } from "@/components/ui/done";
-import { Field } from "@/components/ui/field";
 import { StatusChip } from "@/components/ui/status-chip";
 import { cx } from "@/lib/cx";
 import { formatVatRate } from "@/lib/billing/invoice-document";
-import {
-  carDays,
-  guaranteeWords,
-  MIN_GUARANTEED_CARS,
-  quotedGuarantee,
-} from "@/lib/campaigns/guarantee";
+import { carDays, guaranteeWords, quotedGuarantee } from "@/lib/campaigns/guarantee";
 import {
   acceptExpeditedWaiverAction,
   acceptQuoteAction,
-  requestQuoteAction,
   type CommercialActionState,
 } from "./commercial-actions";
 
@@ -193,6 +186,14 @@ function GuaranteeResult({ count, status }: { count: GuaranteeCount; status: str
   );
 }
 
+/** "You asked for 5 cars, with the number of cars and days guaranteed." */
+function askedFor({ cars, guarantee }: Record<string, unknown>) {
+  if (typeof cars !== "number") return false;
+  return `You asked for ${cars} ${cars === 1 ? "car" : "cars"}${
+    guarantee === true ? ", with the number of cars and days guaranteed" : ""
+  }.`;
+}
+
 function QuotationFacts({
   quotation,
   asked,
@@ -275,11 +276,9 @@ export function CommercialPanel({
 }) {
   const open = ["approved", "active", "paused"].includes(campaignStatus);
   const asked = commercial.quote_request?.request_details.guarantee === true;
+  // Agreed outside Cardvert, so staff record the acceptance too.
+  const external = commercial.quote_request?.source === "external_recorded";
   const latest = commercial.revisions.at(-1);
-  const [requestState, requestAction, requesting] = useActionState(
-    requestQuoteAction,
-    initialState,
-  );
   const [acceptState, acceptAction, accepting] = useActionState(acceptQuoteAction, initialState);
   const [waiverState, waiverAction, waiving] = useActionState(
     acceptExpeditedWaiverAction,
@@ -293,12 +292,11 @@ export function CommercialPanel({
   const requestNotes = commercial.quote_request
     ? [
         ["active", "paused"].includes(campaignStatus) &&
-          !requestState.done &&
           "Terrax Media is preparing your quotation.",
         closed(campaignStatus) &&
           "This campaign is closed, so this quotation request is closed too.",
-        asked && "You asked us to guarantee the number of cars and days.",
-      ].filter((note) => note !== false)
+        askedFor(commercial.quote_request.request_details),
+      ].filter((note) => typeof note === "string")
     : [];
   return (
     <section aria-label="Quotation">
@@ -309,7 +307,7 @@ export function CommercialPanel({
         {acceptedTerms ? (
           <StatusChip tone="green">Accepted</StatusChip>
         ) : latest ? (
-          open && commercial.guarantee_fits ? (
+          open && commercial.guarantee_fits && !external ? (
             <StatusChip tone="amber">For you to accept</StatusChip>
           ) : (
             <StatusChip>Not accepted</StatusChip>
@@ -318,12 +316,12 @@ export function CommercialPanel({
           <StatusChip>Requested</StatusChip>
         ) : null}
       </div>
-      {[requestState, acceptState, waiverState].map((state, index) =>
+      {[acceptState, waiverState].map((state, index) =>
         state.error ? (
           <p key={index} role="alert" className="text-coral mb-4 text-sm">
             {state.error}
           </p>
-        ) : state.done && (index !== 0 || !latest) ? (
+        ) : state.done ? (
           <Done key={index} className="mb-4">
             {state.done}
           </Done>
@@ -331,38 +329,8 @@ export function CommercialPanel({
       )}
       {beforeApproval ? (
         <p className="text-muted text-sm">
-          You can request a quotation once Terrax Media approves your campaign.
+          Terrax Media sends your quotation after approving your campaign.
         </p>
-      ) : null}
-      {open && !commercial.quote_request && !requestState.done ? (
-        <form
-          action={requestAction}
-          className="grid max-w-xl gap-4"
-          onSubmit={(event) => {
-            // Submitting by hand stops React emptying the notes when the request is refused.
-            // `action` stays so the form still posts, never a GET, before the script loads.
-            event.preventDefault();
-            const data = new FormData(event.currentTarget);
-            startTransition(() => requestAction(data));
-          }}
-        >
-          <input type="hidden" name="campaign_id" value={campaignId} />
-          <Field
-            label="Notes (optional)"
-            hint="How many cars and days, and any dates to work around"
-            name="notes"
-          />
-          <label className="flex items-start gap-3 text-sm">
-            <input type="checkbox" name="guarantee" className="mt-1" />
-            <span>
-              Guarantee the number of cars and days. At least {MIN_GUARANTEED_CARS} cars. This
-              doubles the price.
-            </span>
-          </label>
-          <Button type="submit" className="justify-self-start" disabled={requesting}>
-            {requesting ? "Requesting…" : "Request a quotation"}
-          </Button>
-        </form>
       ) : null}
       {quotation ? (
         <QuotationFacts
@@ -384,7 +352,7 @@ export function CommercialPanel({
           You can&apos;t accept this quotation any more: it guarantees more days than your campaign
           has left. {contactUs} for a new quotation.
         </p>
-      ) : (
+      ) : external ? null : (
         <form action={acceptAction} className="border-edge mt-5 border-t pt-5">
           <input type="hidden" name="campaign_id" value={campaignId} />
           <input type="hidden" name="revision_id" value={latest.id} />

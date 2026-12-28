@@ -29,12 +29,9 @@ export default async function LoginPage({
       intro="Welcome to Cardvert"
       backdrop={<LoginBackdrop />}
       links={
-        <>
-          <p>New to Cardvert?</p>
-          <AuthLink href="/apply">Apply to drive</AuthLink>
-          <AuthLink href="/register">Register your company</AuthLink>
-          <AuthLink href="/register/fleet">Register your fleet</AuthLink>
-        </>
+        <AuthLink href="/register" question="New to Cardvert?">
+          Register
+        </AuthLink>
       }
     >
       <LoginForm demoLoginRole={demoLoginRole} from={typeof from === "string" ? from : undefined} />

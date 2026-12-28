@@ -409,6 +409,7 @@ async def upsert_campaign(
         "end_at": now + timedelta(days=41),
         "budget_amount": Decimal("3500000.00"),
         "daily_budget_amount": Decimal("150000.00"),
+        "cars_wanted": 5,
         "currency": "NGN",
         "campaign_metadata": demo_metadata(frontend_contract="slice_12_demo"),
     }
@@ -1063,6 +1064,7 @@ async def upsert_driver_story_campaigns(
                 else Decimal("1800000.00")
             ),
             "daily_budget_amount": Decimal("90000.00"),
+            "cars_wanted": 5,
             "currency": "NGN",
             "campaign_metadata": demo_metadata(
                 driver_story=True,
@@ -1433,6 +1435,7 @@ async def upsert_palmpay_graph(  # noqa: C901
         "end_at": now + timedelta(days=60),
         "budget_amount": Decimal("2500000.00"),
         "daily_budget_amount": Decimal("125000.00"),
+        "cars_wanted": 5,
         "currency": "NGN",
         "campaign_metadata": demo_metadata(showcase="palmpay_wuse"),
     }

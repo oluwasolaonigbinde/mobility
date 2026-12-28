@@ -204,7 +204,7 @@ export async function CampaignAssets({
             )}
             {canReplace ? (
               <Link
-                href={`/advertiser/campaigns/new?campaignId=${campaignId}`}
+                href={`/advertiser/campaigns/new?campaignId=${campaignId}&step=artwork`}
                 className={buttonClass("ghost", artworks.length ? "mt-6" : "mt-4")}
               >
                 {artworks.length ? "Add another artwork" : "Upload artwork"}

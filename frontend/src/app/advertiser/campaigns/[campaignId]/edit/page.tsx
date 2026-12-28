@@ -62,6 +62,8 @@ export default async function EditCampaignPage({
               end_at: toLagosDatetimeLocal(campaign.end_at),
               budget_amount: withoutKobo(campaign.budget_amount),
               daily_budget_amount: withoutKobo(campaign.daily_budget_amount),
+              cars_wanted: campaign.cars_wanted?.toString() ?? "",
+              guarantee_wanted: campaign.guarantee_wanted ? "on" : "",
             }}
           />
         ) : (

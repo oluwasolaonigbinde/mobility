@@ -417,6 +417,17 @@
             ],
             "title": "Budget Amount"
           },
+          "cars_wanted": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cars Wanted"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -459,6 +470,10 @@
               }
             ],
             "title": "End At"
+          },
+          "guarantee_wanted": {
+            "title": "Guarantee Wanted",
+            "type": "boolean"
           },
           "id": {
             "format": "uuid",
@@ -555,6 +570,8 @@
           "end_at",
           "budget_amount",
           "daily_budget_amount",
+          "cars_wanted",
+          "guarantee_wanted",
           "currency",
           "created_at",
           "updated_at",
@@ -680,6 +697,17 @@
             ],
             "title": "Budget Amount"
           },
+          "cars_wanted": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cars Wanted"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -722,6 +750,10 @@
               }
             ],
             "title": "End At"
+          },
+          "guarantee_wanted": {
+            "title": "Guarantee Wanted",
+            "type": "boolean"
           },
           "id": {
             "format": "uuid",
@@ -795,6 +827,8 @@
           "end_at",
           "budget_amount",
           "daily_budget_amount",
+          "cars_wanted",
+          "guarantee_wanted",
           "currency",
           "created_at",
           "updated_at",
@@ -816,6 +850,17 @@
               }
             ],
             "title": "Budget Amount"
+          },
+          "cars_wanted": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cars Wanted"
           },
           "created_at": {
             "format": "date-time",
@@ -859,6 +904,10 @@
               }
             ],
             "title": "End At"
+          },
+          "guarantee_wanted": {
+            "title": "Guarantee Wanted",
+            "type": "boolean"
           },
           "id": {
             "format": "uuid",
@@ -936,6 +985,8 @@
           "end_at",
           "budget_amount",
           "daily_budget_amount",
+          "cars_wanted",
+          "guarantee_wanted",
           "currency",
           "created_at",
           "updated_at",
@@ -4437,6 +4488,17 @@
             ],
             "title": "Budget Amount"
           },
+          "cars_wanted": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cars Wanted"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -4479,6 +4541,10 @@
               }
             ],
             "title": "End At"
+          },
+          "guarantee_wanted": {
+            "title": "Guarantee Wanted",
+            "type": "boolean"
           },
           "id": {
             "format": "uuid",
@@ -4555,6 +4621,8 @@
           "end_at",
           "budget_amount",
           "daily_budget_amount",
+          "cars_wanted",
+          "guarantee_wanted",
           "currency",
           "created_at",
           "updated_at"
@@ -8244,6 +8312,19 @@
             ],
             "title": "Budget Amount"
           },
+          "cars_wanted": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cars Wanted"
+          },
           "client_request_id": {
             "anyOf": [
               {
@@ -8307,6 +8388,12 @@
               }
             ],
             "title": "End At"
+          },
+          "guarantee_wanted": {
+            "default": false,
+            "description": "Guarantee the number of cars and days, at double the price",
+            "title": "Guarantee Wanted",
+            "type": "boolean"
           },
           "metadata": {
             "additionalProperties": true,
@@ -8562,6 +8649,17 @@
             ],
             "title": "Budget Amount"
           },
+          "cars_wanted": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cars Wanted"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -8604,6 +8702,10 @@
               }
             ],
             "title": "End At"
+          },
+          "guarantee_wanted": {
+            "title": "Guarantee Wanted",
+            "type": "boolean"
           },
           "id": {
             "format": "uuid",
@@ -8697,6 +8799,8 @@
           "end_at",
           "budget_amount",
           "daily_budget_amount",
+          "cars_wanted",
+          "guarantee_wanted",
           "currency",
           "created_at",
           "updated_at",
@@ -9580,6 +9684,19 @@
             ],
             "title": "Budget Amount"
           },
+          "cars_wanted": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cars Wanted"
+          },
           "currency": {
             "anyOf": [
               {
@@ -9631,6 +9748,17 @@
               }
             ],
             "title": "End At"
+          },
+          "guarantee_wanted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guarantee Wanted"
           },
           "metadata": {
             "anyOf": [
@@ -19700,6 +19828,17 @@
             "title": "Campaign Name",
             "type": "string"
           },
+          "cars_wanted": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cars Wanted"
+          },
           "design_change_id": {
             "anyOf": [
               {
@@ -19712,6 +19851,10 @@
             ],
             "description": "Set when the price is for a new design",
             "title": "Design Change Id"
+          },
+          "guarantee_wanted": {
+            "title": "Guarantee Wanted",
+            "type": "boolean"
           },
           "id": {
             "format": "uuid",
@@ -19734,6 +19877,8 @@
           "campaign_name",
           "design_change_id",
           "organization_name",
+          "cars_wanted",
+          "guarantee_wanted",
           "requested_at"
         ],
         "title": "OpenQuoteRequestRead",
@@ -22254,12 +22399,6 @@
       "QuoteRequestCreate": {
         "additionalProperties": false,
         "properties": {
-          "guarantee": {
-            "default": false,
-            "description": "Guarantee the number of cars and days, at double the price",
-            "title": "Guarantee",
-            "type": "boolean"
-          },
           "request_details": {
             "additionalProperties": true,
             "title": "Request Details",
@@ -39103,64 +39242,6 @@
         ]
       }
     },
-    "/api/v1/advertiser/campaigns/{campaign_id}/quote-request": {
-      "post": {
-        "operationId": "advertiser_request_quote_api_v1_advertiser_campaigns__campaign_id__quote_request_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "campaign_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Campaign Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/QuoteRequestCreate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdvertiserQuoteRequestRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Advertiser Request Quote",
-        "tags": [
-          "Commercial billing"
-        ]
-      }
-    },
     "/api/v1/advertiser/campaigns/{campaign_id}/report": {
       "get": {
         "description": "Return trip counts and estimated views summed from qualifying complete area weeks.",
@@ -40890,7 +40971,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PasswordResetResponse"
+                  "$ref": "#/components/schemas/LoginResponse"
                 }
               }
             },
@@ -40907,7 +40988,7 @@
             "description": "Request validation failed"
           }
         },
-        "summary": "Finish registering a company",
+        "summary": "Finish registering a company and sign its owner in",
         "tags": [
           "Auth"
         ]

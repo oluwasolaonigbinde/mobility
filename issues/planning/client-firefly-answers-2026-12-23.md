@@ -37,7 +37,7 @@ client has not confirmed readings one by one.
 | 6, 8, 29 | Single drivers own their cars. Fleet companies may join too. Reading: the fleet owner is paid and settles with the drivers. | REQ-409 |
 | 9 | Accept drivers at once when they meet the criteria; no three-week trial; car from 2010 upwards. Reading: staff still check documents first. | REQ-403, REQ-404 |
 | 10 | Wrap fitted within 72 hours of approval. Reading: counted from the driver accepting the campaign. | REQ-413 |
-| 11 | Advertisers and drivers register themselves and book online; follow the GetSeen system; support only when needed. | Registration REQ-406; automatic prices REQ-416; GetSeen link REQ-417 |
+| 11 | Advertisers and drivers register themselves and book online; follow the GetSeen system; support only when needed. | Registration REQ-406; automatic prices REQ-416; GetSeen's way of registering and booking REQ-432 |
 | 12 | GPS tracker in the car, connected to the driver's app, besides the app's own tracking. | Waits: REQ-418 |
 | 13, 14 | Weekly pay, never above 40 hours, nothing for extra, only in the campaign area. | REQ-408 |
 | 15, 17, 18, 19 | Keep clear pay, privacy, photo proof and design approval. | No change |
@@ -96,7 +96,11 @@ client has not confirmed readings one by one.
   [void under the consumer protection Act](https://fccpc.gov.ng/lagos-enugu-judgments-reinforce-consumer-protection-under-fccpa-tunji-bello/).
   That was a consumer's case; whether it covers business customers is not
   established.
-- **GetSeen:** nothing by that name was found online; we need the link.
+- **GetSeen:** it is [www.trygetseen.com](https://www.trygetseen.com), a
+  billboard booking site (owner, 28 Dec 2026). A person chooses Advertiser or
+  Screen Owner, registers with an emailed code, picks screens with their prices
+  or a ready-made package, uploads the advert, pays, and GetSeen reviews it
+  after payment. Cardvert now follows it where that fits car wraps (REQ-432).
 - **Fallback for online adverts:** Facebook, Instagram and Google adverts
   shown in the campaign's areas, set up by hand for the pilot.
 
@@ -108,7 +112,7 @@ client has not confirmed readings one by one.
 >
 > 1. How much should a driver get for a full 40-hour week?
 > 2. What are your prices for advertisers: per car, printing, fitting and any other charges?
-> 3. What is the link to the GetSeen website?
+> 3. (Answered: www.trygetseen.com.)
 >
 > Please also confirm these three:
 >

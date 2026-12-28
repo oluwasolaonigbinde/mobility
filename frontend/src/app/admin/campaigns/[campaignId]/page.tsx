@@ -44,7 +44,7 @@ import {
   shorterDates,
   whoActsNext,
 } from "@/lib/staff/campaign-changes";
-import { dayRange, moneyFigure, plural, shortDay } from "@/lib/staff/format";
+import { askedFor, dayRange, moneyFigure, plural, shortDay } from "@/lib/staff/format";
 import { isIdle, jobLook, lastDrove } from "@/lib/staff/job-states";
 import { NONE } from "@/lib/staff/none";
 import { campaignActions, type CampaignAction } from "@/lib/staff/record-actions";
@@ -543,6 +543,7 @@ async function Overview({
         <span className="staff-num">{moneyFigure(campaign.budget_amount, campaign.currency)}</span>
       ) : undefined,
     },
+    { label: "Cars asked for", value: askedFor(campaign.cars_wanted, campaign.guarantee_wanted) },
     ...(active
       ? [
           {

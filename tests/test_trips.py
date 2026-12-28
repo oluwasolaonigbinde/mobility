@@ -18,6 +18,7 @@ from conftest import (
     fetch_location_ping_batches,
     fetch_location_pings,
     fetch_trip_sessions,
+    quotation_request,
 )
 from database_guards import lift_guards
 from invoice_helpers import pay_and_start
@@ -29,7 +30,7 @@ from starlette import status as http_status
 import app.services.trips as trips_service
 from app.core.config import Settings
 from app.models.audit import AuditEvent
-from app.models.billing import AcceptanceMethod, QuoteRequestSource
+from app.models.billing import AcceptanceMethod
 from app.models.campaign import Campaign, CampaignStatus
 from app.models.campaign_assignment import (
     CampaignActivationEvent,
@@ -51,7 +52,6 @@ from app.services.billing.authority import (
 from app.services.billing.quotes import (
     accept_quotation_revision,
     record_quotation_revision,
-    request_custom_quote,
 )
 from app.services.campaign_assignments import resolved_eligibility_snapshot
 from app.services.trip_evidence import batch_payload_hash, manifest_root
@@ -165,12 +165,8 @@ def create_trip_ready_graph(
                     bound_at=datetime.now(UTC),
                 )
             )
-            quote_request = await request_custom_quote(
-                session,
-                campaign_id=campaign.id,
-                actor_user_id=advertiser.id,
-                source=QuoteRequestSource.IN_PLATFORM,
-                request_details={"test_authority": True},
+            quote_request = await quotation_request(
+                session, campaign_id=campaign.id, actor_user_id=advertiser.id
             )
             quote_revision = await record_quotation_revision(
                 session,

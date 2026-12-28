@@ -9,7 +9,9 @@ from conftest import (
     auth_headers,
     create_test_campaign,
     create_test_user,
+    external_quotation_request,
     make_test_campaign_reviewable,
+    quotation_request,
 )
 from sqlalchemy import select
 from test_campaigns import PASSWORD, create_advertiser_with_org
@@ -21,7 +23,7 @@ from app.models.billing import QuoteRequestSource
 from app.models.campaign import CampaignStatus, CreativeStatus
 from app.models.notification import Notification, NotificationChannel, NotificationType
 from app.models.organization import MembershipRole
-from app.services.billing.quotes import record_quotation_revision, request_custom_quote
+from app.services.billing.quotes import record_external_quote_request, record_quotation_revision
 from app.services.campaigns import decide_creative_review
 from app.services.email_templates import render_email_template
 
@@ -247,14 +249,17 @@ def test_only_in_platform_quotations_ask_the_advertiser_to_review(db_sessionmake
         name="Externally agreed campaign",
     )
 
-    async def record(campaign_id, source, actor_id) -> None:
+    async def record(campaign_id, source) -> None:
         async with db_sessionmaker() as session:
-            request = await request_custom_quote(
-                session,
-                campaign_id=campaign_id,
-                actor_user_id=actor_id,
-                source=source,
-                request_details={"brief": "Abuja launch"},
+            request = (
+                await quotation_request(session, campaign_id=campaign_id, actor_user_id=owner.id)
+                if source == QuoteRequestSource.IN_PLATFORM
+                else await external_quotation_request(
+                    session,
+                    campaign_id=campaign_id,
+                    owner_user_id=owner.id,
+                    admin_user_id=admin.id,
+                )
             )
             await record_quotation_revision(
                 session,
@@ -275,8 +280,8 @@ def test_only_in_platform_quotations_ask_the_advertiser_to_review(db_sessionmake
             )
             await session.commit()
 
-    asyncio.run(record(campaign.id, QuoteRequestSource.IN_PLATFORM, owner.id))
-    asyncio.run(record(external_campaign.id, QuoteRequestSource.EXTERNAL_RECORDED, admin.id))
+    asyncio.run(record(campaign.id, QuoteRequestSource.IN_PLATFORM))
+    asyncio.run(record(external_campaign.id, QuoteRequestSource.EXTERNAL_RECORDED))
 
     notices = _notifications(db_sessionmaker, NotificationType.QUOTATION_READY)
     assert {(notice.recipient_user_id, notice.payload["campaign_id"]) for notice in notices} == {

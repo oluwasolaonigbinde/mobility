@@ -23,11 +23,7 @@ import { NEW_PASSWORD_HINT, PASSWORD_RESET_COPY } from "@/lib/auth/password-rule
 import { AuthLink, AuthPage } from "./auth-page";
 
 const NEW_RESET_LINK = [{ href: "/forgot-password", label: "Get a new link" }];
-/** Whoever the registration link was for starts again. */
-const REGISTER_AGAIN = [
-  { href: "/register", label: "Register your company again" },
-  { href: "/register/fleet", label: "Register your fleet again" },
-];
+const REGISTER_AGAIN = [{ href: "/register", label: "Register again" }];
 
 /** What each emailed link is for, and where one that can't be used leads. */
 const PURPOSES = {

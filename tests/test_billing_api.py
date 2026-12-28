@@ -7,6 +7,7 @@ from uuid import UUID
 import pytest
 from conftest import (
     auth_headers,
+    create_quotation_request,
     create_test_campaign,
     create_test_organization,
     create_test_user,
@@ -125,14 +126,11 @@ def test_commercial_api_journey_is_tenant_scoped_and_uses_canonical_cash(
     )
     assert approved.status_code == 200, approved.text
 
-    request = db_client.post(
-        f"/api/v1/advertiser/campaigns/{campaign.id}/quote-request",
-        headers=owner_headers,
-        json={"request_details": {"notes": "Soon"}},
-    )
-    assert request.status_code == 201, request.text
-    assert "requested_by_user_id" not in request.json()
-    quote_request_id = request.json()["id"]
+    asked = db_client.get(
+        f"/api/v1/advertiser/campaigns/{campaign.id}/commercial", headers=owner_headers
+    ).json()["quote_request"]
+    assert "requested_by_user_id" not in asked
+    quote_request_id = asked["id"]
 
     revision = db_client.post(
         f"/api/v1/admin/quote-requests/{quote_request_id}/revisions",
@@ -338,18 +336,19 @@ def test_commercial_api_journey_is_tenant_scoped_and_uses_canonical_cash(
 def test_advertiser_quote_request_read_carries_no_staff_user_id(db_client, db_sessionmaker) -> None:
     admin, owner, _, campaign = _fixture(db_sessionmaker, "staff-recorded")
     admin_headers = auth_headers(db_client, admin.email)
+    create_quotation_request(db_sessionmaker, campaign_id=campaign.id, actor_user_id=owner.id)
     recorded = db_client.post(
         f"/api/v1/admin/campaigns/{campaign.id}/quote-request",
         headers=admin_headers,
         json={"request_details": {"notes": "Soon"}},
     )
     assert recorded.status_code == 201, recorded.text
-    assert recorded.json()["requested_by_user_id"] == str(admin.id)
+    assert recorded.json()["requested_by_user_id"] == str(owner.id)
 
     staff_view = db_client.get(
         f"/api/v1/admin/campaigns/{campaign.id}/commercial", headers=admin_headers
     )
-    assert staff_view.json()["quote_request"]["requested_by_user_id"] == str(admin.id)
+    assert staff_view.json()["quote_request"]["requested_by_user_id"] == str(owner.id)
     advertiser_view = db_client.get(
         f"/api/v1/advertiser/campaigns/{campaign.id}/commercial",
         headers=auth_headers(db_client, owner.email),
@@ -357,7 +356,7 @@ def test_advertiser_quote_request_read_carries_no_staff_user_id(db_client, db_se
     assert advertiser_view.status_code == 200, advertiser_view.text
     quote_request = advertiser_view.json()["quote_request"]
     assert quote_request["id"] == recorded.json()["id"]
-    # A staff-recorded request names a staff login; advertisers see no staff id (D199).
+    # Advertisers see no user id on a request, whoever recorded it (D199).
     assert "requested_by_user_id" not in quote_request
 
 
@@ -367,13 +366,11 @@ def test_payment_webhook_commits_then_enqueues_and_duplicate_reenqueues(
     admin, owner, organization, campaign = _fixture(db_sessionmaker, "webhook")
     admin_headers = auth_headers(db_client, admin.email)
     owner_headers = auth_headers(db_client, owner.email)
-    request = db_client.post(
-        f"/api/v1/advertiser/campaigns/{campaign.id}/quote-request",
-        headers=owner_headers,
-        json={"request_details": {}},
+    request_id = create_quotation_request(
+        db_sessionmaker, campaign_id=campaign.id, actor_user_id=owner.id
     )
     revision = db_client.post(
-        f"/api/v1/admin/quote-requests/{request.json()['id']}/revisions",
+        f"/api/v1/admin/quote-requests/{request_id}/revisions",
         headers=admin_headers,
         json={
             "quote_reference": "API-WEBHOOK-Q",
@@ -604,7 +601,6 @@ def test_duplicate_quote_reference_returns_conflict_without_losing_saved_revisio
         budget_amount="1000.00",
     )
     admin_headers = auth_headers(db_client, admin.email)
-    owner_headers = auth_headers(db_client, owner.email)
     body = {
         "quote_reference": "DUPLICATE-Q",
         "currency": "NGN",
@@ -616,13 +612,10 @@ def test_duplicate_quote_reference_returns_conflict_without_losing_saved_revisio
     }
     paths = []
     for campaign in (first_campaign, second_campaign):
-        requested = db_client.post(
-            f"/api/v1/advertiser/campaigns/{campaign.id}/quote-request",
-            headers=owner_headers,
-            json={"request_details": {"notes": "Soon"}},
+        request_id = create_quotation_request(
+            db_sessionmaker, campaign_id=campaign.id, actor_user_id=owner.id
         )
-        assert requested.status_code == 201, requested.text
-        paths.append(f"/api/v1/admin/quote-requests/{requested.json()['id']}/revisions")
+        paths.append(f"/api/v1/admin/quote-requests/{request_id}/revisions")
     assert db_client.post(paths[0], headers=admin_headers, json=body).status_code == 201
     duplicate = db_client.post(paths[1], headers=admin_headers, json=body)
     assert duplicate.status_code == 409, duplicate.text

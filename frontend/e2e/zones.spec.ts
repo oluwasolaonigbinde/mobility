@@ -87,6 +87,7 @@ test("campaign areas stay read-only when running and draft deletion requires con
         name: `E2E editable areas ${randomUUID()}`,
         status: "draft",
         budget_amount: "1000000.00",
+        cars_wanted: 5,
         start_at: new Date(Date.now() + 86400000).toISOString(),
         end_at: new Date(Date.now() + 14 * 86400000).toISOString(),
       },

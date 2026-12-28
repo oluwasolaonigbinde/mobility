@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
-from conftest import auth_headers, create_test_user
+from conftest import auth_headers, create_quotation_request, create_test_user
 from payout_fixtures import in_session, pay_row, seed_released_pay
 from paystack_fixtures import (
     SYNTHETIC_TEST_KEY,
@@ -156,13 +156,11 @@ def _accepted_terms(db_client, db_sessionmaker, suffix: str, settings) -> str:
     admin, owner, organization, campaign = _fixture(db_sessionmaker, suffix)
     admin_headers = auth_headers(db_client, admin.email)
     owner_headers = auth_headers(db_client, owner.email)
-    request = db_client.post(
-        f"/api/v1/advertiser/campaigns/{campaign.id}/quote-request",
-        headers=owner_headers,
-        json={"request_details": {}},
+    request_id = create_quotation_request(
+        db_sessionmaker, campaign_id=campaign.id, actor_user_id=owner.id
     )
     revision = db_client.post(
-        f"/api/v1/admin/quote-requests/{request.json()['id']}/revisions",
+        f"/api/v1/admin/quote-requests/{request_id}/revisions",
         headers=admin_headers,
         json={
             "quote_reference": f"PAYSTACK-{suffix}",

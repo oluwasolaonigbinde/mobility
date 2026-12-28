@@ -4,7 +4,13 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
-from conftest import create_test_campaign, create_test_organization, create_test_user
+from conftest import (
+    create_test_campaign,
+    create_test_organization,
+    create_test_user,
+    external_quotation_request,
+    quotation_request,
+)
 from invoice_helpers import issue_test_invoice
 from pydantic import ValidationError
 from test_receipt_allocations import _accepted_terms
@@ -14,7 +20,6 @@ from app.models.billing import (
     AcceptanceMethod,
     InvoiceIssuerProfile,
     IssuerVerificationStatus,
-    QuoteRequestSource,
     ReceiptMethod,
 )
 from app.models.campaign import CampaignStatus
@@ -31,8 +36,8 @@ from app.services.billing.invoices import (
 )
 from app.services.billing.quotes import (
     accept_quotation_revision,
+    record_external_quote_request,
     record_quotation_revision,
-    request_custom_quote,
 )
 from app.services.billing.receipts import (
     allocate_payment_receipt,
@@ -574,12 +579,8 @@ def test_quotation_lines_accept_quantity_and_unit_price_and_campaign_dates(
 
     async def scenario() -> None:
         async with db_sessionmaker() as session:
-            request = await request_custom_quote(
-                session,
-                campaign_id=campaign.id,
-                actor_user_id=owner.id,
-                source=QuoteRequestSource.IN_PLATFORM,
-                request_details={},
+            request = await quotation_request(
+                session, campaign_id=campaign.id, actor_user_id=owner.id
             )
 
             async def revise(line_items, production_scope=None):
@@ -684,40 +685,15 @@ def test_commercial_validation_paths_fail_closed(db_sessionmaker, settings) -> N
         async with db_sessionmaker() as session:
             await refused(
                 "CAMPAIGN_NOT_FOUND",
-                request_custom_quote(
+                record_external_quote_request(
                     session,
                     campaign_id=uuid4(),
                     actor_user_id=admin.id,
-                    source=QuoteRequestSource.EXTERNAL_RECORDED,
                     request_details={},
                 ),
             )
-            await refused(
-                "INVALID_QUOTE_REQUEST",
-                request_custom_quote(
-                    session,
-                    campaign_id=campaign.id,
-                    actor_user_id=owner.id,
-                    source=QuoteRequestSource.IN_PLATFORM,
-                    request_details=["not", "an", "object"],
-                ),
-            )
-            request = await request_custom_quote(
-                session,
-                campaign_id=campaign.id,
-                actor_user_id=owner.id,
-                source=QuoteRequestSource.IN_PLATFORM,
-                request_details={},
-            )
-            await refused(
-                "QUOTE_REQUEST_ALREADY_EXISTS",
-                request_custom_quote(
-                    session,
-                    campaign_id=campaign.id,
-                    actor_user_id=owner.id,
-                    source=QuoteRequestSource.IN_PLATFORM,
-                    request_details={},
-                ),
+            request = await quotation_request(
+                session, campaign_id=campaign.id, actor_user_id=owner.id
             )
 
             def revise(quote_request_id=request.id, **changes):
@@ -816,12 +792,11 @@ def test_commercial_validation_paths_fail_closed(db_sessionmaker, settings) -> N
             assert await invoice_payment_status(session, issued) == ("paid", Decimal("1.08"))
 
             # An externally agreed deal needs its evidence and a timezone-aware acceptance time.
-            external_request = await request_custom_quote(
+            external_request = await external_quotation_request(
                 session,
                 campaign_id=external_campaign.id,
-                actor_user_id=admin.id,
-                source=QuoteRequestSource.EXTERNAL_RECORDED,
-                request_details={},
+                owner_user_id=owner.id,
+                admin_user_id=admin.id,
             )
             external_revision = await revise(
                 quote_request_id=external_request.id, quote_reference="Q-VALIDATION-EXTERNAL"

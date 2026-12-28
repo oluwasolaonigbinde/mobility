@@ -10,7 +10,7 @@ import {
   type CampaignWizard as CampaignWizardOutput,
   type CampaignWizardInput,
 } from "@/lib/campaigns/schema";
-import { createCampaignAction, type CreateCampaignState } from "./actions";
+import { createCampaignAction, type CreateCampaignState, type WizardFinish } from "./actions";
 import { PortalIcon } from "@/components/brand/portal-icon";
 import { Panel } from "@/components/ui/panel";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -20,6 +20,7 @@ import { cx } from "@/lib/cx";
 import { formatDateRange, formatMoney } from "@/lib/format";
 import { moneyMinor, wholeMoney } from "@/lib/advertiser/budget-display";
 import { ARTWORK_LIMITS, ARTWORK_TYPES, useCreativeUpload } from "@/lib/files/use-creative-upload";
+import { GuaranteeChoice } from "@/components/campaigns/guarantee-choice";
 import { ZonesEditor } from "../[campaignId]/map/zones-editor";
 import type { components } from "@/lib/api/schema";
 
@@ -70,6 +71,8 @@ const BASICS_FIELDS: FieldPath<CampaignWizardInput>[] = [
   "basics.end_at",
   "basics.budget_amount",
   "basics.daily_budget_amount",
+  "basics.cars_wanted",
+  "basics.guarantee_wanted",
 ];
 
 export function CampaignWizard({
@@ -121,6 +124,8 @@ export function CampaignWizard({
         end_at: "",
         budget_amount: "",
         daily_budget_amount: "",
+        cars_wanted: "",
+        guarantee_wanted: false,
         ...existingCampaign?.basics,
       },
       creatives: [NO_ARTWORK],
@@ -177,7 +182,7 @@ export function CampaignWizard({
           { basics: draftBasics.current!, creatives: [] },
           undefined,
           campaignRequestId,
-          true,
+          "details",
         );
         setResult(state);
         if (state.campaignRequestId) uncertainRequestId.current = campaignRequestId;
@@ -207,7 +212,7 @@ export function CampaignWizard({
     });
   }
 
-  async function submit() {
+  async function finish(how: Exclude<WizardFinish, "details">) {
     if (sending.current) return;
     sending.current = true;
     // Back, another file, then the browser's Forward reaches Review before the file is ready.
@@ -227,13 +232,13 @@ export function CampaignWizard({
           { basics, creatives: creatives.filter(isStarted) },
           campaignId,
           campaignRequestId,
+          how,
         );
       } catch (error) {
         // On success the action moves on to the campaign's page.
         unstable_rethrow(error);
         state = {
-          error:
-            "We couldn't confirm that your artwork was added. Check the campaign before trying again.",
+          error: `We couldn't confirm that your ${how === "submit" ? "campaign was submitted" : "artwork was added"}. Check the campaign before trying again.`,
           createdCampaignId: campaignId,
         };
       }
@@ -245,14 +250,14 @@ export function CampaignWizard({
   const values = form.watch();
   const started = values.creatives.filter(isStarted);
   const { basics } = values;
-  const [label, busy] =
-    step === 0
-      ? ["Save and continue", "Saving…"]
-      : step !== REVIEW
-        ? ["Continue", "Continue"]
-        : areasEditable
-          ? ["Save draft", "Saving…"]
-          : ["Add artwork", "Adding…"];
+  /** What Terrax Media needs before it can review the campaign; artwork can follow. */
+  const missing = [
+    !(basics.start_at && basics.end_at) && "start and end dates",
+    !moneyMinor(basics.budget_amount?.trim()) && "a total budget",
+    !basics.cars_wanted && "the number of cars",
+    !zones.some((zone) => zone.zone_type === "target") && "an area for your advert",
+  ].filter((item) => item !== false);
+  const saveOnly = missing.length > 0;
 
   return (
     <div className="pb-12">
@@ -336,6 +341,14 @@ export function CampaignWizard({
                 {...form.register("basics.daily_budget_amount")}
               />
             </div>
+            <Field
+              label="Number of cars"
+              inputMode="numeric"
+              placeholder="e.g. 10"
+              error={errors.basics?.cars_wanted?.message}
+              {...form.register("basics.cars_wanted")}
+            />
+            <GuaranteeChoice {...form.register("basics.guarantee_wanted")} />
           </fieldset>
         ) : null}
 
@@ -417,6 +430,8 @@ export function CampaignWizard({
                     ? reviewMoney(basics.daily_budget_amount, currency)
                     : null,
                 ],
+                ["Cars", basics.cars_wanted || NOT_ADDED],
+                ["Guarantee", basics.guarantee_wanted ? "Number of cars and days" : null],
                 [
                   "Areas",
                   zones
@@ -437,13 +452,20 @@ export function CampaignWizard({
               ))}
           </dl>
         ) : null}
+        {step === REVIEW && areasEditable ? (
+          <p className="mt-5 max-w-xl text-sm">
+            {saveOnly
+              ? `Before you can submit it for review, add ${listWords(missing)}. Save the draft, then finish it on its page.`
+              : "Terrax Media checks your campaign, then sends you a quotation. You pay nothing until you accept it."}
+          </p>
+        ) : null}
       </Panel>
 
       {result.error ? (
         <p role="alert" className="text-coral mt-5 text-sm">
           {areasEditable && result.createdCampaignId ? "Your draft is saved. " : null}
           {result.error}
-          {result.createdCampaignId ? (
+          {result.createdCampaignId && !result.saved ? (
             <>
               {" "}
               <Link
@@ -456,8 +478,8 @@ export function CampaignWizard({
           ) : null}
         </p>
       ) : null}
-      <div className="mt-5 flex items-center justify-between gap-3">
-        {step > AREAS ? (
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+        {result.saved ? null : step > AREAS ? (
           <Button type="button" variant="ghost" onClick={() => goTo(step - 1)}>
             Back
           </Button>
@@ -466,23 +488,43 @@ export function CampaignWizard({
             {campaignId ? "All campaigns" : "Cancel"}
           </Link>
         )}
-        {step === REVIEW && !areasEditable && !started.length ? (
+        {result.saved || (step === REVIEW && !areasEditable && !started.length) ? (
           <Link href={`/advertiser/campaigns/${campaignId}`} className={buttonClass()}>
-            Back to campaign
+            {result.saved ? "Open the campaign" : "Back to campaign"}
           </Link>
-        ) : (
-          <Button
-            type="button"
-            disabled={submitting}
-            onClick={() => void (step === REVIEW ? submit() : next())}
-          >
-            {submitting ? busy : label}
+        ) : step !== REVIEW ? (
+          <Button type="button" disabled={submitting} onClick={() => void next()}>
+            {step > 0 ? "Continue" : submitting ? "Saving…" : "Save and continue"}
           </Button>
+        ) : !areasEditable ? (
+          <Button type="button" disabled={submitting} onClick={() => void finish("artwork")}>
+            {submitting ? "Adding…" : "Add artwork"}
+          </Button>
+        ) : (
+          <div className="flex flex-wrap gap-3">
+            <Button
+              type="button"
+              variant={saveOnly ? "primary" : "ghost"}
+              disabled={submitting}
+              onClick={() => void finish("artwork")}
+            >
+              {submitting && saveOnly ? "Saving…" : "Save draft"}
+            </Button>
+            {saveOnly ? null : (
+              <Button type="button" disabled={submitting} onClick={() => void finish("submit")}>
+                {submitting ? "Sending…" : "Submit for review"}
+              </Button>
+            )}
+          </div>
         )}
       </div>
     </div>
   );
 }
+
+/** "a, b and c" */
+const listWords = (items: string[]) =>
+  items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items[0];
 
 /** One artwork: its name, where it goes and its file, uploaded as soon as it is chosen. */
 function ArtworkFields({

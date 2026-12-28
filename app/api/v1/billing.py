@@ -33,7 +33,6 @@ from app.models.billing import (
     InvoiceCorrection,
     PaymentCheckoutStatus,
     ProductionStart,
-    QuoteRequestSource,
     RefundSettlement,
 )
 from app.models.campaign import Campaign, CampaignStatus
@@ -41,7 +40,6 @@ from app.models.user import User
 from app.schemas.billing import (
     AdminCampaignCommercialRead,
     AdvertiserCampaignCommercialRead,
-    AdvertiserQuoteRequestRead,
     BillingHistoryEntry,
     BudgetCheckRead,
     BudgetResumeCreate,
@@ -139,8 +137,8 @@ from app.services.billing.quotes import (
     accept_quotation_revision,
     guaranteed_days_fit,
     list_open_quote_requests,
+    record_external_quote_request,
     record_quotation_revision,
-    request_custom_quote,
 )
 from app.services.billing.receipts import (
     process_manual_bank_transfer,
@@ -412,28 +410,6 @@ async def admin_update_company(
 
 
 @router.post(
-    "/advertiser/campaigns/{campaign_id}/quote-request",
-    response_model=AdvertiserQuoteRequestRead,
-    status_code=status.HTTP_201_CREATED,
-)
-async def advertiser_request_quote(
-    campaign_id: UUID,
-    payload: QuoteRequestCreate,
-    user: AdvertiserUserDependency,
-    session: SessionDependency,
-) -> AdvertiserQuoteRequestRead:
-    result = await request_custom_quote(
-        session,
-        campaign_id=campaign_id,
-        actor_user_id=user.id,
-        source=QuoteRequestSource.IN_PLATFORM,
-        request_details=payload.request_details | {"guarantee": payload.guarantee},
-    )
-    await session.commit()
-    return AdvertiserQuoteRequestRead.model_validate(result)
-
-
-@router.post(
     "/admin/campaigns/{campaign_id}/quote-request",
     response_model=QuoteRequestRead,
     status_code=status.HTTP_201_CREATED,
@@ -444,12 +420,11 @@ async def admin_record_external_quote_request(
     user: Annotated[User, staff(Capability.QUOTES_MANAGE)],
     session: SessionDependency,
 ) -> QuoteRequestRead:
-    result = await request_custom_quote(
+    result = await record_external_quote_request(
         session,
         campaign_id=campaign_id,
         actor_user_id=user.id,
-        source=QuoteRequestSource.EXTERNAL_RECORDED,
-        request_details=payload.request_details | {"guarantee": payload.guarantee},
+        request_details=payload.request_details,
     )
     await session.commit()
     return QuoteRequestRead.model_validate(result)
