@@ -46,6 +46,9 @@ import { ApiError } from "@/lib/api/errors";
 import { resolveServerTree } from "@/test/server-tree";
 import CarReviewPage from "./cars/[vehicleId]/page";
 import DriverReviewPage from "./drivers/[driverId]/page";
+import { pinToday } from "@/test/pin-today";
+
+pinToday();
 
 const CAR = "00000000-0000-4000-8000-0000000000c1";
 const DRIVER = "00000000-0000-4000-8000-0000000000d1";

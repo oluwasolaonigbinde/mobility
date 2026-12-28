@@ -46,6 +46,9 @@ import ActivityPage from "./(tabs)/activity/page";
 import SystemPage from "./(tabs)/system/page";
 import AddStaffPage from "./staff/new/page";
 import StaffMemberPage from "./staff/[userId]/page";
+import { pinToday } from "@/test/pin-today";
+
+pinToday();
 
 const props = <T extends Record<string, string>>(query: T) => ({
   searchParams: Promise.resolve(query),

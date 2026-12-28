@@ -9,6 +9,9 @@ import {
   shortDay,
   waitingFor,
 } from "./format";
+import { pinToday } from "@/test/pin-today";
+
+pinToday();
 
 describe("staff formats", () => {
   it("writes a short day in Nigeria time", () => {

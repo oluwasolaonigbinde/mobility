@@ -51,6 +51,9 @@ vi.mock("next/navigation", async (original) => ({
 
 import { resolveServerTree } from "@/test/server-tree";
 import TripReviewPage from "./trips/[flagId]/page";
+import { pinToday } from "@/test/pin-today";
+
+pinToday();
 
 const FLAG = "00000000-0000-4000-8000-000000000016";
 const flag = (over: Record<string, unknown> = {}) => ({
