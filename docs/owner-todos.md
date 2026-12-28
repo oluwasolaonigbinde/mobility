@@ -5,7 +5,7 @@ Things only the owner can do or decide, kept in one place so none is lost
 here points to its request where one exists, and this file adds nothing that
 is not also recorded there or in [client-decisions.md](client-decisions.md).
 Agents add an item when it comes up, tick it off with the date when it is done,
-and remind the owner of the open ones at each update. Last updated 24 Dec 2026.
+and remind the owner of the open ones at each update. Last updated 28 Dec 2026.
 
 ## Before real drivers use the Android app (REQ-343)
 
@@ -350,6 +350,33 @@ and remind the owner of the open ones at each update. Last updated 24 Dec 2026.
 - [ ] **Delete the old Firefly Claude doc yourself.** The client has now answered
   the comparison (D224).
 - [ ] **MapTiler account.** No longer used after REQ-344; close it if you like.
+
+## Fixes to come back to (REQ-433)
+
+Found on 28 Dec 2026 while checking the client document against the app. The
+owner wants them written down and looked at later. None is approved yet.
+
+- [ ] **Trips shown to advertisers.** Trips are accepted by default, so show
+  only how many were flagged for a problem beside the trips made (owner,
+  28 Dec 2026). The card shows "Trips checked" and "Trips passed" today
+  (REQ-414, D227). The client document already describes the new version.
+- [ ] **One flagged trip blanks the card.** While one trip of the last seven
+  days waits for review, the advertiser sees dashes for every figure.
+- [ ] **A driver leaving early.** Staff get no notice when a driver stops a job
+  before its end, so a guaranteed campaign can lose a car unseen.
+- [ ] **The 72 hours can run out too soon.** They start when the driver accepts,
+  even if the advertiser has not paid or the car still carries another advert.
+  Start them once the campaign is ready for fitting (REQ-413, D233).
+- [ ] **A missed fitting deadline.** Cardvert only marks the job late. Giving it
+  to another driver is the suggestion; the client document asks the client.
+- [ ] **Guaranteed days.** A day counts if the car drove anywhere. Count it only
+  when the car drove inside the campaign area (REQ-412, D238).
+- [ ] **Bank account check.** Drop the test transfer and its reference; staff
+  only compare the account name.
+- [ ] **Fitting a changed design.** There is no deadline or reminder for a driver
+  who never gets the new design fitted (REQ-411).
+- [ ] **Removing old adverts.** Nothing in Cardvert covers taking one off, or who
+  arranges and pays for it. Ask the client.
 
 ## End-to-end test findings (REQ-347)
 
