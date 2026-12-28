@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 
 async def main() -> None:
+    import app.db.base  # noqa: F401 - loads every model in the order they need
     from app.core.config import get_settings
     from app.jobs.file_scanning import scan_pending_files
 

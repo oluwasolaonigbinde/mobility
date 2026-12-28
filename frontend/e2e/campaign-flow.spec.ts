@@ -258,7 +258,7 @@ function scanUploads() {
     encoding: "utf8",
     env: process.env,
   });
-  expect(scan.status, "the upload's virus check must run").toBe(0);
+  expect(scan.status, `the upload's virus check must run: ${scan.stderr}`).toBe(0);
 }
 
 async function openCampaignSection(page: Page, id: "details" | "manage") {
