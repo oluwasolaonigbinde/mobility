@@ -508,6 +508,7 @@ test("a campaign goes from submission through approval to Operations' production
     await page.goto(`/advertiser/campaigns/new?campaignId=${campaignId}&step=artwork`);
     await page.getByLabel("Artwork name *").fill("Launch wrap");
     await page.getByLabel(/^Artwork file/).setInputFiles(resolve(process.cwd(), ARTWORK));
+    await expect(page.getByText("Uploaded", { exact: true })).toBeVisible({ timeout: 20_000 });
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.getByRole("button", { name: "Submit for review" }).click();
     await page.waitForURL(`**/advertiser/campaigns/${campaignId}`);

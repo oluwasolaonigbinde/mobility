@@ -116,7 +116,7 @@ it("saves a draft before areas, then offers design and review without auto-submi
   expect(screen.queryByRole("button", { name: "Submit for review" })).toBeNull();
   expect(
     screen.getByText(
-      /add a total budget, the number of cars and an area for your advert\. Save the draft/,
+      /add a total budget, the number of cars and an area for your advert\. Go back/,
     ),
   ).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Save draft" }));
