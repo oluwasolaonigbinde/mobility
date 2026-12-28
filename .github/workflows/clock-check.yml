@@ -7,8 +7,6 @@ on:
   schedule:
     - cron: "17 2 * * 3" # Wednesdays 02:17 UTC, when no one is waiting for runners
   workflow_dispatch:
-  # TEMPORARY while REQ-431 is built: remove before merge.
-  pull_request:
 
 permissions:
   contents: read
