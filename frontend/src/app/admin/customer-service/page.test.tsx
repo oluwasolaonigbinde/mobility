@@ -42,6 +42,9 @@ import InboxPage from "./page";
 import { contactPurpose, inboxHref, inboxView } from "./query";
 import { compareTimes, mergeRows, type InboxRow } from "./sources";
 import { rowStatus } from "./status";
+import { pinToday } from "@/test/pin-today";
+
+pinToday();
 
 type Query = Record<string, unknown> & { limit?: number; offset?: number };
 type Reply = (query: Query) => unknown;
