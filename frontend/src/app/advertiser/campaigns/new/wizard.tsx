@@ -455,7 +455,7 @@ export function CampaignWizard({
         {step === REVIEW && areasEditable ? (
           <p className="mt-5 max-w-xl text-sm">
             {saveOnly
-              ? `Before you can submit it for review, add ${listWords(missing)}. Go back to finish it now, or save the draft for later.`
+              ? `Before you can submit it for review, add ${listWords(missing)}. Save the draft, then finish it on its page.`
               : "Terrax Media checks your campaign, then sends you a quotation. You pay nothing until you accept it."}
           </p>
         ) : null}

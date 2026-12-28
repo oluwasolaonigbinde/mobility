@@ -465,8 +465,9 @@ test("a campaign goes from submission through approval to Operations' production
     ).toBeVisible();
     await expect(page.getByRole("link", { name: "Upload artwork", exact: true })).toBeVisible();
 
-    // A draft can only enter the review lifecycle through its dedicated action.
-    await expect(page.getByRole("button", { name: "Submit for review" })).toBeVisible();
+    // It has no area yet, so it can't be sent for review.
+    await expect(page.getByRole("link", { name: "Choose your area" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Submit for review" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /launch|schedule|activate/i })).not.toBeVisible();
     // D220: the quotation comes only after Terrax Media approves the campaign.
     await openCampaignSection(page, "details");

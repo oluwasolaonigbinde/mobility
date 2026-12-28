@@ -235,10 +235,14 @@ export default async function CampaignDetailPage({
     changeable && money?.printing_from
       ? `Printing can start after ${formatDateTime(money.printing_from)}. You can cancel for a refund until then.`
       : "";
+  const agreedOutside = !money?.terms && money?.quote_request?.source === "external_recorded";
+  const recordingPrice = "Terrax Media is recording the price you agreed with them.";
   /** What the campaign waits for besides the money. */
   let waitsFor = "";
   /** The one thing to do now; nothing while there is nothing to do. */
   let next: { label: string; href: string } | undefined;
+  /** An editable campaign that still lacks something review needs. */
+  let unfinished = false;
   const couldntLoad = () => {
     next = { label: "Try again", href: base };
     waitsFor = "We couldn’t load the next step.";
@@ -249,11 +253,16 @@ export default async function CampaignDetailPage({
       !campaign.end_at ||
       !moneyMinor(campaign.budget_amount) ||
       !campaign.cars_wanted
-    )
+    ) {
       next = { label: "Add campaign details", href: `${base}/edit` };
-    else if (areas.available && areas.data.total === 0)
+      unfinished = true;
+    } else if (
+      areas.available &&
+      !areas.data.items.some(({ zone_type }) => zone_type === "target")
+    ) {
       next = { label: "Choose your area", href: `${base}/map` };
-    else if (!money || !artwork.available || !areas.available) couldntLoad();
+      unfinished = true;
+    } else if (!money || !artwork.available || !areas.available) couldntLoad();
     // With everything in place, "Submit for review" right below is the next step.
     else next = creativeItems.length ? sendArtwork : addArtwork;
   } else if (status === "pending_review") {
@@ -262,14 +271,14 @@ export default async function CampaignDetailPage({
     if (!money || !artwork.available) couldntLoad();
     else if (!creativeItems.length) {
       next = addArtwork;
-      waitsFor =
-        money.terms || money.revisions?.length
+      waitsFor = agreedOutside
+        ? `${recordingPrice} Add your artwork while you wait.`
+        : money.terms || money.revisions?.length
           ? "Add your artwork to continue."
           : "Terrax Media is preparing your quotation. Add your artwork while you wait.";
     }
     // D220: the quotation and payment come once Terrax Media has approved the campaign.
-    else if (!money.terms && money.quote_request?.source === "external_recorded")
-      waitsFor = "Terrax Media is recording the price you agreed with them.";
+    else if (agreedOutside) waitsFor = recordingPrice;
     else if (!money.terms && money.revisions?.length) {
       next = { label: "Review your quotation", href: "#quotation" };
       waitsFor = "Review your quotation to continue.";
@@ -395,7 +404,7 @@ export default async function CampaignDetailPage({
       </section>
       {editable ? (
         <Panel className="mb-6 p-5">
-          <StatusActions campaignId={campaign.id} status={status} />
+          <StatusActions campaignId={campaign.id} status={status} ready={!unfinished} />
         </Panel>
       ) : null}
       {quotationFirst ? <Panel className="mb-6 p-5 md:p-6">{quotation}</Panel> : null}

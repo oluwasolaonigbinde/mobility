@@ -470,7 +470,7 @@ describe("submitting from the last step", () => {
         "details",
       );
     expect(await withCars("2")).toEqual({ error: "A guarantee needs at least 3 cars." });
-    for (const wrong of ["0", "2.5", "many", "100001"])
+    for (const wrong of ["0", "2.5", "many", "2147483648"])
       expect(await withCars(wrong)).toEqual({ error: "Enter a whole number of cars" });
     expect(mocks.post).not.toHaveBeenCalled();
   });

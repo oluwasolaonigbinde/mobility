@@ -22,7 +22,7 @@ const optionalMoney = z
   .pipe(moneyString.optional());
 
 /** The server takes no more cars than this. */
-const MAX_CARS = 100_000;
+const MAX_CARS = 2_147_483_647;
 
 const optionalCars = z
   .string()
