@@ -1511,6 +1511,14 @@ def test_driver_deactivation_is_audited_atomically(db_client, db_sessionmaker) -
 
     assert response.status_code == http_status.HTTP_200_OK, response.text
     assert response.json()["status"] == "cancelled"
+
+    again = db_client.post(
+        f"/api/v1/driver/campaign-assignments/{assignment.id}/deactivate",
+        headers=driver_headers(db_client, driver.email),
+        json={"metadata": {"reason": "driver_requested"}},
+    )
+    assert again.status_code == http_status.HTTP_400_BAD_REQUEST
+    assert again.json()["error"]["code"] == "INVALID_ASSIGNMENT_TRANSITION"
     audit_events = fetch_audit_events(db_sessionmaker)
     assert [event.action for event in audit_events].count(
         "driver.campaign_assignment.deactivated"

@@ -973,6 +973,10 @@ h2.staff-record-title {
   background: var(--staff-wash);
 }
 /* The row a link named (a payment opened from Received): marked until the page is left. */
+/* The whole row opens what its name links to (components/ui/open-row.ts). */
+:is(tr, li):has(a.staff-row-link, a[data-row-link]) {
+  cursor: pointer;
+}
 .staff-table tbody tr[data-marked] {
   background: rgb(214 160 52 / 0.12);
   box-shadow: inset 3px 0 0 var(--color-amber);
@@ -1076,6 +1080,23 @@ h2.staff-record-title {
 @media (min-width: 640px) {
   .staff-toolbar-toggle {
     display: none;
+  }
+}
+/* Wide screens: a filter is as wide as its words need, not a share of the page. */
+@media (min-width: 640px) {
+  /* Its name stands beside it, so it lines up with a search field, which has none above. */
+  .staff-toolbar > label:has(> select) {
+    flex: 0 1 auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+  .staff-toolbar > label:has(> select) > select {
+    width: auto;
+  }
+  .staff-toolbar > label:has(> input[type="search"]) {
+    flex: 0 1 22rem;
   }
 }
 /* A filter on its own stays a sensible width instead of spanning the page. */
@@ -2835,6 +2856,27 @@ a.staff-tile-body {
   font-size: 0.875rem;
   color: var(--color-muted);
 }
+/* A page's own switch: where it stands, with the button that changes it beside the words. */
+.staff-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  flex-basis: 100%;
+  margin-top: -8px;
+  font-size: 0.875rem;
+  color: var(--color-muted);
+}
+.staff-switch > p {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+@media (max-width: 639px) {
+  .staff-switch {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+  }
+}
 .staff-btn-small {
   min-height: 34px;
   padding: 0 12px;
@@ -3247,6 +3289,9 @@ a.staff-tile-body {
 
 /* Staff pages on a phone: smaller titles, larger row text, one spacing step. */
 @media (max-width: 639px) {
+  .staff-content .staff-tabs a[data-tab] {
+    padding: 8px 12px;
+  }
   .staff-content .staff-head h1,
   .staff-content .staff-head .staff-record-title {
     font-size: 1.5rem;
@@ -3319,10 +3364,14 @@ a.staff-tile-body {
     flex: 1 1 40%;
   }
 
-  /* A filter bar's only filter, a select, spans the line like the search field does. */
-  .staff-toolbar > label:only-of-type:has(> select) {
+  /* A filter bar's only select spans the line, with its name beside it. */
+  .staff-toolbar > label:only-of-type:has(> select),
+  .staff-toolbar:not(:has(> label:nth-of-type(3))) > label:nth-of-type(2):has(> select) {
     flex: 1 1 100%;
     max-width: none;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
   }
 
   /* Filter chips wrap onto more lines, each chip whole: a row cut at the screen's edge hid

@@ -57,7 +57,7 @@ export default async function CampaignMapPage({
         />
       ) : (
         <DataUnavailable
-          title="Areas unavailable"
+          what="Your areas"
           reason={areas.reason}
           retryHref={`/advertiser/campaigns/${campaignId}/map`}
         />
@@ -73,7 +73,7 @@ export default async function CampaignMapPage({
         </>
       ) : (
         <DataUnavailable
-          title="Area results unavailable"
+          what="Results by area"
           reason={result.reason}
           retryHref={`/advertiser/campaigns/${campaignId}/map`}
         />

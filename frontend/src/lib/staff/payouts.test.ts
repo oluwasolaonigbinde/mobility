@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   TO_PAY_REASONS,
   financeAlertWords,
+  overpaidLines,
   payPlan,
   payReason,
   returnedNext,
@@ -99,7 +100,7 @@ describe("payPlan", () => {
     ]);
     expect(plan.owedBack).toBeUndefined();
     expect(plan.newAccount).toBeUndefined();
-    expect(plan.summary).toBe("1 payment · ₦10,500.00");
+    expect(plan.summary).toBe("1 payment, ₦10,500.00");
   });
 
   it("names the fleet where it is paid for the driver's jobs", () => {
@@ -256,5 +257,18 @@ describe("switchSentence", () => {
         last_run: { created_at: "bad", line_count: 1, total_amount: "5" },
       }),
     ).toBe("Automatic payouts are on.");
+  });
+});
+
+describe("money paid too much", () => {
+  it("names the fleet that was paid, or the driver when no one else was", () => {
+    const overpaid = [
+      { paid_to: "Ade Motors", amount: "1500.00" },
+      { paid_to: null, amount: "200.00" },
+    ];
+    expect(overpaidLines(overpaid, "Emeka Nwankwo", "NGN")).toEqual([
+      "Ade Motors was paid ₦1,500.00 too much for this driver's jobs. It comes off their later pay for these jobs.",
+      "Emeka Nwankwo was paid ₦200.00 too much for this driver's jobs. It comes off their later pay for these jobs.",
+    ]);
   });
 });

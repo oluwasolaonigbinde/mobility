@@ -3,14 +3,12 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ActionDialog } from "@/components/staff/action-dialog";
-import { Chip } from "@/components/staff/chips";
 import { DataTable, type Column } from "@/components/staff/data-table";
 import { Empty } from "@/components/staff/states";
 import { ToFleet } from "@/components/staff/to-fleet";
 import { TransferTrips } from "@/components/staff/transfer-trips";
 import { formatMoney } from "@/lib/format";
 import { shortDay } from "@/lib/staff/format";
-import { NONE } from "@/lib/staff/none";
 import { paidTo, payPlan, payReason, type PayRow } from "@/lib/staff/payouts";
 import { payAction } from "./actions";
 import { payoutsHref } from "./query";
@@ -99,20 +97,14 @@ export function ToPayTable({
     {
       key: "trips",
       header: "Trips",
-      cell: (row) => <TransferTrips weeks={row.weeks} currency={row.currency} />,
-    },
-    {
-      key: "since",
-      header: "Since",
       cell: (row) => {
         const day = shortDay(row.oldest_at);
-        return day ? (
-          <span className="staff-num">
-            <span className="sm:hidden">Since </span>
-            {day}
-          </span>
-        ) : (
-          NONE
+        return (
+          <TransferTrips
+            weeks={row.weeks}
+            currency={row.currency}
+            note={day ? `since ${day}` : undefined}
+          />
         );
       },
     },
@@ -121,9 +113,11 @@ export function ToPayTable({
       header: "Why",
       cell: (row) => (
         <>
-          <Chip tone={row.reason === "new_bank_account" ? "gold" : undefined}>
-            {payReason(row)}
-          </Chip>
+          {row.reason === "bank_refused" ? (
+            <span className="text-coral font-medium">{payReason(row)}</span>
+          ) : (
+            payReason(row)
+          )}
           {row.reason === "bank_details_checking" ? (
             <Link href={payoutsHref({ tab: "bank-checks" })} className="staff-link staff-sub">
               Bank checks

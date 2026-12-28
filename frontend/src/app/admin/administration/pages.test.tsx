@@ -450,7 +450,7 @@ describe("System", () => {
     });
     const health = screen.getByRole("region", { name: "System health alerts" });
     const pager = within(within(health).getByRole("navigation", { name: "Pagination" }));
-    expect(pager.getByText("Page 2 of 3 · 120 total")).toBeVisible();
+    expect(pager.getByText("Page 2 of 3")).toBeVisible();
     const next = pager.getByRole("link", { name: /Next/ }).getAttribute("href")!;
     expect(next).toContain("alerts_offset=100");
   });

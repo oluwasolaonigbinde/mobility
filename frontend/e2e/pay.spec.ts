@@ -79,23 +79,13 @@ test("Problems opens from its own address and sends failed pay back through To p
     "aria-current",
     "page",
   );
-  for (const row of await page.getByRole("row").filter({ hasText: "is still owed" }).all())
+  for (const row of await page
+    .getByRole("row")
+    .filter({ hasText: /still owed/i })
+    .all())
     await expect(row.getByRole("link", { name: "Find in To pay" })).toBeVisible();
   await expectNoHorizontalOverflow(page);
-  // One page, two lists that page on their own: failed payments, then the other problems.
-  const views = page.getByRole("navigation", { name: "Problems" });
-  await expect(views.getByRole("link", { name: "Failed and other problems" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  // One page, each list under its own heading; a list with nothing in it is left out.
   await expect(page.getByRole("heading", { name: /^Failed payments/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: /^Other problems/ })).toBeVisible();
-  await views.getByRole("link", { name: "Still sending" }).click();
-  await expect(page).toHaveURL(/[?&]show=sending/);
-  // A fresh seed may have nothing stuck sending; the view then says so in a sentence.
-  await expect(
-    page
-      .getByRole("table", { name: "Still sending" })
-      .or(page.getByText("Nothing is stuck sending.")),
-  ).toBeVisible();
 });

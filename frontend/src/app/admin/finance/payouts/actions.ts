@@ -158,7 +158,7 @@ export async function payAction(form: FormData): Promise<ActionResult> {
   const sent = result.transfer_count;
   const short = sent < chosen;
   return {
-    done: `Sending ${short ? `${sent} of ` : ""}${paymentWords(chosen)} · ${formatMoney(result.total_amount, result.currency)}${short ? ". The rest went against money owed back." : ""}`,
+    done: `Sending ${short ? `${sent} of ` : ""}${paymentWords(chosen)}, ${formatMoney(result.total_amount, result.currency)}${short ? ". The rest went against money owed back." : ""}`,
     link: { href: PAID, label: "See in Paid" },
   };
 }

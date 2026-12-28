@@ -7,6 +7,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: vi.fn(async () => "session-token") }));
 vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ GET: mocks.get }) }));
 
+import { nextStep } from "./campaign-journey";
 import { loadDriverCampaignJourney } from "./load-campaign-journey";
 
 const ASSIGNMENT_ID = "22222222-2222-4222-8222-222222222222";
@@ -92,7 +93,7 @@ describe("loadDriverCampaignJourney", () => {
   it("projects canonical responses to a narrow status-only ready journey", async () => {
     const result = await loadDriverCampaignJourney();
 
-    expect(result.journey.standing).toBe("READY");
+    expect(result.journey.canStart).toBe(true);
     expect(result.trackerAssignment).toEqual({
       id: ASSIGNMENT_ID,
       campaignName: "Abuja Pilot",
@@ -170,7 +171,7 @@ describe("loadDriverCampaignJourney", () => {
     });
 
     const result = await loadDriverCampaignJourney();
-    expect(result.journey.standing).toBe("PENDING");
+    expect(nextStep(result.journey)?.state).toBe("pending");
     expect(result.journey.canStart).toBe(false);
     expect(result.trackerAssignment).toBeNull();
     expect(result.journey.steps.find((step) => step.id === "offer")?.state).toBe("pending");
@@ -209,11 +210,12 @@ describe("loadDriverCampaignJourney", () => {
 
     const result = await loadDriverCampaignJourney();
 
-    expect(result.journey.standing).toBe("PENDING");
-    expect(result.journey.steps.find((step) => step.id === "application")?.state).toBe("complete");
-    expect(result.journey.steps.find((step) => step.id === "activation")?.title).toMatch(
-      /waiting for your job to start/i,
-    );
+    expect(result.journey.canStart).toBe(false);
+    expect(nextStep(result.journey)).toMatchObject({
+      id: "activation",
+      state: "current",
+      title: "Your job hasn't started yet",
+    });
   });
 
   it("treats a missing job car as not ready", async () => {
@@ -227,7 +229,7 @@ describe("loadDriverCampaignJourney", () => {
     const result = await loadDriverCampaignJourney();
 
     expect(result.journey.canStart).toBe(false);
-    expect(result.journey.steps.find((step) => step.id === "vehicle")?.state).toBe("pending");
+    expect(result.journey.steps.find((step) => step.id === "vehicle")?.state).toBe("blocked");
   });
 
   it("holds back a job car whose approval ended before the expiry check ran", async () => {
@@ -250,11 +252,11 @@ describe("loadDriverCampaignJourney", () => {
 
     const result = await loadDriverCampaignJourney();
 
-    expect(result.journey.standing).toBe("BLOCKED");
     expect(result.journey.canStart).toBe(false);
-    expect(result.journey.steps.find((step) => step.id === "vehicle")?.title).toBe(
-      "ABC-123 approval expired",
-    );
+    expect(nextStep(result.journey)).toMatchObject({
+      state: "blocked",
+      title: "The approval for ABC-123 has expired",
+    });
   });
 
   it("starts a demo car the server calls ready, with no review record to read", async () => {
@@ -286,9 +288,10 @@ describe("loadDriverCampaignJourney", () => {
     expect(result.journey.canStart).toBe(false);
     expect(result.trackerAssignment).toBeNull();
     expect(result.journey.steps.find((step) => step.id === "application")?.state).toBe("complete");
-    expect(result.journey.steps.find((step) => step.id === "person_payee")?.title).toBe(
-      "Your licence has expired",
-    );
+    expect(nextStep(result.journey)).toMatchObject({
+      id: "person_payee",
+      title: "Your licence has expired",
+    });
   });
 
   it("degrades instead of inventing absence when the current job returns 404", async () => {
@@ -303,7 +306,7 @@ describe("loadDriverCampaignJourney", () => {
 
     const result = await loadDriverCampaignJourney();
 
-    expect(result.journey.standing).toBe("DEGRADED");
+    expect(nextStep(result.journey)?.state).toBe("degraded");
     expect(result.journey.steps.find((step) => step.id === "offer")?.state).toBe("degraded");
     expect(result.trackerAssignment).toBeNull();
   });
@@ -319,7 +322,7 @@ describe("loadDriverCampaignJourney", () => {
 
     const result = await loadDriverCampaignJourney();
 
-    expect(result.journey.standing).toBe("DEGRADED");
+    expect(nextStep(result.journey)?.state).toBe("degraded");
     expect(result.trackerAssignment).toBeNull();
   });
 
@@ -334,7 +337,7 @@ describe("loadDriverCampaignJourney", () => {
 
     const result = await loadDriverCampaignJourney();
 
-    expect(result.journey.standing).toBe("TRACKING");
+    expect(result.journey.hasCurrentTrip).toBe(true);
     expect(result.journey.canStart).toBe(false);
     expect(result.trackerAssignment).toEqual({
       id: ASSIGNMENT_ID,
@@ -357,7 +360,7 @@ describe("loadDriverCampaignJourney", () => {
 
     const result = await loadDriverCampaignJourney();
 
-    expect(result.journey.standing).toBe("TRACKING");
+    expect(result.journey.hasCurrentTrip).toBe(true);
     expect(result.trackerAssignment).toBeNull();
   });
 
@@ -373,7 +376,7 @@ describe("loadDriverCampaignJourney", () => {
 
     const result = await loadDriverCampaignJourney();
 
-    expect(result.journey.standing).toBe("TRACKING");
+    expect(result.journey.hasCurrentTrip).toBe(true);
     expect(result.currentTrip).toEqual({ id: TRIP_ID });
     expect(result.trackerAssignment).toBeNull();
   });

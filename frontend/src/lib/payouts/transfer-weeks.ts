@@ -30,7 +30,7 @@ export function presentTransferWeeks(
       key: trip.trip_session_id,
       tripId: trip.trip_session_id,
       date: formatDate(trip.day),
-      detail: `${trip.campaign_name} · ${formatDuration(trip.seconds)}`,
+      detail: `${trip.campaign_name}, ${formatDuration(trip.seconds)}`,
       amount: formatMoneyExact(trip.amount, currency),
       wentToDebt:
         Number(trip.went_to_debt) > 0

@@ -90,7 +90,7 @@ it("keeps campaign inventory and unavailable figures when result reads fail", as
 it("does not disguise an inventory failure as empty or zero", async () => {
   mocks.get.mockRejectedValue(new ApiError(503, { code: "DOWN", message: "private" }));
   render(await Home());
-  expect(screen.getByRole("heading", { name: "Campaigns unavailable" })).toBeInTheDocument();
+  expect(screen.getByText(/^Your campaigns couldn't be loaded\./)).toBeInTheDocument();
   expect(screen.queryByText("No campaigns yet")).toBeNull();
   expect(figures()).toHaveTextContent("Running campaigns—");
 });

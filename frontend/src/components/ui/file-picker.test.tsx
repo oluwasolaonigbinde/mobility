@@ -55,3 +55,15 @@ it("shows upload progress and failure without discarding the selection", async (
   rerender(<FilePicker name="document" label="Licence" state="uploaded" />);
   expect(screen.getByText("Uploaded")).toBeInTheDocument();
 });
+
+it("reads its hint and its error out with the field", () => {
+  const { rerender } = render(
+    <FilePicker name="document" label="Licence" hint="JPEG, PNG or PDF" />,
+  );
+  const input = screen.getByLabelText("Licence");
+  expect(input).toHaveAccessibleDescription("JPEG, PNG or PDF");
+  rerender(
+    <FilePicker name="document" label="Licence" hint="JPEG, PNG or PDF" error="Too large." />,
+  );
+  expect(input).toHaveAccessibleDescription("JPEG, PNG or PDF Too large.");
+});

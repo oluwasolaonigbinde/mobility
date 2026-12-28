@@ -151,7 +151,11 @@ export function InstallationPhotos({
           uploaded.push({
             view,
             stored_file_id: await uploadPhoto(photos[view]!, deps, {
-              onStatus: () => setPhotoStates((current) => ({ ...current, [view]: "checking" })),
+              onStatus: () =>
+                setPhotoStates((current) => ({
+                  ...current,
+                  [view]: "checking",
+                })),
             }),
           });
         } catch (caught) {
@@ -288,11 +292,7 @@ function PhotoPicker({
               <AppText variant="small" numberOfLines={2}>
                 {photo.name}
               </AppText>
-            ) : (
-              <AppText variant="small" style={styles.faint}>
-                No file chosen
-              </AppText>
-            )}
+            ) : null}
             {state !== "idle" ? (
               <AppText
                 style={[
@@ -367,7 +367,6 @@ const styles = StyleSheet.create({
   pickerRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   thumb: { width: 40, height: 40, borderRadius: 4 },
   pickerText: { flex: 1 },
-  faint: { color: colors.faint },
   state: { ...text.xs, color: colors.muted },
   stateFailed: { color: colors.coral },
   stateDone: { color: colors.green },

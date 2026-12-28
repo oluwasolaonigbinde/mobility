@@ -166,14 +166,14 @@ export function TableToolbar({
       ))}
       {q !== undefined ? (
         <label>
-          {searchLabel}
+          <span className="sr-only">{searchLabel}</span>
           <input
             name="q"
             type="search"
             defaultValue={q}
             maxLength={120}
             autoComplete="off"
-            placeholder={placeholder}
+            placeholder={placeholder ?? searchLabel}
           />
         </label>
       ) : null}

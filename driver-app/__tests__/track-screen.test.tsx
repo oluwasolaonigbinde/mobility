@@ -1,5 +1,7 @@
 jest.mock("../src/runtime/hooks", () => jest.requireActual("./helpers/screen-hooks").hooksModule);
-jest.mock("@web/lib/driver/campaign-journey-loader", () => ({ loadCampaignJourney: jest.fn() }));
+jest.mock("@web/lib/driver/campaign-journey-loader", () => ({
+  loadCampaignJourney: jest.fn(),
+}));
 
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { Linking } from "react-native";
@@ -22,10 +24,23 @@ import { TripTracker } from "../src/screens/TripTracker";
 import { actions, engineState, renderScreen, resetHooks, setEngine, setSession } from "./helpers/screen-hooks";
 
 const journey = loadCampaignJourney as jest.Mock;
-const ASSIGNMENT = { id: "job", campaignName: "Abuja launch", plateNumber: "ABC-123", vehicleId: "car" };
-const TRIP = { id: "trip-1", startedAt: new Date(Date.now() - 12 * 60_000).toISOString() };
+const ASSIGNMENT = {
+  id: "job",
+  campaignName: "Abuja launch",
+  plateNumber: "ABC-123",
+  vehicleId: "car",
+};
+const TRIP = {
+  id: "trip-1",
+  startedAt: new Date(Date.now() - 12 * 60_000).toISOString(),
+};
 const live = (patch: Parameters<typeof engineState>[0] = {}) =>
-  engineState({ trip: TRIP, serverTripVerified: true, capture: "running", ...patch });
+  engineState({
+    trip: TRIP,
+    serverTripVerified: true,
+    capture: "running",
+    ...patch,
+  });
 
 const tracker = (props: Partial<Parameters<typeof TripTracker>[0]> = {}) => {
   const Tracker = () => <TripTracker assignment={null} {...props} />;
@@ -85,7 +100,16 @@ describe("Track page (web track/page.tsx)", () => {
 
   it("names the step that keeps Start unavailable", async () => {
     journey.mockResolvedValue({
-      journey: { steps: [{ id: "offer", state: "current", title: "Offer waiting for your decision" }], canStart: false },
+      journey: {
+        steps: [
+          {
+            id: "offer",
+            state: "current",
+            title: "Offer waiting for your decision",
+          },
+        ],
+        canStart: false,
+      },
       trackerAssignment: null,
       activationAssignment: null,
       currentTrip: null,
@@ -99,7 +123,7 @@ describe("Track page (web track/page.tsx)", () => {
     journey.mockRejectedValueOnce(new Error("offline"));
     await renderScreen(TrackScreen);
     expect(await screen.findByText("Trip status unavailable")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Reconnect and try again →" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("button", { name: "Start trip" })).toBeTruthy();
   });
 
@@ -184,7 +208,13 @@ describe("Start", () => {
     setEngine(
       engineState({
         error: START_BLOCKED,
-        blockers: [{ label: READINESS.notifications.label, fix: NOTIFICATIONS_UNCHECKED, ok: false }],
+        blockers: [
+          {
+            label: READINESS.notifications.label,
+            fix: NOTIFICATIONS_UNCHECKED,
+            ok: false,
+          },
+        ],
       }),
     );
     await tracker({ assignment: ASSIGNMENT });
@@ -197,7 +227,12 @@ describe("Start", () => {
   });
 
   it("does not offer setup when only the sign-in is missing", async () => {
-    setEngine(engineState({ error: START_BLOCKED, blockers: [{ ...READINESS.session, ok: false }] }));
+    setEngine(
+      engineState({
+        error: START_BLOCKED,
+        blockers: [{ ...READINESS.session, ok: false }],
+      }),
+    );
     await tracker({ assignment: ASSIGNMENT });
     expect(screen.getByText("You're signed in: not yet")).toBeTruthy();
     expect(screen.queryByRole("button", { name: APP_COPY.setUpTracking })).toBeNull();
@@ -263,7 +298,12 @@ describe("live trip", () => {
   });
 
   it("names rejected updates in plain words", async () => {
-    setEngine(live({ rejectedSampleCount: 2, rejectionCodes: ["INVALID_SPEED", "SOMETHING_NEW"] }));
+    setEngine(
+      live({
+        rejectedSampleCount: 2,
+        rejectionCodes: ["INVALID_SPEED", "SOMETHING_NEW"],
+      }),
+    );
     await tracker();
     expect(screen.getByTestId("tracking-health")).toHaveTextContent("Needs attention");
     expect(screen.getByText("Some saved trip updates need attention.")).toBeTruthy();
@@ -295,28 +335,56 @@ describe("live trip", () => {
 
   it.each([
     ["a trip this phone did not start", { startedElsewhere: true, capture: "off" }],
-    ["a trip stopped here for another device", { capture: "stopped", captureStop: "another_device" }],
-    ["a trip another device took while this phone's End was unanswered", { capture: "stopped", captureStop: "another_device", authorityUncertain: true }],
-  ] as const)("says %s is being recorded on another device, and offers nothing to do about it", async (_case, patch) => {
-    setEngine(live(patch));
-    await tracker({ assignment: ASSIGNMENT });
-    expect(screen.getAllByText(ANOTHER_DEVICE)).toHaveLength(1);
-    // The trip is ended on the device that records it: no End here, not even a greyed one.
-    expect(screen.queryByRole("button", { name: /End trip|Check trip status|Ending|Checking/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: RESUME_ACTION })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Start trip" })).toBeNull();
-    expect(screen.queryByText(/continue this trip/i)).toBeNull();
-  });
+    [
+      "a trip stopped here for another device",
+      { capture: "stopped", captureStop: "another_device" },
+    ],
+    [
+      "a trip another device took while this phone's End was unanswered",
+      {
+        capture: "stopped",
+        captureStop: "another_device",
+        authorityUncertain: true,
+      },
+    ],
+  ] as const)(
+    "says %s is being recorded on another device, and offers nothing to do about it",
+    async (_case, patch) => {
+      setEngine(live(patch));
+      await tracker({ assignment: ASSIGNMENT });
+      expect(screen.getAllByText(ANOTHER_DEVICE)).toHaveLength(1);
+      // The trip is ended on the device that records it: no End here, not even a greyed one.
+      expect(
+        screen.queryByRole("button", {
+          name: /End trip|Check trip status|Ending|Checking/,
+        }),
+      ).toBeNull();
+      expect(screen.queryByRole("button", { name: RESUME_ACTION })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Start trip" })).toBeNull();
+      expect(screen.queryByText(/continue this trip/i)).toBeNull();
+    },
+  );
 
   it("explains a job that stopped, once", async () => {
-    setEngine(live({ capture: "stopped", captureStop: "job_stopped", error: JOB_STOPPED }));
+    setEngine(
+      live({
+        capture: "stopped",
+        captureStop: "job_stopped",
+        error: JOB_STOPPED,
+      }),
+    );
     await tracker();
     expect(screen.getAllByText(JOB_STOPPED)).toHaveLength(1);
     expect(screen.queryByRole("button", { name: RESUME_ACTION })).toBeNull();
   });
 
   it("lists every fault that makes the trip incomplete", async () => {
-    setEngine(live({ capture: "needs_resume", faults: ["location_permission", "location_off", "storage"] }));
+    setEngine(
+      live({
+        capture: "needs_resume",
+        faults: ["location_permission", "location_off", "storage"],
+      }),
+    );
     await tracker();
     for (const fault of ["location_permission", "location_off", "storage"] as const)
       expect(screen.getByText(FAULT_LINES[fault])).toBeTruthy();
@@ -329,7 +397,11 @@ describe("End", () => {
     await tracker();
     await fireEvent.press(screen.getByRole("button", { name: "End trip" }));
     expect(actions.requestEnd).toHaveBeenCalled();
-    setEngine(live({ endConfirmation: { complete: true, message: END_CONFIRM_COMPLETE } }));
+    setEngine(
+      live({
+        endConfirmation: { complete: true, message: END_CONFIRM_COMPLETE },
+      }),
+    );
     expect(screen.getByRole("alert")).toHaveTextContent(END_CONFIRM_COMPLETE);
     await fireEvent.press(screen.getByRole("button", { name: "End trip" }));
     expect(actions.confirmEnd).toHaveBeenCalled();
@@ -349,7 +421,13 @@ describe("End", () => {
   });
 
   it("offers a status check when End wasn't confirmed", async () => {
-    setEngine(live({ authorityUncertain: true, serverTripVerified: false, capture: "off" }));
+    setEngine(
+      live({
+        authorityUncertain: true,
+        serverTripVerified: false,
+        capture: "off",
+      }),
+    );
     await tracker();
     expect(screen.getByTestId("tracking-health")).toHaveTextContent("Check trip status");
     await fireEvent.press(screen.getByRole("button", { name: "Check trip status" }));
@@ -368,7 +446,17 @@ describe("notices", () => {
   });
 
   it("says when a trip was ended on another device, until dismissed", async () => {
-    setEngine(engineState({ notices: [{ id: "ended-elsewhere:trip-1", kind: "message", text: ENDED_ELSEWHERE }] }));
+    setEngine(
+      engineState({
+        notices: [
+          {
+            id: "ended-elsewhere:trip-1",
+            kind: "message",
+            text: ENDED_ELSEWHERE,
+          },
+        ],
+      }),
+    );
     await tracker({ assignment: ASSIGNMENT });
     expect(screen.getByRole("status")).toHaveTextContent(ENDED_ELSEWHERE);
     await fireEvent.press(screen.getByRole("button", { name: "Got it" }));
@@ -376,7 +464,17 @@ describe("notices", () => {
   });
 
   it("shows a notice about an earlier trip with no job on screen", async () => {
-    setEngine(engineState({ notices: [{ id: "n1", kind: "message", text: "Some earlier location updates could not be sent." }] }));
+    setEngine(
+      engineState({
+        notices: [
+          {
+            id: "n1",
+            kind: "message",
+            text: "Some earlier location updates could not be sent.",
+          },
+        ],
+      }),
+    );
     await tracker();
     expect(screen.getByRole("status")).toHaveTextContent(/earlier location updates/);
     expect(screen.getByText("No job yet")).toBeTruthy();

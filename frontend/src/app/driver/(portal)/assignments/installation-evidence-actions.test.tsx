@@ -219,7 +219,7 @@ it("starts empty again after sending", async () => {
   );
   await user.click(screen.getByRole("button", { name: "Send installation photos" }));
   expect(await screen.findByText("✓ Photos sent to Terrax Media for review.")).toBeVisible();
-  expect(screen.getByText("No file chosen")).toBeVisible();
+  expect(screen.queryByText("front.png")).toBeNull();
   expect(screen.queryByText("Uploaded")).toBeNull();
   await user.click(screen.getByRole("button", { name: "Send installation photos" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Add these photos before sending");

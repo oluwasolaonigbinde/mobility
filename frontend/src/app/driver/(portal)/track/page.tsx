@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { requireRole } from "@/lib/auth/current-user";
+import { nextStep } from "@/lib/driver/campaign-journey";
 import { loadDriverCampaignJourney } from "@/lib/driver/load-campaign-journey";
 import { TripTracker } from "./trip-tracker";
 
@@ -16,10 +17,7 @@ export default async function DriverTrackPage() {
           assignment={work.trackerAssignment}
           initialTrip={work.currentTrip}
           driverId={me.user.id}
-          startUnavailableMessage={
-            work.journey.steps.find((step) => step.state !== "complete" && step.id !== "tracking")
-              ?.title ?? "Check Jobs before starting."
-          }
+          startUnavailableMessage={nextStep(work.journey)?.title ?? "Check Jobs before starting."}
           pausedCampaignName={work.activationAssignment?.campaignName}
         />
       ) : null}

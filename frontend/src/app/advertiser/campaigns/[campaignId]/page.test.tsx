@@ -192,9 +192,7 @@ it("never offers a possibly duplicate request when the request list fails", asyn
     return ready(path);
   });
   render(await Page(input));
-  expect(
-    screen.getByRole("heading", { name: "Cancellation request unavailable" }),
-  ).toBeInTheDocument();
+  expect(screen.getByText(/^Your cancellation request couldn't be loaded\./)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Ask Terrax Media to cancel" })).toBeNull();
   expect(document.body).not.toHaveTextContent("Private failure");
 });

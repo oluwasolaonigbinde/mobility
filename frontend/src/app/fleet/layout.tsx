@@ -4,6 +4,7 @@ import { SessionLogoutButton } from "@/components/driver/logout-button";
 import { BrandWordmark } from "@/components/shell/brand-wordmark";
 import { requireRole } from "@/lib/auth/current-user";
 import { CONTACT } from "@/lib/marketing/site";
+import { FleetNav } from "./fleet-nav";
 
 const LINK = "text-muted hover:text-ink inline-flex min-h-11 items-center text-sm font-medium";
 
@@ -16,14 +17,7 @@ export default async function FleetLayout({ children }: { children: ReactNode })
           <Link href="/fleet" className="mr-auto inline-flex min-h-11 items-center">
             <BrandWordmark />
           </Link>
-          <nav aria-label="Fleet" className="flex gap-6">
-            <Link href="/fleet" className={LINK}>
-              Drivers
-            </Link>
-            <Link href="/fleet/bank-account" className={LINK}>
-              Bank account
-            </Link>
-          </nav>
+          <FleetNav />
         </div>
       </header>
       <main className="mx-auto w-full max-w-3xl flex-1 px-5 py-8">{children}</main>

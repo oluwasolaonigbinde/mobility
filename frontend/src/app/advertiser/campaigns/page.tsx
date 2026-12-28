@@ -63,7 +63,7 @@ export default async function CampaignsPage({
   );
   const unavailable = (reason: UnavailableReason) => (
     <DataUnavailable
-      title="Campaigns unavailable"
+      what="Your campaigns"
       reason={reason}
       retryHref={listHref({ group, offset })}
     />
@@ -107,13 +107,8 @@ export default async function CampaignsPage({
         <EmptyState
           title={
             campaigns.length
-              ? `No campaigns ${group === "running" ? "running or paused" : group === "setup" ? "being set up" : "finished"}`
-              : "No campaigns yet"
-          }
-          body={
-            campaigns.length
-              ? "Choose another tab to see your other campaigns."
-              : "Your campaigns will appear here once you’ve set one up."
+              ? `No campaigns ${group === "running" ? "running or paused" : group === "setup" ? "being set up" : "finished"}.`
+              : "No campaigns yet."
           }
         />
       ) : (

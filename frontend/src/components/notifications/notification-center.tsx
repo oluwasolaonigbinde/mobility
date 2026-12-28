@@ -11,6 +11,7 @@ import {
   useSyncExternalStore,
   type CSSProperties,
 } from "react";
+import { PortalIcon } from "@/components/brand/portal-icon";
 import type { components } from "@/lib/api/schema";
 import { formatDateTime } from "@/lib/format";
 import {
@@ -53,10 +54,6 @@ async function apiJson<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
-function mutationErrorMessage(_error: unknown, fallback: string): string {
-  return fallback;
-}
-
 function useDocumentVisible() {
   return useSyncExternalStore(
     (onChange) => {
@@ -92,34 +89,38 @@ function NotificationItemRow({
   onRead: (id: string) => void;
   onOpen: () => void;
 }) {
+  const words = (
+    <>
+      <p className="text-sm font-medium">{notification.title}</p>
+      <p className="text-muted mt-1 text-sm">{notification.body}</p>
+      <p className="text-faint mt-1 text-xs">{formatDateTime(notification.created_at)}</p>
+    </>
+  );
   return (
-    <li className="border-edge border-b py-3 last:border-0">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-sm font-medium">{notification.title}</p>
-          <p className="text-muted mt-1 text-sm">{notification.body}</p>
-          {notification.action_url ? (
-            <Link
-              href={notification.action_url}
-              onClick={onOpen}
-              aria-label={`Open ${notification.campaign_name ?? "campaign"}`}
-              className="text-amber mt-2 inline-block text-sm underline underline-offset-2"
-            >
-              Open
-            </Link>
-          ) : null}
-          <p className="text-faint mt-1.5 text-xs">{formatDateTime(notification.created_at)}</p>
-        </div>
-        {notification.read_at ? null : (
-          <button
-            type="button"
-            onClick={() => onRead(notification.id)}
-            className="text-amber hover:text-amber/80 shrink-0 text-sm font-medium"
-          >
-            Mark read
-          </button>
-        )}
-      </div>
+    <li className="border-edge flex items-start justify-between gap-3 border-b py-3 last:border-0">
+      {notification.action_url ? (
+        <Link
+          href={notification.action_url}
+          onClick={() => {
+            if (!notification.read_at) onRead(notification.id);
+            onOpen();
+          }}
+          className="min-w-0 flex-1 hover:underline"
+        >
+          {words}
+        </Link>
+      ) : (
+        <div className="min-w-0 flex-1">{words}</div>
+      )}
+      {notification.read_at ? null : (
+        <button
+          type="button"
+          onClick={() => onRead(notification.id)}
+          className="text-amber -my-3 min-h-11 shrink-0 text-sm font-medium"
+        >
+          Mark read
+        </button>
+      )}
     </li>
   );
 }
@@ -251,7 +252,17 @@ export function NotificationCenter({
   const loadedPages = isOnline && !notifications.isError ? notifications.data?.pages : undefined;
   // Newer notices can shift offsets between pages; show each notice once.
   const shownItems = loadedPages ? unreadNotices(loadedPages) : undefined;
-  const totalNotifications = loadedPages?.at(-1)?.total ?? 0;
+  // The badge counts notices the loaded list doesn't have: read the list again, once for each
+  // new count.
+  const behind = Boolean(shownItems && !shownItems.length && unread > 0);
+  const catchingUp =
+    notifications.isFetching ||
+    count.isFetching ||
+    notifications.dataUpdatedAt < count.dataUpdatedAt;
+  const { refetch } = notifications;
+  useEffect(() => {
+    if (behind) void refetch();
+  }, [behind, count.dataUpdatedAt, refetch]);
   const showPreferences: Preferences | undefined =
     isOnline && !preferences.isError ? preferences.data : undefined;
 
@@ -266,7 +277,7 @@ export function NotificationCenter({
         aria-label={compact ? `Notifications${unread > 0 ? `, ${unread} unread` : ""}` : undefined}
         className={
           compact
-            ? "text-muted hover:text-ink relative inline-flex min-h-9 items-center rounded px-2 py-1 text-sm font-medium whitespace-nowrap transition-colors"
+            ? "text-muted hover:text-ink relative inline-flex min-h-11 min-w-11 items-center justify-center rounded px-2 text-sm font-medium whitespace-nowrap transition-colors"
             : "text-muted hover:text-ink relative rounded px-2 py-1 text-sm font-medium transition-colors"
         }
       >
@@ -305,19 +316,21 @@ export function NotificationCenter({
                 } as CSSProperties)
               : undefined
           }
-          className="border-edge bg-panel fixed top-[var(--notification-top,3.5rem)] right-[var(--notification-right,1rem)] z-50 max-h-[calc(100dvh-var(--notification-top,3.5rem)-1rem)] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border p-4 font-sans tracking-normal normal-case shadow-xl sm:absolute sm:top-full sm:right-0 sm:mt-2 sm:max-h-none sm:overflow-visible"
+          className="border-edge bg-panel fixed top-[var(--notification-top,3.5rem)] right-[var(--notification-right,1rem)] z-50 max-h-[calc(100dvh-var(--notification-top,3.5rem)-1rem)] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border p-4 font-sans tracking-normal whitespace-normal normal-case shadow-xl sm:absolute sm:top-full sm:right-0 sm:mt-2 sm:max-h-[min(36rem,calc(100dvh-6rem))]"
         >
           <div className="flex items-center justify-between gap-3">
-            <p className="micro text-base font-semibold">Notifications</p>
+            <h2 className="text-base font-semibold">Notifications</h2>
             <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => markAllRead.mutate()}
-                disabled={!isOnline || unread === 0 || markAllRead.isPending}
-                className="text-amber disabled:text-faint hover:text-amber/80 text-sm font-medium"
-              >
-                Mark all read
-              </button>
+              {unread > 0 || markAllRead.isPending ? (
+                <button
+                  type="button"
+                  onClick={() => markAllRead.mutate()}
+                  disabled={!isOnline || markAllRead.isPending}
+                  className="text-amber disabled:text-faint min-h-11 text-sm font-medium"
+                >
+                  Mark all read
+                </button>
+              ) : null}
               <button
                 type="button"
                 aria-label="Close notification panel"
@@ -325,9 +338,9 @@ export function NotificationCenter({
                   setOpen(false);
                   triggerRef.current?.focus();
                 }}
-                className="text-muted hover:text-fg flex size-8 shrink-0 items-center justify-center rounded text-xl"
+                className="text-muted hover:text-ink -mr-2 flex size-11 shrink-0 items-center justify-center rounded"
               >
-                <span aria-hidden="true">×</span>
+                <PortalIcon name="close" className="size-5" />
               </button>
             </div>
           </div>
@@ -337,9 +350,7 @@ export function NotificationCenter({
               aria-live="polite"
               className="border-coral/40 bg-coral/10 text-coral mt-3 flex items-center justify-between gap-3 rounded border px-3 py-2 text-sm"
             >
-              <span>
-                {mutationErrorMessage(markRead.error, "Could not mark the notification as read.")}
-              </span>
+              <span>Couldn&apos;t mark it read.</span>
               <button
                 type="button"
                 disabled={!isOnline}
@@ -348,7 +359,7 @@ export function NotificationCenter({
                   if (markRead.variables) markRead.mutate(markRead.variables);
                 }}
               >
-                Retry
+                Try again
               </button>
             </div>
           ) : null}
@@ -358,37 +369,40 @@ export function NotificationCenter({
               aria-live="polite"
               className="border-coral/40 bg-coral/10 text-coral mt-3 flex items-center justify-between gap-3 rounded border px-3 py-2 text-sm"
             >
-              <span>
-                {mutationErrorMessage(markAllRead.error, "Could not mark notifications as read.")}
-              </span>
+              <span>Couldn&apos;t mark them read.</span>
               <button
                 type="button"
                 disabled={!isOnline}
                 className="shrink-0 underline underline-offset-2"
                 onClick={() => markAllRead.mutate()}
               >
-                Retry
+                Try again
               </button>
             </div>
           ) : null}
-          {notifications.isLoading ? (
-            <p className="text-muted py-6 text-sm">Loading notifications…</p>
-          ) : null}
-          {notifications.isError ? (
-            <p className="text-coral py-6 text-sm">Could not load notifications.</p>
-          ) : null}
           {!isOnline ? (
-            <p role="alert" className="text-amber py-6 text-sm">
-              Reconnect to load current notifications. Saved notification data is not shown as
-              current while offline.
+            <p role="alert" className="py-4 text-sm">
+              You&apos;re offline. Reconnect to see your notifications.
             </p>
-          ) : null}
-          {shownItems?.length === 0 ? (
-            <p className="text-muted py-6 text-sm">You are all caught up.</p>
+          ) : notifications.isError || (behind && !catchingUp) ? (
+            <p role="alert" className="py-4 text-sm">
+              Your notifications couldn&apos;t be loaded.{" "}
+              <button
+                type="button"
+                onClick={() => void notifications.refetch()}
+                className="text-amber font-medium underline underline-offset-2"
+              >
+                Try again
+              </button>
+            </p>
+          ) : !shownItems || behind ? (
+            <p className="text-muted py-4 text-sm">Loading notifications…</p>
+          ) : !shownItems.length ? (
+            <p className="text-muted py-4 text-sm">No new notifications.</p>
           ) : null}
           {shownItems?.length ? (
             <>
-              <ul className="mt-2 max-h-96 overflow-y-auto">
+              <ul className="mt-2">
                 {shownItems.map((notification) => (
                   <NotificationItemRow
                     key={notification.id}
@@ -398,48 +412,45 @@ export function NotificationCenter({
                   />
                 ))}
               </ul>
-              <div className="border-edge mt-2 flex items-center justify-between gap-3 border-t pt-2">
-                <p className="text-faint text-xs">
-                  Showing {shownItems.length} of {totalNotifications}
-                  {notifications.hasNextPage ? " · Mark all read includes older ones" : ""}
-                </p>
-                {notifications.hasNextPage ? (
+              {notifications.hasNextPage ? (
+                <div className="border-edge flex items-center justify-between gap-3 border-t pt-2">
+                  <p className="text-faint text-xs">Mark all read includes older ones</p>
                   <button
                     type="button"
                     onClick={() => void notifications.fetchNextPage()}
                     disabled={!isOnline || notifications.isFetchingNextPage}
-                    className="text-amber disabled:text-faint hover:text-amber/80 shrink-0 text-sm font-medium"
+                    className="text-amber disabled:text-faint min-h-11 shrink-0 text-sm font-medium"
                   >
                     {notifications.isFetchingNextPage ? "Loading…" : "Show older"}
                   </button>
-                ) : null}
-              </div>
+                </div>
+              ) : null}
             </>
           ) : null}
           {canManageAdvertiserPreferences ? (
             <div className="border-edge mt-3 border-t pt-3">
-              <p className="text-ink mb-2 text-sm font-medium">Company notification settings</p>
-              <p className="text-muted text-sm">Updates always appear here.</p>
-              <label className="mt-3 flex items-center justify-between gap-3 text-sm">
-                Also send updates by email
-                <input
-                  type="checkbox"
-                  checked={showPreferences?.transactional_email_enabled ?? false}
-                  disabled={
-                    !isOnline ||
-                    preferences.isFetching ||
-                    preferences.isError ||
-                    updatePreferences.isPending
-                  }
-                  aria-describedby={
-                    updatePreferences.isError ? "notification-preference-error" : undefined
-                  }
-                  onChange={(event) => updatePreferences.mutate(event.target.checked)}
-                />
-              </label>
-              <p className="text-muted mt-2 text-sm">
-                Account and campaign updates. Applies to your whole company.
-              </p>
+              {showPreferences ? (
+                <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
+                  <span>
+                    Send updates by email too
+                    <span className="text-muted block">For everyone in your company</span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="accent-amber size-5"
+                    checked={showPreferences.transactional_email_enabled}
+                    disabled={preferences.isFetching || updatePreferences.isPending}
+                    aria-describedby={
+                      updatePreferences.isError ? "notification-preference-error" : undefined
+                    }
+                    onChange={(event) => updatePreferences.mutate(event.target.checked)}
+                  />
+                </label>
+              ) : preferences.isLoading ? (
+                <p className="text-muted text-sm">Loading your email setting…</p>
+              ) : isOnline ? (
+                <p className="text-sm">Your email setting couldn&apos;t be loaded.</p>
+              ) : null}
               {updatePreferences.isError ? (
                 <div
                   id="notification-preference-error"
@@ -447,12 +458,7 @@ export function NotificationCenter({
                   aria-live="polite"
                   className="border-coral/40 bg-coral/10 text-coral mt-2 flex items-center justify-between gap-3 rounded border px-3 py-2 text-sm"
                 >
-                  <span>
-                    {mutationErrorMessage(
-                      updatePreferences.error,
-                      "Could not save email preferences.",
-                    )}
-                  </span>
+                  <span>Couldn&apos;t save your email setting.</span>
                   <button
                     type="button"
                     disabled={!isOnline}
@@ -463,7 +469,7 @@ export function NotificationCenter({
                       }
                     }}
                   >
-                    Retry
+                    Try again
                   </button>
                 </div>
               ) : null}

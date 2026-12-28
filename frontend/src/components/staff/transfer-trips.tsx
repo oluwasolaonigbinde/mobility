@@ -4,11 +4,22 @@ import { presentTransferWeeks, tripCount, type TransferWeek } from "@/lib/payout
 import { NONE } from "@/lib/staff/none";
 
 /** The trips one transfer pays for, opened from their number: by week, each week's own share. */
-export function TransferTrips({ weeks, currency }: { weeks: TransferWeek[]; currency: string }) {
+export function TransferTrips({
+  weeks,
+  currency,
+  note,
+}: {
+  weeks: TransferWeek[];
+  currency: string;
+  /** Said after the number: "since Sun 18 Oct". */
+  note?: string;
+}) {
   if (!weeks.length) return NONE;
   return (
     <details>
-      <summary className="cursor-pointer">{tripCount(weeks)}</summary>
+      <summary className="cursor-pointer">
+        {[tripCount(weeks), note].filter(Boolean).join(" ")}
+      </summary>
       <div className="mt-2 grid gap-3">
         {presentTransferWeeks(weeks, currency, "staff").map((week) => (
           <div key={week.key}>
@@ -39,7 +50,7 @@ export function TransferTrips({ weeks, currency }: { weeks: TransferWeek[]; curr
 export function AlertTrips({ trips }: { trips: components["schemas"]["AlertTripRead"][] }) {
   const lines = trips.map((trip) => (
     <span key={trip.trip_session_id} className="staff-sub">
-      {trip.campaign_name} · {formatDate(trip.day)}
+      {trip.campaign_name}, {formatDate(trip.day)}
     </span>
   ));
   return lines.length > 1 ? (

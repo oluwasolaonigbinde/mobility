@@ -18,8 +18,8 @@ test("driver home shows earnings and the active campaign with app chrome", async
   await expect(
     page.locator("header").getByRole("link", { name: "Terrax Media Cardvert", exact: true }),
   ).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Your earnings", exact: true })).toBeVisible();
-  await expect(page.getByText(/^₦[\d,]+(?:\.00)? · Paid /)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Earnings", exact: true })).toBeVisible();
+  await expect(page.getByText(/^Paid \d/)).toBeVisible();
   // Active-campaign card names the campaign; recent activity lists whichever
   // campaigns the enriched seed wrote most recently — so assert presence, not
   // an exact count tied to seed ordering.

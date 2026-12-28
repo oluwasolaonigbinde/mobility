@@ -58,7 +58,7 @@ it("keeps sign-in and password controls when company details fail, with a retry"
     new ApiError(503, { code: "UNAVAILABLE", message: "Private failure" }),
   );
   render(await CompanyPage({}));
-  expect(screen.getByRole("heading", { name: "Company details unavailable" })).toBeInTheDocument();
+  expect(screen.getByText(/^Your company details couldn't be loaded\./)).toBeInTheDocument();
   expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
     "href",
     "/advertiser/account",

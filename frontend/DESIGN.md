@@ -1,6 +1,6 @@
 ---
 name: Cardvert
-description: Staff workspaces and the advertiser portal for Terrax Media's vehicle advertising service.
+description: Every Cardvert screen, for Terrax Media staff, advertisers, fleets, drivers and the public.
 colors:
   amber: "#256f1a"
   amber-soft: "#185311"
@@ -166,6 +166,17 @@ six workspaces: Overview, Operations, Compliance, Finance, Customer Service, Adm
 the advertiser portal (`.advertiser-portal`) share one palette, one pair of typefaces and one icon
 set; they differ in ground colour, radius and shell.
 
+The fleet page, the driver site, the Android driver app, the public website and the sign-up, sign-in
+and password pages use the same colours, typefaces and `src/components/ui` parts, and every rule
+below about words, order, states and dialogs covers them too. The Android app says the same words as
+the driver site; words both show live in `src/lib/driver`.
+
+**The What Goes Wrong Rule.** Before adding a sentence, heading, badge, box, icon or number to any
+screen, ask what a first-time user would get wrong without it. If the answer is nothing, leave it
+out: don't shorten it or move it to a tooltip. What earns a place is a step they would miss, a
+warning about money, something that can't be undone or who will see it, or why something is blocked
+or late. One heading per block, no badge for the normal state, and one main button per screen.
+
 Everything here is recorded from the shipped code: `src/app/globals.css` (tokens in `@theme`, staff
 rules prefixed `staff-`), `src/components/staff/**`, `src/components/ui/**`. Where the direction
 notes differ from the code, this file follows the code.
@@ -208,7 +219,7 @@ One Terrax palette, defined once in `@theme` and used by both portals. Token nam
 ### Named Rules
 **The One Action Colour Rule.** Green means "you can act here". Nothing that cannot be clicked is green except a done stop and a green state chip.
 
-**The Gold Is Position Rule.** Gold says where a record or the reader is now. It is never a warning and never a button on staff screens.
+**The Gold Is Position Rule.** Gold says where a record or the reader is now, and a gold chip says the record is waiting. It is never a warning and never a button on staff screens.
 
 **The Tone Is State Rule.** Chip and icon tones (green, gold, red, neutral) report a stored state. A department or a category gets the neutral chip.
 
@@ -246,7 +257,7 @@ Section head to its surface 12 px. Inside a surface, padding is 16 px on a phone
 640 px. Gaps are 4, 8, 12, 16 and 24 px.
 
 **Page forms.**
-- Workspace home: `h1` (with at most one muted status line, `.staff-head-line`) → figures band → work tables or lists.
+- Workspace home: `h1` → figures band → work tables or lists.
 - List page: `h1` → tabs → toolbar → table → pagination.
 - Record page: back link → title, status chip, one primary action and "More actions" → route line → tabs → the tab's sections.
 - Review page: evidence left, decision right (3fr / 2fr from 1280 px, the decision column sticky at 88 px); a sticky action bar at the bottom on a phone.
@@ -317,7 +328,7 @@ classes. Do not mix the two kits on one screen.
 - **Top bar:** search ("Search drivers, cars, campaigns, companies"), notices, and the date with "Nigeria time".
 
 ### Tabs and filter chips
-- **`ViewTabs`:** the primary switch between views of a page or record. URL-driven links; the active tab has `aria-current="page"`, ink text and a 2 px green underline. A count chip shows only above zero. On a phone the row scrolls, the active tab is scrolled into view, and a 48 px fade (`data-more="start|end|both"`) marks the side with more. Pass `fit` on record pages so tabs size to their labels; without it they spread across the width.
+- **`ViewTabs`:** the primary switch between views of a page or record. URL-driven links; the active tab has `aria-current="page"`, ink text and a 2 px green underline. A count chip shows only above zero. On a phone the row scrolls, the active tab is scrolled into view, and a 48 px fade (`data-more="start|end|both"`) marks the side with more. Tabs size to their labels.
 - **`FilterChips`:** secondary filters inside a view ("Needs a reply / Resolved / All"). 36 px pills that wrap; the active one is solid green.
 
 ### Tables and phone rows (`DataTable`)
@@ -327,7 +338,8 @@ classes. Do not mix the two kits on one screen.
   - `"labels"` (default): each row becomes label and value pairs; the header is visually hidden and each cell shows its `data-label`.
   - `"compact"`: one line of values with the first cell leading; for short reference tables.
   - `"rows"`: a two-line row. Line one is the name (`lead`), with an optional tick box (`pick`) before it and the amount at the right; line two is the other facts in muted 0.8125rem, then the action at the end. Columns keyed `amount`, `action` or `actions` take their places automatically. Use this for money and work lists.
-- An empty table renders the `empty` node in place of the table. Paging is `Pagination` beneath it, which renders nothing for a single page.
+- An empty table renders the `empty` node in place of the table. Paging is `Pagination` beneath it ("Previous", "Page 1 of 3", "Next"), which renders nothing for a single page and leaves out a direction that doesn't exist.
+- **A row that opens something opens from anywhere on it** (`components/ui/open-row.ts`, attached once by `StaffRail`): a click outside its own buttons, links and boxes follows its `staff-row-link`. The link stays the one thing keyboards and screen readers use.
 
 ### Toolbar (`TableToolbar`, `ToolbarMore`)
 A GET form (`role="search"`, named by `label`) above a table: optional search box, selects, a date range, a "Search" button, and "Clear" only while a filter is set. `autoApply` applies each change at once and drops the button. A filter marked `phone: "more"` sits behind a "Filters" toggle (`aria-expanded`) under 640 px and opens already expanded when it is in use. A single filter keeps a fixed 16.25rem width.
@@ -336,7 +348,7 @@ A GET form (`role="search"`, named by `label`) above a table: optional search bo
 One surface holding a `<dl>` of figures divided by hairlines: label, value, and an optional one-line definition (`note`). One per line under 480 px, two up to 1200 px, then three; exactly four or five figures sit in one row (five from 1280 px). `phone="list"` shows label left and amount right on a phone. A figure whose list exists is a link with the arrow icon. An unread figure shows "Unavailable" in body type and drops its note; it is never shown as 0.
 
 ### Page, section and record heads
-- **Page head** (`staff-head`): the `h1`, at most one status line, and the page's action at the right.
+- **Page head** (`staff-head`): the `h1` and the page's action at the right. A line under the title appears only when it changes what the person does.
 - **Section head** (`staff-section-head`, `staff-panel-head`): an `h2`, optionally a state chip beside it (`staff-section-name`), a count (`staff-title-count`), and that section's actions (`staff-section-actions`) at the right.
 - **`RecordHeader`:** back link to the parent list, title, status chip, an optional plain sub-line, `primary` (the one main action plus `MoreMenu`), the route line as children, and `tabs`.
 
@@ -367,7 +379,7 @@ The signature component. An ordered list drawn as a road: done stops are solid g
 - **Unavailable** (`Unavailable`, `role="alert"`): "Unavailable" and a "Try again" link. A failed read is never shown as zero or as empty. The rail's count says "Waiting count unavailable" to a screen reader.
 - **Refused** (`BelongsTo`): a centred surface, "This belongs to {department}", and a link to the person's own workspace. `NoWorkspace` is the same form for a login with no department.
 - **Loading** (`TableSkeleton`, `FiguresSkeleton`, `ReviewSkeleton`): pulsing blocks in the final layout, `role="status"`, `aria-label="Loading"`.
-- **Advertiser:** `DataUnavailable` names the reason in one sentence and offers "Try again" only when retrying can help; `EmptyState` is a centred panel with a title, an optional line and one action.
+- **Everywhere else:** `DataUnavailable` is one line, "Your invoices couldn't be loaded. Try again", with "Try again" only when that can help; `EmptyState` is one line and, only where the person can put it right, one button. A page's loading shape is `PageSkeleton`.
 
 ### Evidence (`EvidenceViewer`)
 Tiles show each image whole (`object-fit: contain`), with its name and state beneath; a tile opens a full-screen viewer with labelled zoom, rotate, previous, next and close buttons.

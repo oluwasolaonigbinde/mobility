@@ -182,7 +182,7 @@ describe("Earnings (web page.test.tsx)", () => {
     expect(screen.queryByText(/₦/)).toBeNull();
 
     answer({ [DAYS]: { ...HOURS, totals: [], days: [] } });
-    await fireEvent.press(screen.getByRole("button", { name: "Reconnect and try again →" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("No earnings yet.")).toBeTruthy();
   });
 
@@ -195,7 +195,7 @@ describe("Earnings (web page.test.tsx)", () => {
     expect(screen.getByText("Current amounts are hidden while offline.")).toBeTruthy();
     expect(screen.queryByText(/₦/)).toBeNull();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Reconnect and try again →" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("₦100.00")).toBeTruthy();
   });
 
@@ -402,7 +402,7 @@ describe("Trip earnings (web trips/[tripId]/page.test.tsx)", () => {
     expect(screen.queryByLabelText("Dispute message")).toBeNull();
 
     answer({ [BREAKDOWN]: breakdown(), [HOLDS]: { items: [] } });
-    await fireEvent.press(screen.getByRole("button", { name: "Reconnect and try again →" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("₦750.00")).toBeTruthy();
   });
 

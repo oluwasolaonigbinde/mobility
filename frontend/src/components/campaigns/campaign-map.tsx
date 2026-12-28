@@ -10,16 +10,23 @@ import { AreaGraphic } from "./area-graphic";
 type Area = { id: string; name: string; geometry: unknown; zone_type?: string };
 export type MapPosition = { longitude: number; latitude: number };
 
+/** One list for every render: a new one would start the map again. */
+const NO_POSITIONS: MapPosition[] = [];
+
 /** Current snapshot only. Prop changes replace the entire map; no trail or marker identity. */
 export function CampaignMap({
   areas,
-  positions = [],
+  positions = NO_POSITIONS,
+  legend = true,
 }: {
   areas: Area[];
   positions?: MapPosition[];
+  /** Off where the area names beside the map carry its colours. */
+  legend?: boolean;
 }) {
   const container = useRef<HTMLDivElement>(null);
-  const [failed, setFailed] = useState(false);
+  // Until the map has drawn, the drawn areas stand in for it: a slow map never looks empty.
+  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   useEffect(() => {
     if (!container.current) return;
     const element = container.current;
@@ -37,7 +44,7 @@ export function CampaignMap({
         attributionControl: {},
       });
       const instance = map;
-      map.on("error", () => setFailed(true));
+      map.on("error", () => setState("failed"));
       map.on("load", () => {
         instance.resize();
         const colors = zoneColors();
@@ -125,18 +132,19 @@ export function CampaignMap({
         fit();
         observer = new ResizeObserver(fit);
         observer.observe(element);
-        setFailed(false);
+        setState("ready");
       });
     } catch {
       // A real geometry picture remains available when WebGL or the provider fails.
       queueMicrotask(() => {
-        if (!disposed) setFailed(true);
+        if (!disposed) setState("failed");
       });
     }
     return () => {
       disposed = true;
       observer?.disconnect();
       map?.remove();
+      setState("loading");
     };
   }, [areas, positions]);
   return (
@@ -149,21 +157,21 @@ export function CampaignMap({
         <div
           ref={container}
           style={{ position: "absolute", inset: 0 }}
-          className={failed ? "invisible" : ""}
+          className={state === "ready" ? "" : "invisible"}
         />
-        {failed ? <AreaGraphic areas={areas} positions={positions} /> : null}
+        {state === "ready" ? null : <AreaGraphic areas={areas} positions={positions} />}
         {!areas.length ? (
           <p className="bg-raised absolute inset-0 grid place-items-center p-5 text-center">
             No campaign areas chosen yet.
           </p>
         ) : null}
       </div>
-      {failed ? (
+      {state === "failed" ? (
         <p className="bg-white px-3 py-2 text-xs">Map unavailable · campaign areas shown</p>
       ) : null}
-      {areas.some((area) => area.zone_type === "exclusion") ? (
+      {legend && areas.some((area) => area.zone_type === "exclusion") ? (
         <p className="border-edge shrink-0 border-t bg-white px-3 py-2 text-xs">
-          Green: where to drive · Hatched red: avoid
+          Green: where to drive. Hatched red: avoid.
         </p>
       ) : null}
     </div>

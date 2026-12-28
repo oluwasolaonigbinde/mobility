@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/errors";
 import type { ApiClient } from "@/lib/api/client-type";
+import { nextStep } from "./campaign-journey";
 import { loadCampaignJourney } from "./campaign-journey-loader";
 
 // The loader takes whichever typed client its caller built: the website's
@@ -55,9 +56,10 @@ describe("loadCampaignJourney with no current job", () => {
   it("says when it is the driver's fleet that keeps them from work", async () => {
     const profile = { ...base["/api/v1/driver/profile"], work_blocks: ["fleet_not_active"] };
     const { api } = client({ ...base, "/api/v1/driver/profile": profile });
-    expect((await loadCampaignJourney(api)).fleetNote).toBe(
-      "Your fleet isn't active right now, so you can't take jobs or start trips. Ask them about it.",
-    );
+    expect(nextStep((await loadCampaignJourney(api)).journey)).toMatchObject({
+      title: "Your fleet isn't active right now",
+      detail: "You can't take jobs or start trips. Ask them about it.",
+    });
   });
 
   it("takes readiness from the driver's work blocks alone", async () => {
@@ -73,7 +75,6 @@ describe("loadCampaignJourney with no current job", () => {
       currentTrip: null,
       photoStatus: "unavailable",
       needsUsualAreas: false,
-      fleetNote: null,
     });
     expect(get.mock.calls.map(([path]) => path).sort()).toEqual([
       "/api/v1/driver/current-job",
@@ -204,7 +205,7 @@ describe("loadCampaignJourney with a current job", () => {
 
     expect(result.currentTrip).toBeNull();
     expect(result.needsUsualAreas).toBeNull();
-    expect(result.journey.standing).toBe("DEGRADED");
+    expect(nextStep(result.journey)?.state).toBe("degraded");
     expect(result.trackerAssignment).toBeNull();
   });
 

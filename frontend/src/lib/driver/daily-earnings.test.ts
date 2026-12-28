@@ -140,60 +140,51 @@ describe("Home earnings card", () => {
       at,
     );
 
-  it("says so when there is nothing yet, or nothing today", () => {
-    expect(home([])).toEqual({
-      today: [],
-      headlines: ["No earnings yet"],
-      notes: [],
-    });
-    expect(home([shown({ day: "2026-11-20" }), shown({ amount: "0.00" })])).toMatchObject({
-      today: [],
-      headlines: ["See your earnings"],
+  it("shows no rows when there is nothing yet, or nothing recent", () => {
+    expect(home([])).toEqual({ rows: [], notes: [] });
+    expect(home([shown({ day: "2026-11-20" }), shown({ amount: "0.00" })])).toEqual({
+      rows: [],
       notes: [],
     });
   });
 
-  it("shows today's figure per currency with its state and this week's totals", () => {
+  it("shows today's figure per currency with its state, then this week's totals", () => {
     const result = home([shown(), shown({ currency: "USD", amount: "12.50" })], {
       totals: [week("21429.00"), week("0.00", "USD"), week("-5.00", "GHS")],
     });
+    const lines = [{ text: "Being checked", tone: "plain" }];
 
-    expect(result.today).toEqual([
-      {
-        currency: "NGN",
-        headline: "Today ₦7,143.00",
-        lines: [{ text: "Being checked", tone: "plain" }],
-      },
-      {
-        currency: "USD",
-        headline: "Today US$12.50",
-        lines: [{ text: "Being checked", tone: "plain" }],
-      },
-    ]);
-    expect(result.headlines).toEqual([]);
-    expect(result.notes).toEqual(["This week ₦21,429.00", expect.stringContaining("-")]);
+    expect(result).toEqual({
+      rows: [
+        { label: "Today", amount: "₦7,143.00", lines },
+        { label: "Today", amount: "US$12.50", lines },
+        { label: "This week", amount: "₦21,429.00" },
+        { label: "This week", amount: expect.stringContaining("-") },
+      ],
+      notes: [],
+    });
   });
 
-  it("leads with the newest transfer, whole, and calls yesterday's by name", () => {
+  it("shows the newest transfer, whole, and calls yesterday's by name", () => {
     // 23:30 UTC on the 25th is already the 26th in Lagos: yesterday.
     const yesterday = payment({ paid_at: "2026-11-25T23:30:00Z" });
     const older = payment({ amount: "5000.00", paid_at: "2026-11-20T20:00:00Z" });
+    const paidYesterday = { label: "Paid yesterday", amount: "₦50,000.00" };
 
-    expect(home([], { payments: [yesterday, older] })).toMatchObject({
-      today: [],
-      headlines: ["₦50,000.00 · Paid yesterday"],
-      notes: [],
-    });
-    expect(home([shown()], { payments: [yesterday] })).toMatchObject({
-      today: [{ headline: "Today ₦7,143.00" }],
-      headlines: [],
-      notes: ["₦50,000.00 · Paid yesterday"],
-    });
-    const newest = (...payments: Payment[]) => home([], { payments }).headlines;
-    expect(newest(older)).toEqual(["₦5,000.00 · Paid 20 Nov"]);
-    expect(newest(payment({ status: "being_sent" }), older)).toEqual(["₦50,000.00 · Being sent"]);
+    expect(home([], { payments: [yesterday, older] }).rows).toEqual([paidYesterday]);
+    expect(home([shown()], { payments: [yesterday] }).rows).toEqual([
+      expect.objectContaining({ label: "Today" }),
+      paidYesterday,
+    ]);
+    const newest = (...payments: Payment[]) => home([], { payments }).rows;
+    expect(newest(older)).toEqual([{ label: "Paid 20 Nov", amount: "₦5,000.00" }]);
+    expect(newest(payment({ status: "being_sent" }), older)).toEqual([
+      { label: "Being sent", amount: "₦50,000.00" },
+    ]);
     const returned = payment({ status: "returned", returned_at: "2026-11-25T23:30:00Z" });
-    expect(newest(returned, older)).toEqual(["₦50,000.00 · Returned by the bank 26 Nov"]);
+    expect(newest(returned, older)).toEqual([
+      { label: "Returned by the bank 26 Nov", amount: "₦50,000.00" },
+    ]);
   });
 
   it("says what is still to come from weeks before this Monday, per currency", () => {
@@ -206,29 +197,30 @@ describe("Home earnings card", () => {
       shown({ day: "2026-11-02", currency: "USD", toCome: 5 }),
     ];
     const payments = [payment({ paid_at: "2026-11-20T20:00:00Z" })];
-    const naira = "₦38,100.00 from earlier weeks, not paid yet";
-    const dollars = "US$5.00 from earlier weeks, not paid yet";
-    expect(home(days, { payments, totals: [week("7243.00")] })).toMatchObject({
-      today: [{ headline: "Today ₦7,143.00" }],
-      headlines: [],
-      notes: [naira, dollars, "₦50,000.00 · Paid 20 Nov", "This week ₦7,243.00"],
-    });
+    const label = "Unpaid from earlier weeks";
+    const earlier = [
+      { label, amount: "₦38,100.00" },
+      { label, amount: "US$5.00" },
+    ];
+    const paid = { label: "Paid 20 Nov", amount: "₦50,000.00" };
+    expect(home(days, { payments, totals: [week("7243.00")] }).rows).toEqual([
+      expect.objectContaining({ label: "Today" }),
+      ...earlier,
+      paid,
+      { label: "This week", amount: "₦7,243.00" },
+    ]);
     // Nothing earned today: it leads, with the last payment under it.
-    expect(home(days.slice(1), { payments })).toEqual({
-      today: [],
-      headlines: [naira, dollars],
-      notes: ["₦50,000.00 · Paid 20 Nov"],
-    });
-    expect(home(days.slice(0, 2)).notes).toEqual([]);
+    expect(home(days.slice(1), { payments }).rows).toEqual([...earlier, paid]);
+    expect(home(days.slice(1, 2)).rows).toEqual([]);
   });
 
   it("counts the week from Monday on a Sunday and on a Monday", () => {
-    const sunday = shown({ day: "2026-11-22", toCome: 100 });
-    const on = (at: string) => home([sunday], {}, new Date(at));
+    const sunday = shown({ day: "2026-11-22", toCome: 100, amount: "0.00" });
+    const on = (at: string) => home([sunday], {}, new Date(at)).rows;
     // 22:59 UTC on Sunday is still Sunday in Lagos; a minute later it is Monday.
-    expect(on("2026-11-22T22:59:00Z").notes).toEqual([]);
-    expect(on("2026-11-22T23:00:00Z").headlines).toEqual([
-      "₦100.00 from earlier weeks, not paid yet",
+    expect(on("2026-11-22T22:59:00Z")).toEqual([]);
+    expect(on("2026-11-22T23:00:00Z")).toEqual([
+      { label: "Unpaid from earlier weeks", amount: "₦100.00" },
     ]);
   });
 
@@ -260,7 +252,7 @@ describe("Home earnings card", () => {
       payees: ["Sunrise Cabs"],
       own_pay_waits: null,
     });
-    expect(paid.headlines).toEqual(["₦50,000.00 · Paid to Sunrise Cabs yesterday"]);
+    expect(paid.rows).toEqual([{ label: "Paid to Sunrise Cabs yesterday", amount: "₦50,000.00" }]);
     expect(paid.notes).toEqual(["Your pay goes to Sunrise Cabs. Ask them for your share."]);
   });
 

@@ -11,7 +11,6 @@ import { getSessionToken } from "@/lib/auth/session";
 import { formatMoney } from "@/lib/format";
 import { alertDetail, type AutomaticAlert } from "@/lib/payouts/automatic";
 import { Pagination } from "@/components/ui/pagination";
-import { FilterChips } from "@/components/ui/tabs";
 import { countFigure, shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
 import { offsetOf } from "@/lib/staff/query";
@@ -46,9 +45,9 @@ type Words = { who: string; day: string };
 
 /**
  * Everything in driver pay that went wrong and is not cleared, on one page: failed payments
- * (the `failed_payments` count), then other problems (`payment_alerts`), each under its own
- * heading with its count and paged on its own; the tab's number is the two totals together.
- * Still sending, payments on their way an hour after Pay, is its own view that no count holds.
+ * (the `failed_payments` count), other problems (`payment_alerts`), then payments still on
+ * their way an hour after Pay, which no count holds. A list with nothing in it is left out;
+ * each pages on its own.
  */
 export async function Problems({
   query,
@@ -63,11 +62,10 @@ export async function Problems({
     | undefined;
   can: { check: boolean; followUp: boolean };
 }) {
-  const sending = query.show === "sending";
   const offsets = {
     failed: offsetOf(query.failed_offset),
     alerts: offsetOf(query.alerts_offset),
-    sending: offsetOf(query.offset),
+    sending: offsetOf(query.sending_offset),
   };
   // Moving one list's page leaves the other where it was.
   const href = (next: Partial<typeof offsets>) => {
@@ -76,10 +74,9 @@ export async function Problems({
       tab: "problems",
       failed_offset: at.failed || undefined,
       alerts_offset: at.alerts || undefined,
+      sending_offset: at.sending || undefined,
     });
   };
-  const sendingHref = (next: number) =>
-    payoutsHref({ tab: "problems", show: "sending", offset: next || undefined });
   const api = createApiClient(await getSessionToken());
   const lines = (state: "failed" | "stuck", offset: number) =>
     api
@@ -87,24 +84,22 @@ export async function Problems({
       .then(({ data }) => data)
       .catch(adminValueFailure);
   const [failed, alerts, stuck] = await Promise.all([
-    sending ? undefined : lines("failed", offsets.failed),
-    sending
-      ? undefined
-      : api
-          .GET("/api/v1/admin/payouts/automatic/alerts", {
-            params: {
-              query: {
-                department: "finance",
-                alert_status: "open",
-                oldest_first: true,
-                limit: PAGE,
-                offset: offsets.alerts,
-              },
-            },
-          })
-          .then(({ data }) => data)
-          .catch(adminValueFailure),
-    sending ? lines("stuck", offsets.sending) : undefined,
+    lines("failed", offsets.failed),
+    api
+      .GET("/api/v1/admin/payouts/automatic/alerts", {
+        params: {
+          query: {
+            department: "finance",
+            alert_status: "open",
+            oldest_first: true,
+            limit: PAGE,
+            offset: offsets.alerts,
+          },
+        },
+      })
+      .then(({ data }) => data)
+      .catch(adminValueFailure),
+    lines("stuck", offsets.sending),
   ]);
   const driver = (line: PayoutLine) => (
     <>
@@ -120,9 +115,9 @@ export async function Problems({
   const switchState = await automatic;
   const unsentCount = countFigure(switchState?.unsent_count) ?? 0;
 
-  const withTrips = (line: PayoutLine, what: ReactNode) => (
+  const withTrips = (line: PayoutLine, what?: ReactNode) => (
     <span className="grid gap-1">
-      <span>{what}</span>
+      {what ? <span>{what}</span> : null}
       <TransferTrips weeks={line.weeks} currency={line.currency} />
     </span>
   );
@@ -137,7 +132,11 @@ export async function Problems({
         {returnedWords(line)}
         {line.still_owed ? (
           <span className="staff-sub">
-            {formatMoney(line.still_owed, line.currency)} is still owed. {returnedNext(line)}
+            {/* The amount is in its own column; a different figure here is only for part of it. */}
+            {Number(line.still_owed) === Number(line.amount)
+              ? "Still owed."
+              : `${formatMoney(line.still_owed, line.currency)} is still owed.`}{" "}
+            {returnedNext(line)}
           </span>
         ) : null}
       </>,
@@ -158,7 +157,7 @@ export async function Problems({
     key: `stuck:${line.id}`,
     at: line.sent_at,
     who: driver(line),
-    what: withTrips(line, "Still sending"),
+    what: withTrips(line),
     amount: line.amount,
     currency: line.currency,
     action:
@@ -185,7 +184,8 @@ export async function Problems({
         (alert.kind === "submission_blocked" ? "Driver payments" : "Automatic payouts"),
       what: (
         <span className="grid">
-          <span>{financeAlertWords(alert)}</span>
+          {/* The first column already says it is the automatic payouts. */}
+          <span>{alert.kind === "run_failed" ? "Didn't finish" : financeAlertWords(alert)}</span>
           <AlertTrips trips={alert.trips} />
           {detail ? <span className="staff-sub">{detail}</span> : null}
         </span>
@@ -212,13 +212,14 @@ export async function Problems({
   const failedRows = failed ? (failed.items as PayoutLine[]).map(failedRow) : undefined;
   const alertRows = alerts ? (alerts.items as AutomaticAlert[]).map(alertRow) : undefined;
   const stuckRows = stuck ? (stuck.items as PayoutLine[]).map(sendingRow) : undefined;
-  const table = (caption: string, rows: ProblemRow[], empty: string, words: Words) => (
+  const table = (caption: string, rows: ProblemRow[], words: Words) => (
     <DataTable<ProblemRow>
       caption={caption}
       rows={rows}
       rowKey={(row) => row.key}
       stack="rows"
-      empty={<Empty>{empty}</Empty>}
+      // Only a page number past the end lists nothing here.
+      empty={<Empty>Nothing on this page.</Empty>}
       columns={[
         { key: "who", header: words.who, cell: (row) => row.who },
         { key: "what", header: "What happened", cell: (row) => row.what },
@@ -258,29 +259,29 @@ export async function Problems({
     title: string,
     page: { total: number } | undefined,
     rows: ProblemRow[] | undefined,
-    empty: string,
     offset: number,
     pageHref: (next: number) => string,
     words: Words,
-  ) => (
-    <section aria-labelledby={id} className="grid gap-3">
-      <h2 id={id} className="staff-section-title">
-        {title}
-        {page ? (
-          <>
-            {" "}
-            <span className="staff-title-count">{page.total}</span>
-          </>
+  ) =>
+    page && !page.total ? null : (
+      <section aria-labelledby={id} className="grid gap-3">
+        <h2 id={id} className="staff-section-title">
+          {title}
+          {page ? (
+            <>
+              {" "}
+              <span className="staff-title-count">{page.total}</span>
+            </>
+          ) : null}
+        </h2>
+        <div className="staff-surface">
+          {!rows ? <Unavailable retryHref={pageHref(offset)} /> : table(title, rows, words)}
+        </div>
+        {page && rows ? (
+          <Pagination total={page.total} limit={PAGE} offset={offset} hrefFor={pageHref} />
         ) : null}
-      </h2>
-      <div className="staff-surface">
-        {!rows ? <Unavailable retryHref={pageHref(offset)} /> : table(title, rows, empty, words)}
-      </div>
-      {page && rows ? (
-        <Pagination total={page.total} limit={PAGE} offset={offset} hrefFor={pageHref} />
-      ) : null}
-    </section>
-  );
+      </section>
+    );
 
   return (
     <>
@@ -308,53 +309,41 @@ export async function Problems({
           )}
         </p>
       ) : null}
-      <FilterChips
-        label="Problems"
-        items={[
-          {
-            href: payoutsHref({ tab: "problems" }),
-            label: "Failed and other problems",
-            active: !sending,
-          },
-          { href: sendingHref(0), label: "Still sending", active: sending },
-        ]}
-      />
-      {sending ? (
-        list(
+      <div className="grid gap-8">
+        {list(
+          "failed-payments",
+          "Failed payments",
+          failed,
+          failedRows,
+          offsets.failed,
+          (next) => href({ failed: next }),
+          { who: "Driver", day: "Failed on" },
+        )}
+        {list(
+          "other-problems",
+          "Other problems",
+          alerts,
+          alertRows,
+          offsets.alerts,
+          (next) => href({ alerts: next }),
+          // An alert can be about a whole run, not one driver.
+          { who: "About", day: "Raised" },
+        )}
+        {list(
           "still-sending",
           "Still sending",
           stuck,
           stuckRows,
-          "Nothing is stuck sending.",
           offsets.sending,
-          sendingHref,
+          (next) => href({ sending: next }),
           { who: "Driver", day: "Sent" },
-        )
-      ) : (
-        <div className="grid gap-8">
-          {list(
-            "failed-payments",
-            "Failed payments",
-            failed,
-            failedRows,
-            "No failed payments.",
-            offsets.failed,
-            (next) => href({ failed: next }),
-            { who: "Driver", day: "Failed on" },
-          )}
-          {list(
-            "other-problems",
-            "Other problems",
-            alerts,
-            alertRows,
-            "No other problems.",
-            offsets.alerts,
-            (next) => href({ alerts: next }),
-            // An alert about a whole run names no driver.
-            { who: "Driver or run", day: "Raised" },
-          )}
-        </div>
-      )}
+        )}
+        {!unsentCount && [failed, alerts, stuck].every((page) => page?.total === 0) ? (
+          <section className="staff-surface" aria-label="Problems">
+            <Empty>No problems.</Empty>
+          </section>
+        ) : null}
+      </div>
     </>
   );
 }

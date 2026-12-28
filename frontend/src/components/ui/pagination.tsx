@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { cx } from "@/lib/cx";
+import { buttonClass } from "./button";
 
 /**
  * Offset pagination driven by searchParams — server-rendered, so the URL is
@@ -16,40 +16,35 @@ export function Pagination({
   offset: number;
   hrefFor: (offset: number) => string;
 }) {
-  if (total <= limit) return null;
-
-  const page = Math.floor(offset / limit) + 1;
-  const pages = Math.ceil(total / limit);
-  const prev = offset - limit >= 0 ? offset - limit : null;
-  const next = offset + limit < total ? offset + limit : null;
-
-  const linkClass = (enabled: boolean) =>
-    cx(
-      "micro rounded-lg border px-3 py-2 transition-colors",
-      enabled
-        ? "border-edge text-muted hover:border-edge-strong hover:text-ink"
-        : "pointer-events-none border-edge/50 text-faint",
+  // The list got shorter since this address was made: lead back to its last page.
+  const last = Math.max(0, Math.ceil(total / limit) - 1) * limit;
+  if (offset > last)
+    return (
+      <nav aria-label="Pagination" className="mt-4">
+        <Link href={hrefFor(last)} className={buttonClass("ghost")}>
+          Previous
+        </Link>
+      </nav>
     );
-
+  if (total <= limit) return null;
+  const link = (label: string, to: number) =>
+    to >= 0 && to < total ? (
+      <Link href={hrefFor(to)} className={buttonClass("ghost")}>
+        {label}
+      </Link>
+    ) : (
+      <span />
+    );
   return (
-    <nav aria-label="Pagination" className="mt-4 flex items-center justify-between">
-      <Link
-        href={prev !== null ? hrefFor(prev) : "#"}
-        aria-disabled={prev === null}
-        className={linkClass(prev !== null)}
-      >
-        ← Prev
-      </Link>
-      <span className="micro text-faint">
-        Page {page} of {pages} · {total} total
+    <nav
+      aria-label="Pagination"
+      className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-3 *:first:justify-self-start *:last:justify-self-end"
+    >
+      {link("Previous", offset - limit)}
+      <span className="text-muted text-sm tabular-nums">
+        Page {Math.floor(offset / limit) + 1} of {Math.ceil(total / limit)}
       </span>
-      <Link
-        href={next !== null ? hrefFor(next) : "#"}
-        aria-disabled={next === null}
-        className={linkClass(next !== null)}
-      >
-        Next →
-      </Link>
+      {link("Next", offset + limit)}
     </nav>
   );
 }

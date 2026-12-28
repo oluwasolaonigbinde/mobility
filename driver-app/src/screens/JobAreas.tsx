@@ -6,65 +6,78 @@ import { colors, radius } from "../theme/tokens";
 type FrozenJob = NonNullable<LoadedDriverCampaignJourney["visualAssignment"]>["job"];
 
 /**
- * The "Job areas" part of the website's JobVisual (components/driver/job-visual.tsx):
- * where to drive and where to avoid, from the job's frozen offer terms. The artwork
- * is the Jobs screen's (jobs/JobArtwork.tsx); the street map is not ported yet. `flush`
- * drops the section's own border, inside the Jobs card's bordered advert block.
+ * The website's `components/driver/job-areas.tsx`: where to drive and where to avoid,
+ * from the job's frozen offer terms. The street map is not ported yet.
  */
-export function JobAreas({ job, flush = false }: { job: FrozenJob; flush?: boolean }) {
+export function JobAreas({ job }: { job: FrozenJob }) {
   return (
-    <View accessibilityLabel="Job areas" style={[styles.section, flush ? styles.flush : null]}>
-      <AppText variant="label">Where to drive</AppText>
+    <View accessibilityLabel="Job areas" style={styles.section}>
       {job.areas ? (
-        <View style={styles.chips}>
-          {job.areas.map((name) => (
-            <View key={name} style={[styles.chip, styles.target]}>
-              <AppText variant="small">{name}</AppText>
-            </View>
-          ))}
-        </View>
+        <AreaNames title="Where to drive" names={job.areas} look={target} />
       ) : (
-        <AppText variant="muted" style={styles.gap}>
+        <AppText variant="muted">
           Your job areas couldn&apos;t be loaded. Check Jobs or contact Terrax Media.
         </AppText>
       )}
       {job.excluded === null ? (
-        <AppText variant="muted" style={styles.gapLarge}>
+        <AppText variant="muted">
           Areas to avoid couldn&apos;t be loaded. Check Jobs or contact Terrax Media before driving.
         </AppText>
       ) : job.excluded.length ? (
-        <View style={styles.gapLarge}>
-          <AppText variant="label">Avoid</AppText>
-          <View style={styles.chips}>
-            {job.excluded.map((name) => (
-              <View key={name} style={[styles.chip, styles.avoid]}>
-                <AppText variant="small" style={styles.avoidText}>
-                  {name}
-                </AppText>
-              </View>
-            ))}
-          </View>
-        </View>
+        <AreaNames title="Avoid" names={job.excluded} look={avoid} />
       ) : null}
     </View>
   );
 }
 
+function AreaNames({
+  title,
+  names,
+  look,
+}: {
+  title: string;
+  names: string[];
+  look: typeof target | typeof avoid;
+}) {
+  return (
+    <View>
+      <AppText variant="label">{title}</AppText>
+      <View style={styles.chips}>
+        {names.map((name) => (
+          <View key={name} style={[styles.chip, look.chip]}>
+            <AppText variant="small" style={look.text}>
+              {name}
+            </AppText>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  section: {
-    marginTop: 16,
-    padding: 16,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.edge,
-    backgroundColor: "#f3f8f0",
-  },
-  flush: { marginTop: 0, borderWidth: 0, borderRadius: 0 },
+  section: { gap: 16 },
   chips: { marginTop: 8, flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: { borderRadius: radius.full, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 6 },
-  target: { borderColor: "rgba(37, 111, 26, 0.15)", backgroundColor: "#ffffff" },
-  avoid: { borderColor: "#edc8cd", backgroundColor: "#fff1f2" },
-  avoidText: { color: "#9c2330" },
-  gap: { marginTop: 8 },
-  gapLarge: { marginTop: 12 },
+  chip: {
+    borderRadius: radius.full,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+  },
+});
+
+const target = StyleSheet.create({
+  chip: {
+    borderColor: "rgba(37, 111, 26, 0.4)",
+    backgroundColor: "rgba(37, 111, 26, 0.1)",
+  },
+  text: { color: colors.green },
+});
+
+const avoid = StyleSheet.create({
+  chip: {
+    borderColor: "rgba(176, 32, 48, 0.4)",
+    backgroundColor: "rgba(176, 32, 48, 0.1)",
+  },
+  text: { color: colors.coral },
 });

@@ -29,7 +29,12 @@ const PROFILE = {
   country_code: "NG",
   phone: "+2348000000001",
   work_blocks: [] as string[],
-  painting: { campaigns: 7, needed: 12, painted: 0, due_milestone: null as number | null },
+  painting: {
+    campaigns: 7,
+    needed: 12,
+    painted: 0,
+    due_milestone: null as number | null,
+  },
 };
 const CAR = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -49,8 +54,18 @@ function answer(overrides: Record<string, unknown> = {}) {
   const answers: Record<string, unknown> = {
     "/api/v1/driver/profile": PROFILE,
     "/api/v1/driver/vehicles": { items: [CAR], total: 2, limit: 20, offset: 0 },
-    "/api/v1/driver/campaign-assignments": { items: [], total: 3, limit: 1, offset: 0 },
-    "/api/v1/driver/earnings/ledger": { items: [], total: 4, limit: 1, offset: 0 },
+    "/api/v1/driver/campaign-assignments": {
+      items: [],
+      total: 3,
+      limit: 1,
+      offset: 0,
+    },
+    "/api/v1/driver/earnings/ledger": {
+      items: [],
+      total: 4,
+      limit: 1,
+      offset: 0,
+    },
     "/api/v1/driver/earnings/summary": {
       driver_profile_id: "p",
       totals_by_currency: [{ currency: "NGN", lifetime_earned_amount: "1500.00" }],
@@ -112,9 +127,24 @@ describe("Profile (website driver/(portal)/profile/page.tsx)", () => {
 
   it("shows server totals rather than the length of each limited page", async () => {
     answer({
-      "/api/v1/driver/vehicles": { items: [CAR], total: 23, limit: 20, offset: 0 },
-      "/api/v1/driver/campaign-assignments": { items: [], total: 64, limit: 1, offset: 0 },
-      "/api/v1/driver/earnings/ledger": { items: [], total: 205, limit: 1, offset: 0 },
+      "/api/v1/driver/vehicles": {
+        items: [CAR],
+        total: 23,
+        limit: 20,
+        offset: 0,
+      },
+      "/api/v1/driver/campaign-assignments": {
+        items: [],
+        total: 64,
+        limit: 1,
+        offset: 0,
+      },
+      "/api/v1/driver/earnings/ledger": {
+        items: [],
+        total: 205,
+        limit: 1,
+        offset: 0,
+      },
     });
     await renderScreen(ProfileScreen);
     expect(await screen.findByTestId("history-Jobs")).toHaveTextContent("Jobs64");
@@ -177,13 +207,20 @@ describe("Profile (website driver/(portal)/profile/page.tsx)", () => {
   });
 
   it("says when there are no cars", async () => {
-    answer({ "/api/v1/driver/vehicles": { items: [], total: 0, limit: 20, offset: 0 } });
+    answer({
+      "/api/v1/driver/vehicles": { items: [], total: 0, limit: 20, offset: 0 },
+    });
     await renderScreen(ProfileScreen);
     expect(await screen.findByText("No cars yet. Terrax Media adds your car once it is approved.")).toBeTruthy();
   });
 
   it("shows No driver profile yet, without Your history, when there is no profile (stage 3 fix)", async () => {
-    answer({ "/api/v1/driver/profile": new ApiError(404, { code: "NOT_FOUND", message: "Not found" }) });
+    answer({
+      "/api/v1/driver/profile": new ApiError(404, {
+        code: "NOT_FOUND",
+        message: "Not found",
+      }),
+    });
     await renderScreen(ProfileScreen);
     expect(await screen.findByText("No driver profile yet")).toBeTruthy();
     expect(screen.getByText("Your application is still being reviewed.")).toBeTruthy();
@@ -199,7 +236,7 @@ describe("Profile (website driver/(portal)/profile/page.tsx)", () => {
     expect(screen.getByText("We couldn't load your profile. Try again shortly.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
     answer();
-    await fireEvent.press(screen.getByRole("button", { name: "Reconnect and try again →" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("Ada Driver")).toBeTruthy();
   });
 
@@ -230,7 +267,7 @@ describe("Profile (website driver/(portal)/profile/page.tsx)", () => {
     expect(screen.getByTestId("history-Paid trips")).toHaveTextContent("Paid trips4");
 
     answer();
-    await fireEvent.press(screen.getByRole("button", { name: "Reconnect and try again →" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(screen.queryByText("Profile history unavailable")).toBeNull());
     expect(screen.getByTestId("history-Jobs")).toHaveTextContent("Jobs3");
   });
@@ -282,7 +319,10 @@ describe("Profile (website driver/(portal)/profile/page.tsx)", () => {
   });
 
   it("warns that the website signs out too before signing out", async () => {
-    actions.logout.mockResolvedValue({ status: "signed_out", everywhere: true });
+    actions.logout.mockResolvedValue({
+      status: "signed_out",
+      everywhere: true,
+    });
     await renderScreen(ProfileScreen);
     await fireEvent.press(screen.getByRole("button", { name: "Sign out" }));
     expect(screen.getByText(APP_COPY.signOutWarning)).toBeTruthy();
@@ -320,7 +360,11 @@ describe("Your details (website profile-form.tsx and updateProfileAction)", () =
     await fireEvent.press(screen.getByRole("button", { name: "Save details" }));
     await waitFor(() =>
       expect(api.PATCH).toHaveBeenCalledWith("/api/v1/driver/profile", {
-        body: { license_number: null, usual_areas: ["jabi"], country_code: "NG" },
+        body: {
+          license_number: null,
+          usual_areas: ["jabi"],
+          country_code: "NG",
+        },
       }),
     );
     await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/api/v1/driver/profile"));
@@ -334,7 +378,11 @@ describe("Your details (website profile-form.tsx and updateProfileAction)", () =
     await fireEvent.press(await screen.findByRole("button", { name: "Save details" }));
     await waitFor(() =>
       expect(api.PATCH).toHaveBeenCalledWith("/api/v1/driver/profile", {
-        body: { license_number: "ABJ-DL-1", usual_areas: ["wuse_ii"], country_code: "NG" },
+        body: {
+          license_number: "ABJ-DL-1",
+          usual_areas: ["wuse_ii"],
+          country_code: "NG",
+        },
       }),
     );
   });

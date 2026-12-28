@@ -333,15 +333,15 @@ export const PARITY_PAYMENT_TEXT = [
   "Week of 5 Oct 2026",
   "₦10,000.00",
   "9 Oct 2026",
-  "Marula Kitchens · 2 h 30 min",
+  "Marula Kitchens, 2 h 30 min",
   "₦6,000.00",
   "9 Oct 2026",
-  "Marula Kitchens · 1 h 30 min",
+  "Marula Kitchens, 1 h 30 min",
   "₦4,000.00",
   "Week of 28 Sept 2026",
   "₦400.00",
   "2 Oct 2026",
-  "Marula Kitchens · 10 min",
+  "Marula Kitchens, 10 min",
   "₦100.00 went to money you owed",
   "₦400.00",
   "Each day",
@@ -360,10 +360,9 @@ export const PARITY_EARNINGS_EMPTY_TEXT = [
 ];
 export const PARITY_EARNINGS_UNAVAILABLE_TEXT = [
   "Earnings",
-  "Can't load this right now",
   "Earnings unavailable",
   "Your complete daily history could not be verified.",
-  "Reconnect and try again →",
+  "Try again",
 ];
 
 // --- Trip earnings page -------------------------------------------------------
@@ -675,19 +674,17 @@ export const PARITY_TRIP_ABSENT = [
 export const PARITY_TRIP_BREAKDOWN_UNAVAILABLE_TEXT = [
   "← Earnings",
   "Trip earnings",
-  "Can't load this right now",
   "Trip earnings are unavailable",
   "We couldn't load this trip's pay. Try again shortly.",
-  "Reconnect and try again →",
+  "Try again",
 ];
 /** The breakdown loaded but its holds did not: no pay figure is shown. */
 export const PARITY_TRIP_HOLDS_UNAVAILABLE_TEXT = [
   "← Earnings",
   "Trip earnings",
-  "Can't load this right now",
   "Trip check status is unavailable",
   "We couldn't load this trip's pay. Try again shortly.",
-  "Reconnect and try again →",
+  "Try again",
 ];
 export const PARITY_TRIP_HOLDS_UNAVAILABLE_ABSENT = ["₦9,700.00", "Submit dispute"];
 

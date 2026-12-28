@@ -96,14 +96,14 @@ it("shows only the returned safe area names, independent of geometry position", 
 it("does not draw foreign geometry or claim it is empty", async () => {
   campaignWith("active", [{ ...area, campaign_id: "other" }]);
   render(await page());
-  expect(screen.getByRole("status", { name: "Areas unavailable" })).toBeInTheDocument();
+  expect(screen.getByText(/^Your areas couldn't be loaded\./)).toBeInTheDocument();
   expect(mocks.editor).not.toHaveBeenCalled();
 });
 it("keeps the areas when results are temporarily unavailable", async () => {
   mocks.read.mockRejectedValue(new ApiError(503, { code: "UNAVAILABLE", message: "private" }));
   render(await page());
   expect(screen.getByText("Saved areas")).toBeInTheDocument();
-  expect(screen.getByRole("status", { name: "Area results unavailable" })).toBeInTheDocument();
+  expect(screen.getByText(/^Results by area couldn't be loaded\./)).toBeInTheDocument();
 });
 it("rejects a foreign campaign report", async () => {
   mocks.read.mockResolvedValue({ data: { ...report, campaign_id: "other" } });

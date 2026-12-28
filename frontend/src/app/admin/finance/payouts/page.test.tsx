@@ -210,7 +210,7 @@ describe("To pay", () => {
     },
   ];
 
-  it("opens on By hand, the rows the automatic run will not pay, with All beside it", async () => {
+  it("opens on what is to pay by hand, the rows the automatic run will not pay, with All beside it", async () => {
     await open();
     const show = screen.getByRole("combobox", { name: "Show" });
     expect(show).toHaveValue("");
@@ -218,7 +218,7 @@ describe("To pay", () => {
       within(show)
         .getAllByRole("option")
         .map((option) => option.textContent),
-    ).toEqual(["By hand", "All"]);
+    ).toEqual(["To pay by hand", "By hand and automatic"]);
     expect(screen.queryByText("Needs you")).toBeNull();
   });
 
@@ -247,11 +247,12 @@ describe("To pay", () => {
     expect(table.getByText("New bank account")).toBeVisible();
     expect(table.getByText("Automatic")).toBeVisible();
     expect(table.getByRole("columnheader", { name: "Trips" })).toBeInTheDocument();
-    expect(table.getAllByText("3 trips")).toHaveLength(3);
+    // What a transfer covers and how long it has waited are one fact.
+    expect(table.getAllByText(/^3 trips since /)).toHaveLength(3);
     fireEvent.click(table.getByRole("checkbox", { name: "Choose every payment on this page" }));
     const bar = within(screen.getByRole("region", { name: "Chosen pay" }));
     // The automatic row is never part of a choice.
-    expect(bar.getByText("2 payments · ₦15,000.00")).toBeVisible();
+    expect(bar.getByText("2 payments, ₦15,000.00")).toBeVisible();
     fireEvent.click(bar.getByRole("button", { name: "Pay" }));
     const dialog = within(screen.getByRole("dialog"));
     expect(dialog.getByRole("heading", { name: "Pay ₦15,000.00 in 2 payments?" })).toBeVisible();
@@ -306,7 +307,7 @@ describe("To pay", () => {
 
   it("chooses and unchooses drivers, and a successful Pay clears the choice", async () => {
     const { payAction } = await import("./actions");
-    vi.mocked(payAction).mockResolvedValue({ done: "Sending 2 payments · ₦15,000.00" });
+    vi.mocked(payAction).mockResolvedValue({ done: "Sending 2 payments, ₦15,000.00" });
     const bola = {
       ...rows[0]!,
       driver_profile_id: "d3",
@@ -318,7 +319,7 @@ describe("To pay", () => {
     };
     replies["/payout-batches/eligible"] = () => ({ items: [rows[0], bola], total: 2 });
     await open();
-    expect(screen.getByRole("row", { name: /Bola Ade/ })).toHaveTextContent("—");
+    expect(screen.getByRole("row", { name: /Bola Ade/ })).not.toHaveTextContent("since");
     const emeka = screen.getByRole("checkbox", { name: "Choose Emeka Nwankwo" });
     const all = screen.getByRole("checkbox", { name: "Choose every payment on this page" });
     fireEvent.click(emeka);
@@ -396,7 +397,7 @@ describe("To pay", () => {
     );
     expect(screen.getByRole("checkbox", { name: "Choose Emeka Nwankwo" })).not.toBeChecked();
     expect(screen.getByRole("region", { name: "Chosen pay" })).toHaveTextContent(
-      "1 payment · ₦4,000.00",
+      "1 payment, ₦4,000.00",
     );
     fireEvent.click(screen.getByRole("button", { name: "Pay Sunrise Cabs for Emeka Nwankwo" }));
     expect(
@@ -465,7 +466,7 @@ describe("To pay", () => {
     };
     replies["/payout-batches/eligible"] = () => ({ items: [owing], total: 1 });
     await open();
-    fireEvent.click(screen.getByText("2 trips"));
+    fireEvent.click(screen.getByText(/^2 trips/));
     expect(screen.getByText("₦3,000.00 went to money owed back")).toBeVisible();
     expect(screen.getAllByText(/went to money/)).toHaveLength(1);
   });
@@ -523,7 +524,7 @@ describe("Paid", () => {
     expect(fleet).toHaveTextContent(/Emeka Nwankwo\s*to Sunrise Cabs/);
     fireEvent.click(within(emeka!).getByText("3 trips"));
     expect(emeka).toHaveTextContent(
-      /Week of 23 Nov 2026₦9,000\.00.*23 Nov 2026Marula Kitchens · 2 h 30 min₦5,000\.00.*Week of 16 Nov 2026₦1,000\.00/,
+      /Week of 23 Nov 2026₦9,000\.00.*23 Nov 2026Marula Kitchens, 2 h 30 min₦5,000\.00.*Week of 16 Nov 2026₦1,000\.00/,
     );
     // Every row in the list is paid: the Show switch says so, no Status column repeats it.
     expect(table.getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
@@ -638,12 +639,12 @@ describe("Problems", () => {
       .filter(([path]) => String(path).endsWith(end))
       .map(([, options]) => options.params.query);
 
-  it("lists failed payments, then other problems, on one page, each with its count", async () => {
+  it("lists failed payments, other problems, then payments still sending, on one page", async () => {
     await open({ tab: "problems" });
     const headings = screen
       .getAllByRole("heading", { level: 2 })
       .map((heading) => heading.textContent);
-    expect(headings).toEqual(["Failed payments 2", "Other problems 1"]);
+    expect(headings).toEqual(["Failed payments 2", "Other problems 1", "Still sending 2"]);
     const failed = within(screen.getByRole("table", { name: "Failed payments" }));
     expect(failed.getAllByText("The bank returned it")).toHaveLength(2);
     expect(failed.getAllByText("3 trips")).toHaveLength(2);
@@ -675,7 +676,7 @@ describe("Problems", () => {
     ]);
     const other = within(screen.getByRole("table", { name: "Other problems" }));
     expect(other.getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
-      "Driver or run",
+      "About",
       "What happened",
       "Raised",
       "Amount",
@@ -683,15 +684,19 @@ describe("Problems", () => {
     ]);
     expect(other.getByText("Paid twice")).toBeVisible();
     fireEvent.click(other.getByText("2 trips"));
-    expect(other.getByText("Wuse Blitz · 24 Nov 2026")).toBeVisible();
-    expect(other.getByText("Garki Run · 25 Nov 2026")).toBeVisible();
+    expect(other.getByText("Wuse Blitz, 24 Nov 2026")).toBeVisible();
+    expect(other.getByText("Garki Run, 25 Nov 2026")).toBeVisible();
     expect(other.getByRole("button", { name: "Mark followed up" })).toBeVisible();
-    expect(reads("/payout-lines")).toEqual([{ state: "failed", limit: 25, offset: 0 }]);
+    expect(reads("/payout-lines")).toEqual([
+      { state: "failed", limit: 25, offset: 0 },
+      { state: "stuck", limit: 25, offset: 0 },
+    ]);
     expect(reads("/automatic/alerts")).toEqual([
       { department: "finance", alert_status: "open", oldest_first: true, limit: 25, offset: 0 },
     ]);
-    // No Show filter: Still sending is the page's one other view.
+    // Everything wrong is on the one page: nothing to filter or switch to.
     expect(screen.queryByRole("combobox", { name: "Show" })).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Problems" })).toBeNull();
     // The automatic run's unsent payments are their own line, in no count.
     expect(screen.getByText("3 payments weren't sent by the automatic run.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Move to To pay" })).toBeVisible();
@@ -714,8 +719,28 @@ describe("Problems", () => {
     });
     await open({ tab: "problems" });
     expect(screen.getByText("Trip pay not worked out")).toBeVisible();
-    expect(screen.getByText("Wuse Blitz · 28 Nov 2026")).toBeVisible();
+    expect(screen.getByText("Wuse Blitz, 28 Nov 2026")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Mark followed up" })).toBeNull();
+  });
+
+  it("names automatic payouts once when they didn't finish", async () => {
+    replies["/automatic/alerts"] = () => ({
+      items: [
+        {
+          id: "a1",
+          kind: "run_failed",
+          driver_name: null,
+          created_at: "2026-11-30T10:00:00Z",
+          trips: [],
+          detail: {},
+        },
+      ],
+      total: 1,
+    });
+    await open({ tab: "problems" });
+    const other = within(screen.getByRole("table", { name: "Other problems" }));
+    expect(other.getByText("Automatic payouts")).toBeVisible();
+    expect(other.getByText("Didn't finish")).toBeVisible();
   });
 
   it("makes the tab's number the two lists' totals together", async () => {
@@ -738,22 +763,44 @@ describe("Problems", () => {
     expect(screen.getByText("Pause automatic payouts to move them to To pay.")).toBeVisible();
   });
 
-  it("keeps Still sending as its own view, with Check now", async () => {
-    await open({ tab: "problems", show: "sending" });
+  it("asks to move a single unsent payment in the singular", async () => {
+    replies["/automatic/status"] = () => ({ ...status, paused: true, unsent_count: 1 });
+    await open({ tab: "problems" });
+    expect(screen.getByText("1 payment wasn't sent by the automatic run.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Move to To pay" }));
+    expect(screen.getByRole("dialog", { name: "Move 1 payment to To pay?" })).toBeVisible();
+  });
+
+  it("doesn't repeat the amount when all of a failed payment is still owed", async () => {
+    replies["/payout-lines"] = (query) =>
+      query.state === "failed"
+        ? {
+            items: [
+              line({
+                id: "f1",
+                status: "failed",
+                failed_at: "2026-11-30T10:00:00Z",
+                amount: "6000.00",
+                still_owed: "6000.00",
+              }),
+            ],
+            total: 1,
+          }
+        : { items: [], total: 0 };
+    await open({ tab: "problems" });
+    expect(
+      screen.getByText(
+        "Still owed. Ask the driver to check their bank details, then pay it from To pay.",
+      ),
+    ).toBeVisible();
+    expect(screen.getAllByText("₦6,000.00")).toHaveLength(1);
+  });
+
+  it("offers Check now on a payment still sending, once it can be checked", async () => {
+    await open({ tab: "problems" });
     const table = within(screen.getByRole("table", { name: "Still sending" }));
-    expect(table.getAllByRole("cell", { name: /^Still sending/ })).toHaveLength(2);
+    expect(table.getAllByText("3 trips")).toHaveLength(2);
     expect(table.getAllByRole("button", { name: "Check now" })).toHaveLength(1);
-    expect(reads("/payout-lines")).toEqual([{ state: "stuck", limit: 25, offset: 0 }]);
-    expect(reads("/automatic/alerts")).toEqual([]);
-    const views = within(screen.getByRole("navigation", { name: "Problems" }));
-    expect(views.getByRole("link", { name: "Still sending" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    expect(views.getByRole("link", { name: "Failed and other problems" })).toHaveAttribute(
-      "href",
-      "/admin/finance/payouts?tab=problems",
-    );
   });
 
   it("points to Bank checks while the new bank details wait", async () => {
@@ -846,7 +893,7 @@ describe("Problems", () => {
   it("pages each list on its own, beyond one page, leaving the other where it was", async () => {
     replies["/payout-lines"] = (query) => ({
       items: [line({ id: `p${String(query.offset)}`, status: "failed" })],
-      total: 60,
+      total: query.state === "failed" ? 60 : 0,
     });
     replies["/automatic/alerts"] = (query) => ({
       items: [
@@ -862,15 +909,18 @@ describe("Problems", () => {
       total: 250,
     });
     await open({ tab: "problems", failed_offset: "25", alerts_offset: "50" });
-    expect(reads("/payout-lines")).toEqual([{ state: "failed", limit: 25, offset: 25 }]);
+    expect(reads("/payout-lines")).toEqual([
+      { state: "failed", limit: 25, offset: 25 },
+      { state: "stuck", limit: 25, offset: 0 },
+    ]);
     expect(reads("/automatic/alerts")[0]).toMatchObject({ offset: 50 });
     const [failedPages, alertPages] = screen.getAllByRole("navigation", { name: "Pagination" });
-    expect(within(failedPages!).getByText("Page 2 of 3 · 60 total")).toBeVisible();
-    expect(within(failedPages!).getByRole("link", { name: "Next →" })).toHaveAttribute(
+    expect(within(failedPages!).getByText("Page 2 of 3")).toBeVisible();
+    expect(within(failedPages!).getByRole("link", { name: "Next" })).toHaveAttribute(
       "href",
       "/admin/finance/payouts?tab=problems&failed_offset=50&alerts_offset=50",
     );
-    expect(within(alertPages!).getByRole("link", { name: "Next →" })).toHaveAttribute(
+    expect(within(alertPages!).getByRole("link", { name: "Next" })).toHaveAttribute(
       "href",
       "/admin/finance/payouts?tab=problems&failed_offset=25&alerts_offset=75",
     );
@@ -887,25 +937,29 @@ describe("Problems", () => {
     expect(screen.queryByRole("button", { name: "Move to To pay" })).toBeNull();
   });
 
-  it("says each list's own empty, or Unavailable when only that list can't be read", async () => {
+  it("leaves out a list with nothing in it, and says so once when all are empty", async () => {
     replies["/payout-lines"] = () => ({ items: [], total: 0 });
+    await open({ tab: "problems" });
+    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { name: "Other problems 1" })).toBeVisible();
+    expect(screen.queryByText("No problems.")).toBeNull();
+    document.body.innerHTML = "";
     replies["/automatic/alerts"] = () => ({ items: [], total: 0 });
     replies["/automatic/status"] = () => status;
     await open({ tab: "problems" });
-    expect(screen.getByText("No failed payments.")).toBeVisible();
-    expect(screen.getByText("No other problems.")).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Failed payments 0" })).toBeVisible();
+    expect(screen.getByText("No problems.")).toBeVisible();
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
     expect(screen.queryByText(/weren't sent/)).toBeNull();
-    document.body.innerHTML = "";
-    await open({ tab: "problems", show: "sending" });
-    expect(screen.getByText("Nothing is stuck sending.")).toBeVisible();
-    document.body.innerHTML = "";
+  });
+
+  it("says Unavailable, never no problems, when one list can't be read", async () => {
+    replies["/payout-lines"] = () => ({ items: [], total: 0 });
     replies["/automatic/alerts"] = () => new Error("down");
     await open({ tab: "problems" });
     expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
-    // The failed list still shows; the unread count is not shown as a number.
-    expect(screen.getByText("No failed payments.")).toBeVisible();
+    // The unread count is not shown as a number.
     expect(screen.getByRole("heading", { name: "Other problems" })).toBeVisible();
+    expect(screen.queryByText("No problems.")).toBeNull();
   });
 });
 
@@ -964,8 +1018,8 @@ describe("Corrections", () => {
       dialog.getByText("Bayo Ade, Mon 23 Nov to Sun 29 Nov: +₦1,200.00 on 1 trip"),
     ).toBeVisible();
     expect(dialog.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-      "Mon 23 Nov · Marula KitchensHours 2 h → 2 h 30 minPay ₦4,800.00 → ₦6,000.00",
-      "Tue 24 Nov · Wuse BlitzHours 1 hPay ₦2,400.00",
+      "Mon 23 Nov, Marula KitchensHours 2 h → 2 h 30 minPay ₦4,800.00 → ₦6,000.00",
+      "Tue 24 Nov, Wuse BlitzHours 1 hPay ₦2,400.00",
     ]);
     expect(dialog.getByLabelText("Extra pay can be paid from")).toBeVisible();
     expect(dialog.getByLabelText("Reason")).toBeVisible();

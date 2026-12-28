@@ -51,7 +51,7 @@ function CorrectionTrips({ trips }: { trips: CorrectionTrip[] }) {
       {trips.map((trip) => (
         <li key={trip.trip_session_id}>
           <p className="font-medium">
-            {shortDay(trip.started_at)} · {trip.campaign_name}
+            {shortDay(trip.started_at)}, {trip.campaign_name}
           </p>
           <p>
             Hours{" "}

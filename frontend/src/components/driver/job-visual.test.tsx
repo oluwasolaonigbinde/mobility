@@ -76,3 +76,12 @@ it("shows only the existing frozen target and Avoid shapes above the area chips"
   );
   expect(screen.getByLabelText("Real job boundaries")).toHaveTextContent("Wuse, Restricted");
 });
+
+it("says what couldn't be loaded, and draws no areas, when the job couldn't be read", () => {
+  const { container } = render(<JobVisual visual={null} />);
+  expect(screen.getByRole("heading", { name: "The advert on your car" })).toBeInTheDocument();
+  expect(container.querySelector('image[href^="/api/driver/jobs"]')).toBeNull();
+  expect(screen.queryByLabelText("Real job boundaries")).not.toBeInTheDocument();
+  expect(screen.getByText(/Your job areas couldn't be loaded/)).toBeInTheDocument();
+  expect(screen.getByText(/Areas to avoid couldn't be loaded/)).toBeInTheDocument();
+});

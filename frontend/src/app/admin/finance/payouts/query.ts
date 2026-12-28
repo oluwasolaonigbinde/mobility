@@ -22,6 +22,7 @@ export type PayoutQuery = {
   /** Problems: each list pages on its own. */
   failed_offset?: string;
   alerts_offset?: string;
+  sending_offset?: string;
   /** Bank checks: the fleets page on their own. */
   fleets_offset?: string;
 };

@@ -64,7 +64,8 @@ export interface NotificationFeed {
   unread: number;
   list: ListState;
   items: NotificationItem[] | undefined;
-  total: number;
+  /** Reads the list again after it failed. */
+  reloadList: () => void;
   hasMore: boolean;
   loadingMore: boolean;
   loadMore: () => void;
@@ -83,6 +84,10 @@ export function useNotificationFeed(api: ApiClient, { enabled, open }: { enabled
 
   const [count, setCount] = useState<number | null>(null);
   const [list, setList] = useState<ListState>({ state: "idle" });
+  const [counting, setCounting] = useState(false);
+  /** Grows with each count that arrives. */
+  const [countSeen, setCountSeen] = useState(0);
+  const [caughtUpFor, setCaughtUpFor] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [markReadFailed, setMarkReadFailed] = useState(false);
   const [markAllPending, setMarkAllPending] = useState(false);
@@ -101,6 +106,7 @@ export function useNotificationFeed(api: ApiClient, { enabled, open }: { enabled
     scope.current += 1;
     pages.current = [];
     setCount(null);
+    setCounting(false);
     setList({ state: "idle" });
     setLoadingMore(false);
     setMarkReadFailed(false);
@@ -110,13 +116,16 @@ export function useNotificationFeed(api: ApiClient, { enabled, open }: { enabled
 
   const readCount = useCallback(() => {
     const mine = { scope: scope.current, read: ++countRead.current };
+    const settle = (unread: number | null) => {
+      if (mine.scope !== scope.current || mine.read !== countRead.current) return;
+      setCounting(false);
+      setCount(unread);
+      setCountSeen((seen) => seen + 1);
+    };
+    setCounting(true);
     withRetry(() => api.GET("/api/v1/notifications/unread-count")).then(
-      (data) => {
-        if (mine.scope === scope.current && mine.read === countRead.current) setCount(data.unread_count);
-      },
-      () => {
-        if (mine.scope === scope.current && mine.read === countRead.current) setCount(null);
-      },
+      (data) => settle(data.unread_count),
+      () => settle(null),
     );
   }, [api]);
 
@@ -168,6 +177,17 @@ export function useNotificationFeed(api: ApiClient, { enabled, open }: { enabled
   useEffect(() => {
     if (live && open) readList();
   }, [live, open, readList]);
+
+  // The badge counts notices the loaded list doesn't have: read the list again, once for each count.
+  const unread = live ? (count ?? 0) : 0;
+  const items = live && list.state === "ready" ? unreadNotices(list.pages) : undefined;
+  const behind = Boolean(items && !items.length && unread > 0) && !counting;
+  useEffect(() => {
+    if (!open || !behind || caughtUpFor === countSeen) return;
+    setCaughtUpFor(countSeen);
+    pages.current = [];
+    readList();
+  }, [open, behind, caughtUpFor, countSeen, readList]);
 
   const refreshAll = useCallback(() => {
     readCount();
@@ -237,10 +257,10 @@ export function useNotificationFeed(api: ApiClient, { enabled, open }: { enabled
   const lastPage = loaded?.at(-1);
   return {
     online,
-    unread: live ? (count ?? 0) : 0,
-    list: live ? list : { state: "idle" },
-    items: loaded ? unreadNotices(loaded) : undefined,
-    total: lastPage?.total ?? 0,
+    unread,
+    list: !live ? { state: "idle" } : behind && caughtUpFor === countSeen ? { state: "error" } : list,
+    items,
+    reloadList: readList,
     hasMore: lastPage ? nextNotificationOffset(lastPage) !== undefined : false,
     loadingMore,
     loadMore,

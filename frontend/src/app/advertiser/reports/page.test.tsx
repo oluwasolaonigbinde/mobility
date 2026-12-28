@@ -67,7 +67,7 @@ describe("ReportsPage campaign choices", () => {
 
     render(await ReportsPage());
 
-    expect(screen.getByText("Reports unavailable")).toBeInTheDocument();
+    expect(screen.getByText(/^Your reports couldn't be loaded\./)).toBeInTheDocument();
     expect(screen.queryByRole("option")).not.toBeInTheDocument();
   });
 });

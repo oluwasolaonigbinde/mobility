@@ -129,17 +129,17 @@ export function presentEarningsDay(day: Day): EarningsDay {
   };
 }
 
-/** One line per currency for the pay still to come from these days; none where that is nothing. */
-function toComeLines(days: EarningsDay[]) {
+/** One row per currency for the pay still to come from these days; none where that is nothing. */
+function toComeRows(days: EarningsDay[]): HomeEarningsRow[] {
   const totals = new Map<string, number>();
   for (const day of days)
     totals.set(day.currency, addMoney([String(totals.get(day.currency) ?? 0), String(day.toCome)]));
   return [...totals]
     .filter(([, total]) => total > 0)
-    .map(
-      ([currency, total]) =>
-        `${formatMoneyExact(total, currency)} from earlier weeks, not paid yet`,
-    );
+    .map(([currency, total]) => ({
+      label: "Unpaid from earlier weeks",
+      amount: formatMoneyExact(total, currency),
+    }));
 }
 
 /** What was paid too much, on Home and Earnings. Only later pay to the same payee settles it. */
@@ -158,13 +158,18 @@ function mondayOf(day: string) {
   return date.toISOString().slice(0, 10);
 }
 
-/** The Home "Your earnings" card, as the lines it shows. */
+/** What an amount on Home is, and the amount: "Today" and "₦1,500", with where it stands. */
+export interface HomeEarningsRow {
+  label: string;
+  amount: string;
+  lines?: EarningsLine[];
+}
+
+/** The Home "Earnings" card, as it shows them. */
 export interface HomeEarnings {
-  /** One entry per currency earned today, e.g. "Today ₦1,500" and "Being checked". */
-  today: { currency: string; headline: string; lines: EarningsLine[] }[];
-  /** Shown instead when nothing was earned today: pay still to come, or the latest transfer. */
-  headlines: string[];
-  /** Under them: pay still to come, the latest transfer, money owed, this week, then who is paid. */
+  /** Today, pay still to come, the latest transfer, this week. The first one leads. */
+  rows: HomeEarningsRow[];
+  /** Under them: money owed, then who is paid and what their pay waits for. */
   notes: string[];
 }
 
@@ -188,38 +193,32 @@ export function presentHomeEarnings(
 ): HomeEarnings {
   const today = watDay(now);
   const yesterday = watDay(new Date(now.getTime() - 86400000));
-  // The server lists the newest first.
-  const [last] = payments;
-  const lastPayment = last
-    ? `${formatMoney(last.amount, last.currency)} · ${
-        last.paid_at && watDay(new Date(last.paid_at)) === yesterday
-          ? `${paymentStatus({ ...last, paid_at: null })} yesterday`
-          : paymentStatus(last)
-      }`
-    : null;
-  const earnedToday = days.filter((day) => day.day === today && Number(day.amount) !== 0);
   const monday = mondayOf(today);
-  const toCome = toComeLines(days.filter((day) => day.day < monday));
-  const latest = [...toCome, ...(lastPayment ? [lastPayment] : [])];
-  // With nothing earned today the first of these is the headline.
-  const leading = earnedToday.length ? 0 : toCome.length || 1;
   return {
-    today: earnedToday.map((day) => ({
-      currency: day.currency,
-      headline: `Today ${formatMoney(day.amount, day.currency)}`,
-      lines: day.lines,
-    })),
-    headlines:
-      leading && !latest.length
-        ? [days.length ? "See your earnings" : "No earnings yet"]
-        : latest.slice(0, leading),
-    notes: [
-      ...latest.slice(leading),
-      ...owedLines(owed),
+    rows: [
+      ...days
+        .filter((day) => day.day === today && Number(day.amount) !== 0)
+        .map((day) => ({
+          label: "Today",
+          amount: formatMoney(day.amount, day.currency),
+          lines: day.lines,
+        })),
+      ...toComeRows(days.filter((day) => day.day < monday)),
+      // The server lists the newest first.
+      ...payments.slice(0, 1).map((last) => ({
+        label:
+          last.paid_at && watDay(new Date(last.paid_at)) === yesterday
+            ? `${paymentStatus({ ...last, paid_at: null })} yesterday`
+            : paymentStatus(last),
+        amount: formatMoney(last.amount, last.currency),
+      })),
       ...totals
         .filter((total) => Number(total.this_week) !== 0)
-        .map((total) => `This week ${formatMoney(total.this_week, total.currency)}`),
-      ...payNotes(payees, own_pay_waits),
+        .map((total) => ({
+          label: "This week",
+          amount: formatMoney(total.this_week, total.currency),
+        })),
     ],
+    notes: [...owedLines(owed), ...payNotes(payees, own_pay_waits)],
   };
 }

@@ -157,7 +157,7 @@ export default async function AdvertiserOverviewPage() {
         </div>
         {!inventory.available ? (
           <DataUnavailable
-            title="Campaigns unavailable"
+            what="Your campaigns"
             reason={inventory.reason}
             retryHref="/advertiser"
           />
