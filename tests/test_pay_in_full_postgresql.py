@@ -54,7 +54,7 @@ def url():
 
 @pytest.fixture
 def db_sessionmaker(url, monkeypatch):
-    upgrade_to(url, AFTER, monkeypatch)
+    upgrade_to(url, "head", monkeypatch)  # The world is written by today's models.
     return async_sessionmaker(create_async_engine(url, poolclass=NullPool), expire_on_commit=False)
 
 

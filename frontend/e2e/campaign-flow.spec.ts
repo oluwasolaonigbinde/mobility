@@ -249,6 +249,18 @@ async function payInFull(page: Page, campaignId: string) {
   await advertiser("POST", `/advertiser/campaigns/${campaignId}/expedited-waiver`, copy);
 }
 
+/** CI's browser stack has no worker, so the virus check of the upload is run here. */
+function scanUploads() {
+  if (process.env.E2E_DATABASE_CONTAINER) return; // That stack runs its own worker.
+  const script = "frontend/e2e/support/scan-uploads.py";
+  const scan = spawnSync("docker", ["compose", "exec", "-T", "api", "python", script], {
+    cwd: resolve(process.cwd(), ".."),
+    encoding: "utf8",
+    env: process.env,
+  });
+  expect(scan.status, "the upload's virus check must run").toBe(0);
+}
+
 async function openCampaignSection(page: Page, id: "details" | "manage") {
   if ((await page.locator(`#${id}`).getAttribute("open")) === null) {
     await page.locator(`#${id} > summary`).click();
@@ -509,6 +521,8 @@ test("a campaign goes from submission through approval to Operations' production
     await page.goto(`/advertiser/campaigns/new?campaignId=${campaignId}&step=artwork`);
     await page.getByLabel("Artwork name *").fill("Launch wrap");
     await page.getByLabel(/^Artwork file/).setInputFiles(resolve(process.cwd(), ARTWORK));
+    await expect(page.getByText("Checking file…", { exact: true })).toBeVisible();
+    scanUploads();
     await expect(page.getByText("Uploaded", { exact: true })).toBeVisible({ timeout: 20_000 });
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.getByRole("button", { name: "Submit for review" }).click();

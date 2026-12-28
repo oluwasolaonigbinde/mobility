@@ -87,7 +87,7 @@ it("asks a submitted campaign to add artwork before a quotation exists", async (
   render(await Page(input));
   expect(screen.getByRole("link", { name: "Add your artwork" })).toHaveAttribute(
     "href",
-    "/advertiser/campaigns/new?campaignId=one",
+    "/advertiser/campaigns/new?campaignId=one&step=artwork",
   );
   expect(screen.queryByRole("link", { name: "View your quotation" })).toBeNull();
 });

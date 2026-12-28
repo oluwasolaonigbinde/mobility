@@ -650,6 +650,8 @@ def _paid_campaign(client, maker, staff, boundaries, company, name: str) -> Simp
     }
     terms_path = f"{admin}/payout-revisions"
     _refused(client.post(f"/api/v1{terms_path}", headers=staff["operations"], json=pay_terms))
+    # Counted from here: the refusal above takes some of the second.
+    pay_terms["effective_from"] = (datetime.now(UTC) + timedelta(seconds=1)).isoformat()
     post(terms_path, staff["finance"], 201, **pay_terms)
     # Approving the campaign asked for its quotation.
     request = client.get(f"/api/v1{own}/commercial", headers=owner).json()["quote_request"]

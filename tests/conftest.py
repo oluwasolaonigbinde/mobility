@@ -569,9 +569,32 @@ def create_test_campaign(
     guarantee_wanted: bool = False,
     currency: str = "NGN",
     metadata: dict | None = None,
+    legacy_schema: bool = False,
 ) -> Campaign:
+    """`legacy_schema` seeds the 0106 baseline columns for migration tests that stop
+    before the cars wanted (0140). That campaign is not attached to a session."""
+
     async def create() -> Campaign:
         async with db_sessionmaker() as session:
+            if legacy_schema:
+                campaign = Campaign(id=uuid4(), organization_id=organization_id)
+                await session.execute(
+                    text(
+                        "INSERT INTO campaigns "
+                        "(id, organization_id, created_by_user_id, name, status, currency) "
+                        "VALUES (:id, :organization_id, :created_by, :name, :status, :currency)"
+                    ),
+                    {
+                        "id": campaign.id,
+                        "organization_id": organization_id,
+                        "created_by": created_by_user_id,
+                        "name": name,
+                        "status": campaign_status.value,
+                        "currency": currency,
+                    },
+                )
+                await session.commit()
+                return campaign
             campaign = Campaign(
                 organization_id=organization_id,
                 created_by_user_id=created_by_user_id,

@@ -216,7 +216,7 @@ export default async function CampaignDetailPage({
     : undefined;
   const addArtwork = {
     label: "Add your artwork",
-    href: `/advertiser/campaigns/new?campaignId=${campaignId}`,
+    href: `/advertiser/campaigns/new?campaignId=${campaignId}&step=artwork`,
   };
   const newDesign =
     latestDesign?.step === "priced"
