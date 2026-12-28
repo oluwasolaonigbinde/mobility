@@ -1,6 +1,7 @@
 # REQ-431: once a week the tests run with the clock moved to a week end, a week start
 # and a month end, so a test that only fails on certain dates is found before that date
-# blocks a merge. Nothing here gates a pull request; a failure emails the repository owner.
+# blocks a merge. Nothing here gates a pull request; a failure shows as a failed run
+# on GitHub, with GitHub's usual failure notice.
 name: clock check
 
 on:
@@ -17,12 +18,13 @@ concurrency:
 
 env:
   ENVIRONMENT: test
+  NEXT_TELEMETRY_DISABLED: "1" # nothing reaches the network while the clock is moved
 
 jobs:
   backend:
     name: backend · ${{ matrix.when }} · part ${{ matrix.part }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75 # setup can take 20 minutes; the tests are capped at 35 below
     strategy:
       fail-fast: false
       matrix:
@@ -153,7 +155,7 @@ jobs:
       - name: Move the clock
         run: scripts/ci_move_clock.sh move "$WHEN"
       - name: Run the tests on that date
-        timeout-minutes: 35 # under the job's limit, so the clock is always put back
+        timeout-minutes: 35 # far under the job's limit, so the clock is always put back
         run: |
           mapfile -t targets < "$RUNNER_TEMP/plan/shard-${{ matrix.part }}/targets.txt"
           python -m pytest -q -p no:cacheprovider -- "${targets[@]}"
@@ -164,7 +166,7 @@ jobs:
   website:
     name: website unit tests · ${{ matrix.when }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -183,7 +185,7 @@ jobs:
       - name: Move the clock
         run: scripts/ci_move_clock.sh move "$WHEN"
       - name: Run the tests on that date
-        timeout-minutes: 12 # under the job's limit, so the clock is always put back
+        timeout-minutes: 12 # far under the job's limit, so the clock is always put back
         working-directory: frontend
         run: npm run test
         env:
@@ -195,7 +197,7 @@ jobs:
   driver_app:
     name: driver app tests · ${{ matrix.when }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -219,7 +221,7 @@ jobs:
       - name: Move the clock
         run: scripts/ci_move_clock.sh move "$WHEN"
       - name: Run the tests on that date
-        timeout-minutes: 12 # under the job's limit, so the clock is always put back
+        timeout-minutes: 12 # far under the job's limit, so the clock is always put back
         working-directory: driver-app
         run: npm test
       - name: Put the clock back
