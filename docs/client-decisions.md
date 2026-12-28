@@ -312,7 +312,7 @@ same rule. Invoices and payments come only from an accepted quotation, so they
 too follow approval (Owner, 13 Dec 2026; D220 / REQ-394).
 
 **History:**
-- **2026-12-28** — Client and owner (D241 / REQ-432): approving a campaign asks for its quotation, and choosing a password signs the person in. Previously the advertiser pressed "Request a quotation" after approval, ticked the guarantee there and could add a note, found the invoice in Billing after accepting, and signed in after registering.
+- **2026-12-28** — Client and owner (D241 / REQ-432): approving a campaign asks for its quotation, and choosing a password signs the person in. Previously the advertiser pressed "Request a quotation" after approval, ticked the guarantee there and could add a note, found the invoice in Billing after accepting, and signed in after registering. Built in `c48cb59d`.
 - **2026-12-25** — Client (D238 / REQ-412): a quotation promises cars and days only when the advertiser buys the guarantee, at double price. Previously a quotation named a number of cars without saying whether it was a promise. Built in `25658610`.
 - **2026-12-13** — Owner (D220 / REQ-394): quotations follow staff approval of the campaign. Previously an advertiser could request, accept and pay a quotation while the campaign was a draft or awaiting review, and a waiting quotation could still be accepted on a cancelled or finished campaign. Built in `307b7d07`.
 - **2026-11-18** — Owner (D167 / REQ-331): open quote requests appear in the staff Work queue. Previously they showed only on the admin billing page, and the advertiser's note was not displayed there.
@@ -616,7 +616,7 @@ preview of those inputs (D71, REQ-140). Completed and cancelled campaigns no
 longer offer a new custom-quotation request (D71, REQ-142).
 
 **History:**
-- **2026-12-28** — Client and owner (D241 / REQ-432): one press sends the campaign with its draft artwork, and review needs the number of cars. Previously each artwork was sent on its own and a campaign did not say how many cars it wanted.
+- **2026-12-28** — Client and owner (D241 / REQ-432): one press sends the campaign with its draft artwork, and review needs the number of cars. Previously each artwork was sent on its own and a campaign did not say how many cars it wanted. Built in `c48cb59d`.
 - **2026-12-03** — Client, via owner (REQ-346 round 3, D183): funding applies waiting changes, Operations can reject one, and a cancelled job frees what it did not earn. Previously a funded change waited for an Operations reviewer to apply it, a change waiting for funding could not be rejected, and a cancelled job kept its whole reservation for the life of the campaign. Built in `e7627c9e`.
 - **2026-12-02** — Client, via owner (REQ-346 round 2, D182): a campaign change waiting for funding is counted for Finance and can be applied, once funded, by any Operations reviewer; a change on a cancelled campaign is refused; artwork and changes on cancelled or ended campaigns leave the queues. Previously only the original reviewer could apply a funded change and those items stayed queued. Built in `fe9fc1e3`.
 - **2026-11-04** - REQ-278 readable proposal dates/new-draft review and REQ-282 configured area-map styles with a usable schematic fallback are Built in `d98e72b9`.

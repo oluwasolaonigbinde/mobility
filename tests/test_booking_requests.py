@@ -18,7 +18,7 @@ from sqlalchemy import select, update
 from test_campaign_creatives import PASSWORD, creative_payload
 from test_file_scanning import confirm_png, file_boundaries, scan_file  # noqa: F401
 
-from app.models.billing import CommercialQuoteRequest
+from app.models.billing import CommercialQuoteRequest, CommercialTerms
 from app.models.campaign import (
     Campaign,
     CampaignCreative,
@@ -203,6 +203,29 @@ def test_a_quoted_request_stays_with_the_advertiser(db_client, db_sessionmaker):
     assert booking.requests()[0].source == "in_platform"
 
 
+def test_staff_can_only_take_over_a_request_that_exists(db_client, db_sessionmaker):
+    booking = Booking(db_client, db_sessionmaker, CampaignStatus.APPROVED)
+    refused = booking.post(f"{booking.staffs}/quote-request", request_details={})
+    assert (refused.status_code, code(refused)) == (404, "QUOTE_REQUEST_NOT_FOUND")
+    assert booking.requests() == []
+
+
+def test_an_outside_agreement_is_never_dated_ahead(db_client, db_sessionmaker):
+    booking = Booking(db_client, db_sessionmaker)
+    booking.submit()
+    booking.post(f"{booking.staffs}/approve")
+    taken = booking.post(f"{booking.staffs}/quote-request", request_details={}).json()
+    quoted = booking.post(f"{API}/admin/quote-requests/{taken['id']}/revisions", **QUOTE).json()
+    refused = booking.post(
+        f"{API}/admin/quotations/{quoted['id']}/accept-external",
+        acceptance_method="external_recorded",
+        external_accepted_at=(datetime.now(UTC) + timedelta(days=1)).isoformat(),
+        external_acceptance_reference="Signed order",
+    )
+    assert (refused.status_code, code(refused)) == (400, "INVALID_ACCEPTED_AT")
+    assert booking.read(select(CommercialTerms)) == []
+
+
 def test_sending_a_campaign_sends_its_draft_artwork(db_client, db_sessionmaker, file_boundaries):
     booking = Booking(db_client, db_sessionmaker)
     first = booking.artwork(file_boundaries, "First")
@@ -249,6 +272,9 @@ def test_a_campaign_says_how_many_cars_before_it_is_sent(db_client, db_sessionma
         assert booking.change(cars_wanted=bad).status_code == 422
     changed = booking.change(cars_wanted=2)
     assert (changed.json()["cars_wanted"], changed.json()["guarantee_wanted"]) == (2, False)
+    now = datetime.now(UTC)
+    backwards = {"start_at": now.isoformat(), "end_at": (now - timedelta(days=1)).isoformat()}
+    assert booking.change(**backwards).status_code == 422
     assert booking.submit().status_code == 200
     [event] = booking.read(select(CampaignReviewEvent))
     assert event.reviewed_snapshot["cars_wanted"] == 2
