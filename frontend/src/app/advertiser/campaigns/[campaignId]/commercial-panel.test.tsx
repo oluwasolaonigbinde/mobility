@@ -379,6 +379,16 @@ describe("CommercialPanel guarantee", () => {
     );
   });
 
+  it("leaves accepting a price agreed outside Cardvert to staff", () => {
+    const quote_request = {
+      ...asked(false),
+      source: "external_recorded",
+    } as Commercial["quote_request"];
+    show({ commercial: commercial({ quote_request, revisions: [revision()] }) });
+    expect(screen.queryByRole("button", { name: "Accept quotation" })).toBeNull();
+    expect(screen.queryByText("For you to accept")).toBeNull();
+  });
+
   it("says when a quotation promises no cars or days", () => {
     show({ commercial: commercial({ quote_request: asked(false), revisions: [revision()] }) });
     expect(

@@ -13,6 +13,7 @@ import type { components } from "../src/lib/api/schema";
  * Prereq: backend running (`docker compose up -d` + migrations + demo seed).
  */
 
+const ARTWORK = "public/brand/terrax/terrax-mark.jpg";
 const ADVERTISER = {
   email: "advertiser@demo.mobility.local",
   password: "DemoAdvertiser12345!",
@@ -67,6 +68,11 @@ DELETE FROM invoices WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid;
 DELETE FROM commercial_terms WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid;
 DELETE FROM commercial_quotation_revisions WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid;
 DELETE FROM commercial_quote_requests WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid;
+DELETE FROM creative_review_events
+WHERE creative_id IN (
+  SELECT id FROM campaign_creatives WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid
+);
+DELETE FROM campaign_creatives WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid;
 DELETE FROM campaign_review_events
 WHERE campaign_id IN (
   SELECT c.id
@@ -497,11 +503,19 @@ test("a campaign goes from submission through approval to Operations' production
       },
     );
     expect(zone.ok(), "target area setup must succeed").toBe(true);
-    await page.reload();
 
+    // D241: one press on the last step sends the campaign with its artwork.
+    await page.goto(`/advertiser/campaigns/new?campaignId=${campaignId}&step=artwork`);
+    await page.getByLabel("Artwork name *").fill("Launch wrap");
+    await page.getByLabel(/^Artwork file/).setInputFiles(resolve(process.cwd(), ARTWORK));
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.getByRole("button", { name: "Submit for review" }).click();
+    await page.waitForURL(`**/advertiser/campaigns/${campaignId}`);
     await expect(
       page.getByRole("region", { name: "Next step" }).getByText("In review", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.locator("#campaign-assets").getByText("In review", { exact: true }),
     ).toBeVisible();
     // D38(c): the submission fingerprint is no longer shown to advertisers.
     await expect(page.getByText(/Submission reference/)).not.toBeVisible();

@@ -405,6 +405,38 @@ it.each(["draft", "rejected"])(
     expect(screen.getByRole("button", { name: "Submit for review" })).toBeVisible();
   },
 );
+it("says the quotation is being prepared when the campaign has no artwork yet", async () => {
+  readyCampaign("approved", { quote_request: { id: "q", request_details: { cars: 5 } } });
+  const answer = mocks.get.getMockImplementation()!;
+  mocks.get.mockImplementation(async (path: string) =>
+    path.endsWith("/creatives") ? { data: { items: [] } } : answer(path),
+  );
+  render(await Page(input));
+  expect(nextStep().getByText(/^Terrax Media is preparing your quotation\./)).toBeVisible();
+  expect(nextStep().getByRole("link", { name: "Add your artwork" })).toBeVisible();
+});
+it("leaves a price agreed outside Cardvert to staff", async () => {
+  readyCampaign("approved", {
+    quote_request: { id: "q", source: "external_recorded", request_details: { cars: 5 } },
+  });
+  render(await Page(input));
+  expect(
+    nextStep().getByText("Terrax Media is recording the price you agreed with them."),
+  ).toBeVisible();
+  expect(nextStep().queryByRole("link")).toBeNull();
+});
+it("asks for a budget above zero before review", async () => {
+  readyCampaign("draft", {});
+  const answer = mocks.get.getMockImplementation()!;
+  mocks.get.mockImplementation(async (path: string) => {
+    const reply = await answer(path);
+    return path.endsWith("/campaigns/{campaign_id}")
+      ? { data: { ...reply.data, budget_amount: "0.00" } }
+      : reply;
+  });
+  render(await Page(input));
+  expect(nextStep().getByRole("link", { name: "Add campaign details" })).toBeVisible();
+});
 it("says an approved campaign's quotation is being prepared, with nothing to ask for", async () => {
   readyCampaign("approved", { quote_request: { id: "q", request_details: { cars: 5 } } });
   render(await Page(input));

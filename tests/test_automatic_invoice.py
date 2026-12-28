@@ -6,7 +6,7 @@ waits in `to_invoice` for Finance's one-step Issue."""
 import asyncio
 from datetime import UTC, datetime, timedelta
 
-from conftest import auth_headers, quotation_request
+from conftest import auth_headers, external_quotation_request, quotation_request
 from sqlalchemy import func, select
 from test_commercial_terms import _commercial_fixture
 from test_finance_reads import _transfer
@@ -22,7 +22,6 @@ from app.models.billing import (
 )
 from app.services.billing.quotes import (
     accept_quotation_revision,
-    record_external_quote_request,
     record_quotation_revision,
 )
 
@@ -34,8 +33,8 @@ async def _quoted(session, *, campaign, admin, owner, source=QuoteRequestSource.
     if source == QuoteRequestSource.IN_PLATFORM:
         request = await quotation_request(session, campaign_id=campaign.id, actor_user_id=owner.id)
     else:
-        request = await record_external_quote_request(
-            session, campaign_id=campaign.id, actor_user_id=admin.id, request_details={}
+        request = await external_quotation_request(
+            session, campaign_id=campaign.id, owner_user_id=owner.id, admin_user_id=admin.id
         )
     return await record_quotation_revision(
         session,

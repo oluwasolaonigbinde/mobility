@@ -8,6 +8,7 @@ from conftest import (
     create_test_campaign,
     create_test_organization,
     create_test_user,
+    external_quotation_request,
     quotation_request,
 )
 from invoice_helpers import issue_test_invoice
@@ -791,11 +792,11 @@ def test_commercial_validation_paths_fail_closed(db_sessionmaker, settings) -> N
             assert await invoice_payment_status(session, issued) == ("paid", Decimal("1.08"))
 
             # An externally agreed deal needs its evidence and a timezone-aware acceptance time.
-            external_request = await record_external_quote_request(
+            external_request = await external_quotation_request(
                 session,
                 campaign_id=external_campaign.id,
-                actor_user_id=admin.id,
-                request_details={},
+                owner_user_id=owner.id,
+                admin_user_id=admin.id,
             )
             external_revision = await revise(
                 quote_request_id=external_request.id, quote_reference="Q-VALIDATION-EXTERNAL"

@@ -130,7 +130,8 @@ brand-green signed-in design replaces the switchable directions and picker
 Terrax mark beside Cardvert. Advertisers use a side list and a left phone drawer;
 campaign sub-pages are tabs. Admin uses the minimal white shared styling approved
 on 20 October, retaining its operations and side panels. Operational changes are limited to the owner-approved audit items, including enquiry handling, report re-runs and staff cancellation (D97). The public site's separate styling stays.
-The public website uses **Register your company** for `/register`, **Ask a
+The public website uses **Register your company** for `/register/company`
+(`/register` offers every way to join, D241), **Ask a
 question** for its on-site enquiry, **Apply to drive** for `/apply`, and **Sign
 in** for `/login` (D52, REQ-070; D228, REQ-406). The enquiry creates neither an
 account nor a campaign. `/` is the only public landing route.

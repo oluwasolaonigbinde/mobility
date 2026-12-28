@@ -8,6 +8,7 @@ from conftest import (
     create_test_campaign,
     create_test_organization,
     create_test_user,
+    external_quotation_request,
     quotation_request,
 )
 from sqlalchemy import func, select
@@ -20,7 +21,6 @@ from app.models.organization import MembershipRole
 from app.models.user import UserRole
 from app.services.billing.quotes import (
     accept_quotation_revision,
-    record_external_quote_request,
     record_quotation_revision,
 )
 
@@ -255,15 +255,15 @@ def test_concurrent_latest_quotation_acceptance_converges_on_postgresql(
 
 
 def test_external_acceptance_preserves_provenance_and_effective_time(db_sessionmaker) -> None:
-    admin, _, _, campaign = _commercial_fixture(db_sessionmaker)
+    admin, owner, _, campaign = _commercial_fixture(db_sessionmaker)
 
     async def scenario() -> None:
         async with db_sessionmaker() as session:
-            request = await record_external_quote_request(
+            request = await external_quotation_request(
                 session,
                 campaign_id=campaign.id,
-                actor_user_id=admin.id,
-                request_details={"source": "signed quotation"},
+                owner_user_id=owner.id,
+                admin_user_id=admin.id,
             )
             revision = await record_quotation_revision(
                 session,
@@ -455,11 +455,11 @@ def test_acceptance_method_must_match_quote_request_provenance(db_sessionmaker) 
                 )
             assert mismatch.value.code == "ACCEPTANCE_PROVENANCE_MISMATCH"
 
-            external_request = await record_external_quote_request(
+            external_request = await external_quotation_request(
                 session,
                 campaign_id=external_campaign.id,
-                actor_user_id=admin.id,
-                request_details={"source": "signed deal"},
+                owner_user_id=owner.id,
+                admin_user_id=admin.id,
             )
             external_revision = await record_quotation_revision(
                 session,

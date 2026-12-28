@@ -32,7 +32,7 @@ it("keeps the joining link's fleet with the application, and offers applying alo
     "/apply",
   );
   // Someone who drives for a fleet isn't asked whether they own one.
-  expect(screen.queryByRole("link", { name: "Register your fleet" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "See every way to register" })).toBeNull();
 });
 
 it("says what applying means before the form, and where else a person may need to go", () => {
@@ -47,7 +47,7 @@ it("says what applying means before the form, and where else a person may need t
   for (const [name, href] of [
     ["Sign in", "/login"],
     ["Get a new link", "/apply?step=details"],
-    ["Register your fleet", "/register/fleet"],
+    ["See every way to register", "/register"],
   ])
     expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
 });

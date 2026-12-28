@@ -9,6 +9,7 @@ from conftest import (
     auth_headers,
     create_test_campaign,
     create_test_user,
+    external_quotation_request,
     make_test_campaign_reviewable,
     quotation_request,
 )
@@ -253,8 +254,11 @@ def test_only_in_platform_quotations_ask_the_advertiser_to_review(db_sessionmake
             request = (
                 await quotation_request(session, campaign_id=campaign_id, actor_user_id=owner.id)
                 if source == QuoteRequestSource.IN_PLATFORM
-                else await record_external_quote_request(
-                    session, campaign_id=campaign_id, actor_user_id=admin.id, request_details={}
+                else await external_quotation_request(
+                    session,
+                    campaign_id=campaign_id,
+                    owner_user_id=owner.id,
+                    admin_user_id=admin.id,
                 )
             )
             await record_quotation_revision(

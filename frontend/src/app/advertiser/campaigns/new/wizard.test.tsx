@@ -486,6 +486,24 @@ it("submits a complete campaign from the last step, or only saves it", async () 
   );
 });
 
+it.each(["", "0", "0.00"])(
+  "can't submit a campaign with a total budget of '%s'",
+  (budget_amount) => {
+    window.history.replaceState(null, "", `/advertiser/campaigns/new?campaignId=${id}&step=review`);
+    render(
+      <CampaignWizard
+        currency="NGN"
+        existingCampaign={{ id, name: "Unpriced", basics: { ...complete, budget_amount } }}
+        initialZones={[target]}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Submit for review" })).toBeNull();
+    expect(
+      screen.getByText(/Before you can submit it for review, add a total budget\./),
+    ).toBeVisible();
+  },
+);
+
 it("asks for the cars and an optional guarantee with the other details", async () => {
   const user = userEvent.setup();
   render(<CampaignWizard currency="NGN" />);

@@ -37,7 +37,7 @@ def ensure_timezone_aware(value: datetime | None) -> datetime | None:
 
 # A guarantee covers at least three cars (D238), so nobody can ask for a smaller one.
 MIN_GUARANTEED_CARS = 3
-CarsWanted = Annotated[int, Field(ge=1, le=100_000)]
+CarsWanted = Annotated[int, Field(ge=1, le=2_147_483_647)]
 
 
 def guarantee_needs_more_cars(cars_wanted: int | None, guarantee_wanted: bool | None) -> bool:

@@ -14,6 +14,7 @@ import { Panel } from "@/components/ui/panel";
 import { CampaignMap } from "@/components/campaigns/campaign-map";
 import { PerformanceCard } from "@/components/campaigns/performance-card";
 import { BudgetRemaining } from "@/components/campaigns/budget-remaining";
+import { moneyMinor } from "@/lib/advertiser/budget-display";
 import { loadCampaignVisuals } from "@/lib/advertiser/campaign-visuals";
 import { loadLivePositions } from "@/lib/advertiser/engagement";
 import { loadPerformance } from "@/lib/advertiser/performance";
@@ -243,7 +244,12 @@ export default async function CampaignDetailPage({
     waitsFor = "We couldn’t load the next step.";
   };
   if (editable) {
-    if (!campaign.start_at || !campaign.end_at || !campaign.budget_amount || !campaign.cars_wanted)
+    if (
+      !campaign.start_at ||
+      !campaign.end_at ||
+      !moneyMinor(campaign.budget_amount) ||
+      !campaign.cars_wanted
+    )
       next = { label: "Add campaign details", href: `${base}/edit` };
     else if (areas.available && areas.data.total === 0)
       next = { label: "Choose your area", href: `${base}/map` };
@@ -256,9 +262,14 @@ export default async function CampaignDetailPage({
     if (!money || !artwork.available) couldntLoad();
     else if (!creativeItems.length) {
       next = addArtwork;
-      waitsFor = "Add your artwork to continue.";
+      waitsFor =
+        money.terms || money.revisions?.length
+          ? "Add your artwork to continue."
+          : "Terrax Media is preparing your quotation. Add your artwork while you wait.";
     }
     // D220: the quotation and payment come once Terrax Media has approved the campaign.
+    else if (!money.terms && money.quote_request?.source === "external_recorded")
+      waitsFor = "Terrax Media is recording the price you agreed with them.";
     else if (!money.terms && money.revisions?.length) {
       next = { label: "Review your quotation", href: "#quotation" };
       waitsFor = "Review your quotation to continue.";

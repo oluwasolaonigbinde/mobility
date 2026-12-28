@@ -208,9 +208,7 @@ def test_sending_a_campaign_sends_its_draft_artwork(db_client, db_sessionmaker, 
     first = booking.artwork(file_boundaries, "First")
     second = booking.artwork(file_boundaries, "Second")
     booking.write(
-        update(CampaignCreative)
-        .where(CampaignCreative.name == "Second")
-        .values(status="rejected", rejection_reason="Too small")
+        update(CampaignCreative).where(CampaignCreative.name == "Second").values(status="rejected")
     )
 
     assert booking.submit().status_code == 200
@@ -219,8 +217,8 @@ def test_sending_a_campaign_sends_its_draft_artwork(db_client, db_sessionmaker, 
     assert states == {first["id"]: "pending_review", second["id"]: "rejected"}
     [event] = booking.read(select(CreativeReviewEvent))
     assert (str(event.creative_id), event.actor_user_id) == (first["id"], booking.owner.id)
-    # Asking again changes nothing.
-    assert booking.submit().status_code == 200
+    again = booking.submit()
+    assert (again.status_code, code(again)) == (409, "CAMPAIGN_REVIEW_STATE_CONFLICT")
     assert len(booking.read(select(CreativeReviewEvent))) == 1
 
 
@@ -247,7 +245,7 @@ def test_a_campaign_says_how_many_cars_before_it_is_sent(db_client, db_sessionma
     refused = booking.submit()
     assert (refused.status_code, code(refused)) == (409, "CAMPAIGN_INCOMPLETE_FOR_REVIEW")
     assert refused.json()["error"]["details"]["missing"] == ["cars_wanted"]
-    for bad in (0, 100_001):
+    for bad in (0, 2**31):
         assert booking.change(cars_wanted=bad).status_code == 422
     changed = booking.change(cars_wanted=2)
     assert (changed.json()["cars_wanted"], changed.json()["guarantee_wanted"]) == (2, False)

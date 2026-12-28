@@ -276,6 +276,8 @@ export function CommercialPanel({
 }) {
   const open = ["approved", "active", "paused"].includes(campaignStatus);
   const asked = commercial.quote_request?.request_details.guarantee === true;
+  // Agreed outside Cardvert, so staff record the acceptance too.
+  const external = commercial.quote_request?.source === "external_recorded";
   const latest = commercial.revisions.at(-1);
   const [acceptState, acceptAction, accepting] = useActionState(acceptQuoteAction, initialState);
   const [waiverState, waiverAction, waiving] = useActionState(
@@ -305,7 +307,7 @@ export function CommercialPanel({
         {acceptedTerms ? (
           <StatusChip tone="green">Accepted</StatusChip>
         ) : latest ? (
-          open && commercial.guarantee_fits ? (
+          open && commercial.guarantee_fits && !external ? (
             <StatusChip tone="amber">For you to accept</StatusChip>
           ) : (
             <StatusChip>Not accepted</StatusChip>
@@ -350,7 +352,7 @@ export function CommercialPanel({
           You can&apos;t accept this quotation any more: it guarantees more days than your campaign
           has left. {contactUs} for a new quotation.
         </p>
-      ) : (
+      ) : external ? null : (
         <form action={acceptAction} className="border-edge mt-5 border-t pt-5">
           <input type="hidden" name="campaign_id" value={campaignId} />
           <input type="hidden" name="revision_id" value={latest.id} />

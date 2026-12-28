@@ -253,7 +253,7 @@ export function CampaignWizard({
   /** What Terrax Media needs before it can review the campaign; artwork can follow. */
   const missing = [
     !(basics.start_at && basics.end_at) && "start and end dates",
-    !basics.budget_amount && "a total budget",
+    !moneyMinor(basics.budget_amount?.trim()) && "a total budget",
     !basics.cars_wanted && "the number of cars",
     !zones.some((zone) => zone.zone_type === "target") && "an area for your advert",
   ].filter((item) => item !== false);

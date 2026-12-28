@@ -235,50 +235,6 @@ async def list_open_quote_requests(
     return [dict(row) for row in rows], total
 
 
-async def _campaign_quote_request(
-    session: AsyncSession, campaign_id: UUID
-) -> CommercialQuoteRequest | None:
-    return await session.scalar(
-        select(CommercialQuoteRequest)
-        .where(
-            CommercialQuoteRequest.campaign_id == campaign_id,
-            CommercialQuoteRequest.design_change_id.is_(None),
-        )
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-
-
-async def _add_quote_request(
-    session: AsyncSession,
-    *,
-    campaign: Campaign,
-    source: QuoteRequestSource,
-    request_details: dict,
-    requested_by_user_id: UUID,
-    actor_user_id: UUID,
-) -> CommercialQuoteRequest:
-    """What the advertiser asked for on the campaign goes with every request."""
-    quote_request = CommercialQuoteRequest(
-        campaign_id=campaign.id,
-        organization_id=campaign.organization_id,
-        source=source,
-        request_details=deepcopy(request_details) | campaign_wishes(campaign),
-        requested_by_user_id=requested_by_user_id,
-    )
-    session.add(quote_request)
-    await session.flush()
-    await create_audit_event(
-        session,
-        actor_user_id=actor_user_id,
-        action="commercial.quote_request.created",
-        entity_type="commercial_quote_request",
-        entity_id=str(quote_request.id),
-        metadata={"campaign_id": str(campaign.id), "source": source.value},
-    )
-    return quote_request
-
-
 def campaign_wishes(campaign: Campaign) -> dict:
     return {"cars": campaign.cars_wanted, "guarantee": campaign.guarantee_wanted}
 
@@ -296,13 +252,22 @@ async def request_quotation_on_approval(
     now = await database_clock(session)
     if campaign_display_status(campaign.status, campaign.end_at, now=now) == "finished":
         return False
-    await _add_quote_request(
-        session,
-        campaign=campaign,
+    quote_request = CommercialQuoteRequest(
+        campaign_id=campaign.id,
+        organization_id=campaign.organization_id,
         source=QuoteRequestSource.IN_PLATFORM,
-        request_details={},
+        request_details=campaign_wishes(campaign),
         requested_by_user_id=submitted_by_user_id,
+    )
+    session.add(quote_request)
+    await session.flush()
+    await create_audit_event(
+        session,
         actor_user_id=approved_by_user_id,
+        action="commercial.quote_request.created",
+        entity_type="commercial_quote_request",
+        entity_id=str(quote_request.id),
+        metadata={"campaign_id": str(campaign.id), "source": quote_request.source},
     )
     return True
 
@@ -318,16 +283,17 @@ async def record_external_quote_request(
     await require_active_admin(session, actor_user_id, capability=Capability.QUOTES_MANAGE)
     campaign = await _campaign(session, campaign_id, lock=True)
     ensure_campaign_open_for_quotation(campaign, now=await database_clock(session))
-    quote_request = await _campaign_quote_request(session, campaign_id)
-    if quote_request is None:
-        return await _add_quote_request(
-            session,
-            campaign=campaign,
-            source=QuoteRequestSource.EXTERNAL_RECORDED,
-            request_details=request_details,
-            requested_by_user_id=actor_user_id,
-            actor_user_id=actor_user_id,
+    quote_request = await session.scalar(
+        select(CommercialQuoteRequest)
+        .where(
+            CommercialQuoteRequest.campaign_id == campaign_id,
+            CommercialQuoteRequest.design_change_id.is_(None),
         )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if quote_request is None:
+        raise AppError("QUOTE_REQUEST_NOT_FOUND", "Quote request was not found", status_code=404)
     answered = await session.scalar(
         select(CommercialQuotationRevision.id)
         .where(CommercialQuotationRevision.quote_request_id == quote_request.id)

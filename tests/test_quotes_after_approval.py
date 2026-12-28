@@ -11,6 +11,7 @@ from uuid import uuid4
 import pytest
 from conftest import (
     auth_headers,
+    create_quotation_request,
     create_test_campaign,
     create_test_campaign_zone,
     create_test_organization,
@@ -438,11 +439,12 @@ async def _cancel_held_open(maker, campaign_id):
 
 
 def test_a_quotation_request_waits_for_a_cancellation_in_progress(postgis_db_sessionmaker):
-    """Review fix: the request locks the campaign like cancellation does, so a
-    cancellation committing during the request leaves no request behind."""
+    """Review fix: recording an outside agreement locks the campaign like cancellation
+    does, so a cancellation committing meanwhile leaves the request as it was."""
     maker = postgis_db_sessionmaker
-    admin, _, organization = _people(maker, "request-race")
+    admin, owner, organization = _people(maker, "request-race")
     campaign = _campaign(maker, admin, organization, CampaignStatus.APPROVED)
+    create_quotation_request(maker, campaign_id=campaign.id, actor_user_id=owner.id)
 
     async def race():
         cancelling = await _cancel_held_open(maker, campaign.id)
@@ -465,8 +467,16 @@ def test_a_quotation_request_waits_for_a_cancellation_in_progress(postgis_db_ses
         await cancelling.close()
         return waited, await task
 
+    async def source():
+        async with maker() as session:
+            return await session.scalar(
+                select(CommercialQuoteRequest.source).where(
+                    CommercialQuoteRequest.campaign_id == campaign.id
+                )
+            )
+
     assert asyncio.run(race()) == (True, NOT_OPEN)
-    assert _counts(maker, campaign.id) == (0, 0, 0, 0)
+    assert asyncio.run(source()) == "in_platform"
 
 
 def test_finance_invoice_issue_waits_for_a_cancellation_in_progress(

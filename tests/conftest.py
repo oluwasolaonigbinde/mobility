@@ -85,7 +85,10 @@ from app.models.user import User, UserRole, UserStatus
 from app.models.vehicle import Vehicle, VehicleStatus, VehicleType
 from app.seeds.demo_authority import DEMO_WEEKLY_AMOUNT_NAIRA
 from app.services import payout_selection
-from app.services.billing.quotes import request_quotation_on_approval
+from app.services.billing.quotes import (
+    record_external_quote_request,
+    request_quotation_on_approval,
+)
 from app.services.campaign_zones import geometry_expression
 from app.services.payout_eligibility import PAYOUT_V5
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock
@@ -610,6 +613,16 @@ async def quotation_request(
             approved_by_user_id=actor_user_id,
         )
     return (await session.scalars(made)).one()
+
+
+async def external_quotation_request(
+    session: AsyncSession, *, campaign_id: UUID, owner_user_id: UUID, admin_user_id: UUID
+) -> CommercialQuoteRequest:
+    """Approval's request, taken over by staff who agreed the price outside Cardvert."""
+    await quotation_request(session, campaign_id=campaign_id, actor_user_id=owner_user_id)
+    return await record_external_quote_request(
+        session, campaign_id=campaign_id, actor_user_id=admin_user_id, request_details={}
+    )
 
 
 def create_quotation_request(

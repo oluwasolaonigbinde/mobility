@@ -113,7 +113,7 @@ not by creating extra account types.
 
 | Role | Who | What they do |
 | --- | --- | --- |
-| **Advertiser** | A person working for one advertiser company. Every company member has the same advertiser access. | Maintain the company profile, request quotations, accept terms, create campaigns, upload artwork, request changes, cancel, view billing and reports. |
+| **Advertiser** | A person working for one advertiser company. Every company member has the same advertiser access. | Maintain the company profile, create campaigns, accept quotations, upload artwork, request changes, cancel, view billing and reports. |
 | **Driver** | Someone who drives their own car and is paid, or drives a fleet's car while the fleet is paid. | Apply, submit identity, payee and vehicle evidence, accept or decline offers, upload installation photos, track campaign trips, view earnings and holds, dispute holds. |
 | **Fleet owner** | A company whose cars are driven by its drivers, and which is paid for their jobs (D235). | Register, send bank details, accept the fleet agreement, share the joining link, see each driver's standing, car, weekly hours and pay. |
 | **Administrator (operator)** | A Terrax Media staff member. | Create advertiser accounts, review applications and evidence, approve campaigns and artwork, assign vehicles, activate work, review fraud, run measurement, make and approve payouts, reconcile outcomes. |
@@ -254,7 +254,8 @@ training and handover.
 ### 4.2 Quotation and accepted terms
 
 - **A-07** Every campaign is priced by custom quotation; there is no package
-  catalogue. An advertiser can request a quotation for a campaign with notes.
+  catalogue. A campaign says how many cars it wants and whether to guarantee
+  them; approving it asks for its quotation (D241).
   **Implemented.** Quotation values and components are client commercial
   facts (G-18).
 - **A-08** Before accepting, the advertiser must see the quotation reference
@@ -1087,7 +1088,7 @@ an environment or the pilot itself, and cannot be claimed until those exist.
 
 | Area | Must be demonstrable |
 | --- | --- |
-| Advertiser | A browser journey on desktop and phone width: operator-created advertiser signs in, requests a quotation, sees every material term, accepts it, uploads and replaces artwork, submits a campaign, previews a change, confirms it once, sees a stale confirmation refused, and cancels with the correct settlement outcome. |
+| Advertiser | A browser journey on desktop and phone width: operator-created advertiser signs in, submits a campaign, sees its quotation with every material term, accepts it, uploads and replaces artwork, previews a change, confirms it once, sees a stale confirmation refused, and cancels with the correct settlement outcome. |
 | Driver | A browser journey on desktop and phone width: application, status check, onboarding-code renewal with identical responses for known and unknown emails, evidence submission, administrator approval, account setup, reused or expired setup link refused, pending-driver reset refused and active-driver reset accepted, offer acceptance, installation evidence, Start, offline capture, reload, recovery, End after a lost response, and earnings with holds and disputes. |
 | Operator | Named search that cannot match sensitive fields; purpose-confirmed reveal that clears; stale evidence download refused; readiness that writes nothing; activation refused when a source changes after readiness; late evidence applied and discarded without repricing; measurement runs never showing incomplete data as zero; contact completion refused after consent withdrawal. |
 | Money | A two-administrator browser journey: named selection with ineligibility reasons, all-or-none reservation, concurrent single winner, self-approval refused, distinct approval, queued versus submitted, unknown and partial outcomes, same-identity retry, verified-line-only paid status, failed-line replacement refused for unchanged destination and for one stale trip, replacement accepted for a genuinely different destination, late or duplicate success visible in closeout, and database tests for these races. |
