@@ -42,15 +42,18 @@ case "${1:-}" in
     ;;
   restore)
     sudo timedatectl set-ntp true
-    # Wait until the time service has stepped the clock back.
-    for _ in $(seq 1 30); do
+    sudo chronyc makestep > /dev/null 2>&1 || true
+    # Only say so once the time service confirms the clock is right again: later steps
+    # that reach the network (saving caches) must not run on the moved date.
+    for _ in $(seq 1 60); do
       if [[ "$(timedatectl show -p NTPSynchronized --value)" == "yes" ]]; then
-        break
+        echo "clock restored to $(date -u)"
+        exit 0
       fi
       sleep 2
     done
-    sudo chronyc makestep > /dev/null 2>&1 || true
-    echo "clock restored to $(date -u)"
+    echo "the clock was not put back: it still reads $(date -u)" >&2
+    exit 1
     ;;
   *) echo "usage: $0 move <when> | restore" >&2; exit 2 ;;
 esac
