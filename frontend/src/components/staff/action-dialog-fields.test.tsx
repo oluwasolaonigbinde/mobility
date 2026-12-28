@@ -113,6 +113,8 @@ it("keeps the dialog open on Escape while saving, and lets it close once done", 
   expect(cancel.defaultPrevented).toBe(true);
   finish({ error: "Refused." });
   expect(await within(dialog).findByRole("alert")).toHaveTextContent("Refused.");
+  // The refusal shows a moment before the save is over: wait for the button to come back.
+  expect(await within(dialog).findByRole("button", { name: "Save" })).toBeEnabled();
   const later = new Event("cancel", { cancelable: true });
   fireEvent(dialog, later);
   expect(later.defaultPrevented).toBe(false);

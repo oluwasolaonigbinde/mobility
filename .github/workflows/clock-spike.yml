@@ -1,0 +1,88 @@
+# TEMPORARY (REQ-431 spike): can a runner's clock be moved, and do tests then see it?
+name: clock-spike
+
+on:
+  pull_request:
+
+jobs:
+  spike:
+    if: github.head_ref == 'req431/clock-check'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+      db:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mobility_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      ENVIRONMENT: test
+      REDIS_URL: redis://localhost:6379/0
+      RATE_LIMIT_TEST_REDIS_URL: redis://localhost:6379/9
+      ARQ_TEST_REDIS_URL: redis://localhost:6379/8
+      TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/mobility_test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.14"
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            requirements-production.txt
+      - run: python scripts/install_ci_dependencies.py
+      - name: Move the clock to next Sunday noon
+        run: |
+          date -u
+          timedatectl status || true
+          systemctl list-units --type=service | grep -iE 'chrony|timesync|ntp|hv' || true
+          sudo timedatectl set-ntp false || true
+          sudo systemctl stop chrony chronyd systemd-timesyncd 2>/dev/null || true
+          target="$(date -u -d 'next sunday 12:00' '+%Y-%m-%d %H:%M:%S')"
+          echo "REAL_START=$(date -u +%s)" >> "$GITHUB_ENV"
+          sudo date -u -s "$target"
+          echo "host:  $(date -u)"
+          echo "db:    $(docker exec "${{ job.services.db.id }}" psql -U postgres -Atc 'select now()')"
+          echo "redis: $(docker exec "${{ job.services.redis.id }}" redis-cli time | head -1 | xargs -I{} date -u -d @{})"
+          python -c "import datetime; print('python:', datetime.datetime.now(datetime.UTC))"
+          sleep 45
+          echo "after 45s: $(date -u)"
+      - name: Fixed tests pass on a Sunday
+        run: python -m pytest tests/test_weekly_amount_conflict.py tests/test_time_boundaries.py -q -p no:cacheprovider
+      - name: The helper from before the fix fails on a Sunday
+        run: |
+          git checkout 4624c2c5 -- tests/test_campaign_assignments.py
+          if python -m pytest tests/test_weekly_amount_conflict.py -q -p no:cacheprovider; then
+            echo "::error::the old helper passed: the moved clock did not reproduce the Sunday failure"
+            exit 1
+          fi
+          git checkout HEAD -- tests/test_campaign_assignments.py
+          echo "still moved: $(date -u)"
+      - name: Put the clock back
+        if: always()
+        run: |
+          sudo timedatectl set-ntp true || true
+          sudo systemctl start chrony 2>/dev/null || sudo systemctl start systemd-timesyncd 2>/dev/null || true
+          sleep 20
+          date -u
+      - name: Network still works afterwards
+        if: always()
+        run: curl -sS -o /dev/null -w '%{http_code}\n' https://api.github.com/zen
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: clock-spike
+          path: pyproject.toml
