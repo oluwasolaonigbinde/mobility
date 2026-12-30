@@ -8,8 +8,9 @@ import {
   MoreMenu,
   type MoreItem,
 } from "@/components/staff/action-dialog";
+import { ActionBar } from "@/components/staff/action-bar";
 import { EvidenceTiles, type EvidenceItem } from "@/components/staff/evidence-viewer";
-import { ActionBar, Facts, Panel, ReviewLayout } from "@/components/staff/review-layout";
+import { Facts, Panel, ReviewLayout } from "@/components/staff/review-layout";
 import { UNREACHABLE } from "@/lib/api/form-problem";
 import {
   CAR_REASONS,

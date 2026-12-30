@@ -10,6 +10,7 @@ import { FormMessage } from "@/components/ui/form-message";
 import { Panel } from "@/components/ui/panel";
 import { Steps } from "@/components/ui/steps";
 import { useFocusFirstError } from "@/components/ui/use-focus-first-error";
+import { useStandingAnswer } from "@/components/ui/use-standing-answer";
 import {
   APPLICATION_COPY,
   applicationSentText,
@@ -34,6 +35,7 @@ export function DriverApplicationForms({ fleet }: { fleet?: JoiningFleet }) {
     {} as DriverApplicationState,
   );
   const form = useFocusFirstError(state);
+  const { said, onChange } = useStandingAnswer(state);
   /** The answer already read, once the person chose to use a different email. */
   const [left, setLeft] = useState<DriverApplicationState>();
   if (state.sentTo && state !== left)
@@ -84,7 +86,7 @@ export function DriverApplicationForms({ fleet }: { fleet?: JoiningFleet }) {
             </a>
           </div>
         ) : null}
-        <form ref={form} action={action} className="grid gap-5" noValidate>
+        <form ref={form} action={action} onChange={onChange} className="grid gap-5" noValidate>
           {fleet ? <input type="hidden" name="fleet_code" value={fleet.code} /> : null}
           <Field
             label="Full name"
@@ -92,7 +94,7 @@ export function DriverApplicationForms({ fleet }: { fleet?: JoiningFleet }) {
             autoComplete="name"
             defaultValue={state.values?.full_name}
             required
-            error={state.fieldErrors?.full_name}
+            error={said(state.fieldErrors?.full_name, "full_name")}
           />
           <Field
             label="Email"
@@ -102,7 +104,7 @@ export function DriverApplicationForms({ fleet }: { fleet?: JoiningFleet }) {
             defaultValue={state.values?.email}
             autoFocus={Boolean(left)}
             required
-            error={state.fieldErrors?.email}
+            error={said(state.fieldErrors?.email, "email")}
           />
           <Field
             label="Phone (optional)"
@@ -110,14 +112,16 @@ export function DriverApplicationForms({ fleet }: { fleet?: JoiningFleet }) {
             type="tel"
             autoComplete="tel"
             defaultValue={state.values?.phone}
-            error={state.fieldErrors?.phone}
+            error={said(state.fieldErrors?.phone, "phone")}
           />
           <UsualAreasField
             chosen={state.values?.usual_areas}
-            error={state.fieldErrors?.usual_areas}
+            error={said(state.fieldErrors?.usual_areas, "usual_areas")}
           />
           <input type="hidden" name="country_code" value="NG" />
-          <FormMessage>{state.error ? <ContactText>{state.error}</ContactText> : null}</FormMessage>
+          <FormMessage>
+            {said(state.error) ? <ContactText>{state.error}</ContactText> : null}
+          </FormMessage>
           <Button type="submit" disabled={pending}>
             {pending ? "Sending…" : "Send application"}
           </Button>
@@ -146,6 +150,7 @@ export function NewLinkForm() {
     requestDriverOnboardingAccessAction,
     {} as DriverOnboardingAccessState,
   );
+  const { said, onChange } = useStandingAnswer(state);
   if (state.done)
     return (
       <div className="grid gap-5">
@@ -160,7 +165,7 @@ export function NewLinkForm() {
       </div>
     );
   return (
-    <form action={action} className="grid gap-5" noValidate>
+    <form action={action} onChange={onChange} className="grid gap-5" noValidate>
       <Field
         label="Email you applied with"
         name="email"
@@ -168,9 +173,11 @@ export function NewLinkForm() {
         autoComplete="email"
         defaultValue={state.email}
         required
-        error={state.emailError}
+        error={said(state.emailError, "email")}
       />
-      <FormMessage>{state.error ? <ContactText>{state.error}</ContactText> : null}</FormMessage>
+      <FormMessage>
+        {said(state.error) ? <ContactText>{state.error}</ContactText> : null}
+      </FormMessage>
       <Button type="submit" disabled={pending}>
         {pending ? "Sending…" : "Email me a link"}
       </Button>

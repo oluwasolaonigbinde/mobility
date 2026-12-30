@@ -586,3 +586,21 @@ it("resumes renewal scanning through the real helper and sends only the clean ID
   expect(urls.filter((url) => url.endsWith("/confirm"))).toHaveLength(1);
   expect(urls.filter((url) => url === "/api/driver/files/received")).toHaveLength(2);
 });
+
+it("tells a fleet's driver whose name the registration carries, only where it is asked for", async () => {
+  const rule = "The registration papers must be in the name of Eko Cabs.";
+  const { unmount } = render(<DocumentRenewals {...OWNER} fleetName="Eko Cabs" />);
+  await screen.findByLabelText("Insurance");
+  expect(screen.queryByText(rule)).toBeNull();
+  unmount();
+  const all = structuredClone(documents);
+  all.vehicles[0]!.documents.registration = { status: "rejected" };
+  fetchMock.mockImplementation(async () => Response.json(all));
+  const fleet = render(<DocumentRenewals {...OWNER} fleetName="Eko Cabs" />);
+  await screen.findByLabelText("Car registration");
+  expect(screen.getByText(rule)).toBeVisible();
+  fleet.unmount();
+  render(<DocumentRenewals {...OWNER} />);
+  await screen.findByLabelText("Car registration");
+  expect(screen.queryByText(/must be in the name of/)).toBeNull();
+});

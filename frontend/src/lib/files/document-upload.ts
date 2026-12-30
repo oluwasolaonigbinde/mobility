@@ -83,7 +83,10 @@ const APPLICANT_MESSAGES: Record<string, string> = {
   FILE_SCOPE_NOT_FOUND: CODE_NOT_WORKING,
   PERSON_PAYEE_RESUBMISSION_NOT_ALLOWED:
     "We already have your ID and bank details. You can send them again only if we ask for changes.",
-  PERSON_PAYEE_BANK_DETAILS_REQUIRED: "Enter your bank details, then send again.",
+  PERSON_PAYEE_BANK_DETAILS_REQUIRED: "Enter the right bank details, then send again.",
+  PERSON_PAYEE_NIN_REQUIRED: "Enter the right NIN, then send again.",
+  PERSON_PAYEE_REPLACEMENTS_REQUIRED:
+    "Add a new file for each one we asked you to change, then send again.",
   // Staff moved the driver into a fleet while the form was open.
   FLEET_DRIVER_BANK_DETAILS:
     "Your fleet is paid for your jobs, so we don't need your bank details. Reload this page.",

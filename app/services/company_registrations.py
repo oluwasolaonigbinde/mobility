@@ -239,6 +239,9 @@ async def _create_advertiser(
         ),
         settings,
     )
+    # The invoice prints the billing contact, and an issued one never changes.
+    organization.billing_contact_name = pending.contact_name
+    organization.billing_contact_phone = pending.phone
     organization.operational_contact_name = pending.contact_name
     organization.operational_contact_email = pending.email
     organization.operational_contact_phone = pending.phone

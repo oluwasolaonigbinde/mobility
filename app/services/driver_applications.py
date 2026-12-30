@@ -420,6 +420,8 @@ async def continue_driver_application(session: AsyncSession, *, token: str, sett
         DriverApplicationAccessToken,
         await session.get(DriverApplicationAccessToken, _access_token_id(token.strip())),
     )
+    from app.services.driver_onboarding import details_to_send
+
     step, reason = await current_application_step(session, application)
     fleet_name = await session.scalar(
         select(Fleet.name)
@@ -429,6 +431,11 @@ async def continue_driver_application(session: AsyncSession, *, token: str, sett
     return {
         "step": step,
         "changes_reason": reason,
+        "details_to_send": await details_to_send(
+            session, driver_profile_id=application.driver_profile_id
+        )
+        if step == "details" and reason
+        else None,
         "fleet_name": fleet_name,
         "can_leave_fleet": fleet_name is not None
         and not await _details_sent(session, application.driver_profile_id),

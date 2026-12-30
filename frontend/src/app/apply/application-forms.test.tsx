@@ -129,3 +129,32 @@ it("replaces the form once a new link is on its way, and lets another address be
   expect(again).toHaveAttribute("action", "/apply");
   expect(container.querySelector("input[name=step]")).toHaveValue("details");
 });
+
+it("clears each message once its field changes, and shows a new answer's in full", () => {
+  const refused = () => ({
+    error: "Something went wrong.",
+    fieldErrors: { email: "Enter a valid email address.", usual_areas: "Choose an area." },
+  });
+  actionState.state = refused();
+  const { rerender } = render(<DriverApplicationForms />);
+  fireEvent.change(screen.getByLabelText("Email"), { target: { value: "ada@example.com" } });
+  expect(screen.queryByText("Enter a valid email address.")).toBeNull();
+  expect(screen.queryByText("Something went wrong.")).toBeNull();
+  expect(screen.getByText("Choose an area.")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Wuse" }));
+  expect(screen.queryByText("Choose an area.")).toBeNull();
+  actionState.state = refused();
+  rerender(<DriverApplicationForms />);
+  expect(screen.getByText("Enter a valid email address.")).toBeInTheDocument();
+  expect(screen.getByText("Something went wrong.")).toBeInTheDocument();
+});
+
+it("clears the new link form's message once the email changes", () => {
+  actionState.state = { emailError: "Enter a valid email address." };
+  render(<NewLinkForm />);
+  expect(screen.getByRole("alert")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Email you applied with"), {
+    target: { value: "ada@example.com" },
+  });
+  expect(screen.queryByRole("alert")).toBeNull();
+});

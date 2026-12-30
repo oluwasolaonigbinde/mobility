@@ -16,6 +16,7 @@ import { PortalIcon } from "@/components/brand/portal-icon";
 import { DialogClose } from "@/components/ui/dialog-close";
 import { UNCONFIRMED } from "@/lib/api/form-problem";
 import { formatDate } from "@/lib/format";
+import { DecisionBar } from "./action-bar";
 import { MenuButton } from "./menu-button";
 import { useToast } from "./toast";
 
@@ -102,6 +103,7 @@ export function ActionDialog({
   const [waits, setWaits] = useState(false);
   const [pending, start] = useTransition();
   const router = useRouter();
+  const { leaving, leave } = useContext(DecisionBar);
   const toast = useToast();
   const titleId = useId();
 
@@ -138,7 +140,7 @@ export function ActionDialog({
           className={
             className ?? (variant === "link" ? "staff-link" : `staff-btn staff-btn-${variant}`)
           }
-          disabled={disabled}
+          disabled={disabled || leaving}
           onClick={open}
         >
           {label}
@@ -206,8 +208,7 @@ export function ActionDialog({
                   result.link && { href: result.link.href, linkLabel: result.link.label },
                 );
               const target = result.next ?? next;
-              if (target) router.push(target);
-              else router.refresh();
+              leave(() => (target ? router.push(target) : router.refresh()));
             });
           }}
         >
@@ -358,6 +359,7 @@ export type MoreItem =
 /** "More": the record's secondary actions; each opens its own confirmation. */
 export function MoreMenu({ items, label = "More actions" }: { items: MoreItem[]; label?: string }) {
   const [active, setActive] = useState<number>();
+  const { leaving } = useContext(DecisionBar);
   if (!items.length) return null;
   const chosen = active === undefined ? undefined : items[active];
   return (
@@ -386,6 +388,7 @@ export function MoreMenu({ items, label = "More actions" }: { items: MoreItem[];
                 key={String(item.title)}
                 type="button"
                 role="menuitem"
+                disabled={leaving}
                 data-tone={item.tone === "danger" ? "danger" : undefined}
                 onClick={() => {
                   close();

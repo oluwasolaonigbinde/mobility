@@ -190,6 +190,7 @@ export function ApplicationJourney({
               key={current.generation}
               accessToken={current.token}
               fleetName={current.fleet_name}
+              toSend={current.details_to_send}
               onSent={() => reload.current()}
             />
           ) : (
@@ -197,6 +198,7 @@ export function ApplicationJourney({
               key={current.generation}
               accessToken={current.token}
               cars={current.cars}
+              fleetName={current.fleet_name}
               onSent={() => reload.current()}
             />
           )}

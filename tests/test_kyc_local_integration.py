@@ -735,6 +735,7 @@ def test_driver_app_apply_and_onboarding_round_trip(
         assert car_review.json() | {"expires_at": None} == {
             "step": "review",
             "changes_reason": None,
+            "details_to_send": None,
             "expires_at": None,
             "fleet_name": None,
             "can_leave_fleet": False,

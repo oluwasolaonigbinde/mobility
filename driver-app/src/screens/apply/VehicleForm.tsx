@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { TextInputInstance } from "react-native";
+import { fleetPapersText, problemAfterChange } from "@web/lib/apply/application-rules";
 import { acceptedCarYear, CAR_YEAR_MESSAGE, MIN_CAR_YEAR } from "@web/lib/apply/car-year";
 import {
   createDocumentUploads,
@@ -26,6 +27,8 @@ const FILES = ["registration", "insurance", "photo"] as const;
 type FileKey = (typeof FILES)[number];
 /** The part of the form a message belongs to; `send` is the answer to sending it all. */
 type Problem = { part: "car" | "plate" | "year" | "files" | "send"; message: string };
+/** The parts with a message of their own; the optional ones have none. */
+const PARTS: Record<string, Problem["part"]> = { plate_number: "plate", year: "year" };
 const EMPTY = { plate_number: "", year: "", make: "", model: "", color: "" };
 
 /**
@@ -38,10 +41,12 @@ const EMPTY = { plate_number: "", year: "", make: "", model: "", color: "" };
 export function VehicleForm({
   accessToken,
   cars,
+  fleetName,
   onSent,
 }: {
   accessToken: string;
   cars: ApplicationCar[];
+  fleetName: string | null;
   onSent: () => void;
 }) {
   const { publicApi } = useApiClients();
@@ -70,23 +75,19 @@ export function VehicleForm({
     return () => fileUploads.deactivate();
   }, [fileUploads]);
 
-  function changed(car = false) {
-    if (car) {
-      fileUploads.clear();
-      uploads.reset();
-      chosen.dropDiscarded();
-    }
+  function changed(part: Problem["part"] = "send") {
     generation.current += 1;
     submissionRequestId.current = expoRandom.randomUUID();
+    setProblem((current) => problemAfterChange(current, part));
   }
   function fileChanged(key: FileKey, document: PickedDocument | undefined) {
     fileUploads.remove(key);
     uploads.set(key, "idle");
     chosen.set(key, document);
-    changed();
+    changed("files");
   }
   const set = (name: keyof typeof EMPTY) => (value: string) => {
-    changed();
+    changed(PARTS[name]);
     setDetails((current) => ({ ...current, [name]: value }));
   };
 
@@ -183,7 +184,12 @@ export function VehicleForm({
         onChange={(id) => {
           // A radio that is already chosen sends no change, as in the browser.
           if (id === vehicleId) return;
-          changed(true);
+          fileUploads.clear();
+          uploads.reset();
+          chosen.dropDiscarded();
+          // The plate comes with the car.
+          changed("car");
+          changed("plate");
           setVehicleId(id);
           setDetails((current) => ({ ...current, plate_number: plateOf(id) }));
         }}
@@ -210,6 +216,7 @@ export function VehicleForm({
       <Field label="Make (optional)" value={details.make} onChangeText={set("make")} />
       <Field label="Model (optional)" value={details.model} onChangeText={set("model")} />
       <Field label="Colour (optional)" value={details.color} onChangeText={set("color")} />
+      {fleetName ? <AppText>{fleetPapersText(fleetName)}</AppText> : null}
       <FilePicker
         label="Registration papers"
         types={DOCUMENT_PICKER_TYPES}

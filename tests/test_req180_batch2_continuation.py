@@ -84,6 +84,7 @@ def test_continuation_email_resolves_current_step_and_body_capability(
     assert set(continuation.json()) == {
         "step",
         "changes_reason",
+        "details_to_send",
         "expires_at",
         "fleet_name",
         "can_leave_fleet",

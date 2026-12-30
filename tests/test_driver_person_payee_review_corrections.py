@@ -466,6 +466,9 @@ def test_historical_decision_retry_resolves_original_submission(
     )
     # D229: the rejection email carries the link the applicant already has.
     assert _current_access_token(db_sessionmaker, settings, application) == reference
+    files = _seed_clean_kyc_files(
+        db_sessionmaker, email="person-payee-historical-retry-red@example.com"
+    )
     second = db_client.post(
         "/api/v1/auth/driver-onboarding/person-payee",
         json=_person_payee_payload(reference, files, db_client),
@@ -526,7 +529,7 @@ def test_resubmission_invalidates_every_stale_exact_review_read(
     assert _current_access_token(db_sessionmaker, settings, application) == access_token
     second = db_client.post(
         "/api/v1/auth/driver-onboarding/person-payee",
-        json=_person_payee_payload(access_token, files, db_client),
+        json=_person_payee_payload(access_token, files, db_client) | {"nin": "10987654321"},
     )
     assert first.status_code == 201
     assert rejected.status_code == 200
@@ -543,12 +546,6 @@ def test_resubmission_invalidates_every_stale_exact_review_read(
             return current.bank_account_version_id
 
     account_version_id = asyncio.run(current_account_version_id())
-    verified = db_client.post(
-        f"/api/v1/admin/payees/bank-account-versions/{account_version_id}/payout-verification",
-        headers=headers,
-        json={"verification_reference": f"admin-provider-review-{submission_id}"},
-    )
-    assert verified.status_code == 200
     assert (
         db_client.post(
             f"/api/v1/admin/kyc/submissions/{submission_id}/nin/reveal",

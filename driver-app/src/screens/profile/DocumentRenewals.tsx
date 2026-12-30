@@ -1,6 +1,7 @@
 import { useFocusEffect } from "@react-navigation/native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { fleetPapersText } from "@web/lib/apply/application-rules";
 import { DRIVER_AGREEMENT_VERSION } from "@web/lib/driver-agreement";
 import type { components } from "@web/lib/api/schema";
 import {
@@ -182,6 +183,7 @@ function OwnedDocumentRenewals({ driverId, fleetName, vehicles, carCount, closed
             {person && car.papers ? (
               <CarPapers
                 driverId={driverId}
+                fleetName={fleetName}
                 papers={car.papers}
                 paused={closed ? null : vehiclePausedLine(person, car.papers, car.hasOther)}
                 sent={sentFor === car.id}
@@ -249,6 +251,7 @@ function PersonDocumentsPart({
           key={`${driverId}:${target.submissionId}`}
           driverId={driverId}
           target={target}
+          fleetName={fleetName}
           onSent={onSent}
         />
       ) : null}
@@ -258,12 +261,14 @@ function PersonDocumentsPart({
 
 function CarPapers({
   driverId,
+  fleetName,
   papers,
   paused,
   sent,
   onSent,
 }: {
   driverId: string;
+  fleetName: string | null;
   papers: VehicleDocuments;
   paused: string | null;
   sent: boolean;
@@ -290,6 +295,7 @@ function CarPapers({
           key={`${driverId}:${target.vehicleId}:${target.submissionId}`}
           driverId={driverId}
           target={target}
+          fleetName={fleetName}
           onSent={onSent}
         />
       ) : null}
@@ -342,10 +348,12 @@ function DocumentStatus({
 function RenewalForm({
   driverId,
   target,
+  fleetName,
   onSent,
 }: {
   driverId: string;
   target: RenewalTarget;
+  fleetName: string | null;
   onSent: () => Promise<void>;
 }) {
   const { api } = useApiClients();
@@ -516,6 +524,7 @@ function RenewalForm({
           <AppText variant="muted">If your bank is missing, contact Terrax Media to add it.</AppText>
         </>
       ) : null}
+      {fleetName && kinds.includes("registration") ? <AppText>{fleetPapersText(fleetName)}</AppText> : null}
       {kinds.map((kind) => (
         <FilePicker
           key={kind}

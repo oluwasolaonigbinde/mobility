@@ -55,6 +55,21 @@ export const APPLICATION_COPY = {
 export const applicationSentText = (email: string): string =>
   `Thanks. We've got your application. Check ${email} for the link to the next step.`;
 
+const ID_FILES = { driver_license: "your driving licence", driver_photo: "a photo of you" };
+
+/** Said when a file the Details step asks for is missing. */
+export const idFilesNeeded = (asked: readonly (keyof typeof ID_FILES)[]): string =>
+  `Add ${asked.map((kind) => ID_FILES[kind]).join(" and ")}.`;
+
+/**
+ * What a form still says once one of its parts changes: that part's own message goes, and so
+ * does the answer to the last send (`send`).
+ */
+export const problemAfterChange = <P extends { part: string }>(
+  problem: P | undefined,
+  changed: P["part"],
+): P | undefined => (problem?.part === changed || problem?.part === "send" ? undefined : problem);
+
 /** What is wrong with a typed NIN, or nothing: said before anything is uploaded. */
 export const ninProblem = (nin: string): string | undefined =>
   /^\d{11}$/.test(nin) ? undefined : "Your NIN has 11 digits. Type it again.";
@@ -118,6 +133,14 @@ export const leaveFleetQuestion = (fleetName: string) => ({
 /** Who the pay for a fleet driver's jobs goes to, in the same words on every screen (D235). */
 export const paidToText = (fleetName: string): string =>
   `Paid to ${fleetName}. Ask them for your share.`;
+
+/** Whose name a fleet driver's car papers carry, above every place that asks for them (D235). */
+export const fleetPapersText = (fleetName: string): string =>
+  `The registration papers must be in the name of ${fleetName}.`;
+
+/** The same rule for the fleet's owner, beside the joining link. */
+export const OWN_FLEET_PAPERS_TEXT =
+  "Each car's registration papers must be in your company's name.";
 
 export type ApplicationFieldErrors = Partial<
   Record<"email" | "full_name" | "phone" | "usual_areas" | "country_code", string>

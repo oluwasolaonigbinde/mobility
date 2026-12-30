@@ -301,6 +301,16 @@ describe("Your documents (website document-renewals.tsx)", () => {
     expect(screen.queryByLabelText("Driving licence")).toBeNull();
   });
 
+  it("tells a fleet's driver whose name a car's papers carry", async () => {
+    fleetName = "Eko Cabs";
+    answerDocuments({
+      person_payee: approved,
+      vehicles: [{ vehicle_id: "33333333-3333-4333-8333-333333333333", plate_number: "ABC-123", status: "not_submitted" }],
+    });
+    await open();
+    expect(await screen.findByText("The registration papers must be in the name of Eko Cabs.")).toBeTruthy();
+  });
+
   it("takes the first papers of a car staff added", async () => {
     const vehicle_id = "33333333-3333-4333-8333-333333333333";
     answerDocuments({

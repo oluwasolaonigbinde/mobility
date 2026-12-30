@@ -12,6 +12,7 @@ import { FilePicker } from "@/components/ui/file-picker";
 import { FormMessage } from "@/components/ui/form-message";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusChip } from "@/components/ui/status-chip";
+import { fleetPapersText } from "@/lib/apply/application-rules";
 import { onboardingResponseJson, uploadDriverDocument } from "@/lib/files/onboarding-upload";
 import { useDocumentUploads } from "@/lib/files/use-document-uploads";
 import {
@@ -46,10 +47,12 @@ import type { components } from "@/lib/api/schema";
 function RenewalForm({
   driverId,
   target,
+  fleetName,
   onSent,
 }: {
   driverId: string;
   target: RenewalTarget;
+  fleetName: string | null;
   onSent: () => Promise<void>;
 }) {
   const { submissionId, vehicleId, kinds, replaceNin, replaceBank, needsAgreement } = target;
@@ -154,6 +157,9 @@ function RenewalForm({
             If your bank is missing, contact Terrax Media to add it.
           </p>
         </div>
+      ) : null}
+      {fleetName && kinds.includes("registration") ? (
+        <p className="text-sm">{fleetPapersText(fleetName)}</p>
       ) : null}
       {kinds.map((kind) => (
         <FilePicker
@@ -326,6 +332,7 @@ function OwnedDocumentRenewals({ driverId, fleetName, vehicles, carCount, closed
             {person && car.papers ? (
               <CarPapers
                 driverId={driverId}
+                fleetName={fleetName}
                 papers={car.papers}
                 paused={closed ? null : vehiclePausedLine(person, car.papers, car.hasOther)}
                 sent={sentFor === car.id}
@@ -386,6 +393,7 @@ function PersonDocumentsPart({
           key={`${driverId}:${target.submissionId}`}
           driverId={driverId}
           target={target}
+          fleetName={fleetName}
           onSent={onSent}
         />
       ) : null}
@@ -395,12 +403,14 @@ function PersonDocumentsPart({
 
 function CarPapers({
   driverId,
+  fleetName,
   papers,
   paused,
   sent,
   onSent,
 }: {
   driverId: string;
+  fleetName: string | null;
   papers: VehicleDocuments;
   paused: string | null;
   sent: boolean;
@@ -419,6 +429,7 @@ function CarPapers({
           key={`${driverId}:${target.vehicleId}:${target.submissionId}`}
           driverId={driverId}
           target={target}
+          fleetName={fleetName}
           onSent={onSent}
         />
       ) : null}

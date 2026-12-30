@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { FilePicker } from "@/components/ui/file-picker";
 import { FormMessage } from "@/components/ui/form-message";
+import { fleetPapersText, problemAfterChange } from "@/lib/apply/application-rules";
 import { acceptedCarYear, CAR_YEAR_MESSAGE, MIN_CAR_YEAR } from "@/lib/apply/car-year";
 import { isPlateProblem, PLATE_NEEDED, SOMETHING_WENT_WRONG } from "@/lib/files/document-upload";
 import { onboardingResponseJson, uploadOnboardingFile } from "@/lib/files/onboarding-upload";
@@ -16,15 +17,26 @@ import type { ApplicationCar } from "./application-journey";
 const FILES = ["registration", "insurance", "photo"] as const;
 /** The part of the form a message belongs to; `send` is the answer to sending it all. */
 type Problem = { part: "car" | "plate" | "year" | "files" | "send"; message: string };
+/** The part each field belongs to; the optional ones have none of their own. */
+const PARTS: Record<string, Problem["part"]> = {
+  vehicle_id: "car",
+  plate_number: "plate",
+  year: "year",
+  registration: "files",
+  insurance: "files",
+  vehicle_photo: "files",
+};
 
 /** `onSent` runs once the server has the car; the journey then shows the next step. */
 export function VehicleForm({
   accessToken,
   cars,
+  fleetName,
   onSent,
 }: {
   accessToken: string;
   cars: ApplicationCar[];
+  fleetName: string | null;
   onSent: () => void;
 }) {
   const [pending, setPending] = useState(false);
@@ -34,23 +46,29 @@ export function VehicleForm({
   const fileUploads = useDocumentUploads();
   const generation = useRef(0);
 
-  function changed(event?: FormEvent<HTMLFormElement>) {
-    const input = event?.target as HTMLInputElement | undefined;
-    if (input?.name === "vehicle_id") {
+  function changed(part: Problem["part"] = "send") {
+    generation.current += 1;
+    submissionRequestId.current = crypto.randomUUID();
+    setProblem((current) => problemAfterChange(current, part));
+  }
+
+  function fieldChanged(event: FormEvent<HTMLFormElement>) {
+    const input = event.target as HTMLInputElement;
+    if (input.name === "vehicle_id") {
       fileUploads.clear();
       uploads.reset();
       // The plate we already have, still open to correction; a different car starts empty.
       const plate = input.form?.elements.namedItem("plate_number") as HTMLInputElement;
       plate.value = cars.find((car) => car.vehicle_id === input.value)?.plate_number ?? "";
+      changed("plate");
     }
-    generation.current += 1;
-    submissionRequestId.current = crypto.randomUUID();
+    changed(PARTS[input.name]);
   }
 
   function fileChanged(key: (typeof FILES)[number]) {
     fileUploads.remove(key);
     uploads.set(key, "idle");
-    changed();
+    changed("files");
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -167,7 +185,7 @@ export function VehicleForm({
           If you change your car or its papers, we check it again before you can drive.
         </p>
       ) : null}
-      <form onSubmit={submit} onChange={changed} className="grid grid-cols-1 gap-5" noValidate>
+      <form onSubmit={submit} onChange={fieldChanged} className="grid grid-cols-1 gap-5" noValidate>
         <CarChooser cars={cars} error={problemWith("car")} />
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <Field
@@ -190,6 +208,7 @@ export function VehicleForm({
           <Field label="Model (optional)" name="model" />
           <Field label="Colour (optional)" name="color" />
         </div>
+        {fleetName ? <p className="text-ink text-sm">{fleetPapersText(fleetName)}</p> : null}
         <FilePicker
           label="Registration papers"
           name="registration"

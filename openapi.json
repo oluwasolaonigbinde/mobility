@@ -5395,6 +5395,16 @@
             ],
             "title": "Changes Reason"
           },
+          "details_to_send": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DetailsToSendRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "expires_at": {
             "format": "date-time",
             "title": "Expires At",
@@ -5424,6 +5434,7 @@
         "required": [
           "step",
           "changes_reason",
+          "details_to_send",
           "fleet_name",
           "can_leave_fleet",
           "expires_at"
@@ -12201,6 +12212,42 @@
           "close_reason"
         ],
         "title": "DesignChangeRead",
+        "type": "object"
+      },
+      "DetailsToSendRead": {
+        "description": "The parts of the Details asked for again. It names them and nothing already sent.",
+        "properties": {
+          "agreement": {
+            "title": "Agreement",
+            "type": "boolean"
+          },
+          "bank": {
+            "title": "Bank",
+            "type": "boolean"
+          },
+          "documents": {
+            "items": {
+              "enum": [
+                "driver_license",
+                "driver_photo"
+              ],
+              "type": "string"
+            },
+            "title": "Documents",
+            "type": "array"
+          },
+          "nin": {
+            "title": "Nin",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "documents",
+          "nin",
+          "bank",
+          "agreement"
+        ],
+        "title": "DetailsToSendRead",
         "type": "object"
       },
       "District": {
@@ -21928,6 +21975,7 @@
       },
       "PersonPayeeSubmissionCreate": {
         "additionalProperties": false,
+        "description": "An applicant's Details by their link: everything the first time, then the parts\nasked for again.",
         "properties": {
           "account_name": {
             "anyOf": [
@@ -21961,13 +22009,21 @@
             "title": "Account Number"
           },
           "agreement_accepted": {
+            "default": false,
             "title": "Agreement Accepted",
             "type": "boolean"
           },
           "agreement_version": {
-            "maxLength": 32,
-            "title": "Agreement Version",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agreement Version"
           },
           "application_access_token": {
             "format": "password",
@@ -22007,29 +22063,45 @@
             "type": "string"
           },
           "driver_license_file_id": {
-            "format": "uuid",
-            "title": "Driver License File Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Driver License File Id"
           },
           "driver_photo_file_id": {
-            "format": "uuid",
-            "title": "Driver Photo File Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Driver Photo File Id"
           },
           "nin": {
-            "format": "password",
-            "title": "Nin",
-            "type": "string",
-            "writeOnly": true
+            "anyOf": [
+              {
+                "format": "password",
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nin"
           }
         },
         "required": [
           "client_request_id",
-          "nin",
-          "driver_license_file_id",
-          "driver_photo_file_id",
-          "agreement_version",
-          "agreement_accepted",
           "application_access_token"
         ],
         "title": "PersonPayeeSubmissionCreate",

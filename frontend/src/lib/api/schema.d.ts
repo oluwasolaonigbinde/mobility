@@ -6853,6 +6853,7 @@ export interface components {
             can_leave_fleet: boolean;
             /** Changes Reason */
             changes_reason: string | null;
+            details_to_send: components["schemas"]["DetailsToSendRead"] | null;
             /**
              * Expires At
              * Format: date-time
@@ -9321,6 +9322,20 @@ export interface components {
              * @enum {string}
              */
             step: "in_review" | "to_price" | "priced" | "awaiting_payment" | "paid" | "changing_cars" | "finished" | "closed";
+        };
+        /**
+         * DetailsToSendRead
+         * @description The parts of the Details asked for again. It names them and nothing already sent.
+         */
+        DetailsToSendRead: {
+            /** Agreement */
+            agreement: boolean;
+            /** Bank */
+            bank: boolean;
+            /** Documents */
+            documents: ("driver_license" | "driver_photo")[];
+            /** Nin */
+            nin: boolean;
         };
         /**
          * District
@@ -13083,7 +13098,11 @@ export interface components {
          * @enum {string}
          */
         PersonPayeeStageStatus: "not_submitted" | "pending_review" | "approved" | "rejected" | "expired";
-        /** PersonPayeeSubmissionCreate */
+        /**
+         * PersonPayeeSubmissionCreate
+         * @description An applicant's Details by their link: everything the first time, then the parts
+         *     asked for again.
+         */
         PersonPayeeSubmissionCreate: {
             /** Account Name */
             account_name?: string | null;
@@ -13094,10 +13113,13 @@ export interface components {
             account_name_confirmed: boolean;
             /** Account Number */
             account_number?: string | null;
-            /** Agreement Accepted */
+            /**
+             * Agreement Accepted
+             * @default false
+             */
             agreement_accepted: boolean;
             /** Agreement Version */
-            agreement_version: string;
+            agreement_version?: string | null;
             /**
              * Application Access Token
              * Format: password
@@ -13112,21 +13134,12 @@ export interface components {
              * Format: uuid
              */
             client_request_id: string;
-            /**
-             * Driver License File Id
-             * Format: uuid
-             */
-            driver_license_file_id: string;
-            /**
-             * Driver Photo File Id
-             * Format: uuid
-             */
-            driver_photo_file_id: string;
-            /**
-             * Nin
-             * Format: password
-             */
-            nin: string;
+            /** Driver License File Id */
+            driver_license_file_id?: string | null;
+            /** Driver Photo File Id */
+            driver_photo_file_id?: string | null;
+            /** Nin */
+            nin?: string | null;
         };
         /** PhoneChallengeRead */
         PhoneChallengeRead: {

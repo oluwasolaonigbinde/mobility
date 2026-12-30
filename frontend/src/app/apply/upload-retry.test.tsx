@@ -33,7 +33,12 @@ const cases = [
       render(
         <UntilSent
           form={(sent) => (
-            <PersonPayeeForm accessToken="first-access" fleetName={null} onSent={sent} />
+            <PersonPayeeForm
+              accessToken="first-access"
+              fleetName={null}
+              toSend={null}
+              onSent={sent}
+            />
           )}
         />,
       ),
@@ -44,7 +49,9 @@ const cases = [
     show: () =>
       render(
         <UntilSent
-          form={(sent) => <VehicleForm accessToken="first-access" cars={[]} onSent={sent} />}
+          form={(sent) => (
+            <VehicleForm accessToken="first-access" fleetName={null} cars={[]} onSent={sent} />
+          )}
         />,
       ),
     files: ["Registration papers", "Insurance certificate", "Photo of the car"],
@@ -287,7 +294,11 @@ describe("car year", () => {
       vi.fn(async () => Response.json({ status: "pending_review", version: 1 })),
     );
     render(
-      <UntilSent form={(sent) => <VehicleForm accessToken="access" cars={[]} onSent={sent} />} />,
+      <UntilSent
+        form={(sent) => (
+          <VehicleForm accessToken="access" fleetName={null} cars={[]} onSent={sent} />
+        )}
+      />,
     );
     for (const label of ["Registration papers", "Insurance certificate", "Photo of the car"])
       fireEvent.change(screen.getByLabelText(label), {
@@ -327,7 +338,7 @@ describe("plate number", () => {
 
   it("is asked for first, before any file is uploaded", () => {
     vi.mocked(uploadOnboardingFile).mockReset();
-    render(<VehicleForm accessToken="access" cars={[]} onSent={vi.fn()} />);
+    render(<VehicleForm accessToken="access" fleetName={null} cars={[]} onSent={vi.fn()} />);
     const plate = screen.getByLabelText("Plate number");
     fireEvent.change(plate, { target: { value: "  " } });
     fireEvent.click(screen.getByRole("button", { name: "Send my car" }));
@@ -350,7 +361,7 @@ describe("plate number", () => {
       "fetch",
       vi.fn(async () => Response.json({ error: { code } }, { status: 409 })),
     );
-    render(<VehicleForm accessToken="access" cars={[]} onSent={vi.fn()} />);
+    render(<VehicleForm accessToken="access" fleetName={null} cars={[]} onSent={vi.fn()} />);
     const plate = screen.getByLabelText("Plate number");
     fireEvent.change(plate, { target: { value: "ABJ-714-KM" } });
     fireEvent.change(screen.getByLabelText("Year (2010 or newer)"), { target: { value: "2015" } });
@@ -370,7 +381,9 @@ describe("a car sent before", () => {
   const car = (id: string) => ({ vehicle_id: id, plate_number: `PLATE-${id}`, status: "rejected" });
 
   it("fills in the only car's plate, and clears it for a different car", () => {
-    render(<VehicleForm accessToken="access" cars={[car("A")]} onSent={vi.fn()} />);
+    render(
+      <VehicleForm accessToken="access" fleetName={null} cars={[car("A")]} onSent={vi.fn()} />,
+    );
     const plate = screen.getByLabelText("Plate number");
     expect(plate).toHaveValue("PLATE-A");
     expect(screen.getByText(NOTE)).toBeInTheDocument();
@@ -381,7 +394,14 @@ describe("a car sent before", () => {
   });
 
   it("asks which of several cars first, then fills in its plate", () => {
-    render(<VehicleForm accessToken="access" cars={[car("A"), car("B")]} onSent={vi.fn()} />);
+    render(
+      <VehicleForm
+        accessToken="access"
+        fleetName={null}
+        cars={[car("A"), car("B")]}
+        onSent={vi.fn()}
+      />,
+    );
     expect(screen.getByLabelText("Plate number")).toHaveValue("");
     fireEvent.click(screen.getByRole("button", { name: "Send my car" }));
     expect(screen.getByRole("group")).toContainElement(screen.getByRole("alert"));
@@ -391,7 +411,7 @@ describe("a car sent before", () => {
   });
 
   it("says nothing about changing a car to someone sending their first", () => {
-    render(<VehicleForm accessToken="access" cars={[]} onSent={vi.fn()} />);
+    render(<VehicleForm accessToken="access" fleetName={null} cars={[]} onSent={vi.fn()} />);
     expect(screen.queryByText(NOTE)).toBeNull();
   });
 });
@@ -417,6 +437,7 @@ describe("vehicle upload scope", () => {
         form={(sent) => (
           <VehicleForm
             accessToken="access"
+            fleetName={null}
             cars={[
               { vehicle_id: "car-a", plate_number: "CAR-A", status: "rejected" },
               { vehicle_id: "car-b", plate_number: "CAR-B", status: "rejected" },
@@ -462,5 +483,37 @@ describe("vehicle upload scope", () => {
     await screen.findByRole("status");
     expect(uploadOnboardingFile).toHaveBeenCalledTimes(6);
     expect(submissions()[2]![1]!.body).toBe(submissions()[1]![1]!.body);
+  });
+});
+
+describe("the car form", () => {
+  const show = (fleetName: string | null) =>
+    render(<VehicleForm accessToken="access" fleetName={fleetName} cars={[]} onSent={vi.fn()} />);
+
+  it("tells a fleet's driver whose name the papers carry, right above them", () => {
+    const { unmount } = show("Eko Cabs");
+    const rule = screen.getByText("The registration papers must be in the name of Eko Cabs.");
+    expect(rule.nextElementSibling).toContainElement(screen.getByLabelText("Registration papers"));
+    unmount();
+    show(null);
+    expect(screen.queryByText(/must be in the name of/)).toBeNull();
+  });
+
+  it("clears a part's message when that part changes, and not before", () => {
+    show(null);
+    const send = () => fireEvent.click(screen.getByRole("button", { name: "Send my car" }));
+    send();
+    expect(screen.getByRole("alert")).toHaveTextContent(/^Enter your plate number/);
+    fireEvent.change(screen.getByLabelText("Colour (optional)"), { target: { value: "Red" } });
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Plate number"), { target: { value: "ABJ-714-KM" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Year (2010 or newer)"), { target: { value: "2015" } });
+    send();
+    expect(screen.getByRole("alert")).toHaveTextContent(/^Add all three files/);
+    fireEvent.change(screen.getByLabelText("Insurance certificate"), {
+      target: { files: [new File(["paper"], "paper.png", { type: "image/png" })] },
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
