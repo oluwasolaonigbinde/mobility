@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
 /**
@@ -13,6 +15,7 @@ const specialistModes = [
   ["w403b", process.env.W403B_SYNTHETIC === "1"],
   ["r59", process.env.R59_REAL_STACK === "1"],
   ["r14", process.env.R14_SECURITY_BOUNDARY === "1"],
+  ["journeys", process.env.JOURNEYS === "1"],
 ] as const;
 const selectedModes = specialistModes.filter(([, enabled]) => enabled);
 if (selectedModes.length > 1) {
@@ -23,12 +26,14 @@ const w401cMockServer = mode === "w401c" || mode === "w403b";
 const w401dSynthetic = mode === "w401d";
 const r59RealStack = mode === "r59";
 const r14SecurityBoundary = mode === "r14";
+const journeys = mode === "journeys";
 const specialistSpecs = [
   "**/r59-real-stack.spec.ts",
   "**/security-boundary.spec.ts",
   "**/w401c-campaign-journey.spec.ts",
   "**/w401d-release-rehearsal.spec.ts",
   "**/w403b-synthetic-pilot-journey.spec.ts",
+  "**/journeys/*.spec.ts",
 ];
 const specialistSpecByMode = {
   w401c: "**/w401c-campaign-journey.spec.ts",
@@ -36,6 +41,7 @@ const specialistSpecByMode = {
   w403b: "**/w403b-synthetic-pilot-journey.spec.ts",
   r59: "**/r59-real-stack.spec.ts",
   r14: "**/security-boundary.spec.ts",
+  journeys: "**/journeys/*.spec.ts",
 } as const;
 const baseURL =
   process.env.PLAYWRIGHT_BASE_URL ??
@@ -66,16 +72,34 @@ if (
   );
 }
 
+/** The journeys' browser finds Paystack at the stand-in and accepts its one certificate. */
+function journeyBrowser() {
+  const key = readFileSync(path.join(process.env.JOURNEYS_DIR ?? "", "paystack.spki"), "utf8");
+  return {
+    launchOptions: {
+      args: [
+        "--host-resolver-rules=MAP checkout.paystack.com:443 127.0.0.1:34443, MAP minio:9000 127.0.0.1:39000",
+        `--ignore-certificate-errors-spki-list=${key.trim()}`,
+      ],
+    },
+  };
+}
+
 export default defineConfig({
   testDir: "./e2e",
   testMatch: mode === "ordinary" ? undefined : specialistSpecByMode[mode],
   testIgnore: mode === "ordinary" ? specialistSpecs : undefined,
-  outputDir: r59RealStack ? "test-results/r59-real-stack/playwright" : undefined,
+  outputDir: r59RealStack
+    ? "test-results/r59-real-stack/playwright"
+    : journeys
+      ? "test-results/journeys/playwright"
+      : undefined,
   fullyParallel: mode !== "ordinary" && !r59RealStack,
   forbidOnly: !!process.env.CI,
-  retries: r59RealStack ? 0 : process.env.CI ? 2 : 0,
+  retries: r59RealStack ? 0 : process.env.CI && !journeys ? 2 : 0,
   workers: mode === "ordinary" || r59RealStack ? 1 : undefined,
   reporter: process.env.CI ? "github" : "list",
+  expect: journeys ? { timeout: 15_000 } : undefined,
   use: {
     baseURL,
     ignoreHTTPSErrors: process.env.PLAYWRIGHT_IGNORE_HTTPS_ERRORS === "1",
@@ -83,7 +107,10 @@ export default defineConfig({
       process.env.PLAYWRIGHT_IGNORE_HTTPS_ERRORS === "1"
         ? { args: ["--ignore-certificate-errors"] }
         : undefined,
-    trace: r59RealStack ? "retain-on-failure" : "on-first-retry",
+    trace: r59RealStack || journeys ? "retain-on-failure" : "on-first-retry",
+    screenshot: journeys ? "only-on-failure" : undefined,
+    actionTimeout: journeys ? 30_000 : undefined,
+    navigationTimeout: journeys ? 30_000 : undefined,
   },
   projects: r59RealStack
     ? [
@@ -92,6 +119,8 @@ export default defineConfig({
           use: { ...devices["Desktop Chrome"] },
         },
       ]
+    : journeys
+      ? [{ name: "journeys", use: { ...devices["Desktop Chrome"], ...journeyBrowser() } }]
     : w401dSynthetic
       ? [
           { name: "chromium", use: { ...devices["Desktop Chrome"] } },
@@ -103,7 +132,7 @@ export default defineConfig({
         ],
   // When PLAYWRIGHT_BASE_URL points at an already-running dev server
   // (e.g. autoPort moved it off 3000), reuse it instead of spawning one.
-  webServer: r59RealStack || r14SecurityBoundary
+  webServer: r59RealStack || r14SecurityBoundary || journeys
     ? undefined
     : process.env.PLAYWRIGHT_BASE_URL
       ? undefined
