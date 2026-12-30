@@ -194,8 +194,10 @@ def test_registering_creates_nothing_until_the_emailed_link_is_used(web, db_sess
         company.operational_contact_name,
         company.operational_contact_email,
         company.operational_contact_phone,
+        company.billing_contact_name,
+        company.billing_contact_phone,
         company.billing_email,
-    ) == ("Ada Obi", EMAIL, DETAILS["phone"], EMAIL)
+    ) == ("Ada Obi", EMAIL, DETAILS["phone"], "Ada Obi", DETAILS["phone"], EMAIL)
     [membership] = rows(db_sessionmaker, OrganizationMembership)
     assert (membership.user_id, membership.organization_id, membership.status) == (
         user.id,

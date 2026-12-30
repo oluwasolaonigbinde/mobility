@@ -15,7 +15,15 @@ import { GET } from "./route";
 const REFERENCE = "cv-synthetic-checkout-0001";
 
 function request(query: string): NextRequest {
-  return new NextRequest(`https://cardvert.example/advertiser/billing/paystack/return?${query}`);
+  // What the production image sees behind the proxy: its own inside address.
+  return new NextRequest(`http://0.0.0.0:3000/advertiser/billing/paystack/return?${query}`);
+}
+
+/** Where the browser goes: a path, so it stays on the site it is on. */
+function destinationOf(response: Response): URL {
+  const location = response.headers.get("location")!;
+  expect(location).toMatch(/^\/advertiser\/billing\?/);
+  return new URL(location, "https://cardvert.example");
 }
 
 describe("Paystack return route", () => {
@@ -25,7 +33,7 @@ describe("Paystack return route", () => {
     "rejects an invalid provider reference without verification: %s",
     async (query) => {
       const response = await GET(request(query));
-      const destination = new URL(response.headers.get("location")!);
+      const destination = destinationOf(response);
 
       expect(destination.pathname).toBe("/advertiser/billing");
       expect(destination.searchParams.get("payment")).toBe("error");
@@ -42,7 +50,7 @@ describe("Paystack return route", () => {
     mocks.post.mockResolvedValueOnce({ data: { status } });
 
     const response = await GET(request(`reference=${REFERENCE}&trxref=${REFERENCE}`));
-    const destination = new URL(response.headers.get("location")!);
+    const destination = destinationOf(response);
 
     expect(destination.searchParams.get("payment")).toBe(expected);
     expect(destination.searchParams.has("code")).toBe(false);
@@ -58,7 +66,7 @@ describe("Paystack return route", () => {
     );
 
     const response = await GET(request(`reference=${REFERENCE}`));
-    const destination = new URL(response.headers.get("location")!);
+    const destination = destinationOf(response);
 
     expect(destination.searchParams.get("payment")).toBe("pending");
     expect(destination.searchParams.has("code")).toBe(false);
@@ -68,7 +76,7 @@ describe("Paystack return route", () => {
     mocks.post.mockRejectedValueOnce(new Error("private upstream detail"));
 
     const response = await GET(request(`reference=${REFERENCE}`));
-    const destination = new URL(response.headers.get("location")!);
+    const destination = destinationOf(response);
 
     expect(destination.searchParams.get("payment")).toBe("error");
     expect(destination.searchParams.get("code")).toBe("payment_unconfirmed");

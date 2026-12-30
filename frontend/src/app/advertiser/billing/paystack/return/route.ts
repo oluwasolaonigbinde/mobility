@@ -1,39 +1,35 @@
-import { type NextRequest, NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
 import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import { getSessionToken } from "@/lib/auth/session";
 
 const REFERENCE = /^[A-Za-z0-9.=-]{1,100}$/;
 
+/** A path only: behind the proxy, `request.url` holds the server's own address, not the site's. */
+const toBilling = (result: Record<string, string>) =>
+  new Response(null, {
+    status: 307,
+    headers: { location: `/advertiser/billing?${new URLSearchParams(result)}` },
+  });
+
 export async function GET(request: NextRequest) {
   const reference = request.nextUrl.searchParams.get("reference")?.trim() ?? "";
   const transactionReference = request.nextUrl.searchParams.get("trxref")?.trim() ?? "";
-  const destination = new URL("/advertiser/billing", request.url);
   if (
     !REFERENCE.test(reference) ||
     (transactionReference !== "" && transactionReference !== reference)
-  ) {
-    destination.searchParams.set("payment", "error");
-    destination.searchParams.set("code", "payment_not_found");
-    return NextResponse.redirect(destination);
-  }
+  )
+    return toBilling({ payment: "error", code: "payment_not_found" });
   try {
     const api = createApiClient(await getSessionToken());
     const { data } = await api.POST("/api/v1/advertiser/payment-checkouts/{reference}/verify", {
       params: { path: { reference } },
     });
-    destination.searchParams.set(
-      "payment",
-      data?.status === "confirmed" ? "confirmed" : data?.status === "failed" ? "failed" : "pending",
-    );
+    const settled = data?.status === "confirmed" || data?.status === "failed";
+    return toBilling({ payment: settled ? data.status : "pending" });
   } catch (caught) {
-    destination.searchParams.set(
-      "payment",
-      caught instanceof ApiError && caught.code === "PAYMENT_NOT_FINAL" ? "pending" : "error",
-    );
-    if (!(caught instanceof ApiError && caught.code === "PAYMENT_NOT_FINAL")) {
-      destination.searchParams.set("code", "payment_unconfirmed");
-    }
+    return caught instanceof ApiError && caught.code === "PAYMENT_NOT_FINAL"
+      ? toBilling({ payment: "pending" })
+      : toBilling({ payment: "error", code: "payment_unconfirmed" });
   }
-  return NextResponse.redirect(destination);
 }
