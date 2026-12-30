@@ -103,9 +103,9 @@ export async function openBankAccount(account: Account) {
 }
 
 /** Every transfer Cardvert has asked for, once there are this many. */
-export async function transfersAsked(count: number, timeout = 60_000): Promise<Transfer[]> {
+export async function transfersAsked(count: number): Promise<Transfer[]> {
   await expect
-    .poll(async () => (await paystack()).transfers.length, { message: "transfers asked", timeout })
+    .poll(async () => (await paystack()).transfers.length, { message: "transfers asked" })
     .toBe(count);
   return (await paystack()).transfers;
 }
@@ -143,6 +143,18 @@ export function moveClock(to: string) {
   compose("stop", "worker");
   execFileSync(path.join(ROOT, "scripts/ci_move_clock.sh"), ["move", to], { stdio: "inherit" });
   compose("start", "worker");
+}
+
+const ROUND = 5 * 60_000;
+
+/**
+ * Cardvert's worker pays every five minutes: one round approves what it pays by itself, and
+ * the next sends whatever is approved. Moves to just before the next round and sees it through.
+ */
+export async function nextPaymentRound() {
+  const round = Math.ceil((Date.now() + 20_000) / ROUND) * ROUND;
+  if (round - Date.now() > 40_000) moveClock(new Date(round - 20_000).toISOString());
+  await new Promise((over) => setTimeout(over, round + 15_000 - Date.now()));
 }
 
 // --- the database, to read ----------------------------------------------------------------

@@ -31,6 +31,7 @@ import {
   clockMoves,
   emailedLink,
   moveClock,
+  nextPaymentRound,
   openBankAccount,
   openEmail,
   paystack,
@@ -302,10 +303,9 @@ test("a fleet owner is paid every week for what the fleet's drivers drove", asyn
   }
 
   await test.step("the week ends: Finance makes the first payments to the new account by hand", async () => {
-    moveClock("next monday 07:59"); // 08:59 in Nigeria, a minute before the worker's next round
-    const round = Math.ceil(Date.now() / 300_000) * 300_000;
+    moveClock("next monday 07:57"); // 08:57 in Nigeria
     await backAtWork();
-    await ada.waitForTimeout(Math.max(0, round + 20_000 - Date.now()));
+    await nextPaymentRound();
     expect((await paystack()).transfers, "nothing goes to a new account by itself").toHaveLength(0);
     await ada.goto("/admin/finance/payouts");
     for (const [index, driver] of [CHIDI, BISI].entries()) {
@@ -318,6 +318,7 @@ test("a fleet owner is paid every week for what the fleet's drivers drove", asyn
   });
 
   await test.step("one transfer for each driver reaches the fleet; the bank returns one", async () => {
+    await nextPaymentRound();
     const transfers = await transfersAsked(2);
     expect(transfers.map(({ amount }) => amount).sort()).toEqual(
       firstWeek.map((seconds) => seconds * 100).sort(),
@@ -353,6 +354,7 @@ test("a fleet owner is paid every week for what the fleet's drivers drove", asyn
     const row = ada.getByRole("row", { name: returnedTo.name });
     await expect(row).toContainText("The bank refused the last payment");
     await act(row, `Pay Keffi Cars for ${returnedTo.name}`, "Pay");
+    await nextPaymentRound();
     const [, , third] = await transfersAsked(3);
     expect(third).toMatchObject({ amount: second!.amount });
     await bankAnswers(third!, "success");
@@ -408,9 +410,11 @@ test("a fleet owner is paid every week for what the fleet's drivers drove", asyn
       },
       180_000,
     );
-    moveClock("next monday 07:59");
+    moveClock("next monday 07:57");
     await backAtWork();
-    const sent = (await transfersAsked(5, 240_000)).slice(3);
+    await nextPaymentRound();
+    await nextPaymentRound();
+    const sent = (await transfersAsked(5)).slice(3);
     expect(sent.map(({ amount }) => amount).sort()).toEqual(
       secondWeek.map((seconds) => seconds * 100).sort(),
     );
