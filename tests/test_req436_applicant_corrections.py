@@ -131,6 +131,7 @@ def test_only_the_photo_is_asked_for_and_the_rest_stays_as_sent(applicant):
     sent = applicant.send(request_id=request_id, driver_photo_file_id=photo)
     assert sent.status_code == 201, sent.text
     assert (sent.json()["status"], sent.json()["version"]) == ("pending_review", 2)
+    assert NIN[-4:] not in str(sent.json()["masked_nin"])
     first, second = applicant.versions()
     assert second.bank_account_version_id == first.bank_account_version_id is not None
     assert second.nin_last_four == NIN[-4:]
@@ -150,6 +151,24 @@ def test_only_the_photo_is_asked_for_and_the_rest_stays_as_sent(applicant):
     applicant.files["driver_photo"] = photo
     applicant.ask_for("unreadable_evidence", driver_license=UNCLEAR, driver_photo=ACCEPTED)
     assert applicant.asked()["documents"] == ["driver_license"]
+
+
+def test_a_whole_form_changes_only_what_was_asked_for(applicant):
+    """An app installed before this still sends everything."""
+    applicant.ask_for("unreadable_evidence", driver_license=ACCEPTED, driver_photo=UNCLEAR)
+    files = applicant.new_files()
+    whole = _person_payee_payload(applicant.token, files, applicant.client) | {"nin": "10987654321"}
+    sent = applicant.client.post(DETAILS, json=whole)
+    assert sent.status_code == 201, sent.text
+    again = applicant.client.post(DETAILS, json=whole)
+    assert again.status_code == 201 and again.json() == sent.json()
+    first, second = applicant.versions()
+    assert second.nin_last_four == NIN[-4:]
+    assert second.bank_account_version_id == first.bank_account_version_id
+    assert second.agreement_accepted_at == first.agreement_accepted_at
+    assert applicant.documents(second.id) == applicant.files | {
+        "driver_photo": files["driver_photo"]
+    }
 
 
 def test_a_refused_file_cannot_come_back(applicant):
@@ -220,6 +239,8 @@ def test_nothing_named_or_nothing_kept_asks_for_the_files_again(applicant):
     assert applicant.asked() == NOTHING | {"documents": BOTH}
     photo = applicant.new_files()["driver_photo"]
     assert refusal(applicant.send(driver_photo_file_id=photo)) == NEW_FILE
+    unchanged = {f"{kind}_file_id": file_id for kind, file_id in applicant.files.items()}
+    assert refusal(applicant.send(**unchanged)) == NEW_FILE
 
     async def purge():
         async with applicant.maker() as session:
@@ -280,6 +301,8 @@ def test_a_link_answers_only_for_its_own_applicant(applicant, db_client, db_sess
     # Someone else's link neither answers for this applicant nor carries their file.
     assert applicant.send(token=other.token, driver_photo_file_id=photo).status_code == 409
     borrowed = applicant.send(driver_photo_file_id=other.new_files()["driver_photo"])
+    absent = applicant.send(driver_photo_file_id=uuid4())
+    assert refusal(borrowed) == refusal(absent)
     assert borrowed.status_code in {403, 404, 409, 422}
     made_up = applicant.send(token=applicant.token[:-1] + "!", driver_photo_file_id=photo)
     assert refusal(made_up) == (404, "ONBOARDING_ACCESS_INVALID")

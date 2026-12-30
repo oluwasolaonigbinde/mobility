@@ -103,7 +103,7 @@ function BankAccountForm({
     problem?.part === part ? <FormMessage>{problem.message}</FormMessage> : null;
   return (
     <form
-      className="mt-5 grid gap-5"
+      className="mt-5"
       noValidate
       onChange={(event) => clear(event.target.name === "agreement_accepted" ? "agreement" : "bank")}
       onSubmit={(event) => {
@@ -111,27 +111,29 @@ function BankAccountForm({
         submit(event.currentTarget);
       }}
     >
-      <ApplicationBankDetails accessToken={null} onChanged={bankChanged} />
-      {said("bank")}
-      {withAgreement ? (
-        <section className="border-edge border-t pt-5 text-sm" aria-label="Fleet agreement">
-          <h2 className="text-base font-semibold">Fleet agreement</h2>
-          {FLEET_AGREEMENT.map(({ title, text }) => (
-            <div key={title} className="mt-4">
-              <h3 className="font-medium">{title}</h3>
-              <p className="mt-1 leading-relaxed">{text}</p>
-            </div>
-          ))}
-          <label className="mt-3 flex min-h-11 items-center gap-3">
-            <input type="checkbox" name="agreement_accepted" required className="h-5 w-5" />I agree
-          </label>
-        </section>
-      ) : null}
-      {said("agreement")}
-      {said("send")}
-      <Button type="submit" disabled={pending}>
-        {pending ? "Sending…" : "Send bank details"}
-      </Button>
+      {/* Closed while sending, so an answer never lands on details typed after it. */}
+      <fieldset disabled={pending} className="grid min-w-0 gap-5">
+        <ApplicationBankDetails accessToken={null} onChanged={bankChanged} />
+        {said("bank")}
+        {withAgreement ? (
+          <section className="border-edge border-t pt-5 text-sm" aria-label="Fleet agreement">
+            <h2 className="text-base font-semibold">Fleet agreement</h2>
+            {FLEET_AGREEMENT.map(({ title, text }) => (
+              <div key={title} className="mt-4">
+                <h3 className="font-medium">{title}</h3>
+                <p className="mt-1 leading-relaxed">{text}</p>
+              </div>
+            ))}
+            <label className="mt-3 flex min-h-11 items-center gap-3">
+              <input type="checkbox" name="agreement_accepted" required className="h-5 w-5" />I
+              agree
+            </label>
+          </section>
+        ) : null}
+        {said("agreement")}
+        {said("send")}
+        <Button type="submit">{pending ? "Sending…" : "Send bank details"}</Button>
+      </fieldset>
     </form>
   );
 }

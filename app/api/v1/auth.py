@@ -749,7 +749,8 @@ async def submit_driver_onboarding_person_payee(
             await session.commit()
         raise
     await session.commit()
-    return _person_payee_response(view)
+    # The link may carry only a photo: it never reads back what was sent before (D243).
+    return _person_payee_response(view).model_copy(update={"masked_nin": None})
 
 
 @router.post(

@@ -24,8 +24,9 @@ from app.models.payee import (
     PayeeBankAccountPayoutVerification,
     PayeeBankAccountVersion,
 )
-from app.models.stored_file import StoredFile
+from app.models.stored_file import FilePurpose, StoredFile
 from app.schemas.driver_onboarding import (
+    DetailsToSendRead,
     PersonPayeeRenewalCreate,
     PersonPayeeReviewDecisionCreate,
     PersonPayeeStageStatus,
@@ -44,6 +45,7 @@ from app.services.driver_applications import (
     require_evidence_review_open,
 )
 from app.services.kyc import (
+    _require_files,
     bank_details_missing,
     require_bank_details_rule,
     require_submission_payload,
@@ -496,10 +498,14 @@ async def _submit_partial_person_renewal(session, *, profile, payload, crypto, s
             "Only rejected or expired documents can be replaced",
             409,
         )
-    if applicant and existing is None:
-        await _require_applicant_changes(
-            session, profile, original, decision, previous_documents, outcomes, payload, crypto
-        )
+    if applicant:
+        # Whatever else is sent, an older app's whole form included, the rest stays as it was.
+        asked = _parts_to_send(original, decision, outcomes, profile)
+        payload = _only_asked_for(payload, asked)
+        if existing is None:
+            await _require_applicant_changes(
+                session, profile, original, decision, previous_documents, outcomes, payload, crypto
+            )
     documents = _renewal_person_documents(
         original, payload, previous_documents, outcomes, exact_retry=existing is not None
     )
@@ -563,7 +569,41 @@ def _documents_to_send(
     return list(PERSON_DOCUMENTS) if unnamed or submission.purged_at is not None else marked
 
 
-async def details_to_send(session: AsyncSession, *, driver_profile_id: UUID) -> dict[str, object]:
+def _parts_to_send(
+    submission: DriverKycSubmission,
+    decision: DriverKycReviewDecision | None,
+    outcomes: dict[str, dict],
+    profile: DriverProfile,
+) -> DetailsToSendRead:
+    return DetailsToSendRead(
+        documents=_documents_to_send(submission, decision, outcomes, profile),
+        nin=_nin_replacement_required(submission, decision),
+        bank=_bank_replacement_required(submission, decision, profile),
+        agreement=not agreement_current(
+            submission.agreement_version, submission.agreement_accepted_at
+        ),
+    )
+
+
+def _only_asked_for(
+    payload: PersonPayeeSubmissionCreate, asked: DetailsToSendRead
+) -> PersonPayeeSubmissionCreate:
+    unasked: dict[str, object] = {
+        f"{kind}_file_id": None for kind in PERSON_DOCUMENTS if kind not in asked.documents
+    }
+    if not asked.nin:
+        unasked["nin"] = None
+    if not asked.bank:
+        unasked |= dict.fromkeys(
+            ("account_name", "account_number", "bank_code", "bank_check_receipt")
+        )
+        unasked["account_name_confirmed"] = False
+    if not asked.agreement:
+        unasked |= {"agreement_version": None, "agreement_accepted": False}
+    return payload.model_copy(update=unasked)
+
+
+async def details_to_send(session: AsyncSession, *, driver_profile_id: UUID) -> DetailsToSendRead:
     """The parts an applicant's link asks for again (D243); never what was sent."""
     from app.services.document_reviews import document_outcomes
     from app.services.payout_rule_serialization import database_clock
@@ -575,32 +615,37 @@ async def details_to_send(session: AsyncSession, *, driver_profile_id: UUID) -> 
     outcomes = document_outcomes(
         view.decision, view.document_file_ids, await database_clock(session)
     )
-    return {
-        "documents": _documents_to_send(submission, view.decision, outcomes, profile),
-        "nin": _nin_replacement_required(submission, view.decision),
-        "bank": view.replace_bank,
-        "agreement": not agreement_current(
-            submission.agreement_version, submission.agreement_accepted_at
-        ),
-    }
+    return _parts_to_send(submission, view.decision, outcomes, profile)
 
 
 async def _require_applicant_changes(
     session, profile, original, decision, previous_documents, outcomes, payload, crypto
 ):
     """Everything their link asks for is here, and nothing staff refused comes back as it was."""
-    supplied = {kind: getattr(payload, f"{kind}_file_id") for kind in PERSON_DOCUMENTS}
-    if not all(
-        supplied[kind] for kind in _documents_to_send(original, decision, outcomes, profile)
-    ):
+    asked = _documents_to_send(original, decision, outcomes, profile)
+    supplied = {kind: getattr(payload, f"{kind}_file_id") for kind in asked}
+    if not all(supplied.values()):
         raise _replacements_required()
+    if supplied:
+        # Theirs first: another person's file and one that doesn't exist get the same answer.
+        await _require_files(
+            session,
+            file_ids=supplied,
+            actor_user_id=profile.user_id,
+            purpose=FilePurpose.DRIVER_KYC,
+        )
     if original.purged_at is not None:
         return
-    for kind, item in outcomes.items():
-        if item["status"] in {"rejected", "expired"} and await _same_content(
-            session, supplied[kind], previous_documents[kind]
-        ):
-            raise _replacements_required()
+    unchanged = {
+        kind
+        for kind in asked
+        if kind in previous_documents
+        and await _same_content(session, supplied[kind], previous_documents[kind])
+    }
+    marked = {kind for kind, item in outcomes.items() if item["status"] in {"rejected", "expired"}}
+    # A refusal that marked no part asks for both, and at least one must be new.
+    if unchanged & marked or (asked and unchanged == set(asked)):
+        raise _replacements_required()
     reason = decision.reason_code if decision else None
     if (
         reason == KycReviewReason.IDENTITY_MISMATCH

@@ -431,7 +431,7 @@ def test_public_applicant_can_submit_person_payee_without_plaintext_projection(
 
     assert response.status_code == 201
     assert response.json()["status"] == "pending_review"
-    assert response.json()["masked_nin"] == "*******8901"
+    assert response.json()["masked_nin"] is None
     assert NIN not in response.text
     assert "0123456789" not in response.text
 
@@ -938,6 +938,7 @@ def test_rejected_or_expired_submission_resubmits_as_new_truthful_version(
         },
     )
     reference = _current_access_token(db_sessionmaker, settings, application)
+    files = _seed_clean_kyc_files(db_sessionmaker, email=f"person-payee-{suffix}@example.com")
     second = db_client.post(
         "/api/v1/auth/driver-onboarding/person-payee",
         json=_person_payee_payload(reference, files, db_client),
