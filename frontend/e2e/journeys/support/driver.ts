@@ -122,10 +122,10 @@ export async function sendFittingPhotos(app: Page, driver: Driver) {
 }
 
 /**
- * Drives for two minutes inside the campaign's area: about 50 m every 10 seconds, as fast
- * as town traffic. `lane` keeps two cars apart.
+ * Drives inside the campaign's area: about 50 m every 10 seconds, as fast as town traffic,
+ * so many times. `lane` keeps two cars apart.
  */
-export async function driveTrip(app: Page, lane = 0) {
+export async function driveTrip(app: Page, steps = 12, lane = 0) {
   const at = (step: number) =>
     app.context().setGeolocation({
       latitude: AREA_MIDDLE.latitude + step * 0.00045,
@@ -136,7 +136,7 @@ export async function driveTrip(app: Page, lane = 0) {
   await app.goto("/driver/track");
   await app.getByRole("button", { name: "Start trip" }).click();
   await expect(app.getByRole("button", { name: "End trip" })).toBeEnabled();
-  for (let step = 1; step <= 12; step += 1) {
+  for (let step = 1; step <= steps; step += 1) {
     await app.waitForTimeout(10_000);
     await at(step);
   }

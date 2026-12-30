@@ -90,6 +90,8 @@ const ACCOUNT = { bank: "Zenith Bank", number: "1000000001", name: "KEFFI CARS L
 
 /** ₦144,000 for 40 hours is one naira a second, so the pay can be read off the clock. */
 const WEEKLY = "144000";
+/** Chidi drives two minutes and Bisi a minute and a half, so an amount says whose it is. */
+const STEPS = [12, 9];
 const naira = (seconds: number) => `₦${seconds}.00`;
 const minutes = (seconds: number) => `${Math.floor(seconds / 60)} min in the campaign area`;
 
@@ -238,11 +240,13 @@ test("a fleet owner is paid every week for what the fleet's drivers drove", asyn
   });
 
   await test.step("both drive, and the owner sees each one's time and pay", async () => {
-    await Promise.all(phones.map((app, index) => driveTrip(app, index)));
-    for (const driver of [CHIDI, BISI]) {
+    await Promise.all(phones.map((app, index) => driveTrip(app, STEPS[index], index)));
+    for (const [index, driver] of [CHIDI, BISI].entries()) {
       const seconds = drivenSeconds(driver);
-      expect(seconds, "one trip of about two minutes").toHaveLength(1);
-      expect(seconds[0]).toBeGreaterThan(100);
+      expect(seconds, "one trip").toHaveLength(1);
+      expect(Math.abs(seconds[0]! - STEPS[index]! * 10), "as long as it was driven").toBeLessThan(
+        10,
+      );
       await fleetPageSays(
         musa,
         async (page) => {
@@ -266,7 +270,7 @@ test("a fleet owner is paid every week for what the fleet's drivers drove", asyn
     for (const where of ["/admin/drivers", "/driver/trips/current", "/advertiser/campaigns"])
       expect((await readAs(musa, where)).status, `the owner reads ${where}`).toBe(403);
     await musa.goto("/admin/drivers");
-    await expect(musa.getByText(CHIDI.name)).toHaveCount(0);
+    await musa.waitForURL("**/fleet");
 
     // Another fleet and another advertiser.
     const ngozi = await newBrowser(browser);
@@ -334,15 +338,12 @@ test("a fleet owner is paid every week for what the fleet's drivers drove", asyn
 
   await test.step("the owner sees which was returned, and only that one is paid again", async () => {
     const [first, second] = await transfersAsked(2);
-    // Two trips can be the same length: the page names the driver of the returned one.
-    let returnedTo = CHIDI;
+    const [returnedTo, paidTo] =
+      second!.amount === firstWeek[0]! * 100 ? [CHIDI, BISI] : [BISI, CHIDI];
     await fleetPageSays(musa, async (page) => {
       await now(
         page.getByText("The bank returned a payment. Check your bank details."),
       ).toBeVisible();
-      const chidi = await payLine(page, CHIDI).innerText();
-      returnedTo = chidi.includes("Returned by the bank") ? CHIDI : BISI;
-      const paidTo = returnedTo === CHIDI ? BISI : CHIDI;
       await now(payLine(page, returnedTo)).toContainText("Returned by the bank, not paid yet");
       await now(payLine(page, returnedTo)).toContainText(naira(second!.amount / 100));
       await now(payLine(page, paidTo)).toContainText(/Paid \d/);
@@ -395,7 +396,7 @@ test("a fleet owner is paid every week for what the fleet's drivers drove", asyn
   });
 
   await test.step("the next week is paid by itself, one transfer for each driver", async () => {
-    await Promise.all(phones.map((app, index) => driveTrip(app, index)));
+    await Promise.all(phones.map((app, index) => driveTrip(app, STEPS[index], index)));
     const secondWeek = [CHIDI, BISI].map((driver) => drivenSeconds(driver)[1]!);
     await fleetPageSays(
       musa,
