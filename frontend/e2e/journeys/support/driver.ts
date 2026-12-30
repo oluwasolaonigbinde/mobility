@@ -89,7 +89,7 @@ export async function openApp(driver: Driver): Promise<Page> {
     channel: "chromium", // the whole browser; the small headless one has no app windows
     args: [...(launchOptions?.args ?? []), `--app=${baseURL}/login`],
     baseURL,
-    permissions: ["geolocation"],
+    permissions: ["geolocation", "screen-wake-lock"],
     geolocation: { ...AREA_MIDDLE, accuracy: 8 },
   });
   const app = phone.pages()[0] ?? (await phone.waitForEvent("page"));

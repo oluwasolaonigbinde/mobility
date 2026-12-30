@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { pageSays } from "./people";
 import { emailedLink } from "./system";
 
 /** What an advertiser does: draw a campaign up, agree the price, pay. */
@@ -70,7 +71,7 @@ export async function acceptQuotation(page: Page, email: string, total: string) 
   await expect(page.getByRole("main")).toContainText(total);
 }
 
-/** Pays the invoice on the screen by card, on Paystack's page. */
+/** Pays the invoice on the screen by card, on Paystack's page, until nothing is owed. */
 export async function payOnline(page: Page, total: string) {
   await page.getByRole("button", { name: "Pay online" }).click();
   await page.waitForURL("https://checkout.paystack.com/**");
@@ -80,7 +81,9 @@ export async function payOnline(page: Page, total: string) {
     () => page.evaluate(() => location.href).catch(() => page.url()),
   );
   expect.soft(back, "after paying, the advertiser is back on Billing").toBe("Billing");
-  await page.goto("/advertiser/billing");
+  await pageSays(page, "/advertiser/billing", (billing) =>
+    expect(billing.getByText("Nothing to pay right now.")).toBeVisible({ timeout: 2_000 }),
+  );
 }
 
 /** Lets printing start without the day's wait. */

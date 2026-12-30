@@ -81,6 +81,19 @@ export async function sessionOf(page: Page): Promise<string> {
   return cookies.find((cookie) => cookie.name === "mobility_session")!.value;
 }
 
+/** Opens a page again and again until it says this: something behind it is still working. */
+export async function pageSays(
+  page: Page,
+  where: string,
+  says: (page: Page) => Promise<void>,
+  timeout = 60_000,
+) {
+  await expect(async () => {
+    await page.goto(where);
+    await says(page);
+  }).toPass({ timeout });
+}
+
 /** What the API answers this person, status and body. */
 export async function readAs(page: Page, where: string) {
   const response = await page.request.get(`${API}${where}`, {

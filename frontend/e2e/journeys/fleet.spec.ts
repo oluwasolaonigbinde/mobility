@@ -18,6 +18,7 @@ import {
   fillBankAccount,
   firstStaffSignIn,
   newBrowser,
+  pageSays,
   readAs,
   registerCompany,
   signIn,
@@ -100,13 +101,9 @@ const payLine = (page: Page, driver: Driver, week = 0) =>
     .getByRole("listitem")
     .filter({ hasText: driver.name });
 
-/** Reads the owner's home page again until it says this. */
-async function fleetPageSays(page: Page, says: (page: Page) => Promise<void>, timeout = 60_000) {
-  await expect(async () => {
-    await page.goto("/fleet");
-    await says(page);
-  }).toPass({ timeout });
-}
+/** The owner's home page, once it says this. Each try is short, so a late one is seen. */
+const fleetPageSays = (page: Page, says: (page: Page) => Promise<void>, timeout?: number) =>
+  pageSays(page, "/fleet", says, timeout);
 
 test("a fleet owner is paid every week for what the fleet's drivers drove", async ({ browser }) => {
   test.setTimeout(20 * 60_000);
