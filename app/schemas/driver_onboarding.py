@@ -11,6 +11,8 @@ from app.schemas.campaigns import ensure_timezone_aware
 from app.schemas.stored_files import FileUploadCreate, PresignedPostRead
 from app.schemas.vehicles import validate_vehicle_year
 
+PersonDocument = Literal["driver_license", "driver_photo"]
+
 
 class PersonPayeeStageStatus(StrEnum):
     NOT_SUBMITTED = "not_submitted"
@@ -33,10 +35,22 @@ class ApplicantFileUploadConfirm(BaseModel):
     application_access_token: SecretStr = Field(repr=False)
 
 
+class DetailsToSendRead(BaseModel):
+    """The parts of the Details asked for again. It names them and nothing already sent."""
+
+    documents: list[PersonDocument]
+    nin: bool
+    bank: bool
+    # Only when the driver agreement changed since they accepted it.
+    agreement: bool
+
+
 class ApplicationContinuationRead(BaseModel):
     step: Literal["details", "car", "review"]
     # Set only when the step is a part to send again.
     changes_reason: str | None
+    # Set only when the Details are asked for again; everything else sent stays (D243).
+    details_to_send: DetailsToSendRead | None
     # The fleet that is paid for this applicant's jobs; null when they are paid.
     fleet_name: str | None
     # They may still say they don't drive for it.
@@ -55,41 +69,14 @@ class ApplicantStoredFileRead(BaseModel):
     scan_status: str
 
 
-class PersonPayeeCaptureCreate(BaseModel):
+class PersonPayeePartsCreate(BaseModel):
+    """The person's ID, bank details and agreement. The service says which are needed."""
+
     model_config = ConfigDict(extra="forbid")
 
     client_request_id: UUID
-    nin: SecretStr = Field(repr=False)
-    # All three, or none from a driver in a fleet, whose fleet is paid (D235).
-    account_name: SecretStr | None = Field(default=None, repr=False)
-    account_number: SecretStr | None = Field(default=None, repr=False)
-    bank_code: SecretStr | None = Field(default=None, repr=False)
-    driver_license_file_id: UUID
-    driver_photo_file_id: UUID
-    agreement_version: str = Field(max_length=32)
-    agreement_accepted: bool
-    account_name_confirmed: bool = False
-    bank_check_receipt: SecretStr | None = Field(default=None, repr=False)
-
-    @field_validator("nin")
-    @classmethod
-    def validate_nin(cls, value: SecretStr) -> SecretStr:
-        plaintext = value.get_secret_value()
-        if len(plaintext) != 11 or not plaintext.isascii() or not plaintext.isdigit():
-            raise ValueError("NIN must contain exactly 11 ASCII digits")
-        return value
-
-
-class PersonPayeeSubmissionCreate(PersonPayeeCaptureCreate):
-    application_access_token: SecretStr = Field(repr=False)
-
-
-class PersonPayeeRenewalCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    client_request_id: UUID
-    expected_submission_id: UUID
     nin: SecretStr | None = Field(default=None, repr=False)
+    # All three, or none from a driver in a fleet, whose fleet is paid (D235).
     account_name: SecretStr | None = Field(default=None, repr=False)
     account_number: SecretStr | None = Field(default=None, repr=False)
     bank_code: SecretStr | None = Field(default=None, repr=False)
@@ -101,7 +88,25 @@ class PersonPayeeRenewalCreate(BaseModel):
     @field_validator("nin")
     @classmethod
     def validate_nin(cls, value: SecretStr | None) -> SecretStr | None:
-        return PersonPayeeCaptureCreate.validate_nin(value) if value is not None else None
+        if value is None:
+            return None
+        plaintext = value.get_secret_value()
+        if len(plaintext) != 11 or not plaintext.isascii() or not plaintext.isdigit():
+            raise ValueError("NIN must contain exactly 11 ASCII digits")
+        return value
+
+
+class PersonPayeeSubmissionCreate(PersonPayeePartsCreate):
+    """An applicant's Details by their link: everything the first time, then the parts
+    asked for again."""
+
+    application_access_token: SecretStr = Field(repr=False)
+    account_name_confirmed: bool = False
+    bank_check_receipt: SecretStr | None = Field(default=None, repr=False)
+
+
+class PersonPayeeRenewalCreate(PersonPayeePartsCreate):
+    expected_submission_id: UUID
 
 
 class DocumentReviewRead(BaseModel):

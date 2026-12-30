@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { DetailsToSend } from "@/lib/apply/continuation";
 import { PersonPayeeForm } from "./person-payee-form";
 
 const ACCESS_TOKEN = "application-access-capability-secret";
@@ -57,7 +58,9 @@ describe("PersonPayeeForm", () => {
 
   it("uploads two private files and records consent, waits for clean scans and never echoes identity", async () => {
     const onSent = vi.fn();
-    render(<PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} onSent={onSent} />);
+    render(
+      <PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} toSend={null} onSent={onSent} />,
+    );
     expect(screen.queryByLabelText("Signed agreement")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Code from your email")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Read the full agreement" })).toHaveAttribute(
@@ -114,7 +117,14 @@ describe("PersonPayeeForm", () => {
 
   it("asks a fleet's driver for no bank details and sends none", async () => {
     const onSent = vi.fn();
-    render(<PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName="Eko Cabs" onSent={onSent} />);
+    render(
+      <PersonPayeeForm
+        accessToken={ACCESS_TOKEN}
+        fleetName="Eko Cabs"
+        toSend={null}
+        onSent={onSent}
+      />,
+    );
     expect(screen.getByRole("heading", { name: "Your ID" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Bank details" })).toBeNull();
     fireEvent.change(screen.getByLabelText("NIN (11 digits)"), {
@@ -135,7 +145,14 @@ describe("PersonPayeeForm", () => {
   });
 
   it("hides the NIN until its eye is pressed, and never asks the browser to save it", () => {
-    render(<PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} onSent={vi.fn()} />);
+    render(
+      <PersonPayeeForm
+        accessToken={ACCESS_TOKEN}
+        fleetName={null}
+        toSend={null}
+        onSent={vi.fn()}
+      />,
+    );
     const nin = screen.getByLabelText("NIN (11 digits)");
     expect(nin).toHaveAttribute("type", "password");
     expect(nin).toHaveAttribute("autocomplete", "off");
@@ -145,7 +162,14 @@ describe("PersonPayeeForm", () => {
   });
 
   it("says the first thing wrong, from the top down, and goes to it", async () => {
-    render(<PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} onSent={vi.fn()} />);
+    render(
+      <PersonPayeeForm
+        accessToken={ACCESS_TOKEN}
+        fleetName={null}
+        toSend={null}
+        onSent={vi.fn()}
+      />,
+    );
     await screen.findByRole("option", { name: "GTBank" });
     const send = () => fireEvent.click(screen.getByRole("button", { name: "Send my details" }));
     const nin = screen.getByLabelText("NIN (11 digits)");
@@ -184,5 +208,80 @@ describe("PersonPayeeForm", () => {
     expect(
       vi.mocked(fetch).mock.calls.some(([url]) => /upload|person-payee/.test(String(url))),
     ).toBe(false);
+  });
+
+  it.each([
+    [{ documents: ["driver_photo"], nin: false, bank: false, agreement: false }, ["Photo of you"]],
+    [
+      { documents: ["driver_license"], nin: false, bank: false, agreement: true },
+      ["Driving licence", "I agree"],
+    ],
+    [{ documents: [], nin: true, bank: false, agreement: false }, ["NIN (11 digits)"]],
+    [{ documents: [], nin: false, bank: true, agreement: false }, ["Bank"]],
+  ] as [DetailsToSend, string[]][])("asks only for what staff ticked: %o", (toSend, asked) => {
+    render(
+      <PersonPayeeForm
+        accessToken={ACCESS_TOKEN}
+        fleetName={null}
+        toSend={toSend}
+        onSent={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByText("Send only what we ask for here. We keep the rest as you sent it."),
+    ).toBeInTheDocument();
+    for (const label of ["NIN (11 digits)", "Bank", "Driving licence", "Photo of you", "I agree"])
+      expect(Boolean(screen.queryByLabelText(label)), label).toBe(asked.includes(label));
+  });
+
+  it("sends only the photo when only the photo was asked for", async () => {
+    const onSent = vi.fn();
+    render(
+      <PersonPayeeForm
+        accessToken={ACCESS_TOKEN}
+        fleetName={null}
+        toSend={{ documents: ["driver_photo"], nin: false, bank: false, agreement: false }}
+        onSent={onSent}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Send my details" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Add a photo of you.");
+    fireEvent.change(screen.getByLabelText("Photo of you"), {
+      target: { files: [new File(["photo"], "photo.png", { type: "image/png" })] },
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Send my details" }));
+    await waitFor(() => expect(onSent).toHaveBeenCalled());
+    const sent = vi
+      .mocked(fetch)
+      .mock.calls.find(([url]) => url === "/api/apply/onboarding/person-payee")!;
+    expect(Object.keys(JSON.parse(String(sent[1]!.body))).sort()).toEqual([
+      "application_access_token",
+      "client_request_id",
+      "driver_photo_file_id",
+    ]);
+  });
+
+  it("clears a part's message when that part changes, and not before", async () => {
+    render(
+      <PersonPayeeForm
+        accessToken={ACCESS_TOKEN}
+        fleetName={null}
+        toSend={null}
+        onSent={vi.fn()}
+      />,
+    );
+    await screen.findByRole("option", { name: "GTBank" });
+    const send = () => fireEvent.click(screen.getByRole("button", { name: "Send my details" }));
+    const nin = screen.getByLabelText("NIN (11 digits)");
+    send();
+    fireEvent.click(screen.getByLabelText("I agree"));
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    fireEvent.change(nin, { target: { value: "12345678901" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    send();
+    expect(screen.getByRole("alert")).toHaveTextContent(/^Choose your bank/);
+    fireEvent.change(screen.getByLabelText("Bank"), { target: { value: "058" } });
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

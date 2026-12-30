@@ -6,7 +6,6 @@ import {
   applicationSentText,
   CONTACT_FIELDS,
   joiningFleetText,
-  type ContactField,
 } from "@web/lib/apply/application-rules";
 import { applicationSteps } from "@web/lib/apply/continuation";
 import type { District } from "@web/lib/driver/usual-areas";
@@ -72,7 +71,13 @@ export function DriverApplicationForms({
     phone: useRef<TextInputInstance>(null),
   };
   const areas = useRef<ViewInstance>(null);
-  const set = (name: ContactField) => (value: string) => setValues((current) => ({ ...current, [name]: value }));
+  /** The field's own message goes with the change, and so does the answer to the last send. */
+  const set =
+    <N extends keyof typeof EMPTY>(name: N) =>
+    (value: (typeof EMPTY)[N]) => {
+      setValues((current) => ({ ...current, [name]: value }));
+      setState(({ fieldErrors }) => ({ fieldErrors: { ...fieldErrors, [name]: undefined } }));
+    };
 
   const newLink = () => navigation.navigate("Apply", { step: "details" });
 
@@ -174,7 +179,7 @@ export function DriverApplicationForms({
         <View ref={areas} collapsable={false}>
           <UsualAreasField
             chosen={values.usual_areas}
-            onChange={(usual_areas) => setValues((current) => ({ ...current, usual_areas }))}
+            onChange={set("usual_areas")}
             error={state.fieldErrors?.usual_areas}
           />
         </View>
@@ -234,7 +239,10 @@ export function NewLinkForm() {
       <Field
         label="Email you applied with"
         value={email}
-        onChangeText={setEmail}
+        onChangeText={(value) => {
+          setEmail(value);
+          setState({});
+        }}
         keyboardType="email-address"
         autoCapitalize="none"
         autoCorrect={false}

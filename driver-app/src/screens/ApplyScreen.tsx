@@ -265,10 +265,17 @@ export function ApplicationJourney({
               key={current.generation}
               accessToken={current.token}
               fleetName={current.fleet_name}
+              toSend={current.details_to_send}
               onSent={onSent}
             />
           ) : (
-            <VehicleForm key={current.generation} accessToken={current.token} cars={current.cars} onSent={onSent} />
+            <VehicleForm
+              key={current.generation}
+              accessToken={current.token}
+              cars={current.cars}
+              fleetName={current.fleet_name}
+              onSent={onSent}
+            />
           )}
         </Panel>
       )}

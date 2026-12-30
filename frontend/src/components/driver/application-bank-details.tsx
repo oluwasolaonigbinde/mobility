@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BankPicker } from "./bank-picker";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -45,7 +45,14 @@ export function bankField(form: HTMLFormElement): HTMLElement | null {
 
 /** The bank account and its name check: an applicant's by their access token, and with
  * null the signed-in fleet owner's. */
-export function ApplicationBankDetails({ accessToken }: { accessToken: string | null }) {
+export function ApplicationBankDetails({
+  accessToken,
+  onChanged,
+}: {
+  accessToken: string | null;
+  /** The account, its check or its confirmation changed. Keep it stable. */
+  onChanged: () => void;
+}) {
   const [bank, setBank] = useState("");
   const [number, setNumber] = useState("");
   const [check, setCheck] = useState<Check>();
@@ -106,6 +113,9 @@ export function ApplicationBankDetails({ accessToken }: { accessToken: string | 
       generation.current += 1;
     };
   }, [bank, number, accessToken, attempt]);
+  // The check and its confirmation are no field of the form, so its own change event misses them.
+  // Before the next press can be read, so it never clears that press's own message.
+  useLayoutEffect(onChanged, [bank, number, check, confirmed, error, onChanged]);
   return (
     <section className="grid gap-5" aria-label="Bank details" data-feedback-private>
       <div className="grid gap-5 sm:grid-cols-2 sm:items-end">

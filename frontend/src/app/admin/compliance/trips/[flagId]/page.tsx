@@ -5,13 +5,8 @@ import { ActionDialog, DialogField } from "@/components/staff/action-dialog";
 import { Chip } from "@/components/staff/chips";
 import { RecordHeader } from "@/components/staff/record-header";
 import { RecordUnavailable } from "@/components/staff/record-unavailable";
-import {
-  ActionBar,
-  Facts,
-  Panel,
-  QueuePosition,
-  ReviewLayout,
-} from "@/components/staff/review-layout";
+import { ActionBar } from "@/components/staff/action-bar";
+import { Facts, Panel, QueuePosition, ReviewLayout } from "@/components/staff/review-layout";
 import { Unavailable } from "@/components/staff/states";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";

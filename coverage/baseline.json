@@ -6,12 +6,12 @@
   },
   "critical": {
     "backend": {
-      "branch_covered": 7449,
-      "branch_percent": 87.8834,
-      "branch_total": 8476,
-      "line_covered": 35406,
-      "line_percent": 96.225,
-      "line_total": 36795,
+      "branch_covered": 7484,
+      "branch_percent": 87.9229,
+      "branch_total": 8512,
+      "line_covered": 35483,
+      "line_percent": 96.2329,
+      "line_total": 36872,
       "paths": [
         "app/__init__.py",
         "app/adapters/banks.py",
@@ -359,12 +359,12 @@
       ]
     },
     "frontend": {
-      "branch_covered": 13263,
-      "branch_percent": 91.7093,
-      "branch_total": 14462,
-      "line_covered": 12115,
-      "line_percent": 96.1279,
-      "line_total": 12603,
+      "branch_covered": 13317,
+      "branch_percent": 91.7718,
+      "branch_total": 14511,
+      "line_covered": 12161,
+      "line_percent": 96.1496,
+      "line_total": 12648,
       "paths": [
         "frontend/src/app/.well-known/assetlinks.json/route.ts",
         "frontend/src/app/admin/administration/(tabs)/activity/page.tsx",
@@ -734,6 +734,7 @@
         "frontend/src/components/shell/advertiser-shell.tsx",
         "frontend/src/components/shell/brand-wordmark.tsx",
         "frontend/src/components/shell/sidebar-nav.tsx",
+        "frontend/src/components/staff/action-bar.tsx",
         "frontend/src/components/staff/action-dialog.tsx",
         "frontend/src/components/staff/activity-list.tsx",
         "frontend/src/components/staff/auto-apply-form.tsx",
@@ -789,6 +790,7 @@
         "frontend/src/components/ui/steps.tsx",
         "frontend/src/components/ui/tabs.tsx",
         "frontend/src/components/ui/use-focus-first-error.ts",
+        "frontend/src/components/ui/use-standing-answer.ts",
         "frontend/src/fonts/families/archivo.ts",
         "frontend/src/fonts/families/big-shoulders.ts",
         "frontend/src/fonts/families/ibm-plex-mono.ts",
@@ -944,29 +946,28 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "1a2b3e0c663d6bef7ea51e0ccd796cf38668b1bacca4f773f0ac42bb1e7ee5bf",
+  "eligible_inventory_sha256": "fd7386a56175aeaf02e7fc305ddcb2ff15dec61ea659f1d66427314c2a3343c5",
   "global": {
-    "branch_covered": 20712,
-    "branch_percent": 90.2956,
-    "branch_total": 22938,
-    "line_covered": 47521,
-    "line_percent": 96.2003,
-    "line_total": 49398
+    "branch_covered": 20801,
+    "branch_percent": 90.3488,
+    "branch_total": 23023,
+    "line_covered": 47644,
+    "line_percent": 96.2116,
+    "line_total": 49520
   },
   "policy_sha256": "eb581ab9abe0f9a4b4a7f8c249de642d5a6ea7a5429ca5cc3847da216ca80f8a",
   "refresh": {
     "inventory_changes": {
       "added": [
-        "frontend/src/components/auth/street-backdrop.tsx"
+        "frontend/src/components/staff/action-bar.tsx",
+        "frontend/src/components/ui/use-standing-answer.ts"
       ],
-      "removed": [
-        "frontend/src/app/login/login-backdrop.tsx"
-      ]
+      "removed": []
     },
-    "previous_baseline_sha256": "14c21ddded74b3856a7178155af17e27903dffc8149d4bf2ddd37940406dfe6c",
-    "reason": "REQ-434: the sign-in backdrop moved to frontend/src/components/auth/street-backdrop.tsx and is shared by every signed-out page; figures from PR #149 CI run 52772024717 on 5271d99c"
+    "previous_baseline_sha256": "2b64874592057b3c18cc399913a1be211501f3b15b91d5a1104f0b4f00196b2f",
+    "reason": "REQ-436: new files action-bar.tsx and use-standing-answer.ts"
   },
-  "source_parent_sha": "d62900ac3ee2d0bac65a5c48db7ee387c8e64f3a",
-  "source_sha256": "5265086baf0dfc8eebea17a83f34b13420ef50e8e62ff3951f96b12d56dfc45c",
+  "source_parent_sha": "69aee13f7f7f90f6641f8ea3932df7a6eac4e80c",
+  "source_sha256": "25dff98f1943331e010bf59574bb4b964faa0fc5ca2e52358130aabd855544c3",
   "version": 3
 }

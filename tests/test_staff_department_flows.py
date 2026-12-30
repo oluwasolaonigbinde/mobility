@@ -78,6 +78,7 @@ from app.services.route_replay import route_replay_config_fingerprint
 from app.services.trip_analytics import analytics_output_fingerprint
 from app.services.trip_evidence import manifest_root
 
+CORRECTED_NIN = "10987654321"
 DEPARTMENTS = ("super_admin", "operations", "compliance", "finance", "customer_service")
 
 
@@ -307,12 +308,15 @@ def _onboard_driver(client, maker, settings, staff, *, staff_added=False) -> Sim
     assert people.json()["items"][0]["waiting_since"] is not None
 
     # Compliance asks for changes with the real payloads (B13, R4): the person
-    # leaves Reviews, the applicant resubmits, and they come back (after
-    # Finance checks the newly entered bank details).
+    # leaves Reviews, the applicant corrects that part, and they come back (after
+    # Finance checks new bank details).
     person_path = (
         f"/api/v1/admin/drivers/{application.driver_profile_id}/documents/person-payee-decision"
     )
-    for reason in ("identity_mismatch", "bank_account_mismatch"):
+    for reason, corrected in (
+        ("identity_mismatch", {"nin": CORRECTED_NIN}),
+        ("bank_account_mismatch", {"account_name": "Person P. Driver"}),
+    ):
         asked = client.post(
             person_path,
             headers=staff["compliance"],
@@ -338,22 +342,26 @@ def _onboard_driver(client, maker, settings, staff, *, staff_added=False) -> Sim
             "/api/v1/auth/driver-onboarding/person-payee",
             json=_person_payee_payload(
                 _current_access_token(maker, settings, application), person_files, client
-            ),
+            )
+            | corrected,
         )
         assert resubmitted.status_code == 201, (reason, resubmitted.text)
         renewed = asyncio.run(current()).bank_account_version_id
-        # Every resubmission enters the bank details again, so Finance checks the
-        # new version before Compliance sees the person.
-        assert renewed != version
-        assert _bank_check_list(client, staff["finance"]) == [str(application.driver_profile_id)]
-        assert _waiting(client, staff["compliance"])["people"] == 0
-        rechecked = client.post(
-            f"/api/v1/admin/payees/bank-account-versions/{renewed}/payout-verification",
-            headers=staff["finance"],
-            json={"verification_reference": f"flow-provider-check-{renewed.hex}"},
-        )
-        assert rechecked.status_code == 200, rechecked.text
-        version = renewed
+        # New bank details are a new version, which Finance checks before Compliance
+        # sees the person; a corrected NIN keeps the checked account (D243).
+        assert (renewed != version) is (reason == "bank_account_mismatch")
+        if renewed != version:
+            assert _bank_check_list(client, staff["finance"]) == [
+                str(application.driver_profile_id)
+            ]
+            assert _waiting(client, staff["compliance"])["people"] == 0
+            rechecked = client.post(
+                f"/api/v1/admin/payees/bank-account-versions/{renewed}/payout-verification",
+                headers=staff["finance"],
+                json={"verification_reference": f"flow-provider-check-{renewed.hex}"},
+            )
+            assert rechecked.status_code == 200, rechecked.text
+            version = renewed
         people = client.get(
             "/api/v1/admin/drivers", headers=staff["compliance"], params={"review": "person"}
         )
@@ -370,7 +378,7 @@ def _onboard_driver(client, maker, settings, staff, *, staff_added=False) -> Sim
     nin = client.post(nin_path, headers=staff["compliance"], json=reveal_purpose)
     account = client.post(bank_path, headers=staff["compliance"], json=reveal_purpose)
     assert nin.status_code == account.status_code == 200, (nin.text, account.text)
-    assert nin.json()["nin"] == NIN
+    assert nin.json()["nin"] == CORRECTED_NIN
     # M5: Compliance's bank reveal is only for the pending decision's exact version.
     _refused(client.post(bank_path, headers=staff["compliance"], json={"purpose": "payout_review"}))
     other_version = _other_drivers_bank_version(maker)
@@ -421,7 +429,7 @@ def _onboard_driver(client, maker, settings, staff, *, staff_added=False) -> Sim
             response = client.get(path, headers=staff[department], params=params)
             assert response.status_code == 200, (department, path, response.text)
             text = response.text
-            assert NIN not in text, (department, path)
+            assert NIN not in text and CORRECTED_NIN not in text, (department, path)
             assert "0123456789" not in text, (department, path)
             assert "/download" not in text and "://" not in text, (department, path)
 
@@ -543,7 +551,8 @@ def _onboard_driver(client, maker, settings, staff, *, staff_added=False) -> Sim
             "admin.driver_application.created" if staff_added else "auth.driver_application.created"
         ) in actions
         assert not actions & {"admin.kyc.nin_read", "admin.bank_account.read", "stored_file.read"}
-        assert NIN not in activity.text and "0123456789" not in activity.text
+        for private in (NIN, CORRECTED_NIN, "0123456789"):
+            assert private not in activity.text
         assert "/download" not in activity.text
     return SimpleNamespace(
         user_id=application.user_id,

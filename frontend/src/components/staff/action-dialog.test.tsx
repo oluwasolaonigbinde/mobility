@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
+import { ActionBar } from "./action-bar";
 import { ActionDialog, DialogField, MoreMenu } from "./action-dialog";
 import { ToastProvider } from "./toast";
 
@@ -263,4 +264,44 @@ it("a long form keeps what is wrong beside its buttons, where the person pressed
   expect(foot).toHaveClass("staff-dialog-foot");
   expect(within(foot).getByRole("button", { name: "Save" })).toBeVisible();
   expect(action).not.toHaveBeenCalled();
+});
+
+it("keeps every decision out of reach from a decision until the next page is open", async () => {
+  let opened: () => void = () => {};
+  // Like the router's own, a transition that lasts until the next page is ready.
+  router.push.mockReturnValue(new Promise<void>((resolve) => (opened = resolve)));
+  const action = vi
+    .fn()
+    .mockResolvedValueOnce({ error: "Try again." })
+    .mockResolvedValueOnce({ done: "Approved" });
+  render(
+    <ToastProvider>
+      <ActionBar>
+        <ActionDialog label="Ask for changes" title="Ask?" confirmLabel="Send" action={vi.fn()} />
+        <ActionDialog
+          label="Approve"
+          title="Approve Ada?"
+          confirmLabel="Yes, approve"
+          action={action}
+          next="/admin/compliance/next"
+        />
+      </ActionBar>
+    </ToastProvider>,
+  );
+  const bar = within(screen.getByRole("region", { name: "Decision" }));
+  const buttons = () => [
+    bar.getByRole("button", { name: "Ask for changes" }),
+    bar.getByRole("button", { name: "Approve" }),
+  ];
+  await userEvent.click(bar.getByRole("button", { name: "Approve" }));
+  await userEvent.click(screen.getByRole("button", { name: "Yes, approve" }));
+  // A refusal decides nothing: both stay.
+  expect(await screen.findByRole("alert")).toHaveTextContent("Try again.");
+  for (const button of buttons()) expect(button).toBeEnabled();
+  await userEvent.click(screen.getByRole("button", { name: "Yes, approve" }));
+  expect(await screen.findByText("Approved")).toBeInTheDocument();
+  expect(router.push).toHaveBeenCalledWith("/admin/compliance/next");
+  for (const button of buttons()) expect(button).toBeDisabled();
+  await act(async () => opened());
+  for (const button of buttons()) expect(button).toBeEnabled();
 });

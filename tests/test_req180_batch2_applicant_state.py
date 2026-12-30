@@ -139,7 +139,7 @@ def test_details_first_both_rejections_are_corrected_on_the_first_link(
     db_client, db_sessionmaker, settings
 ):
     token, application, admin = _applicant_with_details(
-        db_client, db_sessionmaker, settings, suffix="details-first"
+        db_client, db_sessionmaker, settings, suffix="details-first", nin="10987654321"
     )
     car, files = _send_car(
         db_client, db_sessionmaker, application=application, token=token, suffix="details-first"
@@ -177,7 +177,7 @@ def test_car_first_then_details_rejected_leads_back_to_the_details(
     db_client, db_sessionmaker, settings
 ):
     token, application, admin = _applicant_with_details(
-        db_client, db_sessionmaker, settings, suffix="car-first"
+        db_client, db_sessionmaker, settings, suffix="car-first", nin="10987654321"
     )
     car, files = _send_car(
         db_client, db_sessionmaker, application=application, token=token, suffix="car-first"

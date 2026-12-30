@@ -114,3 +114,15 @@ it("says why registering failed and leaves the form to try again", async () => {
   );
   expect(screen.getByRole("button", { name: "Register" })).toBeEnabled();
 });
+
+it("clears a message once it is dealt with", async () => {
+  register.mockResolvedValue({
+    fieldErrors: { email: "Enter a valid email address.", phone: "Enter your number." },
+  });
+  render(<RegisterCompanyPage />);
+  await userEvent.click(screen.getByRole("button", { name: "Register" }));
+  expect(await screen.findByText("Enter a valid email address.")).toBeVisible();
+  await userEvent.type(screen.getByLabelText("Email"), "ada@sunrise.example");
+  expect(screen.queryByText("Enter a valid email address.")).toBeNull();
+  expect(screen.getByText("Enter your number.")).toBeVisible();
+});

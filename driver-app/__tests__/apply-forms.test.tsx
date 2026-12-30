@@ -19,6 +19,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { useState, type ReactElement } from "react";
 import { ScrollView, Text, TextInput } from "react-native";
 import { ApiError } from "@web/lib/api/errors";
+import type { DetailsToSend } from "@web/lib/apply/continuation";
 import { FullAgreement } from "../src/components/driver/DriverAgreement";
 import { purgeTempFiles, setTempFileSystem, trackTempFile } from "../src/jobs/temp-files";
 import { setLogSink } from "../src/log/logger";
@@ -226,6 +227,18 @@ describe("Your contact details (website actions.ts, application-forms.tsx)", () 
     expect(publicApi.POST).not.toHaveBeenCalled();
   });
 
+  it("clears each message once its field changes", async () => {
+    await show(step1);
+    await fill({ "Full name": "Ada Driver", Email: "ada@" });
+    await fireEvent.press(screen.getByRole("button", { name: "Send application" }));
+    expect(await screen.findByText("Enter a valid email address.")).toBeTruthy();
+    await fill({ Email: "ada@example.com" });
+    expect(screen.queryByText("Enter a valid email address.")).toBeNull();
+    expect(screen.getByText("Choose at least one area you usually drive in.")).toBeTruthy();
+    await tick("Jabi");
+    expect(screen.queryByText("Choose at least one area you usually drive in.")).toBeNull();
+  });
+
   it("refuses an application with no area ticked before calling the API", async () => {
     await show(step1);
     await fill({ Email: "driver@example.com", "Full name": "Driver Name" });
@@ -315,6 +328,8 @@ describe("Email me a link (website requestDriverOnboardingAccessAction, NewLinkF
     await fireEvent.press(screen.getByRole("button", { name: "Email me a link" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Enter a valid email address.");
     expect(publicApi.POST).not.toHaveBeenCalled();
+    await fireEvent.changeText(screen.getByLabelText("Email you applied with"), "ada@example.com");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("refuses an application with fixed text when email is off", async () => {
@@ -366,7 +381,7 @@ describe("Which car (website car-chooser.tsx)", () => {
   it("preselects the only car", async () => {
     publicApi.POST.mockResolvedValue({ data: { status: "pending_review" } });
     upload.mockImplementation(async (_token: string, file: PickedDocument) => `${file.name}-id`);
-    await show(<UntilSent form={(sent) => <VehicleForm accessToken="access" cars={[cars[0]!]} onSent={sent} />} />);
+    await show(<UntilSent form={(sent) => <VehicleForm accessToken="access" fleetName={null} cars={[cars[0]!]} onSent={sent} />} />);
     expect(screen.getByRole("radio", { name: "ABC-123-XY" }).props.accessibilityState).toMatchObject({ checked: true });
     for (const label of ["Registration papers", "Insurance certificate", "Photo of the car"]) await choose(label);
     await fireEvent.changeText(screen.getByLabelText("Year (2010 or newer)"), "2015");
@@ -377,7 +392,7 @@ describe("Which car (website car-chooser.tsx)", () => {
   });
 
   it("fills in the chosen car's plate, and clears it for a different car", async () => {
-    await show(<VehicleForm accessToken="access" cars={cars} onSent={() => undefined} />);
+    await show(<VehicleForm accessToken="access" fleetName={null} cars={cars} onSent={() => undefined} />);
     const plate = () => screen.getByLabelText("Plate number");
     expect(plate()).toHaveDisplayValue("");
     expect(screen.getByText(/^If you change your car or its papers/)).toBeTruthy();
@@ -387,8 +402,29 @@ describe("Which car (website car-chooser.tsx)", () => {
     expect(plate()).toHaveDisplayValue("");
   });
 
+  it("tells a fleet's driver whose name the papers carry", async () => {
+    await show(<VehicleForm accessToken="access" fleetName="Eko Cabs" cars={[]} onSent={() => undefined} />);
+    expect(screen.getByText("The registration papers must be in the name of Eko Cabs.")).toBeTruthy();
+  });
+
+  it("clears a part's message when that part changes, and not before", async () => {
+    await show(<VehicleForm accessToken="access" fleetName={null} cars={cars} onSent={() => undefined} />);
+    expect(screen.queryByText(/must be in the name of/)).toBeNull();
+    const send = () => fireEvent.press(screen.getByRole("button", { name: "Send my car" }));
+    await send();
+    expect(screen.getByRole("alert")).toHaveTextContent("Choose the car you are updating.");
+    await fireEvent.changeText(screen.getByLabelText("Colour (optional)"), "Red");
+    expect(screen.getByRole("alert")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("radio", { name: "A different car" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    await send();
+    expect(screen.getByRole("alert")).toHaveTextContent(/^Enter your plate number/);
+    await fireEvent.changeText(screen.getByLabelText("Plate number"), "ABJ-714-KM");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("says nothing about changing a car to someone sending their first", async () => {
-    await show(<VehicleForm accessToken="access" cars={[]} onSent={() => undefined} />);
+    await show(<VehicleForm accessToken="access" fleetName={null} cars={[]} onSent={() => undefined} />);
     expect(screen.queryByText(/If you change your car/)).toBeNull();
   });
 
@@ -591,7 +627,7 @@ describe("Your ID and bank details (website person-payee-form.tsx)", () => {
   it("uploads two private files and records consent, waits for clean scans and never echoes identity", async () => {
     upload.mockImplementation(actualUpload);
     answer();
-    await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} onSent={sent} />} />);
+    await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} toSend={null} onSent={sent} />} />);
     expect(screen.queryByLabelText("Signed agreement")).toBeNull();
     expect(screen.queryByLabelText("Code from your email")).toBeNull();
     expect(screen.getByRole("link", { name: "Read the full agreement" })).toBeTruthy();
@@ -633,7 +669,7 @@ describe("Your ID and bank details (website person-payee-form.tsx)", () => {
   it("asks a fleet's driver for no bank details and sends none", async () => {
     upload.mockResolvedValue("file-id");
     answer();
-    await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName="Eko Cabs" onSent={sent} />} />);
+    await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName="Eko Cabs" toSend={null} onSent={sent} />} />);
     expect(screen.getByText("We don't need your bank details. We keep your details private.")).toBeTruthy();
     expect(screen.queryByLabelText("Account number (10 digits)")).toBeNull();
     await fireEvent.changeText(screen.getByLabelText("NIN (11 digits)"), "12345678901");
@@ -647,9 +683,52 @@ describe("Your ID and bank details (website person-payee-form.tsx)", () => {
       expect(init.body).not.toHaveProperty(field);
   });
 
+  it("asks only for what staff ticked, and sends nothing else", async () => {
+    upload.mockResolvedValue("file-id");
+    answer();
+    const toSend: DetailsToSend = { documents: ["driver_photo"], nin: false, bank: false, agreement: false };
+    await show(
+      <UntilSent
+        form={(sent) => <PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} toSend={toSend} onSent={sent} />}
+      />,
+    );
+    expect(screen.getByText("Send only what we ask for here. We keep the rest as you sent it.")).toBeTruthy();
+    for (const label of ["NIN (11 digits)", "Account number (10 digits)", "I agree"])
+      expect(screen.queryByLabelText(label)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Choose file: Driving licence" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Send my details" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Add a photo of you.");
+    await choose("Photo of you");
+    expect(screen.queryByRole("alert")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Send my details" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Sent");
+    const [, init] = publicApi.POST.mock.calls.find(([path]) => path === "/api/v1/auth/driver-onboarding/person-payee")!;
+    expect(init.body).toEqual({
+      application_access_token: ACCESS_TOKEN,
+      client_request_id: expect.any(String),
+      driver_photo_file_id: "file-id",
+      account_name_confirmed: false,
+    });
+  });
+
+  it("clears a part's message when that part changes, and not before", async () => {
+    answer();
+    await show(<PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} toSend={null} onSent={() => undefined} />);
+    const send = () => fireEvent.press(screen.getByRole("button", { name: "Send my details" }));
+    await send();
+    await fireEvent.press(screen.getByLabelText("I agree"));
+    expect(screen.getByRole("alert")).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("NIN (11 digits)"), "12345678901");
+    expect(screen.queryByRole("alert")).toBeNull();
+    await send();
+    expect(screen.getByRole("alert")).toHaveTextContent(/^Choose your bank/);
+    await fireEvent.changeText(screen.getByLabelText("Account number (10 digits)"), "0123456789");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("says the first thing wrong, from the top down, before any upload", async () => {
     answer();
-    await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} onSent={sent} />} />);
+    await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} toSend={null} onSent={sent} />} />);
     const refused = async (message: string) => {
       await fireEvent.press(screen.getByRole("button", { name: "Send my details" }));
       expect(await screen.findByRole("alert")).toHaveTextContent(message);
@@ -669,7 +748,7 @@ describe("Your ID and bank details (website person-payee-form.tsx)", () => {
 
   it("says each problem at its own part and goes there, every time it is said", async () => {
     answer();
-    const page = await showPage(<PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} onSent={() => undefined} />);
+    const page = await showPage(<PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} toSend={null} onSent={() => undefined} />);
     const send = () => fireEvent.press(screen.getByRole("button", { name: "Send my details" }));
     /** Whether the message stands before a later part of the form. */
     const before = (words: string) => {
@@ -701,7 +780,7 @@ describe("Your ID and bank details (website person-payee-form.tsx)", () => {
     publicApi.POST.mockResolvedValue({
       data: { outcome: "resolved", account_name: "TEST DRIVER", bank_check_receipt: "signed" },
     });
-    await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} onSent={sent} />} />);
+    await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} toSend={null} onSent={sent} />} />);
     await fireEvent.press(await screen.findByRole("button", { name: "Bank" }));
     await fireEvent.press(await screen.findByRole("radio", { name: "GTBank" }));
     await fireEvent.changeText(screen.getByLabelText("Account number (10 digits)"), "0123456789");
@@ -717,7 +796,7 @@ describe("Your ID and bank details (website person-payee-form.tsx)", () => {
 
   it("shows the full agreement in the app, over the form, without losing what was typed", async () => {
     answer();
-    await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} onSent={sent} />} />);
+    await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} toSend={null} onSent={sent} />} />);
     await fireEvent.changeText(screen.getByLabelText("NIN (11 digits)"), "12345678901");
     await fireEvent.press(screen.getByRole("link", { name: "Read the full agreement" }));
     expect(await screen.findByText("Version 2")).toBeTruthy();
@@ -727,7 +806,7 @@ describe("Your ID and bank details (website person-payee-form.tsx)", () => {
   });
 
   it("keeps the NIN out of autofill and hides it until its eye is pressed", async () => {
-    await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} onSent={sent} />} />);
+    await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} toSend={null} onSent={sent} />} />);
     const nin = screen.getByLabelText("NIN (11 digits)");
     expect(nin.props).toMatchObject({ secureTextEntry: true, autoComplete: "off", importantForAutofill: "no", maxLength: 11 });
     await fireEvent.press(screen.getByRole("button", { name: "Show NIN" }));
@@ -738,7 +817,7 @@ describe("Your ID and bank details (website person-payee-form.tsx)", () => {
   it("clears the NIN, bank details and files after a send", async () => {
     upload.mockImplementation(async (_token: string, file: PickedDocument) => `${file.name}-id`);
     answer();
-    await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} onSent={sent} />} />);
+    await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} toSend={null} onSent={sent} />} />);
     await fillDetails();
     const camera = await choose("Driving licence", phoneFile({ temporary: true, uri: "file:///cache/ImagePicker/l.jpg" }), "Take photo");
     await choose("Photo of you");
@@ -754,7 +833,7 @@ describe("Your ID and bank details (website person-payee-form.tsx)", () => {
 const cases = [
   {
     name: "details",
-    show: () => show(<UntilSent form={(sent) => <PersonPayeeForm accessToken="first-access" fleetName={null} onSent={sent} />} />),
+    show: () => show(<UntilSent form={(sent) => <PersonPayeeForm accessToken="first-access" fleetName={null} toSend={null} onSent={sent} />} />),
     files: ["Driving licence", "Photo of you"],
     field: "driver_license_file_id",
     path: "/api/v1/auth/driver-onboarding/person-payee",
@@ -762,7 +841,7 @@ const cases = [
   },
   {
     name: "car",
-    show: () => show(<UntilSent form={(sent) => <VehicleForm accessToken="first-access" cars={[]} onSent={sent} />} />),
+    show: () => show(<UntilSent form={(sent) => <VehicleForm accessToken="first-access" fleetName={null} cars={[]} onSent={sent} />} />),
     files: ["Registration papers", "Insurance certificate", "Photo of the car"],
     field: "registration_file_id",
     path: "/api/v1/auth/driver-onboarding/vehicle",
@@ -779,8 +858,9 @@ jest.mock("../src/screens/apply/ApplicationBankDetails", () => {
     ...actual,
     ApplicationBankDetails: (props: Parameters<typeof actual.ApplicationBankDetails>[0]) => {
       if (!mockFixedBank.on) return actual.ApplicationBankDetails(props);
+      const { onDetails } = props;
       useEffect(() => {
-        props.onDetails({
+        onDetails({
           ...actual.NO_BANK_DETAILS,
           bank_code: "058",
           account_number: "0123456789",
@@ -788,7 +868,7 @@ jest.mock("../src/screens/apply/ApplicationBankDetails", () => {
           bank_check_receipt: "receipt",
           bank_check_outcome: "unavailable",
         });
-      }, [props]);
+      }, [onDetails]);
       return null;
     },
   };
@@ -1001,7 +1081,7 @@ describe("leaving during a send (app only)", () => {
     mockFixedBank.on = true;
     const late = deferred<string>();
     upload.mockImplementationOnce(() => late.promise).mockResolvedValue("other-file");
-    const view = await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken="access" fleetName={null} onSent={sent} />} />);
+    const view = await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken="access" fleetName={null} toSend={null} onSent={sent} />} />);
     const camera = await choose("Driving licence", phoneFile({ temporary: true, uri: "file:///cache/ImagePicker/l.jpg" }), "Take photo");
     await choose("Photo of you");
     await fireEvent.changeText(screen.getByLabelText("NIN (11 digits)"), "12345678901");
@@ -1023,7 +1103,7 @@ describe("leaving during a send (app only)", () => {
       <UntilSent
         form={(sent) => (
           <VehicleForm
-            accessToken="access"
+            accessToken="access" fleetName={null}
             cars={[
               { vehicle_id: "car-a", plate_number: "CAR-A", status: "rejected" },
               { vehicle_id: "car-b", plate_number: "CAR-B", status: "rejected" },
@@ -1063,7 +1143,7 @@ describe("vehicle upload scope (website upload-retry.test.tsx)", () => {
       <UntilSent
         form={(sent) => (
           <VehicleForm
-            accessToken="access"
+            accessToken="access" fleetName={null}
             cars={[
               { vehicle_id: "car-a", plate_number: "CAR-A", status: "rejected" },
               { vehicle_id: "car-b", plate_number: "CAR-B", status: "rejected" },
@@ -1110,7 +1190,7 @@ describe("vehicle upload scope (website upload-retry.test.tsx)", () => {
   it("refuses a missing or pre-2010 year before any file is uploaded, then sends 2010", async () => {
     upload.mockImplementation(async (_token: string, file: PickedDocument) => `${file.name}-id`);
     publicApi.POST.mockResolvedValue({ data: { status: "pending_review" } });
-    await show(<UntilSent form={(sent) => <VehicleForm accessToken="access" cars={[]} onSent={sent} />} />);
+    await show(<UntilSent form={(sent) => <VehicleForm accessToken="access" fleetName={null} cars={[]} onSent={sent} />} />);
     for (const label of ["Registration papers", "Insurance certificate", "Photo of the car"]) await choose(label);
     await fireEvent.changeText(screen.getByLabelText("Plate number"), "ABJ-714-KM");
     for (const typed of ["", "2009"]) {
@@ -1127,7 +1207,7 @@ describe("vehicle upload scope (website upload-retry.test.tsx)", () => {
   });
 
   it("asks for a missing plate number first, before any file is uploaded", async () => {
-    const page = await showPage(<VehicleForm accessToken="access" cars={[]} onSent={() => undefined} />);
+    const page = await showPage(<VehicleForm accessToken="access" fleetName={null} cars={[]} onSent={() => undefined} />);
     await fireEvent.press(screen.getByRole("button", { name: "Send my car" }));
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.getByRole("alert")).toHaveTextContent("Enter your plate number as it appears on the car.");
@@ -1142,7 +1222,7 @@ describe("vehicle upload scope (website upload-retry.test.tsx)", () => {
   ])("says the server's %s at the plate number", async (code, message) => {
     upload.mockResolvedValue("file-id");
     publicApi.POST.mockRejectedValue(new ApiError(409, { code, message: "raw" }));
-    const page = await showPage(<VehicleForm accessToken="access" cars={[]} onSent={() => undefined} />);
+    const page = await showPage(<VehicleForm accessToken="access" fleetName={null} cars={[]} onSent={() => undefined} />);
     await fireEvent.changeText(screen.getByLabelText("Plate number"), "ABJ-714-KM");
     await fireEvent.changeText(screen.getByLabelText("Year (2010 or newer)"), "2015");
     for (const label of ["Registration papers", "Insurance certificate", "Photo of the car"]) await choose(label);
@@ -1154,7 +1234,7 @@ describe("vehicle upload scope (website upload-retry.test.tsx)", () => {
   it("sends the typed car details as the website does", async () => {
     upload.mockImplementation(async (_token: string, file: PickedDocument) => `${file.name}-id`);
     publicApi.POST.mockResolvedValue({ data: { status: "pending_review" } });
-    await show(<UntilSent form={(sent) => <VehicleForm accessToken="access" cars={[]} onSent={sent} />} />);
+    await show(<UntilSent form={(sent) => <VehicleForm accessToken="access" fleetName={null} cars={[]} onSent={sent} />} />);
     await fireEvent.changeText(screen.getByLabelText("Plate number"), "ABJ-714-KM");
     await fireEvent.changeText(screen.getByLabelText("Year (2010 or newer)"), "2015");
     await fireEvent.changeText(screen.getByLabelText("Make (optional)"), " Toyota ");

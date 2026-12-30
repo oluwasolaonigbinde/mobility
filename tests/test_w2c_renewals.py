@@ -150,12 +150,13 @@ def test_applicant_expired_document_requires_new_file_before_review(
     before_denial = asyncio.run(stored_state())
     retry_payload = {**payload, "client_request_id": str(uuid4())}
     same = client.post(route, json=retry_payload)
-    if undated:
+    if undated and vehicle:
         # An aggregate expiry does not invent an expiry for an accepted undated file.
         assert same.status_code == 201, same.text
         replacement_files = files
         pending = same
     else:
+        # A person's refusal that marks no part still needs one new file (D243).
         assert same.status_code == 422, same.text
         assert same.json()["error"]["code"] == (
             "VEHICLE_REPLACEMENTS_REQUIRED" if vehicle else "PERSON_PAYEE_REPLACEMENTS_REQUIRED"
