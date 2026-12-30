@@ -25,7 +25,7 @@ import {
   signIn,
   type Company,
 } from "./support/people";
-import { checkFleetBank, offerJob, review, runPaidCampaign, startJob } from "./support/staff";
+import { approveFitting, checkFleetBank, offerJob, review, runPaidCampaign } from "./support/staff";
 import {
   bankAnswers,
   clockMoves,
@@ -234,10 +234,7 @@ test("a fleet owner is paid every week for what the fleet's drivers drove", asyn
         await sendFittingPhotos(app, driver);
       }),
     );
-    for (const driver of [CHIDI, BISI]) {
-      await review(ada, "installations", driver.name);
-      await startJob(ada, campaign, driver.plate);
-    }
+    for (const driver of [CHIDI, BISI]) await approveFitting(ada, campaign, driver);
   });
 
   await test.step("both drive, and the owner sees each one's time and pay", async () => {

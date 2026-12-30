@@ -8,7 +8,7 @@ import {
   submitCampaign,
   type Campaign,
 } from "./advertiser";
-import { picture } from "./driver";
+import { picture, type Driver } from "./driver";
 import { act, type Company } from "./people";
 
 /** What Terrax Media's staff do, each on the page where they do it. */
@@ -102,10 +102,11 @@ export async function offerJob(page: Page, id: string, plate: string) {
   });
 }
 
-/** Starts the job of the car with this plate, once its photos are approved. */
-export async function startJob(page: Page, id: string, plate: string) {
+/** Approves the photos of a driver's fitted car, which starts the job by itself. */
+export async function approveFitting(page: Page, id: string, driver: Driver) {
+  await review(page, "installations", driver.name);
   await page.goto(campaignPage(id, "cars"));
-  await act(page.getByRole("row", { name: plate }), "Start job", "Start job");
+  await expect(page.getByRole("row", { name: driver.plate })).toContainText("Running");
 }
 
 /**
