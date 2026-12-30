@@ -7,6 +7,8 @@ on:
   schedule:
     - cron: "37 1 * * 4" # Thursdays 01:37 UTC, when no one is waiting for runners
   workflow_dispatch:
+  push: # while REQ-435 is being built
+    branches: [req435/journeys]
 
 permissions:
   contents: read
