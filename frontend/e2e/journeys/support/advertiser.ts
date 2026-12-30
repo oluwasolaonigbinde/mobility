@@ -14,8 +14,8 @@ export type Campaign = {
 };
 
 /** A Nigeria time so many days from now, as a date-and-time field takes it. */
-export const inDays = (days: number) =>
-  new Date(Date.now() + days * 86_400_000 + 3_600_000).toISOString().slice(0, 16);
+export const inDays = (days: number) => nigerianTime(Date.now() + days * 86_400_000);
+export const nigerianTime = (time: number) => new Date(time + 3_600_000).toISOString().slice(0, 16);
 
 /**
  * Where the area drawn below is: about 5.5 km each way round the middle of the map,

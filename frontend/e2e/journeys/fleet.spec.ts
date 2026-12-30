@@ -214,10 +214,9 @@ test("a fleet owner is paid every week for what the fleet's drivers drove", asyn
     expect(payment).toMatchObject({ status: "success", amount: 225_750_000 });
     expect((await repeatWebhook("charge.success", payment!.reference)).status).toBe(200);
     await ada.goto(`/admin/campaigns/${campaign}?tab=money`);
-    const money = ada
-      .getByRole("list", { name: "Campaign money" })
-      .or(ada.getByLabel("Campaign money"));
-    await expect(money.first()).toContainText(/Received\s*₦2,257,500/);
+    await expect(ada.getByRole("region", { name: "Campaign money" })).toContainText(
+      /Received\s*₦2,257,500/,
+    );
   });
 
   let phones: Page[] = [];

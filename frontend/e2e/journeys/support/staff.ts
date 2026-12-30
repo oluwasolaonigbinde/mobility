@@ -3,6 +3,7 @@ import {
   acceptQuotation,
   agreeToEarlierStart,
   inDays,
+  nigerianTime,
   payOnline,
   submitCampaign,
   type Campaign,
@@ -54,13 +55,16 @@ export async function openForDrivers(page: Page, id: string, limit: string, week
     await dialog.getByLabel("Driver pay limit (₦)").fill(limit);
     await dialog.getByLabel("Reason").fill("The invoice is paid");
   });
+  // Pay terms start in the future, and no job can be offered before they do.
+  const starts = Math.ceil((Date.now() + 10_000) / 60_000) * 60_000;
   await act(page, "Set pay terms", "Save pay terms", async (dialog) => {
     await dialog.getByLabel("Weekly amount (₦)").fill(weekly);
-    await dialog.getByLabel("Starts").fill(inDays(0));
+    await dialog.getByLabel("Starts").fill(nigerianTime(starts));
     await dialog.getByLabel("Reason").fill("The agreed weekly pay");
   });
   await page.goto(campaignPage(id));
   await act(page, "Start production", "Start production");
+  await page.waitForTimeout(Math.max(0, starts - Date.now()));
 }
 
 /**
