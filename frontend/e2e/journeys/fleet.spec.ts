@@ -136,7 +136,9 @@ test("a fleet owner is paid every week for what the fleet's drivers drove", asyn
 
       await checkFleetBank(ada, MUSA.company, account === ACCOUNT);
       if (account === ACCOUNT) break;
-      await musa.goto(await emailedLink(MUSA.email, "We couldn't confirm your fleet's bank account"));
+      await musa.goto(
+        await emailedLink(MUSA.email, "We couldn't confirm your fleet's bank account"),
+      );
       await musa.goto("/fleet");
       await expect(musa.getByText("We couldn't confirm your bank account.")).toBeVisible();
       await expect(joining).toHaveCount(0);
@@ -214,7 +216,9 @@ test("a fleet owner is paid every week for what the fleet's drivers drove", asyn
     expect(payment).toMatchObject({ status: "success", amount: 225_750_000 });
     expect((await repeatWebhook("charge.success", payment!.reference)).status).toBe(200);
     await ada.goto(`/admin/campaigns/${campaign}?tab=money`);
-    const money = ada.getByRole("list", { name: "Campaign money" }).or(ada.getByLabel("Campaign money"));
+    const money = ada
+      .getByRole("list", { name: "Campaign money" })
+      .or(ada.getByLabel("Campaign money"));
     await expect(money.first()).toContainText(/Received\s*₦2,257,500/);
   });
 
@@ -245,10 +249,14 @@ test("a fleet owner is paid every week for what the fleet's drivers drove", asyn
       const seconds = drivenSeconds(driver);
       expect(seconds, "one trip of about two minutes").toHaveLength(1);
       expect(seconds[0]).toBeGreaterThan(100);
-      await fleetPageSays(musa, async (page) => {
-        await expect(payLine(page, driver)).toContainText(minutes(seconds[0]!));
-        await expect(payLine(page, driver)).toContainText(`Not sent yet${naira(seconds[0]!)}`);
-      }, 180_000);
+      await fleetPageSays(
+        musa,
+        async (page) => {
+          await expect(payLine(page, driver)).toContainText(minutes(seconds[0]!));
+          await expect(payLine(page, driver)).toContainText(`Not sent yet${naira(seconds[0]!)}`);
+        },
+        180_000,
+      );
     }
   });
 
@@ -335,7 +343,9 @@ test("a fleet owner is paid every week for what the fleet's drivers drove", asyn
     // Two trips can be the same length: the page names the driver of the returned one.
     let returnedTo = CHIDI;
     await fleetPageSays(musa, async (page) => {
-      await expect(page.getByText("The bank returned a payment. Check your bank details.")).toBeVisible();
+      await expect(
+        page.getByText("The bank returned a payment. Check your bank details."),
+      ).toBeVisible();
       const chidi = await payLine(page, CHIDI).innerText();
       returnedTo = chidi.includes("Returned by the bank") ? CHIDI : BISI;
       const paidTo = returnedTo === CHIDI ? BISI : CHIDI;
@@ -393,10 +403,16 @@ test("a fleet owner is paid every week for what the fleet's drivers drove", asyn
   await test.step("the next week is paid by itself, one transfer for each driver", async () => {
     await Promise.all(phones.map((app, index) => driveTrip(app, index)));
     const secondWeek = [CHIDI, BISI].map((driver) => drivenSeconds(driver)[1]!);
-    await fleetPageSays(musa, async (page) => {
-      for (const [index, driver] of [CHIDI, BISI].entries())
-        await expect(payLine(page, driver)).toContainText(`Not sent yet${naira(secondWeek[index]!)}`);
-    }, 180_000);
+    await fleetPageSays(
+      musa,
+      async (page) => {
+        for (const [index, driver] of [CHIDI, BISI].entries())
+          await expect(payLine(page, driver)).toContainText(
+            `Not sent yet${naira(secondWeek[index]!)}`,
+          );
+      },
+      180_000,
+    );
     moveClock("next monday 07:59");
     await backAtWork();
     const sent = (await transfersAsked(5, 240_000)).slice(3);

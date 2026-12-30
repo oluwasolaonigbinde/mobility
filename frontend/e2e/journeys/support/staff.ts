@@ -76,8 +76,7 @@ export async function review(
   await page.goto(`/admin/compliance?kind=${kind}`);
   await page.getByRole("link", { name, exact: true }).click();
   await page.waitForURL(`**/compliance/${kind}/**`);
-  if (kind !== "installations")
-    await page.getByRole("button", { name: "Show documents" }).click();
+  if (kind !== "installations") await page.getByRole("button", { name: "Show documents" }).click();
   if (sendBack)
     return act(page, "Ask for changes", "Send to driver", async (dialog) => {
       await dialog.getByRole("checkbox", { name: sendBack.paper }).check();

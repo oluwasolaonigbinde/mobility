@@ -150,6 +150,18 @@ export function moveClock(to: string) {
 /** The rows of one SELECT, in a transaction that can't write. */
 export function read<T>(select: string): T[] {
   const sql = `BEGIN READ ONLY; SELECT coalesce(json_agg(r), '[]') FROM (${select}) r; COMMIT;`;
-  const out = compose("exec", "-T", "db", "psql", "-qXAt", "-v", "ON_ERROR_STOP=1", "-U", "mobility", "-c", sql);
+  const out = compose(
+    "exec",
+    "-T",
+    "db",
+    "psql",
+    "-qXAt",
+    "-v",
+    "ON_ERROR_STOP=1",
+    "-U",
+    "mobility",
+    "-c",
+    sql,
+  );
   return JSON.parse(out) as T[];
 }

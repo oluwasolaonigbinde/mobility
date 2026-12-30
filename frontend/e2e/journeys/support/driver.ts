@@ -20,7 +20,11 @@ export async function picture(page: Page, words: string) {
   await sheet.locator("p").evaluate((node, text) => (node.textContent = text), words);
   const buffer = await sheet.screenshot({ type: "jpeg" });
   await sheet.close();
-  return { name: `${words.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-")}.jpg`, mimeType: "image/jpeg", buffer };
+  return {
+    name: `${words.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-")}.jpg`,
+    mimeType: "image/jpeg",
+    buffer,
+  };
 }
 
 /** Step 1 of Apply, on whatever address the driver was given, up to the emailed link. */
@@ -38,8 +42,12 @@ export async function startApplication(page: Page, driver: Driver, address = "/a
 export async function sendDetails(page: Page, driver: Driver, account?: Account) {
   await page.getByLabel("NIN (11 digits)").fill(driver.nin);
   if (account) await fillBankAccount(page, account, "This is me");
-  await page.getByLabel("Driving licence").setInputFiles(await picture(page, `${driver.name} licence`));
-  await page.getByLabel("Photo of you").setInputFiles(await picture(page, `${driver.name} portrait`));
+  await page
+    .getByLabel("Driving licence")
+    .setInputFiles(await picture(page, `${driver.name} licence`));
+  await page
+    .getByLabel("Photo of you")
+    .setInputFiles(await picture(page, `${driver.name} portrait`));
   await page.getByLabel("I agree").check();
   await page.getByRole("button", { name: "Send my details" }).click();
   await expect(page.getByLabel("Plate number")).toBeVisible({ timeout: 90_000 });
@@ -51,11 +59,19 @@ export async function sendCar(page: Page, driver: Driver, note = "") {
   await page.getByLabel("Year (2010 or newer)").fill("2018");
   await page.getByLabel("Make (optional)").fill("Toyota");
   await page.getByLabel("Model (optional)").fill("Corolla");
-  await page.getByLabel("Registration papers").setInputFiles(await picture(page, `${driver.plate} registration ${note}`));
-  await page.getByLabel("Insurance certificate").setInputFiles(await picture(page, `${driver.plate} insurance ${note}`));
-  await page.getByLabel("Photo of the car").setInputFiles(await picture(page, `${driver.plate} car ${note}`));
+  await page
+    .getByLabel("Registration papers")
+    .setInputFiles(await picture(page, `${driver.plate} registration ${note}`));
+  await page
+    .getByLabel("Insurance certificate")
+    .setInputFiles(await picture(page, `${driver.plate} insurance ${note}`));
+  await page
+    .getByLabel("Photo of the car")
+    .setInputFiles(await picture(page, `${driver.plate} car ${note}`));
   await page.getByRole("button", { name: "Send my car" }).click();
-  await expect(page.getByRole("status")).toContainText("check", { timeout: 90_000 });
+  await expect(page.getByText("We’ll email you when we’ve finished.")).toBeVisible({
+    timeout: 90_000,
+  });
 }
 
 /** The approved driver's emailed link, up to their own password. */
@@ -96,7 +112,9 @@ export async function sendFittingPhotos(app: Page, driver: Driver) {
   await expect(open.or(send)).toBeVisible();
   if (await open.isVisible()) await open.click();
   for (const view of ["Front", "Back", "Left side", "Right side", "Close-up of the advert"])
-    await app.getByLabel(view, { exact: true }).setInputFiles(await picture(app, `${driver.plate} ${view}`));
+    await app
+      .getByLabel(view, { exact: true })
+      .setInputFiles(await picture(app, `${driver.plate} ${view}`));
   await send.click();
   await expect(app.getByText("Terrax Media is checking your photos.")).toBeVisible({
     timeout: 120_000,

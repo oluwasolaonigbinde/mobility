@@ -75,9 +75,10 @@ export async function payOnline(page: Page, total: string) {
   await page.getByRole("button", { name: "Pay online" }).click();
   await page.waitForURL("https://checkout.paystack.com/**");
   await page.getByRole("button", { name: `Pay NGN ${total}` }).click();
-  const back = await page
-    .waitForURL("/advertiser/billing?payment=confirmed")
-    .then(() => "Billing", () => page.evaluate(() => location.href).catch(() => page.url()));
+  const back = await page.waitForURL("/advertiser/billing?payment=confirmed").then(
+    () => "Billing",
+    () => page.evaluate(() => location.href).catch(() => page.url()),
+  );
   expect.soft(back, "after paying, the advertiser is back on Billing").toBe("Billing");
   await page.goto("/advertiser/billing");
 }
