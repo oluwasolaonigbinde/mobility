@@ -148,8 +148,8 @@ export function moveClock(to: string) {
 const ROUND = 5 * 60_000;
 
 /**
- * Cardvert's worker pays every five minutes: one round approves what it pays by itself, and
- * the next sends whatever is approved. Moves to just before the next round and sees it through.
+ * Cardvert's worker pays in rounds, every five minutes: what one round approves, the next
+ * sends. Moves to just before the next round and sees it through.
  */
 export async function nextPaymentRound() {
   const round = Math.ceil((Date.now() + 20_000) / ROUND) * ROUND;

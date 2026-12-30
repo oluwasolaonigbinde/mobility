@@ -412,8 +412,9 @@ test("a fleet owner is paid every week for what the fleet's drivers drove", asyn
     );
     moveClock("next monday 07:57");
     await backAtWork();
-    await nextPaymentRound();
-    await nextPaymentRound();
+    // A round each to release the ended week's pay, to approve it and to send it.
+    for (let round = 0; round < 3 && (await paystack()).transfers.length < 5; round += 1)
+      await nextPaymentRound();
     const sent = (await transfersAsked(5)).slice(3);
     expect(sent.map(({ amount }) => amount).sort()).toEqual(
       secondWeek.map((seconds) => seconds * 100).sort(),
