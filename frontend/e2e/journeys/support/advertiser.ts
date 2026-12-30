@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { pageSays } from "./people";
+import { now, pageSays } from "./people";
 import { emailedLink } from "./system";
 
 /** What an advertiser does: draw a campaign up, agree the price, pay. */
@@ -82,13 +82,14 @@ export async function payOnline(page: Page, total: string) {
   );
   expect.soft(back, "after paying, the advertiser is back on Billing").toBe("Billing");
   await pageSays(page, "/advertiser/billing", (billing) =>
-    expect(billing.getByText("Nothing to pay right now.")).toBeVisible({ timeout: 2_000 }),
+    now(billing.getByText("Nothing to pay right now.")).toBeVisible(),
   );
 }
 
 /** Lets printing start without the day's wait. */
 export async function agreeToEarlierStart(page: Page, campaignId: string) {
   await page.goto(`/advertiser/campaigns/${campaignId}`);
+  await page.getByRole("link", { name: "Start production early" }).click();
   const form = page.locator("#earlier-start");
   await form.getByRole("checkbox").check();
   await form.getByRole("button", { name: "Agree to an earlier production start" }).click();

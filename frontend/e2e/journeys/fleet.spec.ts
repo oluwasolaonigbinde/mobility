@@ -18,6 +18,7 @@ import {
   fillBankAccount,
   firstStaffSignIn,
   newBrowser,
+  now,
   pageSays,
   readAs,
   registerCompany,
@@ -101,7 +102,7 @@ const payLine = (page: Page, driver: Driver, week = 0) =>
     .getByRole("listitem")
     .filter({ hasText: driver.name });
 
-/** The owner's home page, once it says this. Each try is short, so a late one is seen. */
+/** The owner's home page, once it says this. */
 const fleetPageSays = (page: Page, says: (page: Page) => Promise<void>, timeout?: number) =>
   pageSays(page, "/fleet", says, timeout);
 
@@ -249,8 +250,8 @@ test("a fleet owner is paid every week for what the fleet's drivers drove", asyn
       await fleetPageSays(
         musa,
         async (page) => {
-          await expect(payLine(page, driver)).toContainText(minutes(seconds[0]!));
-          await expect(payLine(page, driver)).toContainText(`Not sent yet${naira(seconds[0]!)}`);
+          await now(payLine(page, driver)).toContainText(minutes(seconds[0]!));
+          await now(payLine(page, driver)).toContainText(`Not sent yet${naira(seconds[0]!)}`);
         },
         180_000,
       );
@@ -328,7 +329,7 @@ test("a fleet owner is paid every week for what the fleet's drivers drove", asyn
       });
     await fleetPageSays(musa, async (page) => {
       for (const driver of [CHIDI, BISI])
-        await expect(payLine(page, driver)).toContainText("Being sent");
+        await now(payLine(page, driver)).toContainText("Being sent");
     });
     const returned = transfers.at(-1)!;
     await bankAnswers(transfers[0]!, "success");
@@ -340,16 +341,16 @@ test("a fleet owner is paid every week for what the fleet's drivers drove", asyn
     // Two trips can be the same length: the page names the driver of the returned one.
     let returnedTo = CHIDI;
     await fleetPageSays(musa, async (page) => {
-      await expect(
+      await now(
         page.getByText("The bank returned a payment. Check your bank details."),
       ).toBeVisible();
       const chidi = await payLine(page, CHIDI).innerText();
       returnedTo = chidi.includes("Returned by the bank") ? CHIDI : BISI;
       const paidTo = returnedTo === CHIDI ? BISI : CHIDI;
-      await expect(payLine(page, returnedTo)).toContainText("Returned by the bank, not paid yet");
-      await expect(payLine(page, returnedTo)).toContainText(naira(second!.amount / 100));
-      await expect(payLine(page, paidTo)).toContainText(/Paid \d/);
-      await expect(payLine(page, paidTo)).toContainText(naira(first!.amount / 100));
+      await now(payLine(page, returnedTo)).toContainText("Returned by the bank, not paid yet");
+      await now(payLine(page, returnedTo)).toContainText(naira(second!.amount / 100));
+      await now(payLine(page, paidTo)).toContainText(/Paid \d/);
+      await now(payLine(page, paidTo)).toContainText(naira(first!.amount / 100));
     });
     await ada.goto("/admin/finance/payouts");
     const row = ada.getByRole("row", { name: returnedTo.name });
@@ -363,11 +364,11 @@ test("a fleet owner is paid every week for what the fleet's drivers drove", asyn
     await repeatWebhook("transfer.success", first!.reference);
     await fleetPageSays(musa, async (page) => {
       for (const [index, driver] of [CHIDI, BISI].entries()) {
-        await expect(payLine(page, driver)).toContainText(/Paid \d/);
-        await expect(payLine(page, driver)).toContainText(naira(firstWeek[index]!));
-        await expect(payLine(page, driver)).not.toContainText("Returned by the bank");
+        await now(payLine(page, driver)).toContainText(/Paid \d/);
+        await now(payLine(page, driver)).toContainText(naira(firstWeek[index]!));
+        await now(payLine(page, driver)).not.toContainText("Returned by the bank");
       }
-      await expect(page.getByText("The bank returned a payment.")).toHaveCount(0);
+      await now(page.getByText("The bank returned a payment.")).toHaveCount(0);
     });
     await transfersAsked(3);
   });
@@ -404,7 +405,7 @@ test("a fleet owner is paid every week for what the fleet's drivers drove", asyn
       musa,
       async (page) => {
         for (const [index, driver] of [CHIDI, BISI].entries())
-          await expect(payLine(page, driver)).toContainText(
+          await now(payLine(page, driver)).toContainText(
             `Not sent yet${naira(secondWeek[index]!)}`,
           );
       },
@@ -422,10 +423,10 @@ test("a fleet owner is paid every week for what the fleet's drivers drove", asyn
     }
     await fleetPageSays(musa, async (page) => {
       for (const [index, driver] of [CHIDI, BISI].entries()) {
-        await expect(payLine(page, driver, 0)).toContainText(naira(secondWeek[index]!));
-        await expect(payLine(page, driver, 0)).toContainText(/Paid \d/);
-        await expect(payLine(page, driver, 1)).toContainText(naira(firstWeek[index]!));
-        await expect(payLine(page, driver, 1)).toContainText(/Paid \d/);
+        await now(payLine(page, driver, 0)).toContainText(naira(secondWeek[index]!));
+        await now(payLine(page, driver, 0)).toContainText(/Paid \d/);
+        await now(payLine(page, driver, 1)).toContainText(naira(firstWeek[index]!));
+        await now(payLine(page, driver, 1)).toContainText(/Paid \d/);
       }
     });
     await ada.goto("/admin/finance/payouts?tab=paid");

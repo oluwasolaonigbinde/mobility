@@ -81,7 +81,13 @@ export async function sessionOf(page: Page): Promise<string> {
   return cookies.find((cookie) => cookie.name === "mobility_session")!.value;
 }
 
-/** Opens a page again and again until it says this: something behind it is still working. */
+/** For looking at a page that is about to be opened again: a short wait. */
+export const now = expect.configure({ timeout: 2_000 });
+
+/**
+ * Opens a page again and again until it says this: something behind it is still working.
+ * Look with `now`, so a page that is not there yet is soon opened again.
+ */
 export async function pageSays(
   page: Page,
   where: string,
