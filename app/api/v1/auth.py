@@ -750,7 +750,9 @@ async def submit_driver_onboarding_person_payee(
         raise
     await session.commit()
     # The link may carry only a photo: it never reads back what was sent before (D243).
-    return _person_payee_response(view).model_copy(update={"masked_nin": None})
+    return _person_payee_response(view).model_copy(
+        update=dict.fromkeys(("masked_nin", "agreement_version", "agreement_accepted_at"))
+    )
 
 
 @router.post(

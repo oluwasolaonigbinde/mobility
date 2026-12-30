@@ -131,7 +131,8 @@ def test_only_the_photo_is_asked_for_and_the_rest_stays_as_sent(applicant):
     sent = applicant.send(request_id=request_id, driver_photo_file_id=photo)
     assert sent.status_code == 201, sent.text
     assert (sent.json()["status"], sent.json()["version"]) == ("pending_review", 2)
-    assert NIN[-4:] not in str(sent.json()["masked_nin"])
+    for kept in ("masked_nin", "agreement_version", "agreement_accepted_at"):
+        assert sent.json()[kept] is None
     first, second = applicant.versions()
     assert second.bank_account_version_id == first.bank_account_version_id is not None
     assert second.nin_last_four == NIN[-4:]
@@ -234,13 +235,20 @@ def test_refused_bank_details_are_asked_for_alone_and_must_change(applicant):
     assert second.bank_account_version_id != first.bank_account_version_id
 
 
-def test_nothing_named_or_nothing_kept_asks_for_the_files_again(applicant):
+def test_a_refusal_that_names_nothing_asks_for_both_files(applicant):
     applicant.ask_for("unreadable_evidence")
     assert applicant.asked() == NOTHING | {"documents": BOTH}
     photo = applicant.new_files()["driver_photo"]
     assert refusal(applicant.send(driver_photo_file_id=photo)) == NEW_FILE
     unchanged = {f"{kind}_file_id": file_id for kind, file_id in applicant.files.items()}
     assert refusal(applicant.send(**unchanged)) == NEW_FILE
+    # They aren't told which one was bad, so one new file is enough.
+    sent = applicant.send(**unchanged | {"driver_photo_file_id": photo})
+    assert sent.status_code == 201, sent.text
+
+
+def test_details_that_were_removed_are_asked_for_whole(applicant):
+    applicant.ask_for("unreadable_evidence", driver_license=ACCEPTED, driver_photo=UNCLEAR)
 
     async def purge():
         async with applicant.maker() as session:

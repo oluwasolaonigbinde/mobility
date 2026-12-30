@@ -11,6 +11,8 @@ from app.schemas.campaigns import ensure_timezone_aware
 from app.schemas.stored_files import FileUploadCreate, PresignedPostRead
 from app.schemas.vehicles import validate_vehicle_year
 
+PersonDocument = Literal["driver_license", "driver_photo"]
+
 
 class PersonPayeeStageStatus(StrEnum):
     NOT_SUBMITTED = "not_submitted"
@@ -36,7 +38,7 @@ class ApplicantFileUploadConfirm(BaseModel):
 class DetailsToSendRead(BaseModel):
     """The parts of the Details asked for again. It names them and nothing already sent."""
 
-    documents: list[Literal["driver_license", "driver_photo"]]
+    documents: list[PersonDocument]
     nin: bool
     bank: bool
     # Only when the driver agreement changed since they accepted it.

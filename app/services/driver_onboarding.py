@@ -27,6 +27,7 @@ from app.models.payee import (
 from app.models.stored_file import FilePurpose, StoredFile
 from app.schemas.driver_onboarding import (
     DetailsToSendRead,
+    PersonDocument,
     PersonPayeeRenewalCreate,
     PersonPayeeReviewDecisionCreate,
     PersonPayeeStageStatus,
@@ -61,7 +62,7 @@ from app.services.payees import (
 )
 from app.services.vehicle_onboarding import reconcile_application_approval
 
-PERSON_DOCUMENTS = ("driver_license", "driver_photo")
+PERSON_DOCUMENTS: tuple[PersonDocument, ...] = ("driver_license", "driver_photo")
 
 
 @dataclass(frozen=True, slots=True)
@@ -552,10 +553,10 @@ def _documents_to_send(
     decision: DriverKycReviewDecision | None,
     outcomes: dict[str, dict],
     profile: DriverProfile,
-) -> list[str]:
+) -> list[PersonDocument]:
     """What an applicant's link asks for: the documents marked, or both when the refusal
     marked no part or the files are gone."""
-    marked = [
+    marked: list[PersonDocument] = [
         kind
         for kind in PERSON_DOCUMENTS
         if outcomes.get(kind, {"status": "rejected"})["status"] in {"rejected", "expired"}

@@ -269,7 +269,9 @@ quotation; accepting the quotation opens the invoice to pay.
 **Advertisers register themselves (client, 23 December 2026; D224, D228,
 REQ-406):** A visitor gives a company name, their name, email and phone, and
 chooses a password from an emailed link that lasts 7 days. Only then do the
-company and its login exist, and the person is signed in (D241). No staff
+company and its login exist, and the person is signed in (D241). Their name and
+phone are also the company's billing contact, printed under "Bill to" on its
+invoices, until staff change it (D243, REQ-436). No staff
 approval step: staff already review every
 campaign, artwork and quotation, and still write the quotations. Staff can still
 add a company and send an invite. Previously only staff could create an
