@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { checkAccountName, type BankCheck } from "../../apply/apply-data";
 import { Button } from "../../components/Button";
@@ -99,7 +99,8 @@ export function ApplicationBankDetails({
 
   const accountName =
     check?.outcome === "resolved" ? (check.account_name ?? "") : check?.outcome === "unavailable" ? typedName : "";
-  useEffect(() => {
+  // Before the next press can be read, so the form always has what is on the screen.
+  useLayoutEffect(() => {
     onDetails({
       bank_code: bank,
       account_number: number,

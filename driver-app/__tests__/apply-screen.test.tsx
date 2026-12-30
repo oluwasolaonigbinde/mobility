@@ -21,10 +21,21 @@ jest.mock("../src/screens/apply/ApplicationForms", () => {
 jest.mock("../src/screens/apply/PersonPayeeForm", () => {
   const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
   return {
-    PersonPayeeForm: ({ accessToken, fleetName, onSent }: { accessToken: string; fleetName: string | null; onSent: () => void }) => (
+    PersonPayeeForm: ({
+      accessToken,
+      fleetName,
+      toSend,
+      onSent,
+    }: {
+      accessToken: string;
+      fleetName: string | null;
+      toSend: { documents: string[] } | null;
+      onSent: () => void;
+    }) => (
       <Text onPress={onSent}>
         Details form {accessToken}
         {fleetName ? ` for ${fleetName}` : ""}
+        {toSend ? ` asking ${toSend.documents.join()}` : ""}
       </Text>
     ),
   };
@@ -32,9 +43,20 @@ jest.mock("../src/screens/apply/PersonPayeeForm", () => {
 jest.mock("../src/screens/apply/VehicleForm", () => {
   const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
   return {
-    VehicleForm: ({ accessToken, cars, onSent }: { accessToken: string; cars: unknown[]; onSent: () => void }) => (
+    VehicleForm: ({
+      accessToken,
+      cars,
+      fleetName,
+      onSent,
+    }: {
+      accessToken: string;
+      cars: unknown[];
+      fleetName: string | null;
+      onSent: () => void;
+    }) => (
       <Text onPress={onSent}>
         Car form {accessToken} {cars.length}
+        {fleetName ? ` for ${fleetName}` : ""}
       </Text>
     ),
   };
@@ -165,7 +187,7 @@ describe("A fleet's joining link", () => {
       }));
       await open("car");
       await paste(linkFor("one-link", "car"));
-      expect(await screen.findByText("Car form one-link 0")).toBeTruthy();
+      expect(await screen.findByText("Car form one-link 0 for Eko Cabs")).toBeTruthy();
       expect(screen.getByText("Paid to Eko Cabs. Ask them for your share.")).toBeTruthy();
       expect(screen.queryAllByRole("button", { name: "I don’t drive for Eko Cabs" })).toHaveLength(canLeave ? 1 : 0);
     },
@@ -264,6 +286,14 @@ describe("Application journey (website application-journey.tsx)", () => {
     expect(await screen.findByText("Car form fix-it 0")).toBeTruthy();
     expect(screen.getByRole("header", { name: "Changes needed" })).toBeTruthy();
     expect(screen.getByText(reason)).toBeTruthy();
+  });
+
+  it("asks only for the parts the reviewer marked", async () => {
+    const details_to_send = { documents: ["driver_photo"], nin: false, bank: false, agreement: false };
+    continueAnswer(continuation({ changes_reason: "Your photo isn't clear.", details_to_send }));
+    await open();
+    await paste(linkFor("one-part"));
+    expect(await screen.findByText("Details form one-part asking driver_photo")).toBeTruthy();
   });
 
   it("treats a step it does not know as an unavailable link", async () => {

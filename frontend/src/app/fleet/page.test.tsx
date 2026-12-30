@@ -378,3 +378,31 @@ it("is for fleet owners only, with help and sign out on every page", async () =>
   );
   expect(screen.getByRole("button", { name: "Sign out" })).toBeVisible();
 });
+
+it("says beside the joining link whose name the car papers carry", async () => {
+  const rule = "Each car's registration papers must be in your company's name.";
+  const { unmount } = render(await FleetPage());
+  expect(screen.getByText(rule)).toBeVisible();
+  unmount();
+  have({ status: "pending", bank_account: "waiting", join_code: null, drivers: [] });
+  render(await FleetPage());
+  expect(screen.queryByText(rule)).toBeNull();
+});
+
+it("clears a bank message once the bank details change", async () => {
+  have({ bank_account: "not_sent", status: "pending", join_code: null, drivers: [] });
+  render(await FleetBankAccountPage());
+  await screen.findByRole("option", { name: "GTBank" });
+  fireEvent.submit(screen.getByLabelText("Bank").closest("form")!);
+  expect(await screen.findByRole("alert")).toHaveTextContent(/^Choose your bank/);
+  fireEvent.change(screen.getByLabelText("Bank"), { target: { value: "058" } });
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Account number (10 digits)"), {
+    target: { value: "0123456789" },
+  });
+  const confirm = await screen.findByRole("button", { name: /^This is/ });
+  fireEvent.submit(screen.getByLabelText("Bank").closest("form")!);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Confirm the account name.");
+  fireEvent.click(confirm);
+  expect(screen.queryByRole("alert")).toBeNull();
+});

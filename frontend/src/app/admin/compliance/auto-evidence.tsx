@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ActionDialog, DialogField, type StaffAction } from "@/components/staff/action-dialog";
 import { EvidenceTiles, type EvidenceItem } from "@/components/staff/evidence-viewer";
-import { ActionBar, Panel, ReviewLayout } from "@/components/staff/review-layout";
+import { ActionBar } from "@/components/staff/action-bar";
+import { Panel, ReviewLayout } from "@/components/staff/review-layout";
 import { Empty } from "@/components/staff/states";
 import { loadPrivateFile } from "@/lib/staff/private-file";
 import { artworkFileAction } from "./actions";

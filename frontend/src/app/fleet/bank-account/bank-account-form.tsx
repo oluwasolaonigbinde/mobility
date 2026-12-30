@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useCallback, useState, useTransition } from "react";
 import {
   ApplicationBankDetails,
   bankField,
@@ -9,6 +9,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { FormMessage } from "@/components/ui/form-message";
 import { Panel } from "@/components/ui/panel";
+import { problemAfterChange } from "@/lib/apply/application-rules";
 import { FLEET_AGREEMENT, FLEET_AGREEMENT_VERSION } from "@/lib/fleet/agreement";
 import { sendBankAccountAction } from "../actions";
 
@@ -64,6 +65,11 @@ function BankAccountForm({
 }) {
   const [problem, setProblem] = useState<Problem>();
   const [pending, startTransition] = useTransition();
+  const clear = useCallback(
+    (part: Problem["part"]) => setProblem((current) => problemAfterChange(current, part)),
+    [],
+  );
+  const bankChanged = useCallback(() => clear("bank"), [clear]);
 
   function submit(formElement: HTMLFormElement) {
     const form = new FormData(formElement);
@@ -99,12 +105,13 @@ function BankAccountForm({
     <form
       className="mt-5 grid gap-5"
       noValidate
+      onChange={(event) => clear(event.target.name === "agreement_accepted" ? "agreement" : "bank")}
       onSubmit={(event) => {
         event.preventDefault();
         submit(event.currentTarget);
       }}
     >
-      <ApplicationBankDetails accessToken={null} />
+      <ApplicationBankDetails accessToken={null} onChanged={bankChanged} />
       {said("bank")}
       {withAgreement ? (
         <section className="border-edge border-t pt-5 text-sm" aria-label="Fleet agreement">

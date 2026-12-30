@@ -8,15 +8,18 @@ vi.mock("./person-payee-form", () => ({
   PersonPayeeForm: ({
     accessToken,
     fleetName,
+    toSend,
     onSent,
   }: {
     accessToken: string;
     fleetName: string | null;
+    toSend: { documents: string[] } | null;
     onSent: () => void;
   }) => (
     <button onClick={onSent}>
       Details form {accessToken}
       {fleetName ? ` for ${fleetName}` : null}
+      {toSend ? ` asking ${toSend.documents.join()}` : null}
     </button>
   ),
 }));
@@ -24,14 +27,17 @@ vi.mock("./vehicle-form", () => ({
   VehicleForm: ({
     accessToken,
     cars,
+    fleetName,
     onSent,
   }: {
     accessToken: string;
     cars: unknown[];
+    fleetName: string | null;
     onSent: () => void;
   }) => (
     <button onClick={onSent}>
       Car form {accessToken} {cars.length}
+      {fleetName ? ` for ${fleetName}` : null}
     </button>
   ),
 }));
@@ -122,7 +128,7 @@ it.each([true, false])(
   async (canLeave) => {
     answers({ step: "car", fleet_name: "Eko Cabs", can_leave_fleet: canLeave });
     await journey("/apply#application_access_token=one-link");
-    expect(await screen.findByText("Car form one-link 0")).toBeInTheDocument();
+    expect(await screen.findByText("Car form one-link 0 for Eko Cabs")).toBeInTheDocument();
     expect(screen.getByText("Paid to Eko Cabs. Ask them for your share.")).toBeInTheDocument();
     expect(screen.queryAllByRole("button", { name: "I don’t drive for Eko Cabs" })).toHaveLength(
       canLeave ? 1 : 0,
@@ -182,6 +188,27 @@ it("shows the reviewer's reason as given above the form when changes are needed"
   expect(await screen.findByText("Car form fix-it 0")).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Changes needed" })).toBeInTheDocument();
   expect(screen.getByText(reason)).toBeInTheDocument();
+});
+it("asks only for the parts the reviewer marked", async () => {
+  vi.spyOn(window, "fetch").mockResolvedValue(
+    json({
+      step: "details",
+      changes_reason: "Your photo isn't clear. Take a new one.",
+      details_to_send: { documents: ["driver_photo"], nin: false, bank: false, agreement: false },
+      expires_at: later(),
+    }),
+  );
+  await journey("/apply#application_access_token=one-part");
+  expect(await screen.findByText("Details form one-part asking driver_photo")).toBeInTheDocument();
+});
+it("gives the car form the fleet the papers must name", async () => {
+  vi.spyOn(window, "fetch").mockImplementation(async (path) =>
+    String(path).endsWith("/continue")
+      ? json({ step: "car", changes_reason: null, fleet_name: "Eko Cabs", expires_at: later() })
+      : json({ items: [] }),
+  );
+  await journey("/apply#application_access_token=fleet-car");
+  expect(await screen.findByText("Car form fleet-car 0 for Eko Cabs")).toBeInTheDocument();
 });
 it("treats a step it does not know as an unavailable link", async () => {
   vi.spyOn(window, "fetch").mockResolvedValue(

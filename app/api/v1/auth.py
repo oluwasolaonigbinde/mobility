@@ -738,9 +738,14 @@ async def submit_driver_onboarding_person_payee(
             settings=settings,
         )
     except AppError as exc:
-        # Exact-retry comparison decrypts only after capability authorization.
-        # Preserve its redacted read audit even when the compared payload conflicts.
-        if exc.code in {"PERSON_PAYEE_RETRY_CONFLICT", "KYC_RETRY_CONFLICT"}:
+        # Comparing with what was sent decrypts only after capability authorization.
+        # Preserve its redacted read audit even when the compared payload is refused.
+        if exc.code in {
+            "PERSON_PAYEE_RETRY_CONFLICT",
+            "KYC_RETRY_CONFLICT",
+            "PERSON_PAYEE_NIN_REQUIRED",
+            "PERSON_PAYEE_BANK_DETAILS_REQUIRED",
+        }:
             await session.commit()
         raise
     await session.commit()

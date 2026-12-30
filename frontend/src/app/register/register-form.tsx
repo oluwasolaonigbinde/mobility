@@ -8,6 +8,7 @@ import { ContactText } from "@/components/ui/contact-text";
 import { Field } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/form-message";
 import { useFocusFirstError } from "@/components/ui/use-focus-first-error";
+import { useStandingAnswer } from "@/components/ui/use-standing-answer";
 import { registerCompanyAction, type CompanyKind, type RegisterCompanyState } from "./actions";
 
 const initialState: RegisterCompanyState = {};
@@ -27,6 +28,7 @@ export function RegisterForm({
     initialState,
   );
   const form = useFocusFirstError(state);
+  const { said, onChange } = useStandingAnswer(state);
   /** The answer already read, once the person chose to use a different email. */
   const [left, setLeft] = useState<RegisterCompanyState>();
   if (state.sentTo && state !== left)
@@ -71,6 +73,7 @@ export function RegisterForm({
       <form
         ref={form}
         action={action}
+        onChange={onChange}
         className="flex flex-col gap-5"
         noValidate
         data-feedback-private
@@ -82,7 +85,7 @@ export function RegisterForm({
           maxLength={255}
           defaultValue={state.values?.company_name}
           required
-          error={state.fieldErrors?.company_name}
+          error={said(state.fieldErrors?.company_name, "company_name")}
         />
         <Field
           label="Your name"
@@ -91,7 +94,7 @@ export function RegisterForm({
           maxLength={255}
           defaultValue={state.values?.contact_name}
           required
-          error={state.fieldErrors?.contact_name}
+          error={said(state.fieldErrors?.contact_name, "contact_name")}
         />
         <Field
           label="Email"
@@ -102,7 +105,7 @@ export function RegisterForm({
           defaultValue={state.values?.email}
           autoFocus={Boolean(left)}
           required
-          error={state.fieldErrors?.email}
+          error={said(state.fieldErrors?.email, "email")}
         />
         <Field
           label="Phone"
@@ -112,9 +115,11 @@ export function RegisterForm({
           maxLength={32}
           defaultValue={state.values?.phone}
           required
-          error={state.fieldErrors?.phone}
+          error={said(state.fieldErrors?.phone, "phone")}
         />
-        <FormMessage>{state.error ? <ContactText>{state.error}</ContactText> : null}</FormMessage>
+        <FormMessage>
+          {said(state.error) ? <ContactText>{state.error}</ContactText> : null}
+        </FormMessage>
         <Button type="submit" disabled={pending} className="w-full">
           {pending ? "Sending…" : "Register"}
         </Button>

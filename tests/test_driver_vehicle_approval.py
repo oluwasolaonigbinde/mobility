@@ -16,6 +16,7 @@ from pydantic import ValidationError
 from sqlalchemy import event, func, select
 from sqlalchemy.exc import DBAPIError
 from test_driver_person_payee_onboarding import (
+    NIN,
     PASSWORD,
     _application,
     _complete_admin_review,
@@ -81,7 +82,13 @@ def review_reference_uuid(request):
 
 
 def _applicant_with_details(
-    db_client, db_sessionmaker, settings, *, suffix: str, fleet_code: str | None = None
+    db_client,
+    db_sessionmaker,
+    settings,
+    *,
+    suffix: str,
+    fleet_code: str | None = None,
+    nin: str = NIN,
 ):
     """An applicant who has sent their Details and is asked for their car next."""
     token, _ = _register(db_client, db_sessionmaker, settings, suffix=suffix, fleet_code=fleet_code)
@@ -90,7 +97,7 @@ def _applicant_with_details(
     files = _seed_clean_kyc_files(db_sessionmaker, email=email)
     submitted = db_client.post(
         "/api/v1/auth/driver-onboarding/person-payee",
-        json=_person_payee_payload(token, files, db_client, bank=fleet_code is None),
+        json=_person_payee_payload(token, files, db_client, bank=fleet_code is None) | {"nin": nin},
     )
     assert submitted.status_code == 201, submitted.text
     admin = create_test_user(

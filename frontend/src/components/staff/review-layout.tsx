@@ -59,18 +59,6 @@ export function ReviewLayout({
   );
 }
 
-/** The decision bar: one status line and the decision buttons, kept in view. */
-export function ActionBar({ status, children }: { status?: ReactNode; children: ReactNode }) {
-  return (
-    <div role="region" aria-label="Decision" className="staff-actionbar">
-      <p className="staff-actionbar-status" aria-live="polite">
-        {status}
-      </p>
-      <div className="staff-actionbar-actions">{children}</div>
-    </div>
-  );
-}
-
 /** A titled white section of a record or review page. */
 export function Panel({
   title,

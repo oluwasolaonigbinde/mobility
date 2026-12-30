@@ -768,7 +768,9 @@ Built in `030e7f7f`.
 registers their company on the website, sends bank details and accepts the fleet
 agreement. Once Finance has checked the account, the owner gets a joining link
 for their drivers. Each driver applies with it and passes the same checks as
-anyone, but gives no bank details, because the fleet is paid. The owner sees
+anyone, but gives no bank details, because the fleet is paid. The registration
+papers of a fleet's cars must be in the fleet's name; the owner reads this
+beside the joining link and the driver above the papers (D243). The owner sees
 each driver's name, standing, car, plate and weekly hours and pay, never papers,
 photos, review reasons, trips, routes or disputes. Operations can move a driver between fleets
 or out of one when nothing is open; their cars are then added again with new
@@ -837,7 +839,8 @@ the driver after admin authorisation (D28). Required: licence, vehicle
 registration, insurance, NIN, vehicle photos, a verified bank account and a
 legally approved driver agreement and consent (Q26); a fleet's driver gives no
 bank account. The driver reads the agreement and gives one required in-app acceptance, replacing the signed-file upload (D77, REQ-158). The application records its version and acceptance time; staff see the version/date. The displayed wording (version 2, D235) is internally a draft awaiting Terrax's lawyer under REQ-032; screens use normal agreement wording. Apply and renewals share one searchable bank picker, with popular banks first and provider bank codes or a built-in fallback (D78, REQ-159). Apply checks the account name through the adapter and asks the driver to confirm it; an unavailable provider permits a typed name. Staff bank verification and the first-payout-to-a-new-account rule (D40b) remain. The car is
-registered to its driver, or to the fleet they drive for (Q23, D235). Vehicle
+registered to its driver, or to the fleet they drive for (Q23, D235), and a
+fleet's driver and owner are told so where the papers are asked for (D243). Vehicle
 approval ends on an admin-entered date (D31). The **pilot is car-only;
 motorcycles deferred** until the owner or client raises them again (Q19, D88,
 REQ-179). Existing roadworthiness and documentation requirements remain.
@@ -849,7 +852,11 @@ Application emails use a 24-hour continuation link to the current details/car
 step, replacing the pasted code. Expiry, revocation, current approval and
 application ownership remain authoritative (D94, REQ-192). The link opens the
 part to send next, the part that needs a change with a plain reason (REQ-195),
-or a note that the application is being checked. When a new link is sent, only
+or a note that the application is being checked. When the ID and bank details
+need a change, the link asks only for what staff marked and keeps the rest as
+sent; what staff refused can't be sent back unchanged, and everything is asked
+for again when the saved details have been removed (D243, REQ-436). The car is
+still sent again whole. When a new link is sent, only
 the newest one works (D131, REQ-233); an email asking for a change carries the
 link the applicant already has, valid again for 24 hours (D229).
 Apply is always open: there is no deployment switch, and the existing rate

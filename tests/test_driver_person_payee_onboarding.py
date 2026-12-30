@@ -222,7 +222,8 @@ def _seed_clean_kyc_files(db_sessionmaker, *, email: str) -> dict[str, UUID]:
                     storage_key=f"managed/subject/{application.user_id}/{intent.id}",
                     content_type="image/png",
                     size_bytes=68,
-                    checksum_sha256=f"{index}" * 64,
+                    # Every seeded copy is a new picture, as a replacement must be.
+                    checksum_sha256=uuid4().hex * 2,
                     scan_status=FileScanStatus.CLEAN,
                 )
                 session.add(stored)

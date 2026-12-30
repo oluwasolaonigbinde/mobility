@@ -3,6 +3,7 @@
 import { useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
+import { OWN_FLEET_PAPERS_TEXT } from "@/lib/apply/application-rules";
 import { newJoiningLinkAction } from "./actions";
 
 const never = () => () => {};
@@ -67,6 +68,7 @@ export function JoiningLink({
           New link
         </Button>
       </div>
+      <p className="text-muted w-full text-sm">{OWN_FLEET_PAPERS_TEXT}</p>
       {said ? (
         <div className="w-full text-sm">
           <p role="status" className="text-muted">

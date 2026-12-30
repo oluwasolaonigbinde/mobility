@@ -526,7 +526,7 @@ def test_resubmission_invalidates_every_stale_exact_review_read(
     assert _current_access_token(db_sessionmaker, settings, application) == access_token
     second = db_client.post(
         "/api/v1/auth/driver-onboarding/person-payee",
-        json=_person_payee_payload(access_token, files, db_client),
+        json=_person_payee_payload(access_token, files, db_client) | {"nin": "10987654321"},
     )
     assert first.status_code == 201
     assert rejected.status_code == 200

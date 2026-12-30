@@ -57,7 +57,7 @@ it("retries an account check failure without granting manual entry", async () =>
       bank_check_receipt: "retry-check",
     });
   });
-  render(<ApplicationBankDetails accessToken="private-code" />);
+  render(<ApplicationBankDetails accessToken="private-code" onChanged={vi.fn()} />);
   await fill();
   await screen.findByRole("alert");
   expect(screen.queryByLabelText("Name on bank account")).toBeNull();
@@ -89,7 +89,9 @@ it("searches the full shared list and keeps popular banks first", async () => {
 });
 
 it("shows the resolved name and binds confirmation until an account edit", async () => {
-  const { container } = render(<ApplicationBankDetails accessToken="private-code" />);
+  const { container } = render(
+    <ApplicationBankDetails accessToken="private-code" onChanged={vi.fn()} />,
+  );
   await fill();
   await screen.findByText("TEST DRIVER");
   expect(screen.queryByLabelText("Name on bank account")).toBeNull();
@@ -124,7 +126,7 @@ it("offers typed name only after the server reports unavailable", async () => {
           bank_check_receipt: "fallback",
         }),
   );
-  render(<ApplicationBankDetails accessToken="private-code" />);
+  render(<ApplicationBankDetails accessToken="private-code" onChanged={vi.fn()} />);
   await fill();
   expect(await screen.findByLabelText("Name on bank account")).toBeRequired();
   expect(screen.queryByRole("button", { name: "This is me" })).toBeNull();
@@ -140,7 +142,7 @@ it.each([
       ? Response.json(banks)
       : Response.json({ error: { code, message: "untrusted backend detail" } }, { status }),
   );
-  render(<ApplicationBankDetails accessToken="private-code" />);
+  render(<ApplicationBankDetails accessToken="private-code" onChanged={vi.fn()} />);
   await fill();
   expect(await screen.findByRole("alert")).toHaveTextContent(message);
   expect(screen.queryByLabelText("Name on bank account")).toBeNull();
@@ -155,10 +157,12 @@ it("discards an in-flight name result after the bank or access code changes", as
           finish = resolve;
         }),
   );
-  const { rerender } = render(<ApplicationBankDetails accessToken="first-code" />);
+  const { rerender } = render(
+    <ApplicationBankDetails accessToken="first-code" onChanged={vi.fn()} />,
+  );
   await fill();
   await waitFor(() => expect(finish).toBeTypeOf("function"));
-  rerender(<ApplicationBankDetails accessToken="second-code" />);
+  rerender(<ApplicationBankDetails accessToken="second-code" onChanged={vi.fn()} />);
   finish(
     Response.json({
       outcome: "resolved",

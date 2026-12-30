@@ -312,7 +312,10 @@ def _onboard_driver(client, maker, settings, staff, *, staff_added=False) -> Sim
     person_path = (
         f"/api/v1/admin/drivers/{application.driver_profile_id}/documents/person-payee-decision"
     )
-    for reason in ("identity_mismatch", "bank_account_mismatch"):
+    for reason, corrected in (
+        ("identity_mismatch", {"nin": "10987654321"}),
+        ("bank_account_mismatch", {"account_name": "Person P. Driver"}),
+    ):
         asked = client.post(
             person_path,
             headers=staff["compliance"],
@@ -338,12 +341,13 @@ def _onboard_driver(client, maker, settings, staff, *, staff_added=False) -> Sim
             "/api/v1/auth/driver-onboarding/person-payee",
             json=_person_payee_payload(
                 _current_access_token(maker, settings, application), person_files, client
-            ),
+            )
+            | corrected,
         )
         assert resubmitted.status_code == 201, (reason, resubmitted.text)
         renewed = asyncio.run(current()).bank_account_version_id
-        # Every resubmission enters the bank details again, so Finance checks the
-        # new version before Compliance sees the person.
+        # Bank details sent again are a new version, which Finance checks before
+        # Compliance sees the person.
         assert renewed != version
         assert _bank_check_list(client, staff["finance"]) == [str(application.driver_profile_id)]
         assert _waiting(client, staff["compliance"])["people"] == 0
