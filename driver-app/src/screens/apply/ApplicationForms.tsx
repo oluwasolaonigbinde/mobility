@@ -46,17 +46,15 @@ const EMPTY = { full_name: "", email: "", phone: "", usual_areas: [] as District
 export type JoiningFleet = { code: string; name: string; onLeave: () => void };
 
 /**
- * The website's `app/apply/application-forms.tsx`: step 1, the only one that says what
- * applying means and where else to go. `paste` draws the app's field for the emailed link,
+ * The website's `app/apply/application-forms.tsx`: step 1, the only one that says where
+ * else to go. `paste` draws the app's field for the emailed link,
  * under the form and, once the application is sent, under the message.
  */
 export function DriverApplicationForms({
   fleet,
-  terms,
   paste,
 }: {
   fleet?: JoiningFleet;
-  terms: ReactNode;
   paste: (sent: boolean) => ReactNode;
 }) {
   const navigation = useNavigation();
@@ -131,16 +129,9 @@ export function DriverApplicationForms({
       <AppText variant="muted" style={styles.intro}>
         Your car must be 2010 or newer.
       </AppText>
-      {terms}
-      <View style={styles.links}>
-        <QuestionLink
-          question="Already have a driver account?"
-          title="Sign in"
-          onPress={() => navigation.navigate("SignIn")}
-        />
-        <QuestionLink question="Already applied?" title="Get a new link" onPress={newLink} />
+      <View style={styles.steps}>
+        <Steps label="Application steps" items={applicationSteps("apply", fleet?.name ?? null)} />
       </View>
-      <Steps label="Application steps" items={applicationSteps("apply", fleet?.name ?? null)} />
       <Panel style={styles.panel}>
         {fleet ? (
           <View>
@@ -191,6 +182,14 @@ export function DriverApplicationForms({
         <Button title={pending ? "Sending…" : "Send application"} disabled={pending} onPress={() => void send()} />
       </Panel>
       {paste(false)}
+      <View style={styles.links}>
+        <QuestionLink
+          question="Already have a driver account?"
+          title="Sign in"
+          onPress={() => navigation.navigate("SignIn")}
+        />
+        <QuestionLink question="Already applied?" title="Get a new link" onPress={newLink} />
+      </View>
     </>
   );
 }
@@ -252,7 +251,8 @@ export function NewLinkForm() {
 const styles = StyleSheet.create({
   intro: { marginTop: 12 },
   link: { textDecorationLine: "underline" },
-  links: { marginTop: 12, marginBottom: 20 },
+  links: { marginTop: 20 },
+  steps: { marginTop: 24 },
   panel: { marginTop: 20, padding: 24, gap: 20 },
   /** Straight under the heading, as on the website. */
   first: { marginTop: 24, padding: 24, gap: 20 },

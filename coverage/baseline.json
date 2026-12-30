@@ -359,12 +359,12 @@
       ]
     },
     "frontend": {
-      "branch_covered": 13261,
-      "branch_percent": 91.7082,
-      "branch_total": 14460,
-      "line_covered": 12114,
-      "line_percent": 96.1276,
-      "line_total": 12602,
+      "branch_covered": 13263,
+      "branch_percent": 91.7093,
+      "branch_total": 14462,
+      "line_covered": 12115,
+      "line_percent": 96.1279,
+      "line_total": 12603,
       "paths": [
         "frontend/src/app/.well-known/assetlinks.json/route.ts",
         "frontend/src/app/admin/administration/(tabs)/activity/page.tsx",
@@ -668,7 +668,6 @@
         "frontend/src/app/layout.tsx",
         "frontend/src/app/login/actions.ts",
         "frontend/src/app/login/demo-role.ts",
-        "frontend/src/app/login/login-backdrop.tsx",
         "frontend/src/app/login/login-form.tsx",
         "frontend/src/app/login/page.tsx",
         "frontend/src/app/not-found.tsx",
@@ -687,6 +686,7 @@
         "frontend/src/components/auth/change-password-form.tsx",
         "frontend/src/components/auth/change-password-page.tsx",
         "frontend/src/components/auth/password-link-page.tsx",
+        "frontend/src/components/auth/street-backdrop.tsx",
         "frontend/src/components/brand/portal-icon.tsx",
         "frontend/src/components/brand/van-preview.tsx",
         "frontend/src/components/campaigns/area-graphic.tsx",
@@ -944,28 +944,29 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "14b75f0ffad9559301c7909af68563c27151c5572044722026ff9dd16add023f",
+  "eligible_inventory_sha256": "1a2b3e0c663d6bef7ea51e0ccd796cf38668b1bacca4f773f0ac42bb1e7ee5bf",
   "global": {
-    "branch_covered": 20710,
-    "branch_percent": 90.2947,
-    "branch_total": 22936,
-    "line_covered": 47520,
-    "line_percent": 96.2002,
-    "line_total": 49397
+    "branch_covered": 20712,
+    "branch_percent": 90.2956,
+    "branch_total": 22938,
+    "line_covered": 47521,
+    "line_percent": 96.2003,
+    "line_total": 49398
   },
   "policy_sha256": "eb581ab9abe0f9a4b4a7f8c249de642d5a6ea7a5429ca5cc3847da216ca80f8a",
   "refresh": {
     "inventory_changes": {
       "added": [
-        "frontend/src/app/register/company/page.tsx",
-        "frontend/src/components/campaigns/guarantee-choice.tsx"
+        "frontend/src/components/auth/street-backdrop.tsx"
       ],
-      "removed": []
+      "removed": [
+        "frontend/src/app/login/login-backdrop.tsx"
+      ]
     },
-    "previous_baseline_sha256": "e65d9f320436bb4f4a137fe8944b22c6bf2a70d5311e45400b8e8a043dac90ab",
-    "reason": "REQ-432: register and book the way GetSeen does (PR #147)"
+    "previous_baseline_sha256": "14c21ddded74b3856a7178155af17e27903dffc8149d4bf2ddd37940406dfe6c",
+    "reason": "REQ-434: the sign-in backdrop moved to frontend/src/components/auth/street-backdrop.tsx and is shared by every signed-out page; figures from PR #149 CI run 52772024717 on 5271d99c"
   },
-  "source_parent_sha": "7556f4be6e9b5148bc6f7634f929192eb294acc4",
-  "source_sha256": "a4b4e7f4c50adf04d24dcac3797e80a0efab6fa8242b0b0fb86d761f1d5c9475",
+  "source_parent_sha": "d62900ac3ee2d0bac65a5c48db7ee387c8e64f3a",
+  "source_sha256": "5265086baf0dfc8eebea17a83f34b13420ef50e8e62ff3951f96b12d56dfc45c",
   "version": 3
 }

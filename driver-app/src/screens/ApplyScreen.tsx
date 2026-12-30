@@ -1,5 +1,5 @@
 import { useFocusEffect, useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { APPLICATION_COPY, paidToText } from "@web/lib/apply/application-rules";
 import {
@@ -8,7 +8,6 @@ import {
   isApplicationStep,
   type ApplicationContinuation,
 } from "@web/lib/apply/continuation";
-import { PAY_DAY } from "@web/lib/driver/weekly-pay";
 import { continueApplication, readJoiningFleet, type ApplicationCar } from "../apply/apply-data";
 import {
   APPLY_LINK_COPY,
@@ -65,11 +64,6 @@ export function ApplyScreen() {
         <ApplicationJourney
           requestedStep={route.params?.step}
           fleet={joining && { ...joining, onLeave: withoutFleet }}
-          terms={
-            <AppText style={styles.terms}>
-              There is no waiting list. We accept you once your details, documents and car pass our checks. Pay starts only once a campaign is running on your car. {PAY_DAY}
-            </AppText>
-          }
         />
       )}
     </Screen>
@@ -111,12 +105,9 @@ type Continuation = Omit<ApplicationContinuation, "expires_at"> & {
 export function ApplicationJourney({
   requestedStep,
   fleet,
-  terms,
 }: {
   requestedStep?: string;
   fleet?: JoiningFleet;
-  /** What being accepted means and when pay starts: said on applying and while we check. */
-  terms: ReactNode;
 }) {
   const { publicApi } = useApiClients();
   const [current, setCurrent] = useState<Continuation>();
@@ -202,7 +193,6 @@ export function ApplicationJourney({
     return (
       <DriverApplicationForms
         fleet={fleet}
-        terms={terms}
         paste={(sent) => (
           <Panel style={styles.panel}>
             <PasteLink hint={sent ? undefined : APPLY_LINK_COPY.pasteHint} onLink={onLink} />
@@ -255,7 +245,6 @@ export function ApplicationJourney({
           <AppText role="status" style={styles.body}>
             {APPLICATION_REVIEW_COPY.body}
           </AppText>
-          {terms}
         </>
       ) : (
         <Panel style={styles.panel}>
@@ -350,7 +339,6 @@ function PasteLink({ hint, onLink }: { hint?: string; onLink: (link: Application
 }
 
 const styles = StyleSheet.create({
-  terms: { marginTop: 12 },
   steps: { marginTop: 24 },
   panel: { marginTop: 20, padding: 24, gap: 20 },
   /** Straight under the heading, as on the website. */

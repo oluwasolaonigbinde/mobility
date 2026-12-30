@@ -4,16 +4,13 @@ jest.mock("../src/screens/apply/ApplicationForms", () => {
   return {
     DriverApplicationForms: ({
       fleet,
-      terms,
       paste,
     }: {
       fleet?: { name: string; onLeave: () => void };
-      terms: React.ReactNode;
       paste: (sent: boolean) => React.ReactNode;
     }) => (
       <>
         <Text>Apply form</Text>
-        {terms}
         {fleet ? <Text onPress={fleet.onLeave}>Joining {fleet.name}</Text> : null}
         {paste(false)}
       </>
@@ -94,17 +91,6 @@ const continueAnswer = (answer: unknown) =>
     }
     return { data: { items: [] } };
   });
-
-const NO_WAITING_LIST =
-  "There is no waiting list. We accept you once your details, documents and car pass our checks. Pay starts only once a campaign is running on your car. Paid every week, usually on Monday, for the week that ended on Sunday.";
-
-describe("Apply page (website app/apply/page.tsx)", () => {
-  it("hands the first step what being accepted means", async () => {
-    await open();
-    expect(screen.getByText("Apply form")).toBeTruthy();
-    expect(screen.getByText(NO_WAITING_LIST)).toBeTruthy();
-  });
-});
 
 describe("A fleet's joining link", () => {
   const join = () => renderScreen(ApplyScreen, "Apply", { fleet: "c0de" });
@@ -212,8 +198,6 @@ describe("Application journey (website application-journey.tsx)", () => {
     await open("car");
     await paste(linkFor("private-capability", "car"));
     expect(await screen.findByText("Car form private-capability 1")).toBeTruthy();
-    // Said on applying and while we check, not on the steps between.
-    expect(screen.queryByText(NO_WAITING_LIST)).toBeNull();
     expect(publicApi.POST.mock.calls.map(([path]) => path)).toEqual([CONTINUE, VEHICLES]);
     expect(publicApi.POST.mock.calls[1]![1].body).toEqual({ application_access_token: "private-capability" });
   });
@@ -224,7 +208,6 @@ describe("Application journey (website application-journey.tsx)", () => {
     await paste(linkFor("waiting", "review"));
     expect(await screen.findByRole("header", { name: "We’re checking your application" })).toBeTruthy();
     expect(screen.getByRole("status")).toHaveTextContent("We’ll email you when we’ve finished.");
-    expect(screen.getByText(NO_WAITING_LIST)).toBeTruthy();
     expect(screen.queryByText(/Details form|Car form/)).toBeNull();
     expect(publicApi.POST).toHaveBeenCalledTimes(1);
   });

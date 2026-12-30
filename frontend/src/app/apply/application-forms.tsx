@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useActionState, useState, type ReactNode } from "react";
+import { useActionState, useState } from "react";
 import { AuthLink } from "@/components/auth/auth-page";
 import { UsualAreasField } from "@/components/driver/usual-areas-field";
 import { Button } from "@/components/ui/button";
@@ -27,14 +27,8 @@ import { ApplyHeading } from "./apply-heading";
 /** The fleet whose joining link was opened. */
 export type JoiningFleet = { code: string; name: string };
 
-/** Step 1, the only one that says what applying means and where else to go. */
-export function DriverApplicationForms({
-  fleet,
-  terms,
-}: {
-  fleet?: JoiningFleet;
-  terms: ReactNode;
-}) {
+/** Step 1, the only one that says where else to go. */
+export function DriverApplicationForms({ fleet }: { fleet?: JoiningFleet }) {
   const [state, action, pending] = useActionState(
     submitDriverApplicationAction,
     {} as DriverApplicationState,
@@ -74,21 +68,9 @@ export function DriverApplicationForms({
     <>
       <ApplyHeading>Apply to drive</ApplyHeading>
       <p className="text-muted mt-3 text-sm">Your car must be 2010 or newer.</p>
-      {terms}
-      <div className="text-muted mt-3 mb-5 text-sm">
-        <AuthLink href="/login" question="Already have a driver account?">
-          Sign in
-        </AuthLink>
-        <AuthLink href="/apply?step=details" question="Already applied?">
-          Get a new link
-        </AuthLink>
-        {fleet ? null : (
-          <AuthLink href="/register" question="Not what you need?">
-            See every way to register
-          </AuthLink>
-        )}
+      <div className="mt-6">
+        <Steps label="Application steps" items={applicationSteps("apply", fleet?.name ?? null)} />
       </div>
-      <Steps label="Application steps" items={applicationSteps("apply", fleet?.name ?? null)} />
       <Panel className="mt-5 p-6">
         <h2 className="sr-only">Your contact details</h2>
         {fleet ? (
@@ -141,6 +123,19 @@ export function DriverApplicationForms({
           </Button>
         </form>
       </Panel>
+      <div className="text-muted mt-5 text-center text-sm">
+        <AuthLink href="/login" question="Already have a driver account?">
+          Sign in
+        </AuthLink>
+        <AuthLink href="/apply?step=details" question="Already applied?">
+          Get a new link
+        </AuthLink>
+        {fleet ? null : (
+          <AuthLink href="/register" question="Not what you need?">
+            See every way to register
+          </AuthLink>
+        )}
+      </div>
     </>
   );
 }

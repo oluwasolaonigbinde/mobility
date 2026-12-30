@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import { AuthLink, AuthPage } from "@/components/auth/auth-page";
 import { getCurrentUser, roleHome } from "@/lib/auth/current-user";
 import { env } from "@/lib/env";
-import { LoginBackdrop } from "./login-backdrop";
 import { LoginForm } from "./login-form";
 import { demoLoginRoleFromPath } from "./demo-role";
 
@@ -27,7 +26,6 @@ export default async function LoginPage({
     <AuthPage
       title="Sign in"
       intro="Welcome to Cardvert"
-      backdrop={<LoginBackdrop />}
       links={
         <AuthLink href="/register" question="New to Cardvert?">
           Register

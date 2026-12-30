@@ -1,5 +1,6 @@
-// Decorative background for the sign-in page: a street map with vehicles
-// driving along it, over soft green corners. Nothing here is interactive.
+// Decorative background for every signed-out page: a street map with vehicles
+// driving along it, over soft green corners. Nothing here is interactive. It
+// fills the screen and stays put while a long form scrolls over it.
 
 const ROADS = [
   { id: "road-a", d: "M-60 650 C240 580 420 500 650 470 S1040 330 1260 100", width: 9 },
@@ -66,9 +67,9 @@ function VehicleIcon({ kind }: { kind: Vehicle }) {
   }
 }
 
-export function LoginBackdrop() {
+export function StreetBackdrop() {
   return (
-    <div className="pointer-events-none absolute inset-0" aria-hidden>
+    <div className="pointer-events-none fixed inset-0" aria-hidden>
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_0%_100%,rgb(37_111_26/0.33),transparent_45%),radial-gradient(circle_at_100%_0%,rgb(37_111_26/0.25),transparent_40%),radial-gradient(circle_at_95%_95%,rgb(242_201_76/0.2),transparent_30%)]" />
       <svg
         className="absolute inset-0 h-full w-full [mask-image:radial-gradient(ellipse_at_center,transparent_18%,black_58%)]"

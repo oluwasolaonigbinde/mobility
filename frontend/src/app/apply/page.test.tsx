@@ -1,25 +1,13 @@
-import type { ReactNode } from "react";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 const ApplicationJourney = vi.hoisted(() =>
-  vi.fn(
-    ({
-      requestedStep,
-      fleet,
-      terms,
-    }: {
-      requestedStep?: string;
-      fleet?: { name: string };
-      terms: ReactNode;
-    }) => (
-      <>
-        <p>Journey step: {requestedStep ?? "none"}</p>
-        <p>Joining: {fleet?.name ?? "nobody"}</p>
-        {terms}
-      </>
-    ),
-  ),
+  vi.fn(({ requestedStep, fleet }: { requestedStep?: string; fleet?: { name: string } }) => (
+    <>
+      <p>Journey step: {requestedStep ?? "none"}</p>
+      <p>Joining: {fleet?.name ?? "nobody"}</p>
+    </>
+  )),
 );
 vi.mock("./application-journey", () => ({ ApplicationJourney }));
 
@@ -28,9 +16,6 @@ vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ GET: get }) }));
 
 import { ApiError } from "@/lib/api/errors";
 import ApplyPage from "./page";
-
-const NO_WAITING_LIST =
-  "There is no waiting list. We accept you once your details, documents and car pass our checks. Pay starts only once a campaign is running on your car. Paid every week, usually on Monday, for the week that ended on Sunday.";
 
 async function renderStep(step?: string) {
   render(await ApplyPage({ searchParams: Promise.resolve(step ? { step } : {}) }));
@@ -68,11 +53,10 @@ describe("a fleet's joining link", () => {
 });
 
 describe("public driver application page", () => {
-  it("hands the journey what being accepted means, and links home", async () => {
+  it("opens the journey, and links home", async () => {
     await renderStep();
 
     expect(screen.getByText("Journey step: none")).toBeInTheDocument();
-    expect(screen.getByText(NO_WAITING_LIST)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Cardvert/ })).toHaveAttribute("href", "/");
     expect(screen.getByText("Joining: nobody")).toBeInTheDocument();
   });

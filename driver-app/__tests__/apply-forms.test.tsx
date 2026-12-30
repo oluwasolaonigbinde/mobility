@@ -111,7 +111,7 @@ const deferred = <T,>() => {
 };
 const show = (element: React.ReactElement) => renderScreen(() => <ScrollView>{element}</ScrollView>);
 
-const step1 = <DriverApplicationForms terms={<Text>What applying means</Text>} paste={(sent) => <Text>{sent ? "Paste it" : "Paste a link"}</Text>} />;
+const step1 = <DriverApplicationForms paste={(sent) => <Text>{sent ? "Paste it" : "Paste a link"}</Text>} />;
 
 /** The form in its real page, whose parts all start 2000 down: where the page went, and the fields given the cursor. */
 async function showPage(element: ReactElement) {
@@ -151,7 +151,6 @@ describe("Your contact details (website actions.ts, application-forms.tsx)", () 
     );
     // Only what to do next is left, and the emailed link can be pasted right there.
     expect(screen.getByRole("header", { name: "Check your email" })).toBeTruthy();
-    expect(screen.queryByText("What applying means")).toBeNull();
     expect(screen.queryByLabelText("Full name")).toBeNull();
     expect(screen.getByText("Paste it")).toBeTruthy();
     expect(publicApi.POST).toHaveBeenCalledWith("/api/v1/auth/register-driver", {
@@ -246,18 +245,20 @@ describe("Your contact details (website actions.ts, application-forms.tsx)", () 
     );
   });
 
-  it("says what applying means and where else to go before the form", async () => {
+  it("says where else to go under the form", async () => {
     await show(step1);
     expect(screen.getByRole("header", { name: "Apply to drive" })).toBeTruthy();
     expect(screen.getByText("Your car must be 2010 or newer.")).toBeTruthy();
-    expect(screen.getByText("What applying means")).toBeTruthy();
     expect(screen.getByLabelText("Application steps: step 1 of 3")).toBeTruthy();
     expect(screen.getByText("Contact details")).toBeTruthy();
     // On a phone only the current step shows its name; the others are read out.
     expect(screen.queryByText("ID and bank details")).toBeNull();
     expect(screen.getByLabelText("ID and bank details")).toBeTruthy();
     expect(screen.getByLabelText("Your car")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Get a new link" })).toBeTruthy();
+    // Top to bottom: the form, the field for the emailed link, then the ways elsewhere.
+    expect(
+      screen.getAllByText(/^(Send application|Paste a link|Sign in|Get a new link)$/).map((text) => text.props.children),
+    ).toEqual(["Send application", "Paste a link", "Sign in", "Get a new link"]);
     await fireEvent.press(screen.getByRole("link", { name: "Sign in" }));
     expect(await screen.findByText("route:SignIn")).toBeTruthy();
   });

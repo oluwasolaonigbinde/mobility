@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FormMessage } from "@/components/ui/form-message";
 import { Steps } from "@/components/ui/steps";
 import { Panel } from "@/components/ui/panel";
@@ -27,12 +27,9 @@ type Continuation = Omit<ApplicationContinuation, "expires_at"> & {
 export function ApplicationJourney({
   requestedStep,
   fleet,
-  terms,
 }: {
   requestedStep?: string;
   fleet?: JoiningFleet;
-  /** What being accepted means and when pay starts: said on applying and while we check. */
-  terms: ReactNode;
 }) {
   const [current, setCurrent] = useState<Continuation>();
   const [checking, setChecking] = useState(isApplicationStep(requestedStep));
@@ -125,7 +122,7 @@ export function ApplicationJourney({
     };
   }, [requestedStep]);
   if (!checking && !current && !failed && !linkNeeded)
-    return <DriverApplicationForms fleet={fleet} terms={terms} />;
+    return <DriverApplicationForms fleet={fleet} />;
   // Someone past the first step who has no working link: not a step, only a way back in.
   if (failed || linkNeeded)
     return (
@@ -173,7 +170,6 @@ export function ApplicationJourney({
           <p role="status" className="text-ink mt-2">
             {APPLICATION_REVIEW_COPY.body}
           </p>
-          {terms}
         </>
       ) : (
         <Panel className="mt-5 p-6">
