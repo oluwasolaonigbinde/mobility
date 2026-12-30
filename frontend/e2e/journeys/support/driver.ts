@@ -101,7 +101,7 @@ export async function openApp(driver: Driver): Promise<Page> {
 export async function acceptOffer(app: Page) {
   await app.goto("/driver/assignments");
   await app.getByRole("button", { name: "Accept offer" }).click();
-  await expect(app.getByRole("button", { name: "Accept offer" })).toBeHidden();
+  await expect(app.getByRole("region", { name: "Offers" })).toBeHidden();
 }
 
 /** The five photos after the fitting. */
