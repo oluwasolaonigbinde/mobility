@@ -29,7 +29,7 @@ export async function choosePassword(page: Page, link: string, password: string)
   await page.getByLabel("New password", { exact: true }).fill(password);
   await page.getByLabel("Confirm new password").fill(password);
   await page.getByRole("button", { name: "Set password" }).click();
-  await expect(page.getByRole("button", { name: "Set password" })).toBeHidden();
+  await expect(page.getByLabel("Confirm new password")).toBeHidden();
 }
 
 export const ADA: Person = {

@@ -262,7 +262,7 @@ test("a fleet owner is paid every week for what the fleet's drivers drove", asyn
       expect(own).not.toContain(driver.nin);
       expect(own).not.toContain(driver.email);
     }
-    expect(own).not.toMatch(/trip|latitude|licen|document|file/i);
+    expect(own).not.toMatch(/trip|latitude|licen|document|_file|photo|phone|email/i);
     for (const where of ["/admin/drivers", "/driver/trips/current", "/advertiser/campaigns"])
       expect((await readAs(musa, where)).status, `the owner reads ${where}`).toBe(403);
     await musa.goto("/admin/drivers");
