@@ -41,7 +41,7 @@ const json = (body: unknown, status = 200) =>
 async function journey(url: string, step?: string) {
   window.history.replaceState(null, "", url);
   const { ApplicationJourney } = await import("./application-journey");
-  return render(<ApplicationJourney requestedStep={step} terms={<p>What applying means</p>} />);
+  return render(<ApplicationJourney requestedStep={step} />);
 }
 beforeEach(() => {
   vi.resetModules();
@@ -134,14 +134,6 @@ it("shows the step the link is for while it opens", async () => {
   await journey("/apply?step=car#application_access_token=slow", "car");
   expect(await screen.findByText("Opening your application…")).toBeInTheDocument();
   expect(screen.getByRole("listitem", { current: "step" })).toHaveTextContent("Your car");
-});
-it("repeats what being accepted means only on applying and while we check", async () => {
-  answers({ step: "details" }, { step: "review" });
-  await journey("/apply#application_access_token=one-link");
-  const form = await screen.findByRole("button", { name: "Details form one-link" });
-  expect(screen.queryByText("What applying means")).toBeNull();
-  fireEvent.click(form);
-  expect(await screen.findByText("What applying means")).toBeInTheDocument();
 });
 it("goes from Details to Car to the check in one sitting, on the same link", async () => {
   const tokens = answers({ step: "details" }, { step: "car" }, { step: "review" });

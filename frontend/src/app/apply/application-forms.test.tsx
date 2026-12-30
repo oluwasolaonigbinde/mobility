@@ -20,10 +20,7 @@ import { DriverApplicationForms, NewLinkForm } from "./application-forms";
 it("keeps the joining link's fleet with the application, and offers applying alone", () => {
   actionState.state = {};
   const { container } = render(
-    <DriverApplicationForms
-      fleet={{ code: "c0de", name: "Eko Cabs" }}
-      terms={<p>What applying means</p>}
-    />,
+    <DriverApplicationForms fleet={{ code: "c0de", name: "Eko Cabs" }} />,
   );
   expect(screen.getByText(/You're applying to drive for Eko Cabs/)).toBeInTheDocument();
   expect(container.querySelector("input[name=fleet_code]")).toHaveValue("c0de");
@@ -35,21 +32,21 @@ it("keeps the joining link's fleet with the application, and offers applying alo
   expect(screen.queryByRole("link", { name: "See every way to register" })).toBeNull();
 });
 
-it("says what applying means before the form, and where else a person may need to go", () => {
+it("says where else a person may need to go under the form", () => {
   actionState.state = {};
-  render(<DriverApplicationForms terms={<p>What applying means</p>} />);
+  render(<DriverApplicationForms />);
   expect(screen.getByRole("heading", { level: 1, name: "Apply to drive" })).toBeInTheDocument();
   expect(screen.getByText("Your car must be 2010 or newer.")).toBeInTheDocument();
-  expect(
-    screen.getByText("What applying means").compareDocumentPosition(screen.getByRole("list")) &
-      Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
+  const send = screen.getByRole("button", { name: "Send application" });
   for (const [name, href] of [
     ["Sign in", "/login"],
     ["Get a new link", "/apply?step=details"],
     ["See every way to register", "/register"],
-  ])
-    expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
+  ] as const) {
+    const link = screen.getByRole("link", { name });
+    expect(link).toHaveAttribute("href", href);
+    expect(send.compareDocumentPosition(link)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  }
 });
 
 it("shows only what to do next once the application is sent", () => {
@@ -57,12 +54,11 @@ it("shows only what to do next once the application is sent", () => {
     sentTo: "ada@example.com",
     values: { full_name: "Ada Driver", email: "", phone: "", usual_areas: ["wuse"] },
   };
-  render(<DriverApplicationForms terms={<p>What applying means</p>} />);
+  render(<DriverApplicationForms />);
   expect(screen.getByRole("heading", { level: 1, name: "Check your email" })).toBeInTheDocument();
   expect(screen.getByRole("status")).toHaveTextContent(
     "Thanks. We've got your application. Check ada@example.com for the link to the next step.",
   );
-  expect(screen.queryByText("What applying means")).toBeNull();
   expect(screen.queryByRole("list")).toBeNull();
   expect(screen.queryByRole("textbox")).toBeNull();
   // Someone who finds nothing, or mistyped the address, has a way on.
@@ -86,10 +82,10 @@ it.each([
   [{ usual_areas: "Choose at least one area." }, DISTRICT_NAMES[DISTRICTS[0]!]],
 ])("goes to the first field with something wrong: %o", (fieldErrors, label) => {
   actionState.state = {};
-  const { rerender } = render(<DriverApplicationForms terms={null} />);
+  const { rerender } = render(<DriverApplicationForms />);
   expect(document.body).toHaveFocus();
   actionState.state = { fieldErrors };
-  rerender(<DriverApplicationForms terms={null} />);
+  rerender(<DriverApplicationForms />);
   expect(screen.getByLabelText(label)).toHaveFocus();
 });
 
@@ -103,7 +99,7 @@ it("shows the typed contact details again after a failed send", () => {
       usual_areas: ["garki_ii", "wuse"],
     },
   };
-  render(<DriverApplicationForms terms={null} />);
+  render(<DriverApplicationForms />);
   expect(screen.getByLabelText("Full name")).toHaveValue("Ada Driver");
   expect(screen.getByLabelText("Email")).toHaveValue("ada@");
   expect(screen.getByLabelText("Phone (optional)")).toHaveValue("+2348000000000");

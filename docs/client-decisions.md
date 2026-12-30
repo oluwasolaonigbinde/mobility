@@ -749,10 +749,11 @@ flagged after seven inactive days (Q20).
 
 **Cars, acceptance and pay (client, 23 December 2026; D226 / REQ-403,
 REQ-404):** Only cars from 2010 or newer are accepted, and the year is required.
-Drivers are told, when they apply and when they are accepted, that there is no
-waiting list and that pay starts only once a campaign is running on their car.
-Previously the year was optional and cars from 1980 were allowed.
-Built in `91b5b5ea`.
+The acceptance email tells drivers that there is no waiting list and that pay
+starts only once a campaign is running on their car. Previously the year was
+optional and cars from 1980 were allowed. Built in `91b5b5ea`.
+**30 December 2026 (owner; D242 / REQ-434):** the application page no longer
+says it too; it asks for the details and puts its other links under the form.
 
 **Everything at once (client, 23 December 2026; D224, D229, REQ-405):** An
 applicant sends their ID, bank details and car in one sitting, before staff
