@@ -424,6 +424,10 @@ test("a fleet owner is paid every week for what the fleet's drivers drove", asyn
       await bankAnswers(transfer, "success");
     }
     await fleetPageSays(musa, async (page) => {
+      await page
+        .getByText(/^Week of/)
+        .nth(1)
+        .click(); // an earlier week is folded away
       for (const [index, driver] of [CHIDI, BISI].entries()) {
         await now(payLine(page, driver, 0)).toContainText(naira(secondWeek[index]!));
         await now(payLine(page, driver, 0)).toContainText(/Paid \d/);

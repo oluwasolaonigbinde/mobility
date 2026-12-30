@@ -54,15 +54,6 @@ export async function emailedLink(to: string, subject: string): Promise<string> 
   return links[0]!;
 }
 
-/** The subject of every email an address got, oldest first. */
-export async function emailsTo(to: string): Promise<string[]> {
-  const query = encodeURIComponent(`to:"${to}"`);
-  const { messages } = await json<{ messages: Email[] }>(
-    `${INBOX}/search?query=${query}&limit=200`,
-  );
-  return messages.map((message) => message.Subject).reverse();
-}
-
 // --- Paystack and the banks behind it -----------------------------------------------------
 
 export type Account = { bank: string; number: string; name: string };
