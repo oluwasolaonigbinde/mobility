@@ -108,7 +108,7 @@ export async function readAs(page: Page, where: string) {
   return { status: response.status(), body: await response.text() };
 }
 
-/** Registers a company on the website, follows the emailed link and signs in. */
+/** Registers a company on the website, follows the emailed link and is signed in. */
 export async function registerCompany(page: Page, kind: "fleet" | "advertiser", who: Company) {
   await page.goto(kind === "fleet" ? "/register/fleet" : "/register/company");
   await page.getByLabel("Company name").fill(who.company);
@@ -118,8 +118,7 @@ export async function registerCompany(page: Page, kind: "fleet" | "advertiser", 
   await page.getByRole("button", { name: "Register" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
   await choosePassword(page, await emailedLink(who.email, "registering"), who.password);
-  await page.getByRole("link", { name: "Sign in" }).click();
-  await signIn(page, who, `/${kind}`);
+  await page.waitForURL(`**/${kind}`);
 }
 
 /** The bank fields every payee fills in: the bank's own name for the account is confirmed. */
