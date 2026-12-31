@@ -1565,7 +1565,7 @@ outside the API event loop with a four-thread limit per process; same-email
 PostgreSQL login attempts queue consistently for known and unknown accounts.
 The API image defaults to two configurable workers (D45).
 **Account status and links (Owner, 13 Nov 2026; D162–D163 / REQ-315–316):**
-- Only active users of any role can sign in or keep using a session.
+- Only active users of any role can sign in or keep using a session. The website treats an inactive account's existing session as signed out, so the sign-in form remains available (D245, REQ-438).
 - Staff-created drivers start active.
 - Password-reset and driver account-setup links carry their one-time token after `#`, like invite and application links.
 - Drivers' assignment screens receive no staff notes or staff IDs.
