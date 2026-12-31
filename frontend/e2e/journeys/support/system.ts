@@ -118,7 +118,26 @@ export async function repeatWebhook(event: string, reference: string) {
 // --- the clock ------------------------------------------------------------------------
 
 const compose = (...args: string[]) =>
-  execFileSync("docker", ["compose", "-p", PROJECT, ...args], { encoding: "utf8", stdio: "pipe" });
+  execFileSync(
+    "docker",
+    [
+      "compose",
+      "--env-file",
+      "/dev/null",
+      "-p",
+      PROJECT,
+      "--profile",
+      "full",
+      "-f",
+      "docker-compose.yml",
+      "-f",
+      "frontend/e2e/support/docker-compose.r59.yml",
+      "-f",
+      "frontend/e2e/support/docker-compose.journeys.yml",
+      ...args,
+    ],
+    { cwd: ROOT, encoding: "utf8", stdio: "pipe" },
+  );
 
 /** Only GitHub's runners let the clock be moved. */
 export const clockMoves = process.env.GITHUB_ACTIONS === "true";

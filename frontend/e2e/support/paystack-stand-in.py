@@ -82,7 +82,8 @@ def announce(event: str, data: dict) -> dict:
 
 
 def api(method: str, path: str, query: dict[str, str], body: dict) -> dict:
-    match method, path.strip("/").split("/"):
+    segments = path.strip("/").split("/")
+    match method, segments:
         case "GET", ["bank"]:
             rows = [
                 {"name": name, "code": code, "active": True, "is_deleted": False}
@@ -93,9 +94,7 @@ def api(method: str, path: str, query: dict[str, str], body: dict) -> dict:
             number = query["account_number"]
             name = accounts.get((query["bank_code"], number))
             if name is None:
-                raise Refused(
-                    422, "Could not resolve account name. Check parameters or try again."
-                )
+                raise Refused(422, "Could not resolve account name. Check parameters or try again.")
             return {"data": {"account_number": number, "account_name": name}}
         case "POST", ["transaction", "initialize"]:
             reference = body["reference"]
@@ -138,6 +137,11 @@ def api(method: str, path: str, query: dict[str, str], body: dict) -> dict:
             if payment is None:
                 raise Refused(404, "Transaction reference not found.")
             return {"data": payment}
+    return transfer_api(method, segments, body)
+
+
+def transfer_api(method: str, segments: list[str], body: dict) -> dict:
+    match method, segments:
         case "POST", ["transferrecipient"]:
             bank, number = body["bank_code"], body["account_number"]
             if (bank, number) not in accounts:

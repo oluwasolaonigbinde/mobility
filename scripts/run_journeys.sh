@@ -18,6 +18,7 @@ export R59_GIT_SHA="$(git rev-parse HEAD)"
 export R59_API_PORT=48170
 export R59_FRONTEND_PORT=34170
 export PAYOUT_CRYPTO_KEYRING_B64='{"1":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="}'
+export PAYOUT_CRYPTO_KEY_VERSION=1
 export JOURNEYS_WEBSITE="http://localhost:$R59_FRONTEND_PORT"
 export JOURNEYS_DIR="${TMPDIR:-/tmp}/$R59_PROJECT" # the certificates and the first login
 # Ignore credentials and telemetry configuration from a developer's usual stack.
@@ -62,8 +63,16 @@ up() {
   make_certificates
   # Side by side: the two images, and everything that needs neither.
   "${compose[@]}" up -d --no-build db redis minio minio-init clamav mailpit &
-  "${compose[@]}" build api frontend
-  wait "$!"
+  local services_pid=$!
+  local build_status=0 services_status=0
+  "${compose[@]}" build api frontend || build_status=$?
+  wait "$services_pid" || services_status=$?
+  if (( build_status != 0 )); then
+    return "$build_status"
+  fi
+  if (( services_status != 0 )); then
+    return "$services_status"
+  fi
   "${compose[@]}" up -d --no-build paystack api
   wait_for_postgres
   "${compose[@]}" exec -T api alembic upgrade head
