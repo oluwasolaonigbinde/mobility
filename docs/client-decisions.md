@@ -1574,6 +1574,7 @@ The API image defaults to two configurable workers (D45).
 - Website driver applications are limited per visitor (owner, 13 Dec 2026; D216 / REQ-391).
 
 **History:**
+- **2026-12-31** — A browser with an old session for an inactive account can reach sign-in (D245, REQ-438). Built in `9d858b5e`.
 - **2026-12-13** — Owner (pre-production audit, D216 / REQ-391): the ten-an-hour limit on website driver applications, link requests and bank checks counts each visitor's address. Previously every website visitor shared one count, so ten form posts an hour from anyone closed website sign-up for everyone. The three-an-hour limit per email and the sign-in limits are unchanged. Built in `760d8ddb`.
 - **2026-12-13** — Owner (pre-production audit, D162 / REQ-385): drivers' installation-photo history now follows D162. Previously a photo set that staff submitted for a driver showed the driver the staff user id, the staff device id and the set's notes data; drivers now receive none of these, and staff reads are unchanged. No screen showed them. Built in `9ee5a4ec`.
 - **2026-12-12** — Owner (pre-production audit, D199 / REQ-380): advertiser responses no longer carry staff user ids. Previously an advertiser's campaign and artwork review history named the staff login that approved or rejected, its change requests named the staff reviewer, and a quote request recorded by staff named that staff login. No screen showed them. Built in `56c0d491`.
