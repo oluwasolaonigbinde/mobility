@@ -1064,6 +1064,7 @@ review holds, never money that was paid or that the bank returned (REQ-208,
 REQ-361).
 
 **History:**
+- **2026-12-31** — First driver pay terms can start when staff save them (D244, REQ-437). Built in `03d75174`.
 - **2026-12-27** — Owner (REQ-429): the driver's pay screens show only what is needed. Checked pay that hasn't been sent says "Not paid yet"; before it said "Ready", and "Payment pending" until REQ-361. Money on hold shows only when there is any. Earnings lists the last 4 payments and 7 work days, with the rest one tap away and older money that is on hold or came back always listed, and a day held for its one trip links to that trip, where the check is explained. No amount or pay rule changed.
 - **2026-12-24** — Client (D230, REQ-408): weekly pay for hours in the campaign area, up to 40 a week. Before, from 20 October 2026 (D111), a driver earned a day rate for the expected in-area miles of that day, a share of it for fewer, and no more than one day rate a day.
 - **2026-11-04** - REQ-274: released unsent earnings say Payment pending while still-under-check earnings retain their existing state. Built in `65a856e8`.
