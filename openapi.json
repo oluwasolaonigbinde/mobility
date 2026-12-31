@@ -8938,9 +8938,17 @@
         "description": "The weekly amount for 40 hours in the campaign area, from a start date (D230).",
         "properties": {
           "effective_from": {
-            "format": "date-time",
-            "title": "Effective From",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "const": "now",
+                "type": "string"
+              }
+            ],
+            "title": "Effective From"
           },
           "reason": {
             "title": "Reason",
@@ -29671,6 +29679,7 @@
     },
     "/api/v1/admin/campaigns/{campaign_id}/payout-revisions": {
       "post": {
+        "description": "Use a future start time or `now` for the campaign's first pay terms.",
         "operationId": "admin_publish_payout_revision_api_v1_admin_campaigns__campaign_id__payout_revisions_post",
         "parameters": [
           {
@@ -29721,7 +29730,7 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "Publish a weekly pay amount from a start date",
+        "summary": "Publish a weekly pay amount from a start time",
         "tags": [
           "Payouts"
         ]

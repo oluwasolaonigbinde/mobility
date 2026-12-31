@@ -23,7 +23,11 @@ describe("payTermsFormSchema", () => {
     expect(result.weekly_amount_naira).toBe("61500");
   });
 
-  it("requires every value and never fills one in", () => {
+  it("uses an immediate first start when the date field is blank", () => {
+    expect(payTermsFormSchema.parse({ ...valid, effective_from: "" }).effective_from).toBe("now");
+  });
+
+  it("requires the amount and reason", () => {
     expect(firstError({ weekly_amount_naira: "" })).toBe("Weekly amount is required");
     expect(firstError({ reason: " " })).toMatch(/reason is required/);
   });

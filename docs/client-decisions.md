@@ -990,7 +990,9 @@ continuous stop adds no distance (D39b, D43d).
 
 **Current rule (client, 23 December 2026; D230, REQ-408):** drivers are paid
 by the week for hours driven inside the campaign area. Each campaign has one
-weekly amount. 40 hours earn all of it, fewer earn a share of it, and more earn
+weekly amount. Staff can start the first pay terms immediately or on a future date.
+Later changes need a future start after the latest saved start (D244).
+40 hours earn all of it, fewer earn a share of it, and more earn
 nothing extra. The week runs Monday to Sunday, Nigeria time. The 40 hours are
 the driver's, across all campaigns and cars. Stops of up to five minutes count.
 Miles are recorded and shown but do not set pay. The driver keeps the amount in

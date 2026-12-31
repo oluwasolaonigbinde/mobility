@@ -128,7 +128,7 @@ async def publish_payout_revision(
     """
     await get_campaign(session, campaign_id)
     await acquire_campaign_terms_lock(session, campaign_id)
-    db_now = await database_clock(session)
+    db_now = _ensure_utc_aware(await database_clock(session))
     campaign = await get_campaign(session, campaign_id)
     rule = await session.scalar(
         select(CampaignPayoutRule).where(
@@ -137,12 +137,17 @@ async def publish_payout_revision(
         )
     )
     latest = await latest_payout_rule_revision(session, campaign_id)
-    if latest is not None and payload.effective_from <= _ensure_utc_aware(latest.effective_from):
+    effective_from = payload.effective_from
+    if effective_from == "now":
+        if latest is not None:
+            raise invalid_rule_revision("Only the first pay terms can start immediately")
+        effective_from = db_now
+    if latest is not None and effective_from <= _ensure_utc_aware(latest.effective_from):
         raise invalid_rule_revision(
             "effective_from must be strictly after the latest revision's"
             " effective_from; retroactive changes require a correction order"
         )
-    if payload.effective_from < _ensure_utc_aware(db_now):
+    if effective_from < db_now:
         raise invalid_rule_revision("effective_from must not be before the database clock")
 
     created_rule = None
@@ -164,7 +169,7 @@ async def publish_payout_revision(
         campaign_id=campaign_id,
         payout_rule_id=rule.id,
         revision_number=(latest.revision_number + 1) if latest is not None else 1,
-        effective_from=payload.effective_from,
+        effective_from=effective_from,
         weekly_amount_naira=payload.weekly_amount_naira,
         currency=rule.currency,
         eligibility_params=dict(D39_STOP_OVERLAY),

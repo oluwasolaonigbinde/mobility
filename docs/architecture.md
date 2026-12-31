@@ -454,10 +454,12 @@ feature is missing, add a row.
 
 ## 14. Money out
 
-- **Formula `payout_v5` (D230).** Staff enter one weekly amount, a future
-  effective date and a reason on an append-only revision; with none set, no
-  offer, job or trip starts. The offer freezes the revision and acceptance
-  copies it to the binding; later revisions never change accepted work. Paid
+- **Formula `payout_v5` (D230).** Staff enter one weekly amount, a start
+  time and a reason on an append-only revision. The first can start immediately
+  using the database clock (D244). Scheduled starts and later revisions require
+  a future time. With none set, no offer, job or trip starts. The offer freezes
+  the revision and acceptance copies it to the binding. Later revisions never
+  change accepted work. Paid
   time is a trip's eligible seconds inside the frozen target zones, by
   Africa/Lagos day; miles are recorded, not priced. Stops up to five minutes
   count; a longer stay is excluded whole. Forty hours (144,000 s) earn the

@@ -81,13 +81,15 @@ class CampaignPayoutRevisionCreate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    effective_from: datetime
+    effective_from: datetime | Literal["now"]
     weekly_amount_naira: Decimal = Field(gt=Decimal("0"), max_digits=14, decimal_places=2)
     reason: str
 
     @field_validator("effective_from")
     @classmethod
-    def validate_effective_from(cls, value: datetime) -> datetime:
+    def validate_effective_from(cls, value: datetime | Literal["now"]) -> datetime | Literal["now"]:
+        if value == "now":
+            return value
         if value.tzinfo is None or value.tzinfo.utcoffset(value) is None:
             raise ValueError("Datetime must include timezone information")
         return value
