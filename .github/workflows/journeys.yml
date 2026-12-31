@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        journey: [fleet]
+        journey: [fleet, advertiser, staff, driver]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -47,13 +47,14 @@ jobs:
         timeout-minutes: 25 # far under the job's limit, so the clock is always put back
         run: ./scripts/run_journeys.sh test "${{ matrix.journey }}"
       - name: Put the clock back
+        id: restore-clock
         if: always()
         run: scripts/ci_move_clock.sh restore
       - name: Keep the logs and remove the system
         if: always()
         run: ./scripts/run_journeys.sh down
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.restore-clock.outcome == 'success'
         with:
           name: journey-${{ matrix.journey }}
           path: frontend/test-results/journeys

@@ -9,6 +9,7 @@
 # Needs Docker, and the website's packages and Playwright's Chromium installed. The clock
 # moves on GitHub's runners only; elsewhere a journey stops where it first needs another day.
 set -Eeuo pipefail
+umask 077
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -19,8 +20,11 @@ export R59_FRONTEND_PORT=34170
 export PAYOUT_CRYPTO_KEYRING_B64='{"1":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="}'
 export JOURNEYS_WEBSITE="http://localhost:$R59_FRONTEND_PORT"
 export JOURNEYS_DIR="${TMPDIR:-/tmp}/$R59_PROJECT" # the certificates and the first login
+# Ignore credentials and telemetry configuration from a developer's usual stack.
+export SENTRY_DSN="" NEXT_PUBLIC_SENTRY_DSN=""
+export MINIO_ROOT_USER=cardvert-local MINIO_ROOT_PASSWORD=cardvert-local-secret
 results=frontend/test-results/journeys
-compose=(docker compose -p "$R59_PROJECT" --profile full -f docker-compose.yml
+compose=(docker compose --env-file /dev/null -p "$R59_PROJECT" --profile full -f docker-compose.yml
   -f frontend/e2e/support/docker-compose.r59.yml -f frontend/e2e/support/docker-compose.journeys.yml)
 source scripts/real_stack_waits.sh
 
@@ -40,14 +44,20 @@ make_certificates() {
     openssl x509 -in paystack.pem -pubkey -noout | openssl pkey -pubin -outform der |
       openssl dgst -sha256 -binary | base64 >paystack.spki
   ) 2>"$JOURNEYS_DIR/openssl.log" || { cat "$JOURNEYS_DIR/openssl.log" >&2; return 1; }
+  rm -- "$JOURNEYS_DIR/ca.key" "$JOURNEYS_DIR/ca.srl" "$JOURNEYS_DIR/paystack.csr"
   chmod 755 "$JOURNEYS_DIR"
-  chmod 644 "$JOURNEYS_DIR"/*
+  chmod 644 "$JOURNEYS_DIR/ca.pem" "$JOURNEYS_DIR/paystack.spki"
 }
 
 up() {
-  if [[ -n "$("${compose[@]}" ps -q 2>/dev/null)" ]]; then
-    echo "The journeys' system is already running; remove it first: $0 down" >&2
+  local containers
+  containers=$("${compose[@]}" ps -aq)
+  if [[ -n "$containers" ]]; then
+    echo "The journeys' system already exists; remove it first: $0 down" >&2
     exit 2
+  fi
+  if [[ ${1:-} == --with-cleanup ]]; then
+    trap down EXIT
   fi
   make_certificates
   # Side by side: the two images, and everything that needs neither.
@@ -94,6 +104,10 @@ down() {
   rm -rf -- "$JOURNEYS_DIR"
 }
 
+# All entry points share a project, ports and output directory.
+exec {journey_lock}>"${XDG_RUNTIME_DIR:-/tmp}/$R59_PROJECT-$UID.lock"
+flock -n "$journey_lock" || { echo "Another journey command is running" >&2; exit 2; }
+
 case "${1:-}" in
   up) up ;;
   test) run_test "${2:?which journey?}" ;;
@@ -101,8 +115,7 @@ case "${1:-}" in
   *[!a-z-]* | "") sed -n '2,11s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
   *)
     [[ -f "frontend/e2e/journeys/$1.spec.ts" ]] || { echo "There is no journey called $1" >&2; exit 2; }
-    trap down EXIT
-    up
+    up --with-cleanup
     run_test "$1"
     ;;
 esac

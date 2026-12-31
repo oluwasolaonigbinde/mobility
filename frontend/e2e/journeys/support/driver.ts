@@ -104,8 +104,8 @@ export async function acceptOffer(app: Page) {
   await expect(app.getByRole("region", { name: "Offers" })).toBeHidden();
 }
 
-/** The five photos after the fitting. */
-export async function sendFittingPhotos(app: Page, driver: Driver) {
+/** The five photos after the fitting; `design` answers which one is on the car, when asked. */
+export async function sendFittingPhotos(app: Page, driver: Driver, design?: string) {
   await app.goto("/driver/assignments");
   const open = app.getByRole("button", { name: "Send photos after the fitting" });
   const send = app.getByRole("button", { name: "Send installation photos" });
@@ -114,7 +114,8 @@ export async function sendFittingPhotos(app: Page, driver: Driver) {
   for (const view of ["Front", "Back", "Left side", "Right side", "Close-up of the advert"])
     await app
       .getByLabel(view, { exact: true })
-      .setInputFiles(await picture(app, `${driver.plate} ${view}`));
+      .setInputFiles(await picture(app, `${driver.plate} ${view} ${design ?? ""}`));
+  if (design) await app.getByLabel(design).check();
   await send.click();
   await expect(app.getByText("Terrax Media is checking your photos.")).toBeVisible({
     timeout: 120_000,
