@@ -13,15 +13,15 @@ export const payTermsFormSchema = z.object({
   effective_from: z
     .string()
     .trim()
-    .min(1, "Start date and time are required")
     .transform((value, ctx) => {
+      if (value === "") return "now";
       const instant = lagosLocalToApi(value);
       if (instant) return instant;
       ctx.addIssue({ code: "custom", message: "Enter a valid date and time" });
       return z.NEVER;
     })
     .refine(
-      (v) => new Date(v).getTime() > Date.now(),
+      (v) => v === "now" || new Date(v).getTime() > Date.now(),
       "The start must be in the future — past weeks change only through a correction",
     ),
   reason: z.string().trim().min(1, "A reason is required"),

@@ -263,7 +263,8 @@ async def admin_get_campaign_payout_rule(
     "/admin/campaigns/{campaign_id}/payout-revisions",
     response_model=CampaignPayoutRuleRevisionRead,
     status_code=status.HTTP_201_CREATED,
-    summary="Publish a weekly pay amount from a start date",
+    summary="Publish a weekly pay amount from a start time",
+    description="Use a future start time or `now` for the campaign's first pay terms.",
 )
 async def admin_publish_payout_revision(
     campaign_id: UUID,

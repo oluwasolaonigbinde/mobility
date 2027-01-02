@@ -987,6 +987,29 @@ describe("GPS hiccups", () => {
     expect(runtime.watchPosition).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps recording when only the one-off check beside the watch failed", async () => {
+    const runtime = installRuntime();
+    const queue = fakeQueue();
+    pingQueue.openPingQueue.mockResolvedValue(queue);
+    render(<TripTracker assignment={null} initialTrip={TRIP} driverId={DRIVER_ID} />);
+    await waitFor(() => expect(runtime.watchPosition).toHaveBeenCalledTimes(1));
+    const capture = runtime.watchPosition.mock.calls[0]![0] as PositionCallback;
+    vi.mocked(navigator.geolocation.getCurrentPosition).mockImplementationOnce((_success, fail) =>
+      fail?.(positionError(2)),
+    );
+    // Coming back to the page checks location again while the watch still runs.
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await waitFor(() =>
+      expect(screen.getByTestId("tracking-health")).toHaveTextContent("Waiting for GPS"),
+    );
+
+    await act(async () => capture(fix));
+
+    await waitFor(() => expect(queue.addPing).toHaveBeenCalledTimes(1));
+    expect(runtime.clearWatch).not.toHaveBeenCalled();
+    expect(screen.getByTestId("tracking-health")).not.toHaveTextContent("Waiting for GPS");
+  });
+
   it("still stops capture when location permission is withdrawn", async () => {
     const runtime = installRuntime();
     pingQueue.openPingQueue.mockResolvedValue(fakeQueue());

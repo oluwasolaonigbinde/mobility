@@ -871,5 +871,6 @@ def test_feed_renders_complaint_notices_in_plain_words(world) -> None:
     assert [(i["title"], i["body"]) for i in feed["items"]] == [
         ("Reply to your message", "Terrax Media replied to your message. Open Help to read it.")
     ]
+    assert feed["items"][0]["action_url"] == f"/driver/help/{complaint_id}"
     staff_feed = client.get("/api/v1/notifications", headers=headers(g.admin, settings)).json()
     assert staff_feed["items"][0]["title"] == "Message waiting"

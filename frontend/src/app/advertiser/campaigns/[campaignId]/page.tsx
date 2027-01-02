@@ -282,8 +282,13 @@ export default async function CampaignDetailPage({
     else if (!money.terms && money.revisions?.length) {
       next = { label: "Review your quotation", href: "#quotation" };
       waitsFor = "Review your quotation to continue.";
-    } else if (!money.terms) waitsFor = "Terrax Media is preparing your quotation.";
-    else if (!artworkLocked && sendArtwork) {
+    } else if (!money.terms) {
+      waitsFor = "Terrax Media is preparing your quotation.";
+      if (!artworkLocked && sendArtwork) {
+        next = sendArtwork;
+        waitsFor += ` ${sendArtwork.label} while you wait.`;
+      }
+    } else if (!artworkLocked && sendArtwork) {
       next = sendArtwork;
       waitsFor = `${sendArtwork.label} to continue.`;
     } else if (payInvoice) next = payInvoice;

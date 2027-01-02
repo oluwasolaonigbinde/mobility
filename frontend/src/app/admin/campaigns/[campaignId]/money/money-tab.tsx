@@ -1060,6 +1060,8 @@ function PayTerms({
   here: string;
 }) {
   const now = history ? currentPay(history) : undefined;
+  const firstTerms = history?.length === 0;
+  const actionLabel = firstTerms ? "Set pay terms" : "Change pay terms";
   // One entry, already in effect, is said in full above; a table would only repeat it.
   const alone = history?.length === 1 ? now : undefined;
   return (
@@ -1068,8 +1070,8 @@ function PayTerms({
         {editable && history ? (
           <ActionDialog
             variant="secondary"
-            label={now ? "Change pay terms" : "Set pay terms"}
-            title={now ? "Change pay terms" : "Set pay terms"}
+            label={actionLabel}
+            title={actionLabel}
             description="Drivers keep the pay they accepted."
             confirmLabel="Save pay terms"
             action={changePayTermsAction}
@@ -1081,8 +1083,11 @@ function PayTerms({
             >
               <input name="weekly_amount_naira" inputMode="decimal" required />
             </DialogField>
-            <DialogField label="Starts">
-              <input name="effective_from" type="datetime-local" required />
+            <DialogField
+              label="Starts"
+              hint={firstTerms ? "Leave blank to start when you save." : undefined}
+            >
+              <input name="effective_from" type="datetime-local" required={!firstTerms} />
             </DialogField>
             {reasonField()}
           </ActionDialog>

@@ -36,7 +36,8 @@ export const MONEY_REFUSALS: Record<string, string> = {
     "This credit note would take the invoice below the money already received. Credit less, or record a refund.",
   INVOICE_CORRECTION_VAT_INCONSISTENT:
     "Earlier corrections on this invoice don't match its VAT rate. Ask the team to check this invoice.",
-  INVALID_PAYOUT_RULE_REVISION: "A pay change is already scheduled. New pay must start after it.",
+  INVALID_PAYOUT_RULE_REVISION:
+    "Reload the page and choose a future start after the latest saved pay terms.",
   CAMPAIGN_CANCELLED: "This campaign was cancelled.",
   CAMPAIGN_FINISHED: "This campaign has ended.",
   TRY_AGAIN_SOON: "This page is busy. Try again in a moment.",

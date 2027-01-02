@@ -6,6 +6,8 @@ const get = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ GET: get }) }));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: vi.fn(async () => "token") }));
 vi.mock("./actions", () => ({ startInvoicePayment: vi.fn() }));
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 const role = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/auth/current-user", () => ({
   requireRole: role,
@@ -369,6 +371,21 @@ describe("AdvertiserBillingPage", () => {
       expect(screen.getByRole("status")).toHaveTextContent(message);
     },
   );
+  it.each([
+    ["confirmed", 3],
+    ["failed", 0],
+  ])("reads the page again after a %s payment, %i times", async (payment, times) => {
+    vi.useFakeTimers();
+    refresh.mockClear();
+    mockBilling([]);
+    const { unmount } = render(
+      await AdvertiserBillingPage({ searchParams: Promise.resolve({ payment }) }),
+    );
+    vi.advanceTimersByTime(60_000);
+    expect(refresh).toHaveBeenCalledTimes(times);
+    unmount();
+    vi.useRealTimers();
+  });
 });
 
 describe("AdvertiserBillingPage money rules", () => {

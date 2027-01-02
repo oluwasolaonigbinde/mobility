@@ -507,7 +507,7 @@ export async function approveFundingAction(form: FormData): Promise<ActionResult
 
 // --- Pay terms ----------------------------------------------------------------------
 
-/** Publish a new weekly amount for the campaign from a future time. */
+/** Publish a new weekly amount for the campaign. */
 export async function changePayTermsAction(form: FormData): Promise<ActionResult> {
   const parsed = payTermsFormSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success)

@@ -970,6 +970,7 @@ For daily-rate work, **each stop of up to
 continuous stop adds no distance (D39b, D43d).
 
 **History:**
+- **2027-01-02** — Found by the driver journey: when a one-off location check failed beside a running trip, the website dropped the next position and recorded nothing for up to half a minute. A position that arrives now counts as proof that location works (REQ-440). Built in `cd108e36`.
 - **2026-12-13** — Owner: the server finishes an ended trip whose listed uploads have all arrived once the 10-minute closing window has passed, without waiting for the app's final message; trips already waiting in that state are finished by the next sweep (REQ-387, D202). Previously only the app's final message could close such a trip, and if it never came the trip stayed open and unpaid. Built in `ea9e86e2`.
 - **2026-12-12** — A second trip on the same day keeps the uploads that arrive after End: the "too late, pay already worked out" rule applies only to data that arrives after its own trip is closed (REQ-383, D201). Built in `b8b49d1c`.
 - **2026-12-12** — An upload refused in full no longer blocks a trip from closing (REQ-379, D196). Built in `82609556`.
@@ -990,7 +991,9 @@ continuous stop adds no distance (D39b, D43d).
 
 **Current rule (client, 23 December 2026; D230, REQ-408):** drivers are paid
 by the week for hours driven inside the campaign area. Each campaign has one
-weekly amount. 40 hours earn all of it, fewer earn a share of it, and more earn
+weekly amount. Staff can start the first pay terms immediately or on a future date.
+Later changes need a future start after the latest saved start (D244).
+40 hours earn all of it, fewer earn a share of it, and more earn
 nothing extra. The week runs Monday to Sunday, Nigeria time. The 40 hours are
 the driver's, across all campaigns and cars. Stops of up to five minutes count.
 Miles are recorded and shown but do not set pay. The driver keeps the amount in
@@ -1062,6 +1065,7 @@ review holds, never money that was paid or that the bank returned (REQ-208,
 REQ-361).
 
 **History:**
+- **2026-12-31** — First driver pay terms can start when staff save them (D244, REQ-437). Built in `03d75174`.
 - **2026-12-27** — Owner (REQ-429): the driver's pay screens show only what is needed. Checked pay that hasn't been sent says "Not paid yet"; before it said "Ready", and "Payment pending" until REQ-361. Money on hold shows only when there is any. Earnings lists the last 4 payments and 7 work days, with the rest one tap away and older money that is on hold or came back always listed, and a day held for its one trip links to that trip, where the check is explained. No amount or pay rule changed.
 - **2026-12-24** — Client (D230, REQ-408): weekly pay for hours in the campaign area, up to 40 a week. Before, from 20 October 2026 (D111), a driver earned a day rate for the expected in-area miles of that day, a share of it for fewer, and no more than one day rate a day.
 - **2026-11-04** - REQ-274: released unsent earnings say Payment pending while still-under-check earnings retain their existing state. Built in `65a856e8`.
@@ -1583,6 +1587,8 @@ The API image defaults to two configurable workers (D45).
 - **2026-10-01** — Owner requested integration of Lane 1's availability and password-work controls, preserving automatic-payout account protection (D45, REQ-054). Built in `bf2d92c`; CI repairs in `f172ab3` and `e498147`.
 
 ### CI dependency security
+
+**31 December 2026 (REQ-439):** The frontend audit passes with the patched YAML parser and Redocly dependency. Built in `1d08c241`.
 
 **Current rule:** CI fails on every high or critical dependency advisory except exactly the high-severity picomatch advisory GHSA-fc5q-39xc-vjpf, and only where every affected installed package is reached solely through the lint, test or build tooling paths observed on 18 Nov 2026 (the eslint-config-next lint tree, the vite/vitest test tree, and Sentry's build-time Rollup plugin), until 2026-12-18T00:00:00Z (D168, REQ-332). Reason: no picomatch release fixes it, and none of those tools runs in the app users load. A critical rating, any other high advisory, or any other path fails, and so do malformed reports and audit errors; lower-severity advisories never fail this check. It does not change application behaviour or authorise deployment.
 

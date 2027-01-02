@@ -27,6 +27,7 @@ import { moneyMinor } from "@/lib/advertiser/budget-display";
 import { buttonClass } from "@/components/ui/button";
 import { FirstRows } from "@/components/ui/first-rows";
 import { DataUnavailable } from "@/components/ui/data-unavailable";
+import { RefreshSoon } from "./refresh-soon";
 
 export const metadata: Metadata = { title: "Billing" };
 
@@ -249,6 +250,7 @@ export default async function AdvertiserBillingPage({
       />
       {notice ? (
         <Panel className={cx("mb-6 px-6 py-4", notice.edge)} role="status">
+          {paymentResult.payment === "confirmed" ? <RefreshSoon /> : null}
           <p className="text-sm font-semibold">{notice.title}</p>
           <p className="text-muted mt-1 text-sm">{notice.body}</p>
         </Panel>
