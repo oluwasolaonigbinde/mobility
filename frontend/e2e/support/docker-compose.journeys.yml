@@ -1,0 +1,75 @@
+# The whole-system journeys (REQ-435): the R59 stack with no sample data, an inbox and file
+# storage the browser can reach, and a stand-in for Paystack. Used only by
+# scripts/run_journeys.sh, after docker-compose.yml and docker-compose.r59.yml.
+x-journeys-backend: &journeys-backend
+  mem_limit: 768m
+  volumes: !override
+    - "${JOURNEYS_DIR}:/journeys-tls:ro"
+  environment: &journeys-environment
+    ALLOW_DEMO_SEED: "false"
+    DEMO_LIVE_CAR_REFRESH: "false"
+    BACKEND_CORS_ORIGINS: '["${JOURNEYS_WEBSITE}"]'
+    PUBLIC_ORIGIN: "${JOURNEYS_WEBSITE}"
+    PASSWORD_RESET_PUBLIC_URL: "${JOURNEYS_WEBSITE}/reset-password"
+    DRIVER_ACCOUNT_SETUP_PUBLIC_URL: "${JOURNEYS_WEBSITE}/driver-account-setup"
+    # The website's server and the browser both read files here; the browser is told where it
+    # is (journeyBrowser in playwright.config.ts).
+    OBJECT_STORAGE_PUBLIC_ENDPOINT_URL: http://minio:9000
+    INVOICE_ISSUER_EXTERNAL_INPUT_REFERENCE: cardvert-synthetic-issuer
+    # Made up for this stack. The only certificate authority these containers trust is the
+    # throwaway one, so the key can't reach the real Paystack.
+    PAYSTACK_SECRET_KEY: sk_test_made_up_for_the_journeys
+    PAYSTACK_CHECKOUT_RETURN_URL: "${JOURNEYS_WEBSITE}/advertiser/billing/paystack/return"
+    SSL_CERT_FILE: /journeys-tls/ca.pem
+
+services:
+  api:
+    <<: *journeys-backend
+
+  worker:
+    <<: *journeys-backend
+
+  frontend:
+    mem_limit: 512m
+    environment:
+      PUBLIC_ORIGIN: "${JOURNEYS_WEBSITE}"
+
+  db:
+    mem_limit: 768m
+
+  redis:
+    mem_limit: 128m
+
+  minio:
+    mem_limit: 512m
+    environment:
+      MINIO_API_CORS_ALLOW_ORIGIN: "${JOURNEYS_WEBSITE}"
+    ports: !override
+      - "127.0.0.1:39000:9000"
+
+  clamav:
+    mem_limit: 2g
+
+  mailpit:
+    mem_limit: 128m
+    ports: !override
+      - "127.0.0.1:38025:8025"
+
+  paystack:
+    image: "${R59_PROJECT}-backend:${R59_GIT_SHA}"
+    pull_policy: never
+    command: python /paystack-stand-in.py
+    user: root
+    mem_limit: 128m
+    volumes:
+      - "./frontend/e2e/support/paystack-stand-in.py:/paystack-stand-in.py:ro"
+      - "${JOURNEYS_DIR}:/journeys-tls:ro"
+    environment:
+      PAYSTACK_SECRET_KEY: sk_test_made_up_for_the_journeys
+      PYTHONUNBUFFERED: "1"
+    ports:
+      - "127.0.0.1:34443:443"
+      - "127.0.0.1:38080:8080"
+    networks:
+      default:
+        aliases: [api.paystack.co, checkout.paystack.com]

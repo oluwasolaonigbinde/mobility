@@ -1,0 +1,59 @@
+# REQ-435: the whole-system journeys. Each starts a complete, empty Cardvert and does what
+# the people in it do, in their browsers, across moved dates. They run once a week and by
+# hand, and gate nothing; a failure shows as a failed run on GitHub.
+name: journeys
+
+on:
+  schedule:
+    - cron: "37 1 * * 4" # Thursdays 01:37 UTC, when no one is waiting for runners
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: journeys-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  journey:
+    name: journey · ${{ matrix.journey }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        journey: [fleet, advertiser, staff, driver]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Start the system and get the browser, side by side
+        timeout-minutes: 10
+        # The runner has Chrome, so everything Playwright's Chromium needs is already there.
+        run: |
+          (cd frontend && npm ci && npx playwright install chromium) > "$RUNNER_TEMP/browser.log" 2>&1 &
+          browser=$!
+          ./scripts/ci_load_minio_images.sh
+          ./scripts/run_journeys.sh up
+          echo "The system is up; waiting for the browser"
+          wait "$browser" || { cat "$RUNNER_TEMP/browser.log"; exit 1; }
+      - name: Run the journey
+        timeout-minutes: 25 # far under the job's limit, so the clock is always put back
+        run: ./scripts/run_journeys.sh test "${{ matrix.journey }}"
+      - name: Put the clock back
+        id: restore-clock
+        if: always()
+        run: scripts/ci_move_clock.sh restore
+      - name: Keep the logs and remove the system
+        if: always()
+        run: ./scripts/run_journeys.sh down
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.restore-clock.outcome == 'success'
+        with:
+          name: journey-${{ matrix.journey }}
+          path: frontend/test-results/journeys
+          retention-days: 14
