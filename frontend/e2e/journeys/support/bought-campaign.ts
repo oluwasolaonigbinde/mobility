@@ -4,13 +4,7 @@ import { expect, type Browser, type Locator, type Page } from "@playwright/test"
 import { endTrip } from "../../support/end-trip";
 import { AREA_MIDDLE } from "./advertiser";
 import { picture, sendCar, sendDetails, setUpLogin, startApplication, type Driver } from "./driver";
-import {
-  act,
-  fillBankAccount,
-  newBrowser,
-  registerCompany,
-  type Company,
-} from "./people";
+import { act, fillBankAccount, newBrowser, registerCompany, type Company } from "./people";
 import { checkFleetBank, review } from "./staff";
 import { moveClock, openBankAccount, openEmail, read, type Account } from "./system";
 
