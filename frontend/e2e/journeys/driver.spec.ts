@@ -487,6 +487,8 @@ test("a driver on their own applies, drives, disputes, renews and is paid twice"
   const payments = (page: Page) => page.getByRole("group").filter({ hasText: /\d trips?/ });
 
   await test.step("the week ends: nothing goes to a new account by itself", async () => {
+    // The trips staff decided on are checked again in one round, and their pay is released after it.
+    await nextPaymentRound();
     moveClock("next monday 07:57"); // 08:57 in Nigeria
     await backAtWork();
     await nextPaymentRound();
