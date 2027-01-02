@@ -372,20 +372,26 @@ describe("AdvertiserBillingPage", () => {
     },
   );
   it.each([
-    ["confirmed", 3],
-    ["failed", 0],
-  ])("reads the page again after a %s payment, %i times", async (payment, times) => {
-    vi.useFakeTimers();
-    refresh.mockClear();
-    mockBilling([]);
-    const { unmount } = render(
-      await AdvertiserBillingPage({ searchParams: Promise.resolve({ payment }) }),
-    );
-    vi.advanceTimersByTime(60_000);
-    expect(refresh).toHaveBeenCalledTimes(times);
-    unmount();
-    vi.useRealTimers();
-  });
+    ["confirmed", [1, 2, 3]],
+    ["failed", [0, 0, 0]],
+  ])(
+    "after a %s payment, has read the page again %j times by 1, 4 and 10 seconds",
+    async (payment, times) => {
+      vi.useFakeTimers();
+      refresh.mockClear();
+      mockBilling([]);
+      const { unmount } = render(
+        await AdvertiserBillingPage({ searchParams: Promise.resolve({ payment }) }),
+      );
+      const reads = [1000, 3000, 6000].map((wait) => {
+        vi.advanceTimersByTime(wait);
+        return refresh.mock.calls.length;
+      });
+      expect(reads).toEqual(times);
+      unmount();
+      vi.useRealTimers();
+    },
+  );
 });
 
 describe("AdvertiserBillingPage money rules", () => {

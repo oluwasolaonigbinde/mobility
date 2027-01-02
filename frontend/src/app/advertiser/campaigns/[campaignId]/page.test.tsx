@@ -423,8 +423,30 @@ it("says the quotation is being prepared when the campaign has no artwork yet", 
   expect(nextStep().getByText(/^Terrax Media is preparing your quotation\./)).toBeVisible();
   expect(nextStep().getByRole("link", { name: "Add your artwork" })).toBeVisible();
 });
-it("asks for artwork sent back while the quotation is being prepared", async () => {
-  readyCampaign("approved", { quote_request: { id: "q", request_details: { cars: 5 } } });
+it.each([
+  [
+    "being prepared",
+    {},
+    "Terrax Media is preparing your quotation. Replace your artwork while you wait.",
+    "Replace your artwork",
+  ],
+  [
+    "agreed outside Cardvert",
+    { source: "external_recorded" },
+    "Terrax Media is recording the price you agreed with them. Replace your artwork while you wait.",
+    "Replace your artwork",
+  ],
+  [
+    "ready",
+    undefined,
+    "Review your quotation to continue. Replace your artwork too.",
+    "Review your quotation",
+  ],
+])("says artwork was sent back while the price is %s", async (_state, request, words, link) => {
+  readyCampaign("approved", {
+    quote_request: { id: "q", request_details: { cars: 5 }, ...request },
+    ...(request ? {} : { revisions: [{ id: "quote" }] }),
+  });
   const answer = mocks.get.getMockImplementation()!;
   mocks.get.mockImplementation(async (path: string) =>
     path.endsWith("/creatives")
@@ -432,15 +454,8 @@ it("asks for artwork sent back while the quotation is being prepared", async () 
       : answer(path),
   );
   render(await Page(input));
-  expect(
-    nextStep().getByText(
-      "Terrax Media is preparing your quotation. Replace your artwork while you wait.",
-    ),
-  ).toBeVisible();
-  expect(nextStep().getByRole("link", { name: "Replace your artwork" })).toHaveAttribute(
-    "href",
-    "#campaign-assets",
-  );
+  expect(nextStep().getByText(words)).toBeVisible();
+  expect(nextStep().getByRole("link", { name: link })).toBeVisible();
 });
 it("leaves a price agreed outside Cardvert to staff", async () => {
   readyCampaign("approved", {

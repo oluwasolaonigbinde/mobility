@@ -561,19 +561,26 @@ def test_an_offer_freezes_the_weekly_amount_and_acceptance_binds_it(
 ) -> None:
     db = postgis_db_sessionmaker
     graph = build_offered_graph(db, "week-offer")
-    clocks = []
+    happened = []
     database_clock = payout_rules.database_clock
+    acquire_lock = payout_rules.acquire_campaign_terms_lock
 
     async def record_clock(session):
         now = await database_clock(session)
-        clocks.append(now)
+        happened.append(now)
         return now
+
+    async def record_lock(session, campaign_id):
+        await acquire_lock(session, campaign_id)
+        happened.append("locked")
 
     with monkeypatch.context() as patch:
         patch.setattr(payout_rules, "database_clock", record_clock)
+        patch.setattr(payout_rules, "acquire_campaign_terms_lock", record_lock)
         revision, _, _ = publish(db, graph.campaign.id, graph.admin.id, effective_from="now")
 
-    assert clocks == [revision.effective_from]
+    # Read under the lock: waiting for it must not date the start back.
+    assert happened == ["locked", revision.effective_from]
     materialize_offer(db, settings, graph)
 
     async def offered():

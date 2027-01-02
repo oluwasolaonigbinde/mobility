@@ -278,12 +278,12 @@ export default async function CampaignDetailPage({
           : "Terrax Media is preparing your quotation. Add your artwork while you wait.";
     }
     // D220: the quotation and payment come once Terrax Media has approved the campaign.
-    else if (agreedOutside) waitsFor = recordingPrice;
-    else if (!money.terms && money.revisions?.length) {
+    else if (!agreedOutside && !money.terms && money.revisions?.length) {
       next = { label: "Review your quotation", href: "#quotation" };
       waitsFor = "Review your quotation to continue.";
+      if (!artworkLocked && sendArtwork) waitsFor += ` ${sendArtwork.label} too.`;
     } else if (!money.terms) {
-      waitsFor = "Terrax Media is preparing your quotation.";
+      waitsFor = agreedOutside ? recordingPrice : "Terrax Media is preparing your quotation.";
       if (!artworkLocked && sendArtwork) {
         next = sendArtwork;
         waitsFor += ` ${sendArtwork.label} while you wait.`;
