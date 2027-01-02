@@ -276,7 +276,7 @@ approval step: staff already review every
 campaign, artwork and quotation, and still write the quotations. Staff can still
 add a company and send an invite. Previously only staff could create an
 advertiser account.
-Built in `3a9c8775`.
+Built in `3a9c8775`; the billing contact in `f67a84b4`.
 
 **Guaranteed cars and days (client, 23 December 2026; D224, D238, REQ-412):** a
 quotation promises no number of cars or days, and says so, unless the
@@ -406,7 +406,7 @@ turning off the per-transfer OTP, who tops up the transfer balance, and the
 support/dispute email, [REQ-027](requests.md), [REQ-035](requests.md).
 
 **History:**
-- **2026-12-26** — Client and owner (D239 / REQ-422): every campaign is paid in full before anything starts, and company credit is removed. The owner: "If the client said everyone should pay first then it should be that". Previously an admin could approve credit for a trusted company, with an amount and a due date, and its campaign ran before it paid (D166, D198, D207); and Finance could approve funding on a part payment. Branch `req422/pay-in-full`.
+- **2026-12-26** — Client and owner (D239 / REQ-422): every campaign is paid in full before anything starts, and company credit is removed. The owner: "If the client said everyone should pay first then it should be that". Previously an admin could approve credit for a trusted company, with an amount and a due date, and its campaign ran before it paid (D166, D198, D207); and Finance could approve funding on a part payment. Built in `46b0176b` and `39d07010`.
 - **2026-12-13** — Owner (D209 / REQ-389): a payment update that keeps failing stops after 20 tries, raises a Finance alert and is resumed by a server command. Previously it was retried every five minutes without limit, and 100 such updates would have stopped newer ones from being reached. Built in `512517ed`.
 - **2026-12-13** — Owner (D208 / REQ-389): an abandoned online checkout is replaced by a new one after Paystack is asked about it. Previously a checkout left unfinished stayed open for ever: Pay returned the old link at the same amount and refused with "already active" once the amount owing changed, so only bank transfer still worked. A failed answer could also overwrite a payment already confirmed. Built in `512517ed`.
 - **2026-12-13** — Owner (D207 / REQ-389): a credit campaign whose invoice is paid in full keeps running past its credit due date. Previously every trip, job and production start was refused from the due date, even when the company had paid, until Finance approved credit again with a later date. Built in `512517ed`.
@@ -679,7 +679,7 @@ C1). Money an advertiser paid on a campaign that is cancelled before it was ever
 records a refund from the campaign's Money tab in one step.
 
 **History:**
-- **2026-12-26** — Owner (D239 / REQ-422): cancelling follows one set of rules for every campaign. Previously a cancelled campaign on company credit waited for a credit settlement that Finance recorded. Branch `req422/pay-in-full`.
+- **2026-12-26** — Owner (D239 / REQ-422): cancelling follows one set of rules for every campaign. Previously a cancelled campaign on company credit waited for a credit settlement that Finance recorded. Built in `46b0176b` and `39d07010`.
 - **2026-12-13** — Owner (D206 / REQ-389): the invoice of a prepaid campaign cancelled with nothing held and production never started closes with nothing owed, including when every payment was reversed first. Previously it stayed owing and payable whenever a quotation had been accepted. Built in `512517ed`.
 - **2026-12-03** — Client, via owner (REQ-346 round 3, D183): Operations decides a cancellation request, with Keep running as the second answer, and cancelling answers every open request. Previously the request sat in Customer Service's inbox, staff cancelled from the request thread with one linked request that was not closed, refunds still due appeared in no list, and a part payment on a campaign never paid in full was recorded as not refundable on cancellation, which left it in no list. Built in `e7627c9e`.
 - **2026-11-15** — Owner, 15 Nov 2026 (D164 / REQ-325): reversals now record whether the money is being returned or never arrived. Previously every reversal looked the same, so a bounce after a cancellation still left the frozen refund due and staff could record a refund of money never received. Cancelled campaigns could also take new payments. Built in `6299ef5f`, with review fixes in `ab68f4a0`, `c2b3693a` and `ed719ef3`.
@@ -857,7 +857,8 @@ part to send next, the part that needs a change with a plain reason (REQ-195),
 or a note that the application is being checked. When the ID and bank details
 need a change, the link asks only for what staff marked and keeps the rest as
 sent; what staff refused can't be sent back unchanged, and everything is asked
-for again when the saved details have been removed (D243, REQ-436). The car is
+for again when the saved details have been removed (D243, REQ-436; built in
+`b25641aa` and `403f551e`). The car is
 still sent again whole. When a new link is sent, only
 the newest one works (D131, REQ-233); an email asking for a change carries the
 link the applicant already has, valid again for 24 hours (D229).
