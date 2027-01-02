@@ -8,8 +8,6 @@ import {
   act,
   fillBankAccount,
   newBrowser,
-  now,
-  pageSays,
   registerCompany,
   type Company,
 } from "./people";
@@ -83,36 +81,6 @@ export async function sendArtwork(
   await expect(page.getByText("Uploaded", { exact: true })).toBeVisible({ timeout: 90_000 });
   await page.getByRole("button", { name: send }).click();
 }
-
-/** From an invoice's "Pay online" to Paystack's page for exactly this amount. */
-export async function openCheckout(page: Page, total: string) {
-  await page.getByRole("button", { name: "Pay online" }).click();
-  await page.waitForURL("https://checkout.paystack.com/**");
-  await expect(page.getByRole("heading", { name: `Pay NGN ${total}` })).toBeVisible();
-}
-
-/** Pays, and is told so on the site's own Billing page. `beforeReturning` runs while they are
- *  still at Paystack, when only its webhook has told Cardvert. */
-export async function payWithGoodCard(
-  page: Page,
-  total: string,
-  beforeReturning?: () => Promise<void>,
-) {
-  await openCheckout(page, total);
-  await page.getByRole("button", { name: `Pay NGN ${total}` }).click();
-  const back = page.getByRole("link", { name: "Return to the shop" });
-  await expect(back).toBeVisible();
-  await beforeReturning?.();
-  await back.click();
-  await page.waitForURL("/advertiser/billing?payment=confirmed");
-  await expect(page.getByRole("status").filter({ hasText: "Payment confirmed" })).toBeVisible();
-}
-
-/** Billing, once the payment is on the invoice: that takes a moment longer. */
-export const owesNothing = (page: Page) =>
-  pageSays(page, "/advertiser/billing", (billing) =>
-    now(billing.getByText("Nothing to pay right now.")).toBeVisible(),
-  );
 
 const put = (app: Page, north: number, lane: number) =>
   app.context().setGeolocation({

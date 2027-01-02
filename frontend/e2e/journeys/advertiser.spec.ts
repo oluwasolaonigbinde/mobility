@@ -4,6 +4,8 @@ import {
   agreeToEarlierStart,
   AREA_MIDDLE,
   inDays,
+  openCheckout,
+  payOnline,
   submitCampaign,
 } from "./support/advertiser";
 import {
@@ -15,9 +17,6 @@ import {
   FIRST_STRETCH,
   fleetWithDrivers,
   openArtworkReview,
-  openCheckout,
-  owesNothing,
-  payWithGoodCard,
   pdfText,
   reportRows,
   sendArtwork,
@@ -236,12 +235,11 @@ test("an advertiser's campaign, from registering to its close-out", async ({ bro
     await expect(ada.getByRole("button", { name: "Approve funding" })).toHaveCount(0);
 
     // Paystack's word is enough: the payment is on the campaign before the advertiser is back.
-    await payWithGoodCard(zainab, "2,257,500.00", () =>
+    await payOnline(zainab, "2,257,500.00", () =>
       pageSays(ada, `/admin/campaigns/${campaign}?tab=money`, () =>
         now(money()).toContainText(/Received\s*₦2,257,500\.00/),
       ),
     );
-    await owesNothing(zainab);
     const desk = await paystack();
     expect(desk.payments.map(({ status, amount }) => [status, amount])).toEqual([
       ["failed", 225_750_000],
@@ -285,8 +283,7 @@ test("an advertiser's campaign, from registering to its close-out", async ({ bro
     await approveCampaign(staff, id);
     await sendQuotation(staff, id, "400000", "50000");
     await acceptQuotation(advertiser, ZAINAB.email, "483,750.00");
-    await payWithGoodCard(advertiser, "483,750.00");
-    await owesNothing(advertiser);
+    await payOnline(advertiser, "483,750.00");
     await advertiser.goto(`/advertiser/campaigns/${id}?manage=1`);
     await expect(advertiser.getByRole("region", { name: "Next step" })).toContainText(
       /Printing can start after .* You can cancel for a refund until then\./,
@@ -572,8 +569,7 @@ test("an advertiser's campaign, from registering to its close-out", async ({ bro
     await ada.goto(`/admin/campaigns/${campaign}?tab=artwork`);
     await expect(ada.getByText("Printing can start after the full payment.")).toBeVisible();
     await expect(start).toHaveCount(0);
-    await payWithGoodCard(zainab, "129,000.00");
-    await owesNothing(zainab);
+    await payOnline(zainab, "129,000.00");
     await zainab.goto(campaignPage());
     await expect(design()).toContainText("Paid.");
 

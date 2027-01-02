@@ -71,16 +71,24 @@ export async function acceptQuotation(page: Page, email: string, total: string) 
   await expect(page.getByRole("main")).toContainText(total);
 }
 
-/** Pays the invoice on the screen by card, on Paystack's page, until nothing is owed. */
-export async function payOnline(page: Page, total: string) {
+/** From an invoice's "Pay online" to Paystack's page for exactly this amount. */
+export async function openCheckout(page: Page, total: string) {
   await page.getByRole("button", { name: "Pay online" }).click();
   await page.waitForURL("https://checkout.paystack.com/**");
+  await expect(page.getByRole("heading", { name: `Pay NGN ${total}` })).toBeVisible();
+}
+
+/** Pays the invoice on the screen by card, on Paystack's page, until nothing is owed.
+ *  `beforeReturning` runs while they are still there, when only the webhook has told Cardvert. */
+export async function payOnline(page: Page, total: string, beforeReturning?: () => Promise<void>) {
+  await openCheckout(page, total);
   await page.getByRole("button", { name: `Pay NGN ${total}` }).click();
-  const back = await page.waitForURL("/advertiser/billing?payment=confirmed").then(
-    () => "Billing",
-    () => page.evaluate(() => location.href).catch(() => page.url()),
-  );
-  expect.soft(back, "after paying, the advertiser is back on Billing").toBe("Billing");
+  const back = page.getByRole("link", { name: "Return to the shop" });
+  await expect(back).toBeVisible();
+  await beforeReturning?.();
+  await back.click();
+  await page.waitForURL("/advertiser/billing?payment=confirmed");
+  await expect(page.getByRole("status").filter({ hasText: "Payment confirmed" })).toBeVisible();
   await pageSays(page, "/advertiser/billing", (billing) =>
     now(billing.getByText("Nothing to pay right now.")).toBeVisible(),
   );
