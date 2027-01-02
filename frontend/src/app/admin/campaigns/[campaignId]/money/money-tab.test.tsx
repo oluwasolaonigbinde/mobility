@@ -1666,11 +1666,23 @@ describe("Money tab: pay terms, pauses and other logins", () => {
     expect(section("Pay terms").getByText("No pay terms yet.")).toBeVisible();
   });
 
-  it("sets pay terms where there are none, and changes them where there are", async () => {
+  it("lets staff leave the start blank for the first pay terms", async () => {
     replies["/payout-rules"] = () => ({ items: [], total: 0 });
     await open({ commercialOver: { revisions: [quote], terms } });
-    expect(section("Pay terms").getByRole("button", { name: "Set pay terms" })).toBeVisible();
-    expect(section("Pay terms").queryByRole("button", { name: "Change pay terms" })).toBeNull();
+    fireEvent.click(section("Pay terms").getByRole("button", { name: "Set pay terms" }));
+    expect(screen.getByText("Leave blank to start when you save.")).toBeVisible();
+    expect(screen.getByLabelText(/^Starts/)).not.toBeRequired();
+  });
+
+  it("requires a start when the first pay terms are already scheduled", async () => {
+    replies["/revisions"] = () => ({
+      items: [revision({ effective_from: "2099-01-01T07:00:00Z" })],
+      total: 1,
+    });
+    await open({ commercialOver: { revisions: [quote], terms } });
+    fireEvent.click(section("Pay terms").getByRole("button", { name: "Change pay terms" }));
+    expect(screen.getByLabelText(/^Starts/)).toBeRequired();
+    expect(screen.queryByText("Leave blank to start when you save.")).toBeNull();
   });
 
   it("says each thing once: the invoice keeps its number, date and state chip", async () => {

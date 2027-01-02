@@ -23,7 +23,10 @@ export const getCurrentUser = cache(async (): Promise<MeResponse | null> => {
     const { data } = await api.GET("/api/v1/me");
     return data ?? null;
   } catch (error) {
-    if (error instanceof ApiError && error.isAuthError) {
+    if (
+      error instanceof ApiError &&
+      (error.isAuthError || (error.isForbidden && error.code === "USER_NOT_ACTIVE"))
+    ) {
       return null;
     }
     throw error;

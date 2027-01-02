@@ -6,12 +6,12 @@
   },
   "critical": {
     "backend": {
-      "branch_covered": 7484,
-      "branch_percent": 87.9229,
-      "branch_total": 8512,
-      "line_covered": 35483,
-      "line_percent": 96.2329,
-      "line_total": 36872,
+      "branch_covered": 7494,
+      "branch_percent": 87.9371,
+      "branch_total": 8522,
+      "line_covered": 35500,
+      "line_percent": 96.2399,
+      "line_total": 36887,
       "paths": [
         "app/__init__.py",
         "app/adapters/banks.py",
@@ -359,12 +359,12 @@
       ]
     },
     "frontend": {
-      "branch_covered": 13317,
-      "branch_percent": 91.7718,
-      "branch_total": 14511,
-      "line_covered": 12161,
-      "line_percent": 96.1496,
-      "line_total": 12648,
+      "branch_covered": 13341,
+      "branch_percent": 91.8169,
+      "branch_total": 14530,
+      "line_covered": 12186,
+      "line_percent": 96.2331,
+      "line_total": 12663,
       "paths": [
         "frontend/src/app/.well-known/assetlinks.json/route.ts",
         "frontend/src/app/admin/administration/(tabs)/activity/page.tsx",
@@ -518,6 +518,7 @@
         "frontend/src/app/advertiser/billing/actions.ts",
         "frontend/src/app/advertiser/billing/page.tsx",
         "frontend/src/app/advertiser/billing/paystack/return/route.ts",
+        "frontend/src/app/advertiser/billing/refresh-soon.tsx",
         "frontend/src/app/advertiser/campaigns/[campaignId]/actions.ts",
         "frontend/src/app/advertiser/campaigns/[campaignId]/artwork-website.tsx",
         "frontend/src/app/advertiser/campaigns/[campaignId]/campaign-assets.tsx",
@@ -946,28 +947,27 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "fd7386a56175aeaf02e7fc305ddcb2ff15dec61ea659f1d66427314c2a3343c5",
+  "eligible_inventory_sha256": "0c7f573b5adce78b9f701ea91063a4020b09243ff84bd3744eebb629d1a15c91",
   "global": {
-    "branch_covered": 20801,
-    "branch_percent": 90.3488,
-    "branch_total": 23023,
-    "line_covered": 47644,
-    "line_percent": 96.2116,
-    "line_total": 49520
+    "branch_covered": 20835,
+    "branch_percent": 90.3826,
+    "branch_total": 23052,
+    "line_covered": 47686,
+    "line_percent": 96.2381,
+    "line_total": 49550
   },
   "policy_sha256": "eb581ab9abe0f9a4b4a7f8c249de642d5a6ea7a5429ca5cc3847da216ca80f8a",
   "refresh": {
     "inventory_changes": {
       "added": [
-        "frontend/src/components/staff/action-bar.tsx",
-        "frontend/src/components/ui/use-standing-answer.ts"
+        "frontend/src/app/advertiser/billing/refresh-soon.tsx"
       ],
       "removed": []
     },
-    "previous_baseline_sha256": "2b64874592057b3c18cc399913a1be211501f3b15b91d5a1104f0b4f00196b2f",
-    "reason": "REQ-436: new files action-bar.tsx and use-standing-answer.ts"
+    "previous_baseline_sha256": "0ebdb486c2bd00fcf63585b2758714d3df8d42c62fa95f19272aa4ff17b7b78e",
+    "reason": "REQ-437, REQ-438 and REQ-440: the journeys' fixes add one website file"
   },
-  "source_parent_sha": "69aee13f7f7f90f6641f8ea3932df7a6eac4e80c",
-  "source_sha256": "25dff98f1943331e010bf59574bb4b964faa0fc5ca2e52358130aabd855544c3",
+  "source_parent_sha": "6efb4f9ab9bc3d0ac6f877dcf2bb013fc566eae6",
+  "source_sha256": "ff107679de6260fc1bbbf25450167657223ff7a541ae5f2e0235cf6430984c9c",
   "version": 3
 }

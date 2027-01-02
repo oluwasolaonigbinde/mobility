@@ -970,6 +970,7 @@ For daily-rate work, **each stop of up to
 continuous stop adds no distance (D39b, D43d).
 
 **History:**
+- **2027-01-02** — Found by the driver journey: when a one-off location check failed beside a running trip, the website dropped the next position and recorded nothing for up to half a minute. A position that arrives now counts as proof that location works (REQ-440). Built in `cd108e36`.
 - **2026-12-13** — Owner: the server finishes an ended trip whose listed uploads have all arrived once the 10-minute closing window has passed, without waiting for the app's final message; trips already waiting in that state are finished by the next sweep (REQ-387, D202). Previously only the app's final message could close such a trip, and if it never came the trip stayed open and unpaid. Built in `ea9e86e2`.
 - **2026-12-12** — A second trip on the same day keeps the uploads that arrive after End: the "too late, pay already worked out" rule applies only to data that arrives after its own trip is closed (REQ-383, D201). Built in `b8b49d1c`.
 - **2026-12-12** — An upload refused in full no longer blocks a trip from closing (REQ-379, D196). Built in `82609556`.
@@ -990,7 +991,9 @@ continuous stop adds no distance (D39b, D43d).
 
 **Current rule (client, 23 December 2026; D230, REQ-408):** drivers are paid
 by the week for hours driven inside the campaign area. Each campaign has one
-weekly amount. 40 hours earn all of it, fewer earn a share of it, and more earn
+weekly amount. Staff can start the first pay terms immediately or on a future date.
+Later changes need a future start after the latest saved start (D244).
+40 hours earn all of it, fewer earn a share of it, and more earn
 nothing extra. The week runs Monday to Sunday, Nigeria time. The 40 hours are
 the driver's, across all campaigns and cars. Stops of up to five minutes count.
 Miles are recorded and shown but do not set pay. The driver keeps the amount in
@@ -1062,6 +1065,7 @@ review holds, never money that was paid or that the bank returned (REQ-208,
 REQ-361).
 
 **History:**
+- **2026-12-31** — First driver pay terms can start when staff save them (D244, REQ-437). Built in `03d75174`.
 - **2026-12-27** — Owner (REQ-429): the driver's pay screens show only what is needed. Checked pay that hasn't been sent says "Not paid yet"; before it said "Ready", and "Payment pending" until REQ-361. Money on hold shows only when there is any. Earnings lists the last 4 payments and 7 work days, with the rest one tap away and older money that is on hold or came back always listed, and a day held for its one trip links to that trip, where the check is explained. No amount or pay rule changed.
 - **2026-12-24** — Client (D230, REQ-408): weekly pay for hours in the campaign area, up to 40 a week. Before, from 20 October 2026 (D111), a driver earned a day rate for the expected in-area miles of that day, a share of it for fewer, and no more than one day rate a day.
 - **2026-11-04** - REQ-274: released unsent earnings say Payment pending while still-under-check earnings retain their existing state. Built in `65a856e8`.
@@ -1565,7 +1569,7 @@ outside the API event loop with a four-thread limit per process; same-email
 PostgreSQL login attempts queue consistently for known and unknown accounts.
 The API image defaults to two configurable workers (D45).
 **Account status and links (Owner, 13 Nov 2026; D162–D163 / REQ-315–316):**
-- Only active users of any role can sign in or keep using a session.
+- Only active users of any role can sign in or keep using a session. The website treats an inactive account's existing session as signed out, so the sign-in form remains available (D245, REQ-438).
 - Staff-created drivers start active.
 - Password-reset and driver account-setup links carry their one-time token after `#`, like invite and application links.
 - Drivers' assignment screens receive no staff notes or staff IDs.
@@ -1574,6 +1578,7 @@ The API image defaults to two configurable workers (D45).
 - Website driver applications are limited per visitor (owner, 13 Dec 2026; D216 / REQ-391).
 
 **History:**
+- **2026-12-31** — A browser with an old session for an inactive account can reach sign-in (D245, REQ-438). Built in `9d858b5e`.
 - **2026-12-13** — Owner (pre-production audit, D216 / REQ-391): the ten-an-hour limit on website driver applications, link requests and bank checks counts each visitor's address. Previously every website visitor shared one count, so ten form posts an hour from anyone closed website sign-up for everyone. The three-an-hour limit per email and the sign-in limits are unchanged. Built in `760d8ddb`.
 - **2026-12-13** — Owner (pre-production audit, D162 / REQ-385): drivers' installation-photo history now follows D162. Previously a photo set that staff submitted for a driver showed the driver the staff user id, the staff device id and the set's notes data; drivers now receive none of these, and staff reads are unchanged. No screen showed them. Built in `9ee5a4ec`.
 - **2026-12-12** — Owner (pre-production audit, D199 / REQ-380): advertiser responses no longer carry staff user ids. Previously an advertiser's campaign and artwork review history named the staff login that approved or rejected, its change requests named the staff reviewer, and a quote request recorded by staff named that staff login. No screen showed them. Built in `56c0d491`.

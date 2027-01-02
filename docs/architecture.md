@@ -454,17 +454,15 @@ feature is missing, add a row.
 
 ## 14. Money out
 
-- **Formula `payout_v5` (D230).** Staff enter one weekly amount, a future
-  effective date and a reason on an append-only revision; with none set, no
-  offer, job or trip starts. The offer freezes the revision and acceptance
-  copies it to the binding; later revisions never change accepted work. Paid
-  time is a trip's eligible seconds inside the frozen target zones, by
-  Africa/Lagos day; miles are recorded, not priced. Stops up to five minutes
-  count; a longer stay is excluded whole. Forty hours (144,000 s) earn the
-  weekly amount; they belong to the driver and the Monday-Sunday week, across
-  campaigns and cars, in trip order `(started_at, id)`. Each trip earns
-  `P(before + this) - P(before)`, HALF_UP to kobo. Calculations are write-once
-  and fingerprint every input.
+- **Formula `payout_v5` (D230).** A revision records the weekly amount, start
+  and reason. First terms can start at the database clock (D244); scheduled
+  and later starts must be future. Without terms, no offer, job or trip starts.
+  Offers freeze the revision; acceptance copies it into the binding.
+  Eligible in-area seconds count by Africa/Lagos day, with whole stops over
+  five minutes excluded. Miles do not set pay. Each driver's 40 hours (144,000 s)
+  apply Monday–Sunday across campaigns and cars, in trip order `(started_at, id)`.
+  Each trip earns `P(before + this) - P(before)`, HALF_UP to kobo. Calculations
+  are write-once and fingerprint every input.
 - **Order and locks (D230).** Trip, route-replay, driver-week
   (`acquire_driver_week_locks`, in week order), then batch and driver money
   rows; the driver row is locked `FOR NO KEY UPDATE`. A trip waits while an earlier trip of the driver

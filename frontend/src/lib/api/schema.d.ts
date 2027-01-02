@@ -691,7 +691,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Publish a weekly pay amount from a start date */
+        /**
+         * Publish a weekly pay amount from a start time
+         * @description Use a future start time or `now` for the campaign's first pay terms.
+         */
         post: operations["admin_publish_payout_revision_api_v1_admin_campaigns__campaign_id__payout_revisions_post"];
         delete?: never;
         options?: never;
@@ -8136,11 +8139,8 @@ export interface components {
          * @description The weekly amount for 40 hours in the campaign area, from a start date (D230).
          */
         CampaignPayoutRevisionCreate: {
-            /**
-             * Effective From
-             * Format: date-time
-             */
-            effective_from: string;
+            /** Effective From */
+            effective_from: string | "now";
             /** Reason */
             reason: string;
             /** Weekly Amount Naira */

@@ -577,6 +577,23 @@ describe("approveFundingAction", () => {
 });
 
 describe("changePayTermsAction", () => {
+  it("publishes the first amount to start immediately when Starts is blank", async () => {
+    const data = form({
+      campaign_id: CAMPAIGN,
+      weekly_amount_naira: "61500",
+      effective_from: "",
+      reason: "First rate",
+    });
+    expect(await changePayTermsAction(data)).toEqual({ done: "Pay terms changed" });
+    expect(mocks.post).toHaveBeenCalledWith(
+      "/api/v1/admin/campaigns/{campaign_id}/payout-revisions",
+      {
+        params: { path: { campaign_id: CAMPAIGN } },
+        body: { weekly_amount_naira: "61500", effective_from: "now", reason: "First rate" },
+      },
+    );
+  });
+
   it("publishes a new weekly amount from a future time", async () => {
     vi.useFakeTimers({ now: new Date("2026-12-03T09:00:00Z"), toFake: ["Date"] });
     const data = form({
@@ -599,7 +616,7 @@ describe("changePayTermsAction", () => {
     );
     mocks.post.mockRejectedValue(refused("INVALID_PAYOUT_RULE_REVISION"));
     expect(await changePayTermsAction(data)).toEqual({
-      error: "A pay change is already scheduled. New pay must start after it.",
+      error: "Reload the page and choose a future start after the latest saved pay terms.",
     });
     expect(
       await changePayTermsAction(form({ campaign_id: CAMPAIGN, weekly_amount_naira: "0" })),

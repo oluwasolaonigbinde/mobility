@@ -680,6 +680,10 @@ export function TripTracker({
         (position) => {
           if (generation !== captureGenerationRef.current || endPhaseRef.current !== "capturing")
             return;
+          // A position is proof that location works, even when a one-off check made
+          // beside this watch has just failed: without this, that failure dropped the
+          // position and left the trip unrecorded until the next retry.
+          if (runtimeRef.current.location === "unavailable") patchRuntime({ location: "granted" });
           if (!assessPilotPwa(runtimeRef.current).actions.capture) {
             stopWatch();
             return;

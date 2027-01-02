@@ -30,7 +30,6 @@ from payout_fixtures import (
     build_payout_graph,
     calculate,
     calculations_by_trip,
-    create_payout_revision,
     create_payout_rule,
     drive,
     ledger_total,
@@ -61,8 +60,8 @@ from app.services.payout_eligibility import (
     lagos_weeks,
 )
 from app.services.payouts import engine as payouts_engine
+from app.services.payouts import rules as payout_rules
 from app.services.payouts.breakdown import driver_trip_earnings_breakdown
-from app.services.payouts.rules import publish_payout_revision
 from app.services.payouts.weekly import price_days, week_pay
 from app.services.trip_processing import find_unprocessed_trips
 
@@ -558,14 +557,30 @@ def test_a_trip_without_frozen_terms_is_not_priced(postgis_db_sessionmaker, sett
 
 
 def test_an_offer_freezes_the_weekly_amount_and_acceptance_binds_it(
-    postgis_db_sessionmaker, settings
+    postgis_db_sessionmaker, settings, monkeypatch
 ) -> None:
     db = postgis_db_sessionmaker
     graph = build_offered_graph(db, "week-offer")
-    rule = create_payout_rule(db, campaign_id=graph.campaign.id, admin_id=graph.admin.id)
-    revision = create_payout_revision(
-        db, campaign_id=graph.campaign.id, rule_id=rule.id, admin_id=graph.admin.id
-    )
+    happened = []
+    database_clock = payout_rules.database_clock
+    acquire_lock = payout_rules.acquire_campaign_terms_lock
+
+    async def record_clock(session):
+        now = await database_clock(session)
+        happened.append(now)
+        return now
+
+    async def record_lock(session, campaign_id):
+        await acquire_lock(session, campaign_id)
+        happened.append("locked")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(payout_rules, "database_clock", record_clock)
+        patch.setattr(payout_rules, "acquire_campaign_terms_lock", record_lock)
+        revision, _, _ = publish(db, graph.campaign.id, graph.admin.id, effective_from="now")
+
+    # Read under the lock: waiting for it must not date the start back.
+    assert happened == ["locked", revision.effective_from]
     materialize_offer(db, settings, graph)
 
     async def offered():
@@ -619,7 +634,7 @@ def publish(db, campaign_id, admin_id, **overrides):
 
     async def run():
         async with db() as session:
-            result = await publish_payout_revision(
+            result = await payout_rules.publish_payout_revision(
                 session, campaign_id=campaign_id, payload=payload, actor_user_id=admin_id
             )
             await session.commit()
@@ -656,6 +671,9 @@ def test_publishing_validates_the_amount_and_is_audited(
         url, headers=headers, json=revision_payload(effective_from=body["effective_from"])
     )
     assert again.status_code == 400
+    immediate = client.post(url, headers=headers, json=revision_payload(effective_from="now"))
+    assert immediate.status_code == 400
+    assert immediate.json()["error"]["code"] == "INVALID_PAYOUT_RULE_REVISION"
     listing = client.get(
         f"/api/v1/admin/campaigns/{graph.campaign.id}/payout-rules/{body['payout_rule_id']}/revisions",
         headers=headers,
