@@ -1584,6 +1584,8 @@ The API image defaults to two configurable workers (D45).
 
 ### CI dependency security
 
+**31 December 2026 (REQ-439):** The frontend audit passes with the patched YAML parser and Redocly dependency. Built in `1d08c241`.
+
 **Current rule:** CI fails on every high or critical dependency advisory except exactly the high-severity picomatch advisory GHSA-fc5q-39xc-vjpf, and only where every affected installed package is reached solely through the lint, test or build tooling paths observed on 18 Nov 2026 (the eslint-config-next lint tree, the vite/vitest test tree, and Sentry's build-time Rollup plugin), until 2026-12-18T00:00:00Z (D168, REQ-332). Reason: no picomatch release fixes it, and none of those tools runs in the app users load. A critical rating, any other high advisory, or any other path fails, and so do malformed reports and audit errors; lower-severity advisories never fail this check. It does not change application behaviour or authorise deployment.
 
 The Python audit fails on every advisory except exactly the moderate Pillow
