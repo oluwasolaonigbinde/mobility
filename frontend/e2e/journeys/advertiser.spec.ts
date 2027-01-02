@@ -750,8 +750,10 @@ test("an advertiser's campaign, from registering to its close-out", async ({ bro
     const { transfers } = await paystack();
     expect(sum(transfers.map(({ amount }) => amount))).toBe(sum(earned) * 100);
     for (const transfer of transfers) await bankAnswers(transfer, "success");
-    await ada.goto(`/admin/campaigns/${campaign}?tab=money`);
-    await expect(closeOut).toContainText(/Driver pay not yet paid\s*₦0\.00/);
+    // The worker reads the bank's answers a moment after they arrive.
+    await pageSays(ada, `/admin/campaigns/${campaign}?tab=money`, () =>
+      now(closeOut).toContainText(/Driver pay not yet paid\s*₦0\.00/),
+    );
     for (const [index, driver] of DRIVERS.entries())
       await expect(row(driver)).toContainText(
         new RegExp(`${naira(earned[index]!)}.*${naira(earned[index]!)}.*₦0\\.00`),

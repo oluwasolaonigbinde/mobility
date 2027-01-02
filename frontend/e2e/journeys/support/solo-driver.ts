@@ -135,7 +135,8 @@ export function tripsOf(driver: Driver): Trip[] {
       GROUP BY t.id ORDER BY t.started_at`,
   ).map(({ id, at, north }) => {
     const trip: Trip = { id, paid: 0, jumped: 0, gaps: [] };
-    for (let next = 1; next < at.length; next += 1) {
+    // The browser may report the position a trip starts at twice, as one and the same fix.
+    for (let next = at[1] === at[0] ? 2 : 1; next < at.length; next += 1) {
       const [from, to] = [at[next - 1]!, at[next]!];
       const whole = Math.floor(Math.max(to, 0)) - Math.floor(Math.max(from, 0));
       const kilometres = Math.abs(north[next]! - north[next - 1]!) * 111.2;
