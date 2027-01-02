@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { endTrip } from "../../support/end-trip";
 import { AREA_MIDDLE, inDays } from "./advertiser";
-import { picture, type Driver } from "./driver";
+import { type Driver } from "./driver";
 import { act } from "./people";
 import { read, type Account } from "./system";
 
