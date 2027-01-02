@@ -328,13 +328,16 @@ def _complaint_notice_link(payload: dict) -> str | None:
         ("campaign_id", "/admin/campaigns/{}"),
         ("complaint_id", "/admin/customer-service?open={}"),
     ):
-        value = payload.get(key)
-        if isinstance(value, str):
-            try:
-                return path.format(UUID(value))
-            except ValueError:
-                return None
+        if isinstance(payload.get(key), str):
+            return _link_to(payload, key, path)
     return None
+
+
+def _link_to(payload: dict, key: str, path: str) -> str | None:
+    try:
+        return path.format(UUID(payload[key]))
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None
 
 
 async def _naming_the_driver(
@@ -351,6 +354,19 @@ async def _naming_the_driver(
         return item.model_copy(update={"title": title}) if name else item
     title = f"{name} · {item.title}" if name else item.title
     return item.model_copy(update={"title": title, "action_url": f"/admin/drivers/{driver}"})
+
+
+def _own_link(notice, user, item: NotificationFeedItemRead) -> str | None:
+    """Where a driver's or advertiser's own notice opens, when that isn't its campaign."""
+    if notice.type_key in {
+        NotificationType.COMPLAINT_REPLIED,
+        NotificationType.COMPLAINT_RESOLVED,
+    }:
+        portal = "driver" if user.role == UserRole.DRIVER else "advertiser"
+        return _link_to(notice.payload, "complaint_id", f"/{portal}/help/{{}}")
+    if user.role == UserRole.DRIVER and notice.type_key == NotificationType.PAYOUT_RELEASED:
+        return "/driver/earnings" if item.action_url else None
+    return None
 
 
 async def current_feed_item(session, notice, user) -> NotificationFeedItemRead:
@@ -400,13 +416,8 @@ async def current_feed_item(session, notice, user) -> NotificationFeedItemRead:
         }:
             # The automatic switch sits in the Driver payouts header.
             return item.model_copy(update={"action_url": "/admin/finance/payouts"})
-    if (
-        notice.recipient_user_id == user.id
-        and user.role == UserRole.DRIVER
-        and notice.type_key == NotificationType.PAYOUT_RELEASED
-        and item.action_url is not None
-    ):
-        return item.model_copy(update={"action_url": "/driver/earnings"})
+    if notice.recipient_user_id == user.id and (link := _own_link(notice, user, item)):
+        return item.model_copy(update={"action_url": link})
     return item
 
 

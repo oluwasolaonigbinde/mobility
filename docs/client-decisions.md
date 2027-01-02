@@ -970,6 +970,7 @@ For daily-rate work, **each stop of up to
 continuous stop adds no distance (D39b, D43d).
 
 **History:**
+- **2027-01-02** — Found by the driver journey: when a one-off location check failed beside a running trip, the website dropped the next position and recorded nothing for up to half a minute. A position that arrives now counts as proof that location works (REQ-440). Built in `COMMIT`.
 - **2026-12-13** — Owner: the server finishes an ended trip whose listed uploads have all arrived once the 10-minute closing window has passed, without waiting for the app's final message; trips already waiting in that state are finished by the next sweep (REQ-387, D202). Previously only the app's final message could close such a trip, and if it never came the trip stayed open and unpaid. Built in `ea9e86e2`.
 - **2026-12-12** — A second trip on the same day keeps the uploads that arrive after End: the "too late, pay already worked out" rule applies only to data that arrives after its own trip is closed (REQ-383, D201). Built in `b8b49d1c`.
 - **2026-12-12** — An upload refused in full no longer blocks a trip from closing (REQ-379, D196). Built in `82609556`.
