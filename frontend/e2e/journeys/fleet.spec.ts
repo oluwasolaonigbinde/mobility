@@ -356,7 +356,10 @@ test("a fleet owner is paid every week for what the fleet's drivers drove", asyn
     await act(row, `Pay Keffi Cars for ${returnedTo.name}`, "Pay");
     await nextPaymentRound();
     const [, , third] = await transfersAsked(3);
-    expect(third).toMatchObject({ amount: second!.amount });
+    expect(third).toMatchObject({
+      amount: second!.amount,
+      recipient: { details: { account_number: ACCOUNT.number, account_name: ACCOUNT.name } },
+    });
     await bankAnswers(third!, "success");
     // The bank's earlier answers come again and change nothing.
     await repeatWebhook("transfer.failed", second!.reference);

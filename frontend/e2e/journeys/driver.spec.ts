@@ -142,12 +142,16 @@ test("a driver on their own applies, drives, disputes, renews and is paid twice"
           await sendCar(page, driver);
         }),
       );
-      const accepted = read<{ agreement_version: string }>(
-        `SELECT s.agreement_version FROM driver_kyc_submissions s
+      const accepted = read<{ version: string }>(
+        `SELECT s.agreement_version AS version FROM driver_kyc_submissions s
            JOIN driver_profiles d ON d.id = s.driver_profile_id JOIN users u ON u.id = d.user_id
-          WHERE u.email = '${IBRAHIM.email}' AND s.agreement_accepted_at IS NOT NULL`,
+          WHERE u.email IN ('${IBRAHIM.email}', '${GRACE.email}')
+            AND s.agreement_accepted_at IS NOT NULL`,
       );
-      expect(accepted, "the agreement they accepted is on record").toHaveLength(1);
+      expect(accepted, "the agreement each accepted is on record").toEqual([
+        { version: "2" },
+        { version: "2" },
+      ]);
     });
 
     await test.step("Finance checks the accounts; staff send one part back and get only it", async () => {

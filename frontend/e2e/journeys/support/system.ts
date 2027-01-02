@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { expect } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 /**
  * What stands around the journeys' website (scripts/run_journeys.sh): the inbox, the
@@ -46,11 +46,14 @@ export async function openEmail(to: string, subject: string): Promise<Email> {
   return json<Email>(`${INBOX}/message/${id}`);
 }
 
-/** The one link in an email. */
+/** The one link in an email. It must lead to this website: a real one is never opened. */
 export async function emailedLink(to: string, subject: string): Promise<string> {
   const { Text } = await openEmail(to, subject);
   const links = Text.match(/https?:\/\/\S+/g) ?? [];
-  expect(links, `the email "${subject}" to ${to} has one link:\n${Text}`).toHaveLength(1);
+  // Links sign people in, so a failure says how many there are and where they go, no more.
+  const origins = links.map((link) => new URL(link).origin);
+  const website = new URL(test.info().project.use.baseURL!).origin;
+  expect(origins, `the links in the email "${subject}" to ${to}`).toEqual([website]);
   return links[0]!;
 }
 

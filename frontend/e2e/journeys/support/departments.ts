@@ -131,7 +131,7 @@ const REQUESTS: [Method, string, Department[], object?][] = [
 
   ["GET", "/overview-summary", []],
   ["GET", "/audit-events", []],
-  // Whole but for the acting password, which only a Super Admin is then asked for (401).
+  // Whole but for the acting password, which only a Super Admin is then asked for.
   ["POST", "/users", [], { ...NEW_STAFF, staff_departments: ["super_admin"] }],
   ["POST", "/users/{}/temporary-password", []],
   ["POST", "/trips/{}/recompute-analytics", []],
@@ -258,9 +258,11 @@ export async function mayDoOnly(page: Page, department: Department) {
     const code = answer.ok() ? "" : (await answer.json()).error?.code;
     if (!all && !who.includes(department))
       expect.soft([answer.status(), code], what).toEqual([403, "FORBIDDEN_DEPARTMENT"]);
+    else if (path === "/users")
+      expect.soft([answer.status(), code], what).toEqual([401, "INVALID_CREDENTIALS"]);
     else
       expect
-        .soft(method === "GET" ? [200, 404] : [401, 404, 409, 422], `${what}: ${code}`)
+        .soft(method === "GET" ? [200, 404] : [404, 409, 422], `${what}: ${code}`)
         .toContain(answer.status());
   }
 }

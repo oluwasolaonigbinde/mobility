@@ -91,10 +91,19 @@ export async function openCheckout(page: Page, total: string) {
   await expect(page.getByRole("heading", { name: `Pay NGN ${total}` })).toBeVisible();
 }
 
-/** Pays, and is told so on the site's own Billing page. */
-export async function payWithGoodCard(page: Page, total: string) {
+/** Pays, and is told so on the site's own Billing page. `beforeReturning` runs while they are
+ *  still at Paystack, when only its webhook has told Cardvert. */
+export async function payWithGoodCard(
+  page: Page,
+  total: string,
+  beforeReturning?: () => Promise<void>,
+) {
   await openCheckout(page, total);
   await page.getByRole("button", { name: `Pay NGN ${total}` }).click();
+  const back = page.getByRole("link", { name: "Return to the shop" });
+  await expect(back).toBeVisible();
+  await beforeReturning?.();
+  await back.click();
   await page.waitForURL("/advertiser/billing?payment=confirmed");
   await expect(page.getByRole("status").filter({ hasText: "Payment confirmed" })).toBeVisible();
 }
@@ -118,11 +127,16 @@ export const FIRST_STRETCH = {
   to: AREA_MIDDLE.latitude - 0.027,
 };
 
+const FIVE_MINUTES = 5 * 60_000;
+
 /**
  * Every car starts a trip and drives north through the area for over 20 minutes; `look` is
- * called while they are still driving. Twice the signal is lost for 12 minutes, which the
+ * called while they are still driving. Twice the signal is lost for 8 to 14 minutes, which the
  * clock skips, and the car is back about 3 km further on: as fast as town traffic, and a
  * gap short enough that nothing about the trip is suspicious.
+ *
+ * The map shows where cars were 15 minutes before the last full five minutes. The second
+ * stretch starts just after that moment, so a map even a minute too early would show it.
  */
 export async function driveForHalfAnHour(apps: Page[], look: () => Promise<void>) {
   const drive = (north: number, steps: number) =>
@@ -143,11 +157,23 @@ export async function driveForHalfAnHour(apps: Page[], look: () => Promise<void>
     }),
   );
   await drive(-0.03, 5);
-  for (const north of [0, 0.03]) {
+  const second = Math.ceil((Date.now() + 8 * 60_000) / FIVE_MINUTES) * FIVE_MINUTES;
+  const looking = second + 3 * FIVE_MINUTES;
+  for (const [north, from] of [
+    [0, second],
+    [0.03, looking - 40_000],
+  ] as const) {
     await Promise.all(apps.map((app) => app.context().setGeolocation(null)));
-    moveClock(new Date(Date.now() + 12 * 60_000).toISOString());
+    moveClock(new Date(from).toISOString());
     await drive(north, 3);
   }
+  await new Promise((over) => setTimeout(over, looking + 1_000 - Date.now()));
+  const [justTooNew] = read<{ cars: number }>(
+    `SELECT count(DISTINCT trip_session_id)::int AS cars FROM location_pings
+      WHERE recorded_at > '${new Date(second).toISOString()}'
+        AND recorded_at <= '${new Date(second + 60_000).toISOString()}'`,
+  );
+  expect(justTooNew!.cars, "cars with a position the map must still hide").toBe(apps.length);
   try {
     await look();
   } finally {

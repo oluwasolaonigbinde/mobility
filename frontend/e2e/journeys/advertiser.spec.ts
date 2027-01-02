@@ -235,29 +235,19 @@ test("an advertiser's campaign, from registering to its close-out", async ({ bro
     await expect(money()).toContainText(/Received\s*₦0\.00/);
     await expect(ada.getByRole("button", { name: "Approve funding" })).toHaveCount(0);
 
-    await payWithGoodCard(zainab, "2,257,500.00");
-    // The page may still offer to pay what has just been paid: pressing it charges nothing.
-    await expect
-      .poll(async () => {
-        const { body, status } = await readAs(
-          zainab,
-          `/advertiser/campaigns/${campaign}/commercial`,
-        );
-        return { status, amount: JSON.parse(body).amount_owed };
-      })
-      .toEqual({ status: 200, amount: "0.00" });
-    const again = zainab.getByRole("button", { name: "Pay online" });
-    if (await again.isVisible()) {
-      await again.click();
-      await zainab.waitForURL("/advertiser/billing?payment=error**");
-    }
+    // Paystack's word is enough: the payment is on the campaign before the advertiser is back.
+    await payWithGoodCard(zainab, "2,257,500.00", () =>
+      pageSays(ada, `/admin/campaigns/${campaign}?tab=money`, () =>
+        now(money()).toContainText(/Received\s*₦2,257,500\.00/),
+      ),
+    );
     await owesNothing(zainab);
     const desk = await paystack();
     expect(desk.payments.map(({ status, amount }) => [status, amount])).toEqual([
       ["failed", 225_750_000],
       ["success", 225_750_000],
     ]);
-    // Paystack told Cardvert before the advertiser was back, and now tells it again.
+    // Paystack now tells Cardvert again.
     const paid = desk.payments[1]!.reference;
     expect(desk.webhooks).toMatchObject([
       { event: "charge.success", reference: paid, deliveries: [{ status: 200 }] },

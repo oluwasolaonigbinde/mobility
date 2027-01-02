@@ -196,8 +196,15 @@ def transfer_api(method: str, segments: list[str], body: dict) -> dict:
 # --- checkout.paystack.com ----------------------------------------------------------
 
 
-def checkout_page(payment: dict, said: str = "") -> str:
+def checkout_page(payment: dict) -> str:
     amount = f"{payment['currency']} {payment['amount'] / 100:,.2f}"
+    if payment["status"] == "success":
+        # The journey decides when the customer goes back.
+        query = urlencode({"trxref": payment["reference"], "reference": payment["reference"]})
+        back = html.escape(f"{payment['callback_url']}?{query}")
+        return f"""<!doctype html><html lang="en"><title>Paystack checkout (test)</title>
+<h1>Paid {amount}</h1><a href="{back}">Return to the shop</a></html>"""
+    said = "Your card was declined." if payment["status"] == "failed" else ""
     return f"""<!doctype html><html lang="en"><title>Paystack checkout (test)</title>
 <h1>Pay {amount}</h1><p>{html.escape(payment["customer"]["email"])}</p>
 <p role="status">{said}</p><form method="post">
@@ -205,17 +212,15 @@ def checkout_page(payment: dict, said: str = "") -> str:
 <button name="card" value="declined">Pay with a card that is declined</button></form></html>"""
 
 
-def finish_payment(payment: dict, card: str) -> str | None:
-    """Where the browser goes next, or None to stay on the page. As at Paystack, the
-    webhook is sent before the customer is back."""
-    if payment["status"] != "success":
-        if card != "good":
-            payment.update(status="failed", gateway_response="Declined")
-            return None
-        payment.update(status="success", gateway_response="Successful", paid_at=now())
-        announce("charge.success", payment)
-    query = urlencode({"trxref": payment["reference"], "reference": payment["reference"]})
-    return f"{payment['callback_url']}?{query}"
+def finish_payment(payment: dict, card: str) -> None:
+    """As at Paystack, the webhook is sent before the customer is back."""
+    if payment["status"] == "success":
+        return
+    if card != "good":
+        payment.update(status="failed", gateway_response="Declined")
+        return
+    payment.update(status="success", gateway_response="Successful", paid_at=now())
+    announce("charge.success", payment)
 
 
 # --- the desk -----------------------------------------------------------------------
@@ -279,15 +284,10 @@ class Handler(BaseHTTPRequestHandler):
         payment = next((p for p in payments.values() if p["access_code"] == code), None)
         if payment is None:
             self.answer(404, "Not found", "text/plain")
-        elif self.command == "GET":
-            self.answer(200, checkout_page(payment), "text/html; charset=utf-8")
-        elif back := finish_payment(payment, form["card"][0]):
-            # A script, as on Paystack's page: a browser stops a form that ends on plain HTTP.
-            page = f"<script>location.replace({json.dumps(back)})</script>"
-            self.answer(200, page, "text/html; charset=utf-8")
         else:
-            page = checkout_page(payment, "Your card was declined.")
-            self.answer(200, page, "text/html; charset=utf-8")
+            if self.command == "POST":
+                finish_payment(payment, form["card"][0])
+            self.answer(200, checkout_page(payment), "text/html; charset=utf-8")
 
     do_GET = do_POST = handle_request
 
